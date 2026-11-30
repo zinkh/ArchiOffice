@@ -58,6 +58,22 @@ rattachent), un doublon (même contact, même rôle) est ignoré, un contact se 
 `contact_id` ou par son nom exact (plusieurs fiches homonymes : refus et liste des candidats),
 un rôle est obligatoire. `remove` passe par la confirmation en deux temps de `delete_record`.
 
+### Faisabilité d'une proposition (agents et MCP)
+
+`manage_proposal_feasibility` (`proposalFeasibilityTool.ts`, scope `proposals`, exposé au MCP par `buildAgentTools(MCP_CAPS)`)
+lit et écrit l'étude de faisabilité d'une proposition (`proposal_feasibility_sections`, indice et date de diffusion). Simple client
+des routes `/api/proposals/:id/feasibility` (`server/routes/proposalFeasibility.ts`) : même jeton, mêmes plafonds, même cabinet que l'écran.
+
+- **Actions** : `list` (indice, date, rubriques avec état et longueur), `read` (texte complet, par `section_id` ou titre exact),
+  `add` (titre obligatoire, un titre déjà présent est refusé sans tenir compte de la casse), `update` (`new_title`, `content`,
+  `instructions`), `remove`, `reorder` (les rubriques non citées suivent, dans leur ordre) et `set_meta` (indice de 4 caractères au plus,
+  date `YYYY-MM-DD`, une valeur non fournie est conservée, une valeur vide efface).
+- **Jamais de perte silencieuse** : remplacer un texte déjà rédigé et `remove` passent par `needs_confirmation` puis `confirm: true` ;
+  compléter une rubrique vide n'en demande pas. Les extraits de cartes (`illustrations`) ne sont jamais touchés.
+- **Hors périmètre** : la rédaction assistée du serveur (plan Enterprise, crédits), les données publiques du terrain et les exports
+  restent sur l'écran. Une information absente s'écrit « à vérifier », jamais inventée (consigne de l'outil et du prompt).
+- Test : `tests/agentProposalFeasibility.test.ts`.
+
 ### Fiche d'un nouveau contact entreprise (agents)
 
 `contactEnrichmentSection` (`systemPrompts.ts`) : tout agent qui écrit sur `contacts` (Sophie comprise) et qui peut chercher sur le web cherche, quand une entreprise est ajoutée, ses coordonnées publiques (adresse, téléphone, e-mail, site, SIRET) et ses spécialités, puis PROPOSE de compléter la fiche, jamais d'écriture sans accord. Spécialités : `corps_etat` pour une entreprise (Gros œuvre, Couverture, Bardage...), `specialite` pour un bureau d'études, ajoutées aux existantes. Homonymes : l'agent demande lequel.

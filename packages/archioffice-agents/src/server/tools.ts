@@ -18,6 +18,7 @@ import { buildDocumentReadTools, executeDocumentReadTool, DOCUMENT_READ_TOOL_NAM
 import { buildDocxFillTools, executeDocxFillTool, FILL_DOCX_TOOL_NAME } from './docxFillTool.js';
 import { buildPdfFillTools, executePdfFillTool, FILL_PDF_TOOL_NAME } from './pdfFillTool.js';
 import { MANAGE_PROJECT_STAKEHOLDERS_TOOL, MANAGE_PROJECT_STAKEHOLDERS_TOOL_NAME, manageProjectStakeholders } from './projectStakeholdersTool.js';
+import { MANAGE_PROPOSAL_FEASIBILITY_TOOL, MANAGE_PROPOSAL_FEASIBILITY_TOOL_NAME, manageProposalFeasibility } from './proposalFeasibilityTool.js';
 
 export type { FunctionDeclarationLike };
 
@@ -77,6 +78,7 @@ export function buildAgentTools(caps: AgentCapabilities): FunctionDeclarationLik
     tools.push(...PROJECT_WORK_TOOLS);
   }
 
+  if (actionScopes.includes('proposals')) tools.push(MANAGE_PROPOSAL_FEASIBILITY_TOOL);
   if (actionScopes.includes('meetings')) tools.push(...MEETING_WORK_TOOLS);
   tools.push(...buildBusinessTools(actionScopes));
 
@@ -533,6 +535,12 @@ export async function executeAgentAction(
     if (!actionScopes.includes('meetings')) return { response: { error: "L'accès aux réunions n'est pas activé pour cet agent." } };
     if (!auth) return { response: { error: 'Session non authentifiée — action impossible.' } };
     return executeProjectWorkTool(baseUrl, auth, name, args);
+  }
+
+  if (name === MANAGE_PROPOSAL_FEASIBILITY_TOOL_NAME) {
+    if (!actionScopes.includes('proposals')) return { response: { error: "L'accès aux devis n'est pas activé pour cet agent." } };
+    if (!auth) return { response: { error: 'Session non authentifiée — action impossible.' } };
+    return manageProposalFeasibility(baseUrl, auth, args);
   }
 
   if (name === MANAGE_PROJECT_STAKEHOLDERS_TOOL_NAME) {
