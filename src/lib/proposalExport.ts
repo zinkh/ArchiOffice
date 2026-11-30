@@ -10,7 +10,7 @@
 // This file is intentionally React-free — JSX section rendering lives in
 // src/components/ProposalExportModal.tsx, which is the only place that needs it.
 import { scopeShare } from './proposalFees';
-import { parsePlanning, type PlanningOverride } from './proposalPlanning';
+import { parsePlanning, type PlanningOverride, type ProposalPlanning } from './proposalPlanning';
 import { listeTranches, tranchesActives, trancheDeMission, totauxParTranche } from './tranches';
 import type { Proposal, ProposalSpecialty } from '../types';
 import { isErpOperation } from './erp';
@@ -77,6 +77,10 @@ export interface CalendrierItem {
   avec: string[];
   /** Tranche de la mission, quand la proposition est découpée en tranches. */
   trancheId?: string;
+  /** Tâche ou jalon ajouté au planning, absent de la répartition des honoraires. */
+  personnalise?: boolean;
+  /** Repère sans durée (dépôt, fin d'instruction...), dessiné en losange. */
+  jalon?: boolean;
 }
 
 type PhaseMop = 'det' | 'aor' | 'visa' | 'exe' | 'opc';
@@ -194,6 +198,31 @@ export function planifierCalendrierParTranches(
   return resultat;
 }
 
+/**
+ * Calendrier complet d'une proposition : les missions des honoraires (enchaînement et réglages), puis
+ * les tâches et jalons ajoutés à la main (durée d'instruction...), qui ne dépendent d'aucune mission
+ * et ne déplacent jamais celles-ci.
+ */
+export function planifierProposition(
+  missions: Array<{ id: string; designation: string; trancheId?: string }>,
+  tranches: Array<{ id: string; type: 'ferme' | 'conditionnelle' }>,
+  planning: ProposalPlanning,
+  duree = DUREE_MISSION_PAR_DEFAUT_JOURS,
+): CalendrierItem[] {
+  const items = planifierCalendrierParTranches(missions, tranches, duree, planning.items);
+  const ajouts: CalendrierItem[] = planning.custom.map(c => ({
+    id: `x_${c.id}`,
+    mission: c.nom.trim() || (c.type === 'jalon' ? 'Jalon' : 'Tâche'),
+    dureeJours: c.type === 'jalon' ? 0 : c.duree,
+    debutJours: c.debut,
+    apres: '',
+    avec: [],
+    personnalise: true,
+    jalon: c.type === 'jalon',
+  }));
+  return [...items, ...ajouts];
+}
+
 const PROPOSAL_STATUS_LABELS_FR: Record<string, string> = {
   draft: 'Brouillon',
   sent: 'Envoyée',
@@ -279,6 +308,9 @@ export interface ProposalPdfData {
   /** Totaux HT par tranche (ferme, conditionnel, global) quand la proposition est découpée. */
   totauxTranches: { ferme: number; conditionnel: number; global: number } | null;
   calendrier: CalendrierItem[];
+  /** Axe du calendrier : repères M1, M2... ou dates réelles (à partir de `calendrierDateDebut`). */
+  calendrierAffichage: 'mois' | 'dates';
+  calendrierDateDebut: string;
   notes: string;
 
   agenceNom: string;
@@ -646,7 +678,9 @@ export function mapProposalToPdfData(p: Proposal, settings: AgencySettings): Pro
     missions,
     tranches,
     totauxTranches,
-    calendrier: planifierCalendrierParTranches(missions, tranches, DUREE_MISSION_PAR_DEFAUT_JOURS, parsePlanning(p.planning).items),
+    calendrier: planifierProposition(missions, tranches, parsePlanning(p.planning)),
+    calendrierAffichage: parsePlanning(p.planning).affichage,
+    calendrierDateDebut: parsePlanning(p.planning).dateDebut ?? '',
     notes: p.notes || '',
 
     agenceNom: settings.agencyName || '',

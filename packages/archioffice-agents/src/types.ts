@@ -69,6 +69,12 @@ export interface AgentResourceDef {
    * que « ne modifier qu'un champ » reste vrai.
    */
   mergeOnUpdate?: boolean;
+  /**
+   * La route de liste est paginée côté serveur (50 lignes par défaut, triées par usage) : une fiche
+   * récente reste hors de la première page, et chercher ou relire par la liste ne la retrouve jamais.
+   * Ces paramètres permettent de demander au serveur la recherche, l'identifiant et la taille de page.
+   */
+  listLookup?: { search?: string; ids?: string; limit?: number };
 }
 
 export const AGENT_RESOURCES: AgentResourceDef[] = [
@@ -162,6 +168,7 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
       "items ([{description, quantity, unit_price (HT), vat_rate}] : les lignes de la facture), phases ([{phase_id, phase_name, avancement_pct, montant_phase}]). " +
       "Une facture générée depuis une note d'honoraires passe par create_invoice_from_note. Une facture déjà envoyée ou numérotée par le connecteur comptable ne se modifie ni ne se supprime ; ne passe jamais un numéro de facture." },
   { key: 'articles_type', label: "Bibliothèque d'ouvrages", basePath: '/api/price-library', create: true, update: true, delete: true, list: true, identityField: 'designation',
+    listLookup: { search: 'q', ids: 'ids', limit: 200 },
     // La ressource 'specifications' (anciennes fiches CCTP, table et route
     // /api/specifications) a été retirée du système — voir CLAUDE.md, « Le
     // CCTP n'est pas un document séparé » : elle n'était plus le CCTP réel

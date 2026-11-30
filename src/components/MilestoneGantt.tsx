@@ -11,10 +11,18 @@ interface MilestoneGanttProps {
   endDate?: Date;
   /** Absent : diagramme en lecture seule. */
   onUpdate?: (milestones: Milestone[]) => void;
+  /** Propose le choix de l'axe : dates réelles (mois calendaires) ou repères M1, M2... depuis le premier jalon. */
+  axisChoice?: boolean;
 }
 
 const ROW_H = 36;
+const DAYS_PER_MONTH = 30;
 const ARROWS_KEY = 'ganttShowDependencies';
+const AXIS_KEY = 'ganttAxis';
+
+function readAxisPreference(): 'dates' | 'mois' {
+  try { return localStorage.getItem(AXIS_KEY) === 'mois' ? 'mois' : 'dates'; } catch { return 'dates'; }
+}
 
 function readArrowsPreference(): boolean {
   try { return localStorage.getItem(ARROWS_KEY) !== 'off'; } catch { return true; }
@@ -27,10 +35,12 @@ type Drag = { id: string; kind: 'move' | 'resize'; startX: number; due: Date; du
  * fin du jalon dont il dépend. Les barres se déplacent (date) et s'étirent (durée) à la souris ; les
  * flèches de dépendance s'affichent ou se masquent (préférence gardée dans ce navigateur).
  */
-export default function MilestoneGantt({ milestones, onUpdate }: MilestoneGanttProps) {
+export default function MilestoneGantt({ milestones, onUpdate, axisChoice = false }: MilestoneGanttProps) {
   const { t } = useTranslation();
   const editable = !!onUpdate;
   const [showArrows, setShowArrows] = useState(readArrowsPreference);
+  const [axisPref, setAxisPref] = useState<'dates' | 'mois'>(readAxisPreference);
+  const axis = axisChoice ? axisPref : 'dates';
   const [drag, setDrag] = useState<Drag | null>(null);
   const [width, setWidth] = useState(0);
   const chartRef = useRef<HTMLDivElement>(null);
@@ -88,12 +98,18 @@ export default function MilestoneGantt({ milestones, onUpdate }: MilestoneGanttP
 
   const monthTicks = useMemo(() => {
     const ticks: { label: string; days: number }[] = [];
+    if (axis === 'mois') {
+      // Repères M1, M2... tous les 30 jours à partir du premier jalon (le recul de 3 jours de l'échelle est écarté).
+      const first = items.length ? Math.min(...items.map(i => daysBetween(origin, i.start))) : 0;
+      for (let n = 0; first + n * DAYS_PER_MONTH <= spanDays; n++) ticks.push({ label: `M${n + 1}`, days: first + n * DAYS_PER_MONTH });
+      return ticks;
+    }
     const end = addDays(origin, spanDays);
     for (let d = new Date(origin.getFullYear(), origin.getMonth(), 1); d <= end; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
       ticks.push({ label: d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }), days: daysBetween(origin, d) });
     }
     return ticks;
-  }, [origin, spanDays]);
+  }, [origin, spanDays, axis, items]);
 
   if (milestones.length === 0) return null;
 
@@ -113,7 +129,24 @@ export default function MilestoneGantt({ milestones, onUpdate }: MilestoneGanttP
             />
             {t('proposals_gantt_arrows')}
           </label>
-          {editable && <span className="text-[0.6875rem] text-[var(--tblr-muted)]">{t('gantt_milestones_hint')}</span>}
+          {axisChoice && (
+            <label className="flex items-center gap-2 text-xs text-[var(--tblr-text)]">
+              {t('proposals_gantt_axis')}
+              <select
+                className="px-1.5 py-1 rounded border border-[var(--tblr-border)] bg-[var(--tblr-surface)] text-xs"
+                value={axis}
+                onChange={e => {
+                  const next = e.target.value === 'mois' ? 'mois' : 'dates';
+                  setAxisPref(next);
+                  try { localStorage.setItem(AXIS_KEY, next); } catch { /* préférence facultative */ }
+                }}
+              >
+                <option value="dates">{t('proposals_gantt_axis_dates')}</option>
+                <option value="mois">{t('proposals_gantt_axis_months')}</option>
+              </select>
+            </label>
+          )}
+          {editable &&<span className="text-[0.6875rem] text-[var(--tblr-muted)]">{t('gantt_milestones_hint')}</span>}
         </div>
       </div>
 
