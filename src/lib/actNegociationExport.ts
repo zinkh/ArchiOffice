@@ -22,7 +22,7 @@ import {
 } from './actNegociation';
 import { libelleRemise, montantRemise, remiseActive } from './remiseCommerciale';
 
-export interface EntrepriseExport { id: string; nom: string; email?: string; lots_ids?: string[] }
+export interface EntrepriseExport { id: string; nom: string; email?: string; lots_ids?: string[]; ne_repond_pas?: boolean }
 interface OffreExport extends OffreMontant { motif_nc?: string }
 
 /** Ce que ces exports lisent d'une consultation. */
