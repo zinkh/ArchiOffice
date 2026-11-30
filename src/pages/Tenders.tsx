@@ -977,6 +977,7 @@ export default function Tenders() {
                         <div className="space-y-4 mb-4">
                           <h3 className="text-sm font-bold" style={{ color: 'var(--tblr-primary)' }}>{t('tenders_timeline_preview')}</h3>
                           <MilestoneGantt
+                            axisChoice
                             milestones={ganttMilestones}
                             onUpdate={updated => setFormMilestones(prev => prev.map(m => {
                               const u = updated.find(x => x.id === m.id);
