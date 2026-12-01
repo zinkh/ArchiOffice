@@ -173,6 +173,12 @@ export function marquerOffreRecue<C extends ConsultationAvecOffresRecues>(c: C, 
   return { ...c, offres_recues_fichiers: offresRecues(c).map(o => (o.id === id ? { ...o, statut } : o)) };
 }
 
+/** Change le statut de plusieurs pièces d'un coup, en UNE seule mise à jour (une série d'appels écraserait la précédente). */
+export function marquerOffresRecues<C extends ConsultationAvecOffresRecues>(c: C, ids: readonly string[], statut: OffreFichierRecu['statut']): C {
+  const cibles = new Set(ids);
+  return { ...c, offres_recues_fichiers: offresRecues(c).map(o => (cibles.has(o.id) ? { ...o, statut } : o)) };
+}
+
 /** Retire la pièce de la consultation ; le document reste dans les documents de l'affaire. */
 export function retirerOffreRecue<C extends ConsultationAvecOffresRecues>(c: C, id: string): C {
   return { ...c, offres_recues_fichiers: offresRecues(c).filter(o => o.id !== id) };
