@@ -9,6 +9,7 @@ import { chapitresDuLot, ecartPct, estHorsBase, niveauEcart, euros2, eur2, pctFr
 import { montantPoste } from '../../lib/postesAjoutes';
 import { quantitesDifferent, quantitesUtiles } from '../../lib/quantitesEntreprise';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { cn } from '../../lib/utils';
 
 interface Props {
   lot: Lot;
@@ -102,13 +103,34 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
     return t;
   }, [lignes, valeurs, pm, ajouts, qtes, retenues]);
 
+  // Le total saisi se calcule comme le total de ligne (P.U. x quantité de l'entreprise) tant qu'on n'y touche pas ;
+  // une valeur tapée à la main l'emporte (c'est elle qui révèle une erreur de calcul de l'entreprise).
+  const totalCalcule = (l: (typeof lignes)[number]): number | null => {
+    const pu = lireNombre(valeurs[l.id] ?? '');
+    if (pu == null || pm[l.id]) return null;
+    return pu * (lireNombre(qtes[l.id] ?? '') ?? l.quantite);
+  };
   const totalSaisiEntreprise = useMemo(() => {
     let t = 0; let nb = 0;
-    for (const l of lignes) { const v = lireNombre(totaux[l.id] ?? ''); if (v != null) { t += v; nb += 1; } }
+    for (const l of lignes) {
+      if (estHorsBase(l)) continue;
+      const v = lireNombre(totaux[l.id] ?? '') ?? totalCalcule(l);
+      if (v != null) { t += v; nb += 1; }
+    }
     return nb > 0 ? t : null;
-  }, [lignes, totaux]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lignes, totaux, valeurs, pm, qtes]);
 
-  const saisirTotal = (id: string, texte: string) => { setTotaux(t => ({ ...t, [id]: texte })); setModifie(true); };
+  const saisirTotal = (id: string, texte: string, calcule: number | null) => {
+    setTotaux(t => {
+      const { [id]: _ancien, ...reste } = t;
+      // Une valeur égale au calcul n'est pas une saisie : le champ redevient automatique.
+      const n = lireNombre(texte);
+      if (texte.trim() === '' || (n != null && calcule != null && Math.abs(n - calcule) < 0.005)) return reste;
+      return { ...reste, [id]: texte };
+    });
+    setModifie(true);
+  };
   const saisir = (id: string, texte: string) => { setValeurs(v => ({ ...v, [id]: texte })); setModifie(true); };
   const saisirQuantite = (id: string, texte: string) => { setQtes(q => ({ ...q, [id]: texte })); setModifie(true); };
   const basculerPm = (id: string, actif: boolean) => {
@@ -281,16 +303,19 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
                         <td className="px-3 py-1.5 text-right tabular-nums">{pu != null && !pm[l.id] ? euros2(pu * qLigne) : <span className="text-[var(--tblr-muted)]">·</span>}</td>
                         <td className="px-3 py-1.5">
                           {(() => {
-                            const saisi = lireNombre(totaux[l.id] ?? '');
                             // Le devis de l'entreprise est calculé sur SA quantité (celle du document si elle n'en a pas remis d'autre).
-                            const qEnt = lireNombre(qtes[l.id] ?? '') ?? l.quantite;
-                            const attendu = pu != null && !pm[l.id] ? pu * qEnt : null;
+                            const attendu = totalCalcule(l);
+                            const manuel = totaux[l.id];
+                            const affiche = manuel ?? (attendu != null ? attendu.toFixed(2).replace('.', ',') : '');
+                            const saisi = lireNombre(affiche);
                             const ecart = saisi != null && attendu != null ? saisi - attendu : null;
                             const erreurCalcul = ecart != null && Math.abs(ecart) >= 0.005;
                             return (
                               <>
-                                <input inputMode="decimal" className={CHAMP} value={totaux[l.id] ?? ''} aria-label={`Total saisi par l'entreprise : ${l.designation}`}
-                                  onChange={e => saisirTotal(l.id, e.target.value)} />
+                                <input inputMode="decimal" className={cn(CHAMP, manuel === undefined && 'text-[var(--tblr-muted)]')} value={affiche}
+                                  title={manuel === undefined ? 'Calculé d’après P.U. x quantité : tapez le total du devis de l’entreprise pour contrôler son calcul' : 'Saisi à la main : effacez le champ pour revenir au calcul'}
+                                  aria-label={`Total saisi par l'entreprise : ${l.designation}`}
+                                  onChange={e => saisirTotal(l.id, e.target.value, attendu)} />
                                 {erreurCalcul && (
                                   <span role="alert" className="block text-right text-[0.6875rem] tabular-nums font-bold text-red-600 dark:text-red-400" title={`P.U. x quantité = ${euros2(attendu!)}`}>
                                     Écart {ecart! > 0 ? '+' : ''}{eur2(ecart!)} €
