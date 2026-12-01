@@ -11,6 +11,7 @@ import {
 } from './xlsxLetterhead';
 import { LIBELLE_BASE, type BaseQuantites } from './quantitesOffre';
 import { REPONSE_LABELS, syntheseConsultes, syntheseRetenues, type EntrepriseRao } from './actRaoSynthese';
+import { colonnesRetenues, orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
 
 interface OffreExport {
   lot_id: string;
@@ -56,7 +57,7 @@ export interface ConsultationExport {
 const nomFichier = (s: string) => s.replace(/\s+/g, '_');
 
 const euros = (n?: number) =>
-  n == null ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n).replace(/[  ]/g, ' ');
+  n == null ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n).replace(/[  ]/g, ' ');
 
 // ── RAO (PDF) ─────────────────────────────────────────────────────────────────
 
@@ -73,14 +74,17 @@ export async function generateRAO(
   projectName: string,
   settings: AgencySettings = {},
   lotId?: string,
+  miseEnPage?: Partial<MiseEnPageAct>,
 ): Promise<void> {
   const [{ default: jsPDF }, { default: autoTable }, logo] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
     loadLogoDataUrl(settings.logoUrl),
   ]);
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const W = 297;
+  const mep = resoudreMiseEnPage('rao', miseEnPage);
+  const doc = new jsPDF({ orientation: orientationJsPdf(mep), unit: 'mm', format: 'a4' });
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
   const margin = 14;
   const letterhead = { title: "Rapport d'analyse des offres", subtitle: projectName, margin, logo };
 
@@ -94,10 +98,21 @@ export async function generateRAO(
   const avecConsultes = global && consultation.entreprises.length > 0;
   const avecRetenues = global && lots.length > 0 && (consultation.attributions.length > 0 || lotsToAnalyse.length > 0);
 
+  // Avec saut de page, chaque partie ouvre une page neuve ; sans, elle suit la précédente tant qu'il reste
+  // assez de place (`bas` : ordonnée où s'arrête le contenu déjà posé).
   let pagesOuvertes = 0;
+  let bas = 0;
+  const PLACE_MINI = 40;
   const ouvrirPage = (subtitle: string): number => {
-    if (pagesOuvertes++ > 0) doc.addPage();
+    if (pagesOuvertes++ === 0) return drawAgencyHeader(doc, settings, { ...letterhead, subtitle });
+    if (!mep.sautsDePage && bas + PLACE_MINI < H - 18) return bas + 8;
+    doc.addPage();
     return drawAgencyHeader(doc, settings, { ...letterhead, subtitle });
+  };
+  /** Les tableaux se poursuivent seuls d'une page à l'autre : le contenu suivant part de leur fin. */
+  const finTableau = (): number => {
+    bas = (doc as any).lastAutoTable?.finalY ?? bas;
+    return bas;
   };
   const titreSection = (texte: string, y: number): number => {
     doc.setTextColor(...TABLEAU_GRIS.texte);
@@ -106,6 +121,11 @@ export async function generateRAO(
     doc.text(texte, margin, y);
     return y + 5;
   };
+  // Un montant ne se coupe jamais sur deux lignes : sa colonne prend la largeur de son contenu.
+  const MONTANT = { cellWidth: 'wrap' as const, halign: 'right' as const };
+  // Colonnes facultatives que l'architecte a masquées : elles ne s'impriment dans aucun des tableaux.
+  const colConsultes = colonnesRetenues([null, null, 'dce', null, 'lots_chiffres'], mep.colonnesMasquees);
+  const colRetenues = colonnesRetenues([null, null, null, 'moins_disant', 'classement', 'ecart', 'offres'], mep.colonnesMasquees);
 
   if (avecConsultes) {
     const synthese = syntheseConsultes(consultation.entreprises, consultation.offres, lots);
@@ -121,11 +141,12 @@ export async function generateRAO(
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y + 5,
-      head: [['Entreprise', 'Lots consultés', 'DCE transmis le', 'Réponse', 'Lots chiffrés']],
-      body: synthese.lignes.map(l => [l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre]),
+      head: [colConsultes.filtrer(['Entreprise', 'Lots consultés', 'DCE transmis le', 'Réponse', 'Lots chiffrés'])],
+      body: synthese.lignes.map(l => colConsultes.filtrer([l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre])),
       styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: { 0: { cellWidth: 70 } },
+      columnStyles: colConsultes.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 60 : 70 } }),
     });
+    finTableau();
   }
 
   if (lotsToAnalyse.length === 0 && !avecConsultes) {
@@ -136,13 +157,18 @@ export async function generateRAO(
   }
 
   lotsToAnalyse.forEach(lot => {
-    const y = ouvrirPage(`${projectName} - Lot ${lot.lot_number} : ${lot.lot_title}`);
+    const intitule = `Lot ${lot.lot_number} : ${lot.lot_title}`;
+    const debut = ouvrirPage(`${projectName} - ${intitule}`);
+    // Une page par lot : l'intitulé est déjà dans l'en-tête. Les lots à la suite se repèrent par un titre.
+    const y = mep.sautsDePage ? debut : titreSection(intitule, debut + 2);
 
     const offresLot = consultation.offres.filter(o => o.lot_id === lot.id);
     if (offresLot.length === 0) {
       doc.setTextColor(...TABLEAU_GRIS.texte);
       doc.setFontSize(10);
-      doc.text('Aucune offre saisie pour ce lot.', W / 2, y + 30, { align: 'center' });
+      if (mep.sautsDePage) doc.text('Aucune offre saisie pour ce lot.', W / 2, y + 30, { align: 'center' });
+      else doc.text('Aucune offre saisie pour ce lot.', margin, y + 2);
+      bas = y + 6;
       return;
     }
 
@@ -152,7 +178,10 @@ export async function generateRAO(
     const poidsPrix = consultation.criteres.find(c => c.id === 'prix')?.poids ?? 60;
     const poidsTech = consultation.criteres.find(c => c.id === 'tech')?.poids ?? 40;
 
-    const head = [['Entreprise', 'Montant HT', '% / moins-disant', 'Conformité', 'Note prix', 'Note tech.', ...consultation.criteres.map(c => `${c.nom}\n(${c.poids}%)`), 'NOTE GLOBALE', 'Rang']];
+    // Les critères prix et technique ont leurs colonnes « Note » (poids rappelé) ; seuls les autres critères ajoutent une colonne,
+    // comme le corps du tableau : sinon l'entête compte plus de colonnes que les lignes et décale la note globale et le rang.
+    const autresCriteres = consultation.criteres.filter(c => c.id !== 'prix' && c.id !== 'tech');
+    const head = [['Entreprise', 'Montant HT', '% / moins-\ndisant', 'Conformité', `Note prix\n(${poidsPrix}%)`, `Note tech.\n(${poidsTech}%)`, ...autresCriteres.map(c => `${c.nom}\n(${c.poids}%)`), 'NOTE\nGLOBALE', 'Rang']];
     const body = offresLot.map(offre => {
       const entreprise = consultation.entreprises.find(e => e.id === offre.entreprise_id);
       const partielle = !!offre.partielle;
@@ -160,7 +189,7 @@ export async function generateRAO(
       const notePrix = offre.conforme && !partielle && offre.montant_base > 0 && minMontant > 0 ? (minMontant / offre.montant_base * 100).toFixed(1) : '—';
       const noteGlobale = !offre.conforme ? 'NC' : partielle ? '—'
         : ((parseFloat(notePrix) || 0) * poidsPrix / 100 + (offre.note_technique || 0) * poidsTech / 100).toFixed(1);
-      const extraCriteres = consultation.criteres.filter(c => c.id !== 'prix' && c.id !== 'tech').map(() => '—');
+      const extraCriteres = autresCriteres.map(() => '—');
       return [
         entreprise?.nom || '—',
         euros(offre.montant_base),
@@ -175,28 +204,43 @@ export async function generateRAO(
       ];
     });
 
+    const colLot = colonnesRetenues(
+      [null, null, 'ecart', 'conformite', 'notes', 'notes', ...autresCriteres.map(() => 'notes'), 'classement', 'classement'],
+      mep.colonnesMasquees,
+    );
     body.sort((a, b) => (parseFloat(b[b.length - 2]) || -1) - (parseFloat(a[a.length - 2]) || -1));
     body.forEach((row, i) => { row[row.length - 1] = String(i + 1); });
 
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y,
-      head,
-      body,
-      styles: { fontSize: 7.5, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: { 0: { cellWidth: 40 } },
+      head: head.map(l => colLot.filtrer(l)),
+      body: body.map(l => colLot.filtrer(l)),
+      styles: { fontSize: mep.orientation === 'portrait' ? 6.5 : 7.5, textColor: TABLEAU_GRIS.texte, cellPadding: mep.orientation === 'portrait' ? 1.2 : 2 },
+      columnStyles: colLot.styles({
+        0: { cellWidth: mep.orientation === 'portrait' ? 32 : 40 }, 1: MONTANT,
+        3: { cellWidth: mep.orientation === 'portrait' ? 24 : 34 },
+      }),
     });
+    finTableau();
 
     const attribution = consultation.attributions.find(a => a.lot_id === lot.id);
     if (attribution) {
       const entreprise = consultation.entreprises.find(e => e.id === attribution.entreprise_id);
-      const finalY = (doc as any).lastAutoTable.finalY + 6;
+      let finalY = bas + 6;
+      // Le bandeau ne se coupe pas : sans place sous le tableau, il passe sur la page suivante.
+      if (finalY + 10 > H - 18) {
+        doc.addPage();
+        finalY = drawAgencyHeader(doc, settings, { ...letterhead, subtitle: `${projectName} - ${intitule}` });
+      }
       doc.setFillColor(...TABLEAU_GRIS.groupe);
       doc.rect(margin, finalY, W - 2 * margin, 10, 'F');
       doc.setTextColor(...TABLEAU_GRIS.texte);
       doc.setFontSize(9);
       doc.setFont('helvetica', 'bold');
-      doc.text(`LOT ATTRIBUÉ À : ${entreprise?.nom || '—'} — ${euros(attribution.montant)} HT`, margin + 3, finalY + 6.5);
+      const [ligne] = doc.splitTextToSize(`LOT ATTRIBUÉ À : ${entreprise?.nom || '—'} — ${euros(attribution.montant)} HT`, W - 2 * margin - 6) as string[];
+      doc.text(ligne ?? '', margin + 3, finalY + 6.5);
+      bas = finalY + 10;
     }
   });
 
@@ -210,8 +254,8 @@ export async function generateRAO(
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y + 5,
-      head: [['Lot', 'Entreprise retenue', 'Montant HT', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées']],
-      body: retenues.lignes.map(l => [
+      head: [colRetenues.filtrer(['Lot', 'Entreprise retenue', 'Montant HT', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées'])],
+      body: retenues.lignes.map(l => colRetenues.filtrer([
         l.lot,
         l.retenue ?? 'Non attribué',
         montant(l.montant),
@@ -219,11 +263,12 @@ export async function generateRAO(
         l.directe && l.retenue ? 'Directe' : l.rang === null ? '-' : l.rang === 1 ? '1 (moins-disant)' : String(l.rang),
         l.ecartMoinsDisantPct === null ? '-' : `${l.ecartMoinsDisantPct > 0 ? '+' : ''}${String(l.ecartMoinsDisantPct).replace('.', ',')} %`,
         `${l.offres} / ${l.consultees}`,
-      ]),
-      foot: [['Total retenu HT', '', euros(retenues.totalRetenuHT), '', '', '', '']],
+      ])),
+      foot: [colRetenues.filtrer(['Total retenu HT', '', euros(retenues.totalRetenuHT), '', '', '', ''])],
       styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: { 0: { cellWidth: 60 }, 2: { halign: 'right' }, 5: { halign: 'right' } },
+      columnStyles: colRetenues.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 40 : 60 }, 2: MONTANT, 5: MONTANT }),
     });
+    finTableau();
   }
 
   drawAgencyFooters(doc, settings, letterhead);

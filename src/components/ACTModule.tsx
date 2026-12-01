@@ -39,6 +39,7 @@ import { genererPVOuverture } from '../lib/actNegociationExport';
 import MarcheDocumentsPanel, { type OperationMarche } from './act/MarcheDocumentsPanel';
 import MarchesPhase from './act/MarchesPhase';
 import AttributionDirecte from './act/AttributionDirecte';
+import { useMiseEnPageExport } from './act/MiseEnPageExportDialog';
 import { attribuerSansOffre, estAttributionDirecte, retirerAttribution } from '../lib/attributionDirecte';
 import type { ParametresMarche } from '../lib/actMarche';
 import { useConsultationDepot } from '../hooks/useConsultationDepot';
@@ -1079,6 +1080,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     () => offresAuPrixCourant(consultation.offres, consultation.negociations),
     [consultation.offres, consultation.negociations],
   );
+  // Fenêtre de mise en page (vertical ou horizontal, saut de page) commune au RAO et au PV d'ouverture.
+  const { demander: demanderMiseEnPage, dialogue: dialogueMiseEnPage } = useMiseEnPageExport();
   const consultationCourante = useMemo(
     () => ({ ...consultation, offres: offresCourantes, comparatif: comparatifEffectif }),
     [consultation, offresCourantes, comparatifEffectif],
@@ -1088,6 +1091,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
 
   return (
     <div className="space-y-6">
+      {dialogueMiseEnPage}
 
       {/* Stepper */}
       <div className="rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -1775,7 +1779,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                   <div className="flex items-center justify-between gap-3 mt-0.5">
                     <p className="text-[0.6875rem] text-[var(--tblr-muted)]">{entreprisesLot.length} entreprise(s) consultée(s) sur ce lot</p>
                     <button
-                      onClick={() => genererPVOuverture(lots, consultation, projectName, settings ?? {}, lot.id)}
+                      onClick={() => demanderMiseEnPage({
+                        document: 'pv', titre: `PV d'ouverture, lot ${lot.lot_number}`, sautPour: 'chaque lot',
+                        action: m => genererPVOuverture(lots, consultation, projectName, settings ?? {}, lot.id, m),
+                      })}
                       className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-[0.6875rem] font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition"
                     >
                       <IconDownload size={12} /> PV d'ouverture
@@ -2241,7 +2248,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
               <p className="text-[0.6875rem] text-[var(--tblr-muted)]">Le RAO global reprend les entreprises consultées et leurs réponses, les prix de chaque offre par lot et la synthèse des entreprises retenues. Le RAO d'un lot ne porte que sur ce lot.</p>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => generateRAO(lots, consultationCourante, projectName, settings ?? {})}
+              <button onClick={() => demanderMiseEnPage({
+                document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)',
+                action: m => generateRAO(lots, consultationCourante, projectName, settings ?? {}, undefined, m),
+              })}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">
                 <IconDownload size={14} /> RAO Global
               </button>
@@ -2279,7 +2289,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                       </span>
                     )}
                   </h3>
-                  <button onClick={() => generateRAO(lots, consultationCourante, projectName, settings ?? {}, lot.id)}
+                  <button onClick={() => demanderMiseEnPage({
+                    document: 'rao', titre: `Rapport d'analyse des offres, lot ${lot.lot_number}`, sautPour: 'chaque partie',
+                    colonnes: ['ecart', 'conformite', 'notes', 'classement'],
+                    action: m => generateRAO(lots, consultationCourante, projectName, settings ?? {}, lot.id, m),
+                  })}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition">
                     <IconDownload size={13} /> RAO Lot
                   </button>
