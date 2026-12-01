@@ -514,9 +514,9 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/projects/:id/share-comments` | [server/routes/projectShareDocuments.ts:189](../server/routes/projectShareDocuments.ts#L189) |
 | PUT | `/api/projects/:id/share-comments/:commentId` | [server/routes/projectShareDocuments.ts:232](../server/routes/projectShareDocuments.ts#L232) |
 | POST | `/api/projects/:id/share-comments/:commentId/reply` | [server/routes/projectShareDocuments.ts:211](../server/routes/projectShareDocuments.ts#L211) |
-| GET | `/api/projects/:id/share-proposals` | [server/routes/projectShareProposals.ts:287](../server/routes/projectShareProposals.ts#L287) |
-| POST | `/api/projects/:id/share-proposals/:proposalId/approve` | [server/routes/projectShareProposals.ts:363](../server/routes/projectShareProposals.ts#L363) |
-| POST | `/api/projects/:id/share-proposals/:proposalId/reject` | [server/routes/projectShareProposals.ts:437](../server/routes/projectShareProposals.ts#L437) |
+| GET | `/api/projects/:id/share-proposals` | [server/routes/projectShareProposals.ts:291](../server/routes/projectShareProposals.ts#L291) |
+| POST | `/api/projects/:id/share-proposals/:proposalId/approve` | [server/routes/projectShareProposals.ts:367](../server/routes/projectShareProposals.ts#L367) |
+| POST | `/api/projects/:id/share-proposals/:proposalId/reject` | [server/routes/projectShareProposals.ts:441](../server/routes/projectShareProposals.ts#L441) |
 | GET | `/api/projects/:id/shares` | [server/routes/projectShares.ts:151](../server/routes/projectShares.ts#L151) |
 | POST | `/api/projects/:id/shares` | [server/routes/projectShares.ts:175](../server/routes/projectShares.ts#L175) |
 | DELETE | `/api/projects/:id/shares/:shareId` | [server/routes/projectShares.ts:306](../server/routes/projectShares.ts#L306) |
@@ -713,9 +713,9 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/shared/projects/:id/comments` | [server/routes/projectShareDocuments.ts:133](../server/routes/projectShareDocuments.ts#L133) |
 | GET | `/api/shared/projects/:id/documents` | [server/routes/projectShares.ts:395](../server/routes/projectShares.ts#L395) |
 | GET | `/api/shared/projects/:id/documents/:docId/download` | [server/routes/projectShares.ts:410](../server/routes/projectShares.ts#L410) |
-| GET | `/api/shared/projects/:id/proposals` | [server/routes/projectShareProposals.ts:254](../server/routes/projectShareProposals.ts#L254) |
-| POST | `/api/shared/projects/:id/proposals` | [server/routes/projectShareProposals.ts:175](../server/routes/projectShareProposals.ts#L175) |
-| DELETE | `/api/shared/projects/:id/proposals/:proposalId` | [server/routes/projectShareProposals.ts:269](../server/routes/projectShareProposals.ts#L269) |
+| GET | `/api/shared/projects/:id/proposals` | [server/routes/projectShareProposals.ts:258](../server/routes/projectShareProposals.ts#L258) |
+| POST | `/api/shared/projects/:id/proposals` | [server/routes/projectShareProposals.ts:179](../server/routes/projectShareProposals.ts#L179) |
+| DELETE | `/api/shared/projects/:id/proposals/:proposalId` | [server/routes/projectShareProposals.ts:273](../server/routes/projectShareProposals.ts#L273) |
 | GET | `/api/shared/projects/:id/reports` | [server/routes/projectShareChantier.ts:236](../server/routes/projectShareChantier.ts#L236) |
 | PUT | `/api/shared/projects/:id/reports/:reportId` | [server/routes/projectShareChantier.ts:290](../server/routes/projectShareChantier.ts#L290) |
 | GET | `/api/shared/projects/:id/reports/:reportId/notes` | [server/routes/projectShareChantier.ts:258](../server/routes/projectShareChantier.ts#L258) |

@@ -87,8 +87,10 @@ export function SignatureDialog({
  * dans l'onglet, avec ses situations de travaux.
  */
 export function AccordCadrePanel({
-  marche, subsequents, tete, subsequentsGroupe, titulaires, onEditConditions, onSign, onNewSubsequent, onEditSubsequent, onSignSubsequent, onDeleteSubsequent, onPdfSubsequent,
+  marche, subsequents, tete, subsequentsGroupe, titulaires, onEditConditions, onSign, onNewSubsequent, onEditSubsequent, onSignSubsequent, onDeleteSubsequent, onPdfSubsequent, dqePrevu,
 }: {
+  /** Total prévu au DQE sous chaque code de marché subséquent (« Ms1 »), aux prix du bordereau. */
+  dqePrevu?: Array<{ code: string; totalHT: number }>;
   marche: MarcheAC;
   subsequents: MarcheAC[];
   /** Accord-cadre de tête quand `marche` n'est qu'un titulaire de plus : il porte les conditions communes. */
@@ -151,6 +153,20 @@ export function AccordCadrePanel({
               c.miniAtteint === null ? '' : c.miniAtteint ? t('accord_cadre_min_reached') : t('accord_cadre_min_remaining', { amount: formatEuros(c.resteAuMiniHT ?? 0) }),
             ].filter(Boolean).join(' · ')}
           </p>
+          {dqePrevu && dqePrevu.length > 0 && (
+            <div className="text-xs text-[var(--tblr-muted)]">
+              <p>
+                <span className="font-bold">{t('accord_cadre_dqe_planned')}</span>
+                {' : '}
+                {dqePrevu.map((p) => t('accord_cadre_dqe_planned_line', { code: p.code, amount: formatEuros(p.totalHT) })).join(' · ')}
+              </p>
+              {c.resteMaxiHT !== null && dqePrevu.reduce((s, p) => s + p.totalHT, 0) > c.resteMaxiHT + 0.005 && (
+                <p role="status" className="font-bold text-[var(--tblr-warning)]">
+                  {t('accord_cadre_dqe_planned_over', { amount: formatEuros(dqePrevu.reduce((s, p) => s + p.totalHT, 0)) })}
+                </p>
+              )}
+            </div>
+          )}
           {(c.statut === 'proche' || c.statut === 'atteint' || c.statut === 'depasse') && (
             <p role="status" className={c.statut === 'proche' ? 'text-xs font-bold text-[var(--tblr-warning)]' : 'text-xs font-bold text-[var(--tblr-danger)]'}>
               {t(`accord_cadre_status_${c.statut}`)}

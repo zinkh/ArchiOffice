@@ -527,7 +527,8 @@ qu'il n'est pas ajouté à cette liste. Le métré (`metre`) en fait partie.
   n'a ni quantité ni prix, elle n'existe pas dans la vue DPGF (404).
 - **Refusés comme dans l'éditeur** (`blockedEdit`) : un article à sous-articles (il porte la
   somme de ses enfants), ou qui n'est pas un ouvrage ; la quantité SEULE d'un article réparti par bâtiment (`quantitesBatiments`, son métré par bâtiment se propose) ; une quantité seule sur un article qui a un métré (`quantiteDetails`) ; un nombre négatif, non numérique,
-  à plus de 4 décimales ou au-delà de 1e9 (`parseNumberValue`, virgule admise).
+  à plus de 4 décimales (2 pour une quantité, qui s'enregistre arrondie : `arrondirQuantite`, `src/lib/quantites.ts`) ou au-delà de 1e9
+  (`parseNumberValue`, virgule admise).
 - **Article « pour mémoire »** : il PEUT recevoir une quantité, une unité et un prix. La
   quantité et l'unité le laissent « pour mémoire » (montant à 0, comme dans l'éditeur). Un
   prix unitaire supérieur à 0 le CHIFFRE : `applyFieldToNode` retire `pourMemoire` et l'article

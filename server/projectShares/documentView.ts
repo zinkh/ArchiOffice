@@ -15,7 +15,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { recomputeLot } from '../../src/components/pro/treeOps';
-import { appliquerMetre, libelleDetail, MAX_LIGNES_METRE, validerMetre } from '../../src/lib/quantites';
+import { appliquerMetre, arrondirQuantite, libelleDetail, MAX_LIGNES_METRE, validerMetre } from '../../src/lib/quantites';
 import { propagerLiens } from '../../src/lib/quantitesLiees';
 import type { Ligne, QuantiteDetail } from '../../src/types/dpgf';
 
@@ -223,14 +223,15 @@ export const MAX_NUMBER = 1e9;
  * Un nombre saisi par un invité : positif, au plus 4 décimales, virgule française admise, borné.
  * Rend le nombre ou le message d'erreur, jamais un « NaN » enregistré.
  */
-export function parseNumberValue(value: unknown, label: string): { number: number } | { error: string } {
+export function parseNumberValue(value: unknown, label: string, decimales = 4): { number: number } | { error: string } {
   let n: number;
+  const facteur = 10 ** decimales;
   if (typeof value === 'number') {
     n = value;
-    if (Number.isFinite(n) && Math.round(n * 1e4) / 1e4 !== n) return { error: `${label} : 4 décimales au plus.` };
+    if (Number.isFinite(n) && Math.round(n * facteur) / facteur !== n) return { error: `${label} : ${decimales} décimales au plus.` };
   } else if (typeof value === 'string') {
     const text = value.trim().replace(',', '.');
-    if (!/^\d+(\.\d{1,4})?$/.test(text)) return { error: `${label} : un nombre positif est attendu (4 décimales au plus).` };
+    if (!new RegExp(`^\\d+(\\.\\d{1,${decimales}})?$`).test(text)) return { error: `${label} : un nombre positif est attendu (${decimales} décimales au plus).` };
     n = Number(text);
   } else {
     return { error: `${label} : un nombre est attendu.` };
@@ -405,7 +406,8 @@ export function applyFieldToNode(node: Rec, field: string, value: string): { lef
     return { leftPourMemoire };
   }
   if (NUMERIC_FIELDS.includes(field)) {
-    node[field] = Number(value);
+    // Une quantité s'enregistre à deux décimales (la proposition est déjà validée ainsi) ; le prix garde sa précision.
+    node[field] = field === 'quantite' ? arrondirQuantite(Number(value)) : Number(value);
     if (field === 'prixUnitaire' && node.pourMemoire && Number(value) > 0) {
       delete node.pourMemoire;
       leftPourMemoire = true;

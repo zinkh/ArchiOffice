@@ -57,7 +57,7 @@ import DepotsRecusPanel from './act/DepotsRecusPanel';
 import OffresHorsPlateformePanel from './act/OffresHorsPlateformePanel';
 import { getAccessToken } from '../lib/authToken';
 import {
-  ajouterOffresRecues, CATEGORIE_OFFRES_RECUES, marquerOffreRecue, offresRecues, retirerOffreRecue, type OffreFichierRecu, type PieceRecue,
+  ajouterOffresRecues, CATEGORIE_OFFRES_RECUES, marquerOffreRecue, marquerOffresRecues, offresRecues, retirerOffreRecue, type OffreFichierRecu, type PieceRecue,
 } from '../lib/offresRecues';
 import type { ContexteDocumentsRecus } from './pro/OffreImportDialog';
 import DepotSettingsDialog from './act/DepotSettingsDialog';
@@ -1705,6 +1705,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             consultation={consultation as any}
             onChangeConsultation={next => update(next as Consultation)}
             onMarquer={(id, statut) => update(marquerOffreRecue(consultation, id, statut))}
+            onMarquerPlusieurs={(ids, statut) => update(marquerOffresRecues(consultation, ids, statut))}
             onRetirer={id => update(retirerOffreRecue(consultation, id))}
           />
           {/* Document de référence : ses articles et son estimation servent à saisir et comparer les offres poste par poste. */}
