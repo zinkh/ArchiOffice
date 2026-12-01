@@ -14,6 +14,7 @@
 // répartition suit le total de sa source, réparti ou non.
 import { forEachLigne, recomputeLot, type LotLike } from '../components/pro/treeOps';
 import type { Ligne } from '../types/dpgf';
+import { arrondirQuantite } from './quantites';
 
 /** Borne du coefficient, comme `VALEUR_MAX` de `quantites.ts` pour une quantité. */
 export const COEFFICIENT_MAX = 1e6;
@@ -133,7 +134,7 @@ export function candidatsSources(lots: readonly LotLike[], ligneId: string): Can
 /** Les parts d'un suiveur par bâtiment : celles de la source, sur SES bâtiments, multipliées par le coefficient. */
 function partsSuivies(suiveur: Ligne, partsSource: Record<string, number>, coefficient: number): Record<string, number> {
   const parts: Record<string, number> = {};
-  for (const id of Object.keys(suiveur.quantitesBatiments ?? {})) parts[id] = propre((partsSource[id] ?? 0) * coefficient);
+  for (const id of Object.keys(suiveur.quantitesBatiments ?? {})) parts[id] = arrondirQuantite((partsSource[id] ?? 0) * coefficient);
   return parts;
 }
 const sommeDesParts = (parts: Record<string, number>): number => propre(Object.values(parts).reduce((s, v) => s + v, 0));
@@ -147,7 +148,7 @@ const sommeDesParts = (parts: Record<string, number>): number => propre(Object.v
  */
 export function lierPatch(ligne: Ligne, source: Ligne, coefficient = 1): Partial<Ligne> | null {
   if (!Number.isFinite(coefficient) || coefficient <= 0 || coefficient > COEFFICIENT_MAX) return null;
-  let quantite = propre(source.quantite * coefficient);
+  let quantite = arrondirQuantite(source.quantite * coefficient);
   let parts: Record<string, number> | undefined;
   if (parBatiment(ligne)) {
     if (!parBatiment(source)) return null;
@@ -211,7 +212,7 @@ export function propagerLiens<L extends LotLike>(lots: L[]): L[] {
           resultat = { total: sommeDesParts(parts), parts };
         }
       } else {
-        resultat = { total: propre(vs.total * coefficient) };
+        resultat = { total: arrondirQuantite(vs.total * coefficient) };
       }
     }
     enCours.delete(ligne.id);

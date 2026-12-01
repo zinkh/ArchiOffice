@@ -383,8 +383,17 @@ The `/documents` screen is a simple list. It currently mixes two jobs and carrie
 
 ### PRO workshop: round DPGF quantities to two decimals
 
-⏳ Planned. DPGF quantities (*quantités*) should carry two decimals at most. Not started.
+🟡 Partly built. **Decision: round when the value is saved** (« what you see is what you pay »: the stored quantity is the one every total is computed from). `arrondirQuantite` (`src/lib/quantites.ts`, half away from zero, `1,005` gives `1,01`) is the single rounding point, applied to:
 
-- **To decide**: round when the value is saved (the stored quantity changes, totals stay consistent with what is shown), or only round the display and the exports (the exact value is kept for calculations, a line can show `12,35` and total as `12,346 × P.U.`). The first is safer for « what you see is what you pay », the second loses nothing.
-- **To build, whichever is chosen**: the rounding in one place (`src/lib/quantites.ts`, next to `calculerSaisie`), applied to typed values, formulas, linked quantities (`propagerLiens`), pasted columns and imports (`bpuImport.ts`); the displayed quantity in the editor, the PDF, Word and Excel exports; the company quantity column of the ACT (`OffrePostesDialog`, `quantitesEntreprise.ts`), where the comparison with the document quantity must use the same rule or every rounded line would show as a difference.
-- **To check**: existing documents with more than two decimals (what happens on the next save), the totals of a lot before and after, and a test on a line with a quantity like `1,005`.
+- a typed quantity or formula (`quantitePatch`; `formuleCourante` compares the rounded result, so a formula such as `=10/3` stays remembered), the BPU/DQE quantity cell;
+- a take-off (`appliquerMetre`): the lines keep their exact calculation, the quantity is the rounded sum; per building, each part is rounded and the quantity is the sum of the rounded parts;
+- linked quantities (`lierPatch`, `propagerLiens`) and the quantity of one building (`fixerQuantiteBatiment`);
+- a co-contractor's proposal: a quantity is proposed with two decimals at most (refused otherwise), and `applyFieldToNode` rounds on approval. Unit prices are **not** rounded (four decimals at most for a proposal, as before).
+
+Tests: `src/lib/__tests__/quantites.test.ts`, `tests/projectShareProposalsPrices.test.ts`. What remains:
+
+- **Existing documents** are not rewritten: a quantity with more than two decimals (`7,355`) keeps showing as stored (the display keeps up to six decimals, `quantiteFormat.ts`) until the line is edited again. A one-off migration, or a « round all quantities » action, is to decide.
+- **Imports**: a quantity read from a spreadsheet (`bpuImport.ts`, `ajouterLignesAuDocument`) and pasted columns are not rounded yet.
+- **ACT company quantities** (`OffrePostesDialog`, `quantitesEntreprise.ts`) still compare with the document quantity unrounded: round both sides the same way, or every rounded line would show as a difference.
+- **Display**: once all stored quantities have two decimals, the display can drop to two decimals (`DECIMALES_QUANTITE` in `quantiteFormat.ts`).
+- **Not checked in a browser**: the DPGF, CCTP and DQE quantity cells.
