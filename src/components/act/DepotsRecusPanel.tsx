@@ -56,6 +56,8 @@ type Dialogue =
 export default function DepotsRecusPanel({ projectId, depot, lots, contacts, consultation, onChangeConsultation, onImporterActe, onOpenSettings, onSaisirDetail }: Props) {
   const { eligibilite, depots, scelle, deadlineAt, loading, aTraiter } = depot;
   const [ouvert, setOuvert] = useState(true);
+  // Les remises traitées (intégrées, rejetées, retirées) se masquent au fur et à mesure : seul ce qui reste à faire s'affiche.
+  const [afficherTraites, setAfficherTraites] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [occupe, setOccupe] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -104,6 +106,9 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
     return acc;
   }, {})).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
 
+  const nbTraites = depots.filter(d => d.status !== 'recu').length;
+  const lignesVisibles = (lignes: DepotRecu[]) => (afficherTraites ? lignes : lignes.filter(d => d.status === 'recu'));
+
   const resume = (d: DepotRecu) => {
     if (d.scelle) return <span className="inline-flex items-center gap-1.5 italic"><IconLock size={12} /> Pli scellé : contenu masqué</span>;
     if (d.kind === 'saisie' && d.payload) {
@@ -132,7 +137,14 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
             {deadlineAt ? ` Date limite : ${formaterDateHeure(deadlineAt)}.` : ' Aucune date limite fixée.'}
           </p>
         </div>
-        <button type="button" className={BOUTON} onClick={onOpenSettings}><IconSettings size={13} /> Réglages du dépôt</button>
+        <div className="flex flex-wrap items-center gap-2">
+          {nbTraites > 0 && (
+            <button type="button" className={BOUTON} aria-pressed={afficherTraites} onClick={() => setAfficherTraites(v => !v)}>
+              {afficherTraites ? 'Masquer les traités' : `Afficher les ${nbTraites} traités`}
+            </button>
+          )}
+          <button type="button" className={BOUTON} onClick={onOpenSettings}><IconSettings size={13} /> Réglages du dépôt</button>
+        </div>
       </div>
 
       {ouvert && scelle && (
@@ -162,8 +174,13 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
                 ))}
                 <p className="text-sm font-bold" style={{ color: 'var(--tblr-text)' }}>{g.nom}</p>
               </div>
+              {!afficherTraites && lignesVisibles(g.lignes).length === 0 && (
+                <p className="mt-1 flex items-center gap-1.5 text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>
+                  <IconCheck size={12} /> {g.lignes.length} remise{g.lignes.length > 1 ? 's' : ''} traitée{g.lignes.length > 1 ? 's' : ''}
+                </p>
+              )}
               <ul className="mt-2 space-y-2">
-                {g.lignes.map(d => {
+                {lignesVisibles(g.lignes).map(d => {
                   const traitable = d.status === 'recu' && !d.scelle;
                   const tableur = d.file_name ? (DEPOT_TABLEURS as string[]).includes(extensionDe(d.file_name)) : false;
                   const lisible = !!d.file_name && d.kind !== 'saisie';
