@@ -2,7 +2,7 @@
 // BPU/DQE — les deux partagent le même arbre lots > chapitres > articles
 // (lib/bpuImport.ts, généralisé pour ne plus dépendre du seul type BPU), donc
 // la même mécanique de rapprochement s'applique aux deux sans duplication.
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   IconX, IconUpload, IconAlertTriangle, IconCheck, IconArrowRight, IconLoader2,
 } from '@tabler/icons-react';
@@ -75,7 +75,8 @@ export const OffreImportDialog: React.FC<Props> = ({
   const [dateReception, setDateReception] = useState(dateReceptionInitiale ?? new Date().toISOString().slice(0, 10));
   const [resultat, setResultat] = useState<ResultatImport | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [analyse, setAnalyse] = useState(false);
+  // Fichier déjà dans l'application (remise du portail) : l'analyse part seule, on ne redemande pas le bordereau.
+  const [analyse, setAnalyse] = useState(!!fichierInitial);
   const [enregistrement, setEnregistrement] = useState(false);
   const modeDocument = mode === 'document';
 
@@ -161,6 +162,13 @@ export const OffreImportDialog: React.FC<Props> = ({
       setAnalyse(false);
     }
   }, [fichier, doc, modeDocument]);
+
+  const analyseAutoLancee = useRef(false);
+  useEffect(() => {
+    if (!fichierInitial || analyseAutoLancee.current) return;
+    analyseAutoLancee.current = true;
+    void lancerAnalyse();
+  }, [fichierInitial, lancerAnalyse]);
 
   // ── Décompte et total, tels qu'ils seront enregistrés ──────────────────────
   const retenus = useMemo(() => {
@@ -353,7 +361,12 @@ export const OffreImportDialog: React.FC<Props> = ({
         )}
 
         {/* ── Étape 1 : le fichier et son émetteur ────────────────────────── */}
-        {etape === 'fichier' && (
+        {etape === 'fichier' && fichierInitial && analyse && !erreur && (
+          <div className="p-8 flex items-center justify-center gap-2 text-sm text-zinc-600" role="status">
+            <IconLoader2 size={16} className="animate-spin" /> Lecture de {fichierInitial.name}…
+          </div>
+        )}
+        {etape === 'fichier' && !(fichierInitial && analyse && !erreur) && (
           <div className="p-5 space-y-4">
             <div>
               <label className={label}>
