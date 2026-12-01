@@ -1,0 +1,169 @@
+// ── Synthèses du rapport d'analyse des offres (RAO) ──────────────────────────
+// Logique pure : qui a été consulté, qui a répondu, qui est retenu. Le PDF
+// (`actAnalysisExport.ts`) ne fait que mettre ces lignes en page. Tout se déduit
+// de la consultation déjà enregistrée : aucune migration.
+
+export interface EntrepriseRao {
+  id: string;
+  nom: string;
+  lots_ids?: string[];
+  envoyer_dce?: boolean;
+  dce_transmis_le?: string;
+  offre_recue_le?: string;
+  depot_recu_le?: string;
+  ne_repond_pas?: boolean;
+}
+
+export interface OffreRao {
+  lot_id: string;
+  entreprise_id: string;
+  montant_base: number;
+  conforme: boolean;
+  partielle?: boolean;
+}
+
+export interface AttributionRao {
+  lot_id: string;
+  entreprise_id: string;
+  montant: number;
+  directe?: boolean;
+}
+
+export interface LotRao { id: string; lot_number: string; lot_title: string }
+
+export type ReponseEntreprise = 'offre_remise' | 'ne_repond_pas' | 'sans_reponse' | 'dce_non_transmis';
+
+export const REPONSE_LABELS: Record<ReponseEntreprise, string> = {
+  offre_remise: 'Offre remise',
+  ne_repond_pas: 'Ne répond pas',
+  sans_reponse: 'Sans réponse',
+  dce_non_transmis: 'DCE non transmis',
+};
+
+/** AAAA-MM-JJ en JJ/MM/AAAA ; toute autre valeur est rendue telle quelle, vide en tiret. */
+export function dateFr(iso?: string): string {
+  if (!iso) return '-';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
+/** Une entreprise a répondu dès qu'une offre est saisie ou qu'une réception est datée (dépôt compris). */
+export function aRepondu(e: EntrepriseRao, offres: OffreRao[]): boolean {
+  return !!e.offre_recue_le || !!e.depot_recu_le || offres.some(o => o.entreprise_id === e.id);
+}
+
+export function reponseEntreprise(e: EntrepriseRao, offres: OffreRao[]): ReponseEntreprise {
+  if (aRepondu(e, offres)) return 'offre_remise';
+  if (e.ne_repond_pas) return 'ne_repond_pas';
+  return e.dce_transmis_le ? 'sans_reponse' : 'dce_non_transmis';
+}
+
+export interface LigneConsultee {
+  entrepriseId: string;
+  nom: string;
+  lots: string;
+  dceTransmisLe: string;
+  reponse: ReponseEntreprise;
+  /** Lots pour lesquels l'entreprise a remis une offre (numéros de lot). */
+  lotsAvecOffre: string;
+}
+
+export interface SyntheseConsultes {
+  lignes: LigneConsultee[];
+  consultees: number;
+  ayantRepondu: number;
+  sansReponse: number;
+  /** Part des entreprises consultées qui ont répondu, en pourcentage entier ; null sans entreprise. */
+  tauxReponse: number | null;
+}
+
+const numeroLot = (lot: LotRao) => lot.lot_number;
+
+/** Les entreprises consultées, classées par nom, avec leur réponse déduite. */
+export function syntheseConsultes(entreprises: EntrepriseRao[], offres: OffreRao[], lots: LotRao[]): SyntheseConsultes {
+  const lignes = [...entreprises]
+    .sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }))
+    .map((e): LigneConsultee => {
+      const lotsEntreprise = lots.filter(l => e.lots_ids?.includes(l.id));
+      const avecOffre = lots.filter(l => offres.some(o => o.lot_id === l.id && o.entreprise_id === e.id));
+      return {
+        entrepriseId: e.id,
+        nom: e.nom || '-',
+        lots: lotsEntreprise.length ? lotsEntreprise.map(numeroLot).join(', ') : '-',
+        dceTransmisLe: dateFr(e.dce_transmis_le),
+        reponse: reponseEntreprise(e, offres),
+        lotsAvecOffre: avecOffre.length ? avecOffre.map(numeroLot).join(', ') : '-',
+      };
+    });
+  const ayantRepondu = lignes.filter(l => l.reponse === 'offre_remise').length;
+  return {
+    lignes,
+    consultees: lignes.length,
+    ayantRepondu,
+    sansReponse: lignes.length - ayantRepondu,
+    tauxReponse: lignes.length ? Math.round((ayantRepondu / lignes.length) * 100) : null,
+  };
+}
+
+export interface LigneRetenue {
+  lotId: string;
+  lot: string;
+  consultees: number;
+  offres: number;
+  retenue: string | null;
+  montant: number | null;
+  /** Entreprise désignée sans offre saisie (attribution directe). */
+  directe: boolean;
+  /** Moins-disant parmi les offres conformes et complètes. */
+  moinsDisant: { nom: string; montant: number } | null;
+  /** Rang de l'entreprise retenue au prix, parmi les offres conformes et complètes ; null hors classement. */
+  rang: number | null;
+  /** Écart du montant retenu au moins-disant, en pourcentage ; null sans comparaison. */
+  ecartMoinsDisantPct: number | null;
+}
+
+export interface SyntheseRetenues {
+  lignes: LigneRetenue[];
+  lotsAttribues: number;
+  totalLots: number;
+  totalRetenuHT: number;
+}
+
+/** Une ligne par lot : entreprise retenue, montant, et sa place par rapport au moins-disant. */
+export function syntheseRetenues(
+  lots: LotRao[], entreprises: EntrepriseRao[], offres: OffreRao[], attributions: AttributionRao[],
+): SyntheseRetenues {
+  const nom = (id?: string) => entreprises.find(e => e.id === id)?.nom || '-';
+  const lignes = lots.map((lot): LigneRetenue => {
+    const offresLot = offres.filter(o => o.lot_id === lot.id);
+    // Une offre non conforme ou partielle ne fait pas le prix : elle est écartée ou ne couvre pas tout le lot.
+    const classables = offresLot
+      .filter(o => o.conforme !== false && !o.partielle && o.montant_base > 0)
+      .sort((a, b) => a.montant_base - b.montant_base);
+    const meilleure = classables[0];
+    const attribution = attributions.find(a => a.lot_id === lot.id);
+    const position = attribution ? classables.findIndex(o => o.entreprise_id === attribution.entreprise_id) : -1;
+    const ecart = attribution && meilleure && position >= 0
+      ? Math.round(((attribution.montant - meilleure.montant_base) / meilleure.montant_base) * 1000) / 10
+      : null;
+    return {
+      lotId: lot.id,
+      lot: `Lot ${lot.lot_number} : ${lot.lot_title}`,
+      consultees: entreprises.filter(e => e.lots_ids?.includes(lot.id)).length,
+      offres: offresLot.length,
+      retenue: attribution ? nom(attribution.entreprise_id) : null,
+      montant: attribution ? attribution.montant : null,
+      directe: !!attribution && (attribution.directe === true || !offresLot.some(o => o.entreprise_id === attribution.entreprise_id)),
+      moinsDisant: meilleure ? { nom: nom(meilleure.entreprise_id), montant: meilleure.montant_base } : null,
+      rang: position >= 0 ? position + 1 : null,
+      ecartMoinsDisantPct: ecart,
+    };
+  });
+  const attribues = lignes.filter(l => l.retenue !== null);
+  return {
+    lignes,
+    lotsAttribues: attribues.length,
+    totalLots: lots.length,
+    totalRetenuHT: attribues.reduce((s, l) => s + (l.montant ?? 0), 0),
+  };
+}

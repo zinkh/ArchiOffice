@@ -2237,7 +2237,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
           <div className="flex items-center justify-between rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
             <div>
               <p className="text-sm font-bold text-[var(--tblr-text)]">Rapport d'Analyse des Offres (RAO)</p>
-              <p className="text-[0.6875rem] text-[var(--tblr-muted)]">Génère un PDF comparatif pour tous les lots ou par lot</p>
+              <p className="text-[0.6875rem] text-[var(--tblr-muted)]">Le RAO global reprend les entreprises consultées et leurs réponses, les prix de chaque offre par lot et la synthèse des entreprises retenues. Le RAO d'un lot ne porte que sur ce lot.</p>
             </div>
             <div className="flex gap-2">
               <button onClick={() => generateRAO(lots, consultationCourante, projectName, settings ?? {})}

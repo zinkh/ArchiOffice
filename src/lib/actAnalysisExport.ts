@@ -10,6 +10,7 @@ import {
   type Cellule, type Colonne,
 } from './xlsxLetterhead';
 import { LIBELLE_BASE, type BaseQuantites } from './quantitesOffre';
+import { REPONSE_LABELS, syntheseConsultes, syntheseRetenues, type EntrepriseRao } from './actRaoSynthese';
 
 interface OffreExport {
   lot_id: string;
@@ -42,10 +43,11 @@ interface ComparatifArticleExport {
 
 /** Ce que ces exports lisent d'une consultation ; ACTModule en porte davantage. */
 export interface ConsultationExport {
-  entreprises: { id: string; nom: string }[];
+  /** Les champs de suivi (lots, DCE transmis, offre reçue...) alimentent la liste des entreprises consultées du RAO. */
+  entreprises: EntrepriseRao[];
   criteres: { id: string; nom: string; poids: number }[];
   offres: OffreExport[];
-  attributions: { lot_id: string; entreprise_id: string; montant: number }[];
+  attributions: { lot_id: string; entreprise_id: string; montant: number; directe?: boolean }[];
   comparatif?: { lot_id: string; articles: ComparatifArticleExport[] }[];
   /** Base de quantités des montants du comparatif : celle du maître d'œuvre (défaut) ou celles des entreprises. */
   base_quantites?: BaseQuantites;
@@ -54,7 +56,7 @@ export interface ConsultationExport {
 const nomFichier = (s: string) => s.replace(/\s+/g, '_');
 
 const euros = (n?: number) =>
-  n == null ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n).replace(/[  ]/g, ' ');
+  n == null ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n).replace(/[  ]/g, ' ');
 
 // ── RAO (PDF) ─────────────────────────────────────────────────────────────────
 
@@ -86,16 +88,55 @@ export async function generateRAO(
     ? lots.filter(l => l.id === lotId)
     : lots.filter(l => consultation.offres.some(o => o.lot_id === l.id));
 
-  if (lotsToAnalyse.length === 0) {
-    const y = drawAgencyHeader(doc, settings, letterhead);
+  // Le RAO global s'ouvre sur les entreprises consultées et se clôt sur la synthèse des retenues ;
+  // le RAO d'un seul lot reste la fiche de ce lot.
+  const global = !lotId;
+  const avecConsultes = global && consultation.entreprises.length > 0;
+  const avecRetenues = global && lots.length > 0 && (consultation.attributions.length > 0 || lotsToAnalyse.length > 0);
+
+  let pagesOuvertes = 0;
+  const ouvrirPage = (subtitle: string): number => {
+    if (pagesOuvertes++ > 0) doc.addPage();
+    return drawAgencyHeader(doc, settings, { ...letterhead, subtitle });
+  };
+  const titreSection = (texte: string, y: number): number => {
+    doc.setTextColor(...TABLEAU_GRIS.texte);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(texte, margin, y);
+    return y + 5;
+  };
+
+  if (avecConsultes) {
+    const synthese = syntheseConsultes(consultation.entreprises, consultation.offres, lots);
+    const y = titreSection('Entreprises consultées et réponses', ouvrirPage(`${projectName} - Entreprises consultées`));
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    const taux = synthese.tauxReponse === null ? '' : ` (${synthese.tauxReponse} %)`;
+    doc.text(
+      `${synthese.consultees} entreprise${synthese.consultees > 1 ? 's' : ''} consultée${synthese.consultees > 1 ? 's' : ''}, `
+      + `${synthese.ayantRepondu} ayant remis une offre${taux}, ${synthese.sansReponse} sans offre.`,
+      margin, y + 1,
+    );
+    autoTable(doc, {
+      ...tableauGris(margin),
+      startY: y + 5,
+      head: [['Entreprise', 'Lots consultés', 'DCE transmis le', 'Réponse', 'Lots chiffrés']],
+      body: synthese.lignes.map(l => [l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre]),
+      styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
+      columnStyles: { 0: { cellWidth: 70 } },
+    });
+  }
+
+  if (lotsToAnalyse.length === 0 && !avecConsultes) {
+    const y = ouvrirPage(projectName);
     doc.setTextColor(...TABLEAU_GRIS.texte);
     doc.setFontSize(11);
     doc.text('Aucun lot avec des offres à analyser.', W / 2, y + 30, { align: 'center' });
   }
 
-  lotsToAnalyse.forEach((lot, idx) => {
-    if (idx > 0) doc.addPage();
-    const y = drawAgencyHeader(doc, settings, { ...letterhead, subtitle: `${projectName} — Lot ${lot.lot_number} : ${lot.lot_title}` });
+  lotsToAnalyse.forEach(lot => {
+    const y = ouvrirPage(`${projectName} - Lot ${lot.lot_number} : ${lot.lot_title}`);
 
     const offresLot = consultation.offres.filter(o => o.lot_id === lot.id);
     if (offresLot.length === 0) {
@@ -158,6 +199,32 @@ export async function generateRAO(
       doc.text(`LOT ATTRIBUÉ À : ${entreprise?.nom || '—'} — ${euros(attribution.montant)} HT`, margin + 3, finalY + 6.5);
     }
   });
+
+  if (avecRetenues) {
+    const retenues = syntheseRetenues(lots, consultation.entreprises, consultation.offres, consultation.attributions);
+    const y = titreSection('Synthèse des entreprises retenues', ouvrirPage(`${projectName} - Synthèse des retenues`));
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(`${retenues.lotsAttribues} lot${retenues.lotsAttribues > 1 ? 's' : ''} attribué${retenues.lotsAttribues > 1 ? 's' : ''} sur ${retenues.totalLots}.`, margin, y + 1);
+    const montant = (n: number | null) => (n == null ? '-' : euros(n));
+    autoTable(doc, {
+      ...tableauGris(margin),
+      startY: y + 5,
+      head: [['Lot', 'Entreprise retenue', 'Montant HT', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées']],
+      body: retenues.lignes.map(l => [
+        l.lot,
+        l.retenue ?? 'Non attribué',
+        montant(l.montant),
+        l.moinsDisant ? `${l.moinsDisant.nom}\n${euros(l.moinsDisant.montant)}` : '-',
+        l.directe && l.retenue ? 'Directe' : l.rang === null ? '-' : l.rang === 1 ? '1 (moins-disant)' : String(l.rang),
+        l.ecartMoinsDisantPct === null ? '-' : `${l.ecartMoinsDisantPct > 0 ? '+' : ''}${String(l.ecartMoinsDisantPct).replace('.', ',')} %`,
+        `${l.offres} / ${l.consultees}`,
+      ]),
+      foot: [['Total retenu HT', '', euros(retenues.totalRetenuHT), '', '', '', '']],
+      styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
+      columnStyles: { 0: { cellWidth: 60 }, 2: { halign: 'right' }, 5: { halign: 'right' } },
+    });
+  }
 
   drawAgencyFooters(doc, settings, letterhead);
   doc.save(`RAO_${nomFichier(projectName)}_${lotId ? `Lot${lotId}` : 'Global'}.pdf`);
