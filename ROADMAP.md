@@ -369,3 +369,22 @@ The `/documents` screen is a simple list. It currently mixes two jobs and carrie
   - **Font**: `installerLiberationSans` and `textePdf` are called only by the CCTP. To build: use them in the other jsPDF exports, including the `autoTable` cells (set `styles.font`), after checking page counts since the DPGF is dense. Word and Excel already render these symbols through the reader's fonts.
   - **Lead contractor's legal mentions**: a co-contractor's contact record has a SIRET but no VAT number or architects' board number, so those two are not printed in the lead contractor's footer. To decide: add the fields to the contact record, or leave the line as it is.
 - **Not checked in a browser or on a real PDF**: the cover page with a lead contractor, the footer on pages 2 and after, and a CCTP line containing `≤`.
+
+### ACT: received offers, what comes after the document preview
+
+🟡 Partly built. Every received document opens in an in-app preview (`ApercuDocumentDialog`, logic in `src/lib/apercuDocument.ts`) from the portal deposits panel, from « Offres reçues hors plateforme » and from the GED (detail panel, versions, space bar on a row). PDF and images are shown by the browser, spreadsheets as a table, Word and OpenDocument as plain text (25 MB, 300 rows and 30 columns at most). Processed deposits and processed off-platform documents can be hidden (« Afficher les N traités »). What remains:
+
+- **One summary row and one primary action per company** in « Dépôts des entreprises »: today each deposit is a card with five buttons, which gets long when a company sent several versions. To build: a collapsed row per company (name, number of pieces to process, the next action), details on demand.
+- **Mark administrative attachments as processed in one go**: a company's insurance certificate, KBIS or tax certificate need no integration, only a tick. To build: a multi-select on the pieces of a company and a « Marquer comme traité » for the selection (`depot.marquer` per piece, one reload at the end).
+- **Filter bar**: « À traiter », « Hors délai », per lot, per company. State kept in the page, not in the data.
+- **Fold older versions of the same document**: a company that resent its bordereau seven times shows v1 to v7. To build: keep the latest version visible per (company, lot, kind) and fold the others under « N versions précédentes ». The fold must not hide a piece that is still « à traiter ».
+- **Preview limits to decide**: no preview for DWG, ZIP, old `.doc` and `.xls`; Word is text only, without layout or pictures; a spreadsheet shows its first sheet rows as text, not formulas. To decide whether a server-side PDF conversion is worth it.
+- **Not checked in a browser**: the preview window on the three screens, arrow-key browsing, the import of a bordereau opened from the preview, and the GED space-bar shortcut.
+
+### PRO workshop: round DPGF quantities to two decimals
+
+⏳ Planned. DPGF quantities (*quantités*) should carry two decimals at most. Not started.
+
+- **To decide**: round when the value is saved (the stored quantity changes, totals stay consistent with what is shown), or only round the display and the exports (the exact value is kept for calculations, a line can show `12,35` and total as `12,346 × P.U.`). The first is safer for « what you see is what you pay », the second loses nothing.
+- **To build, whichever is chosen**: the rounding in one place (`src/lib/quantites.ts`, next to `calculerSaisie`), applied to typed values, formulas, linked quantities (`propagerLiens`), pasted columns and imports (`bpuImport.ts`); the displayed quantity in the editor, the PDF, Word and Excel exports; the company quantity column of the ACT (`OffrePostesDialog`, `quantitesEntreprise.ts`), where the comparison with the document quantity must use the same rule or every rounded line would show as a difference.
+- **To check**: existing documents with more than two decimals (what happens on the next save), the totals of a lot before and after, and a test on a line with a quantity like `1,005`.

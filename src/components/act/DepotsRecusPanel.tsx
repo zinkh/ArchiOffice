@@ -5,10 +5,11 @@
 // formulaire), fichier (montants probables en suggestion) ou simple ouverture.
 import { useState } from 'react';
 import {
-  IconAlertTriangle, IconCheck, IconChevronDown, IconDownload, IconEdit, IconFileText, IconLoader2, IconLock, IconSettings,
+  IconAlertTriangle, IconCheck, IconChevronDown, IconDownload, IconEdit, IconEye, IconFileText, IconLoader2, IconLock, IconSettings,
   IconSparkles, IconTableImport, IconUpload, IconX,
 } from '@tabler/icons-react';
 import { cn } from '../../lib/utils';
+import ApercuDocumentDialog, { octetsDepuisUrl } from '../ApercuDocumentDialog';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
 import type { DepotRecu, useConsultationDepot } from '../../hooks/useConsultationDepot';
 import {
@@ -59,6 +60,8 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
   // Les remises traitées (intégrées, rejetées, retirées) se masquent au fur et à mesure : seul ce qui reste à faire s'affiche.
   const [afficherTraites, setAfficherTraites] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
+  // Aperçu d'une pièce (identifiant de la remise) : on peut y passer d'une pièce à l'autre et la traiter sur place.
+  const [apercuId, setApercuId] = useState<string | null>(null);
   const [occupe, setOccupe] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const { confirm, dialog: dialogueConfirmation } = useConfirmDialog();
@@ -88,13 +91,14 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
     payload: d.payload!, entreprise_nom: d.entreprise_nom,
   });
 
+  const confirmerRejet = (d: DepotRecu) => confirm({
+    title: `Rejeter la remise de ${d.entreprise_nom} ?`,
+    message: 'Elle ne sera plus proposée à l’intégration. Le fichier reste sur l’espace de stockage du cabinet.',
+    confirmLabel: 'Rejeter', cancelLabel: 'Annuler', tone: 'danger',
+  });
+
   const rejeter = (d: DepotRecu) => geste(d.id, async () => {
-    const ok = await confirm({
-      title: `Rejeter la remise de ${d.entreprise_nom} ?`,
-      message: 'Elle ne sera plus proposée à l’intégration. Le fichier reste sur l’espace de stockage du cabinet.',
-      confirmLabel: 'Rejeter', cancelLabel: 'Annuler', tone: 'danger',
-    });
-    if (ok) await depot.marquer(d.id, 'rejeter');
+    if (await confirmerRejet(d)) await depot.marquer(d.id, 'rejeter');
   });
 
   const preparerFichier = (d: DepotRecu, type: 'bordereau' | 'acte') => geste(d.id, async () => {
@@ -108,6 +112,63 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
 
   const nbTraites = depots.filter(d => d.status !== 'recu').length;
   const lignesVisibles = (lignes: DepotRecu[]) => (afficherTraites ? lignes : lignes.filter(d => d.status === 'recu'));
+
+  // Aperçu : les pièces qui peuvent s'ouvrir, dans l'ordre de l'écran (entreprise par entreprise). Un pli scellé
+  // n'a ni nom ni contenu pour le cabinet, et une saisie en ligne a déjà son propre aperçu d'intégration.
+  const apercuPossible = (d: DepotRecu) => !!d.file_name && d.kind !== 'saisie' && !d.scelle;
+  const piecesApercu = groupes.flatMap(g => lignesVisibles(g.lignes).filter(apercuPossible));
+  const depotApercu = apercuId ? depots.find(d => d.id === apercuId) ?? null : null;
+  const rangApercu = depotApercu ? piecesApercu.findIndex(p => p.id === depotApercu.id) : -1;
+
+  /** La pièce à montrer après avoir traité celle-ci : la suivante, à défaut la précédente. */
+  const voisinDe = (id: string) => {
+    const i = piecesApercu.findIndex(p => p.id === id);
+    return (piecesApercu[i + 1] ?? piecesApercu[i - 1])?.id ?? null;
+  };
+
+  const traiterDepuisApercu = async (d: DepotRecu, gesteType: 'integrer' | 'rejeter') => {
+    if (gesteType === 'rejeter' && !(await confirmerRejet(d))) return;
+    const voisin = voisinDe(d.id);
+    setOccupe(d.id); setErreur(null);
+    try { await depot.marquer(d.id, gesteType); setApercuId(voisin); }
+    catch (e: any) { setErreur(e?.message || 'Le geste a échoué.'); }
+    finally { setOccupe(null); }
+  };
+
+  /** Ferme l'aperçu puis ouvre l'import voulu : deux fenêtres ne se superposent pas. */
+  const depuisApercu = (action: () => void) => { setApercuId(null); action(); };
+
+  const actionsApercu = (d: DepotRecu) => {
+    if (d.status !== 'recu') return <span className="text-[0.6875rem] mr-auto" style={{ color: 'var(--tblr-muted)' }}>{DEPOT_STATUT_LABELS[d.status]}</span>;
+    const tableur = d.file_name ? (DEPOT_TABLEURS as string[]).includes(extensionDe(d.file_name)) : false;
+    return (
+      <>
+        {d.kind === 'bordereau' && tableur && (
+          <button type="button" className={BOUTON_PRIMAIRE} disabled={occupe === d.id} onClick={() => depuisApercu(() => void preparerFichier(d, 'bordereau'))}>
+            <IconTableImport size={12} /> Importer le bordereau
+          </button>
+        )}
+        {d.kind === 'acte' && (
+          <button type="button" className={BOUTON_PRIMAIRE} disabled={occupe === d.id} onClick={() => depuisApercu(() => void preparerFichier(d, 'acte'))}>
+            <IconFileText size={12} /> Lire l’acte d’engagement
+          </button>
+        )}
+        {d.kind !== 'bordereau' && (
+          <button type="button" className={BOUTON} onClick={() => depuisApercu(() => setDialogue({ type: 'analyse', depot: d }))}>
+            <IconSparkles size={12} /> Lire les montants
+          </button>
+        )}
+        {d.kind === 'fichier' && (
+          <button type="button" className={BOUTON} disabled={occupe === d.id} onClick={() => void traiterDepuisApercu(d, 'integrer')}>
+            <IconCheck size={12} /> Marquer comme traité
+          </button>
+        )}
+        <button type="button" className={BOUTON} disabled={occupe === d.id} onClick={() => void traiterDepuisApercu(d, 'rejeter')}>
+          <IconX size={12} /> Rejeter
+        </button>
+      </>
+    );
+  };
 
   const resume = (d: DepotRecu) => {
     if (d.scelle) return <span className="inline-flex items-center gap-1.5 italic"><IconLock size={12} /> Pli scellé : contenu masqué</span>;
@@ -213,6 +274,11 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
                               {occupe === d.id ? <IconLoader2 size={12} className="animate-spin" /> : <IconFileText size={12} />} Lire l’acte d’engagement
                             </button>
                           )}
+                          {lisible && apercuPossible(d) && (
+                            <button type="button" className={BOUTON} onClick={() => setApercuId(d.id)} title="Voir le contenu du fichier sans le télécharger">
+                              <IconEye size={12} /> Aperçu
+                            </button>
+                          )}
                           {lisible && (
                             <button type="button" className={BOUTON} disabled={occupe === d.id} onClick={() => geste(d.id, () => depot.ouvrir(d.id))}>
                               <IconDownload size={12} /> Ouvrir
@@ -234,7 +300,8 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
                         </div>
                       )}
                       {d.status !== 'recu' && !d.scelle && lisible && (
-                        <div className="mt-2">
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {apercuPossible(d) && <button type="button" className={BOUTON} onClick={() => setApercuId(d.id)}><IconEye size={12} /> Aperçu</button>}
                           <button type="button" className={BOUTON} disabled={occupe === d.id} onClick={() => geste(d.id, () => depot.ouvrir(d.id))}><IconDownload size={12} /> Ouvrir</button>
                         </div>
                       )}
@@ -290,6 +357,23 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
             await depot.marquer(dialogue.depot.id, 'integrer');
             setDialogue(null);
           }}
+        />
+      )}
+      {depotApercu && apercuPossible(depotApercu) && (
+        <ApercuDocumentDialog
+          key={depotApercu.id}
+          nom={depotApercu.file_name || 'document'} mime={depotApercu.mime_type}
+          titre={depotApercu.entreprise_nom}
+          sousTitre={`${DEPOT_KIND_LABELS[depotApercu.kind]} · ${libelleLot(lots, depotApercu.lot_id)} · v${depotApercu.version}${depotApercu.hors_delai ? ' · hors délai' : ''}`}
+          charger={async () => octetsDepuisUrl(await depot.urlFichier(depotApercu.id))}
+          onOuvrir={() => void geste(depotApercu.id, () => depot.ouvrir(depotApercu.id))}
+          onClose={() => setApercuId(null)}
+          actions={actionsApercu(depotApercu)}
+          navigation={rangApercu >= 0 ? {
+            position: `${rangApercu + 1} / ${piecesApercu.length}`,
+            precedent: rangApercu > 0 ? () => setApercuId(piecesApercu[rangApercu - 1].id) : undefined,
+            suivant: rangApercu < piecesApercu.length - 1 ? () => setApercuId(piecesApercu[rangApercu + 1].id) : undefined,
+          } : undefined}
         />
       )}
       {dialogueConfirmation}

@@ -114,6 +114,6 @@ export function useConsultationDepot(projectId: string) {
 
   return {
     eligibilite, depots: donnees.depots, scelle: donnees.scelle, deadlineAt: donnees.deadline_at,
-    loading, reload, depotRecuLe, aTraiter, ouvrir, telecharger, marquer,
+    loading, reload, depotRecuLe, aTraiter, urlFichier, ouvrir, telecharger, marquer,
   };
 }

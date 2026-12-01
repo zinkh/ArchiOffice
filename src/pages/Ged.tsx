@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   IconStar, IconStarFilled, IconSearch, IconUpload, IconFolder, IconFolderOpen, IconClock, IconInbox,
   IconLayoutList, IconLayoutGrid, IconTable, IconExternalLink, IconChevronRight, IconChevronDown, IconX, IconFile,
-  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend,
+  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconEye,
 } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 import { useDragToZone } from '../hooks/useDragToZone';
@@ -20,6 +20,8 @@ import { WindowsDrivePreview } from '../components/WindowsDrivePreview';
 import { DriveDocumentActions } from '../components/DriveDocumentActions';
 import { useDriveDocumentStatuses } from '../hooks/useDriveDocumentStatuses';
 import { DiffusionDialog } from '../components/documents/DiffusionDialog';
+import ApercuDocumentDialog, { octetsDepuisUrl } from '../components/ApercuDocumentDialog';
+import { typeApercu } from '../lib/apercuDocument';
 import { ContactRecipientPicker } from '../components/ContactRecipientPicker';
 import type { Document, DocumentVersion, Project } from '../types';
 import {
@@ -211,6 +213,8 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set(projectId ? [projectId] : []));
   const [versions, setVersions] = useState<DocumentVersion[] | null>(null);
   const [diffusionDoc, setDiffusionDoc] = useState<Document | null>(null);
+  // Aperçu d'un document (ou d'une de ses versions antérieures : `versionLabel`) sans quitter la GED.
+  const [apercu, setApercu] = useState<{ nom: string; fileUrl: string; docId: string; versionLabel?: string } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [folders, setFolders] = useState<DocFolder[]>([]);
@@ -812,7 +816,12 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                 <tbody>
                   {visible.map(d => (
                     <tr key={d.id} tabIndex={0} aria-selected={d.id === selectedId} onClick={() => setSelectedId(d.id)} {...itemProps(d.id, 'doc')}
-                      onKeyDown={e => { if (e.key === 'Enter') setSelectedId(d.id); }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') setSelectedId(d.id);
+                        // Barre d'espace : coup d'œil sur le document, comme dans un explorateur de fichiers.
+                        const complet = docs.find(x => x.id === d.id);
+                        if (e.key === ' ' && complet && typeApercu(d.name) !== 'inconnu') { e.preventDefault(); setSelectedId(d.id); setApercu({ nom: complet.name, fileUrl: complet.file_url, docId: d.id }); }
+                      }}
                       className="cursor-pointer hover:bg-[var(--tblr-surface-2)]"
                       style={{ borderBottom: '1px solid var(--tblr-border)', opacity: drag?.id === d.id ? 0.4 : 1, ...(d.id === selectedId ? { background: 'var(--tblr-primary-lt)' } : {}) }}>
                       <td className="px-3 py-2"><span className="flex items-center gap-2.5 font-semibold min-w-0">
@@ -917,7 +926,10 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                     : <ul className="space-y-2 text-sm">{[...versions].sort((a, b) => b.version - a.version).map(v => (
                       <li key={v.id} className="flex items-center justify-between gap-2">
                         <span>Version {v.version}{v.version === selected.version ? ' (courante)' : ''}<br /><span className="text-xs" style={muted}>{v.uploaded_by} · {fmtDate(v.uploaded_at)}</span></span>
-                        <button type="button" className="text-xs underline" onClick={() => void openSignedUrl(v.file_url)}>Ouvrir</button>
+                        <span className="flex items-center gap-3">
+                          <button type="button" className="text-xs underline" onClick={() => setApercu({ nom: selected.name, fileUrl: v.file_url, docId: selected.id, versionLabel: `version ${v.version}` })}>Aperçu</button>
+                          <button type="button" className="text-xs underline" onClick={() => void openSignedUrl(v.file_url)}>Ouvrir</button>
+                        </span>
                       </li>))}</ul>
               )}
               {tab === 'activity' && (
@@ -929,6 +941,11 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
               )}
 
               <div className="flex flex-col gap-2 pt-1">
+                {typeApercu(selected.name) !== 'inconnu' && (
+                  <button type="button" onClick={() => setApercu({ nom: selected.name, fileUrl: selected.file_url, docId: selected.id })} className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold min-h-9" style={{ ...controlStyle }}>
+                    <IconEye size={16} aria-hidden="true" />Aperçu
+                  </button>
+                )}
                 <button type="button" onClick={() => void openSignedUrl(selected.file_url)} className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold min-h-9" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
                   <IconExternalLink size={16} aria-hidden="true" />Ouvrir le document
                 </button>
@@ -943,6 +960,24 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
         </aside>
 
         {diffusionDoc && <DiffusionDialog doc={diffusionDoc} onClose={() => setDiffusionDoc(null)} />}
+        {apercu && (() => {
+          // Flèches : le document précédent / suivant de la liste affichée (ceux qu'on sait montrer), pour feuilleter.
+          const feuilletables = visible.flatMap(v => docs.find(d => d.id === v.id) ?? []).filter(d => typeApercu(d.name) !== 'inconnu');
+          const rang = apercu.versionLabel ? -1 : feuilletables.findIndex(d => d.id === apercu.docId);
+          const aller = (d: Document | undefined) => d ? () => { setSelectedId(d.id); setApercu({ nom: d.name, fileUrl: d.file_url, docId: d.id }); } : undefined;
+          const doc = docs.find(d => d.id === apercu.docId);
+          return (
+            <ApercuDocumentDialog
+              key={`${apercu.docId}:${apercu.fileUrl}`}
+              nom={apercu.nom} titre={apercu.nom}
+              sousTitre={[apercu.versionLabel, doc ? `v${doc.version}` : null].filter(Boolean).join(' · ') || undefined}
+              charger={async () => octetsDepuisUrl(await resolveSignedUrl(apercu.fileUrl))}
+              onOuvrir={() => void openSignedUrl(apercu.fileUrl)}
+              onClose={() => setApercu(null)}
+              navigation={rang >= 0 ? { position: `${rang + 1} / ${feuilletables.length}`, precedent: aller(feuilletables[rang - 1]), suivant: aller(feuilletables[rang + 1]) } : undefined}
+            />
+          );
+        })()}
       </div>
     </div>
   );
