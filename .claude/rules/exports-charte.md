@@ -44,6 +44,11 @@ admise que pour une donnée qui en a besoin (statut d'une réserve, retard).
   (`groupByLot`, `src/lib/actExport.ts`), plus par corps d'état. Une entreprise sur
   plusieurs lots apparaît sous chacun, une entreprise sans lot sous « Sans lot assigné ».
   Le rapport d'analyse des offres et le comparatif sont dans `src/lib/actAnalysisExport.ts`.
+  **RAO global** (`generateRAO` sans lot) : page « Entreprises consultées et réponses » (toutes les entreprises, lots
+  consultés, DCE transmis, réponse déduite, lots chiffrés), une page de prix par lot (déjà existante), puis page
+  « Synthèse des entreprises retenues » (retenue, montant, moins-disant, rang, écart, offres / consultées, total
+  retenu). Logique pure testée dans `src/lib/actRaoSynthese.ts` (`actRaoSynthese.test.ts`), aucune migration ; une
+  offre non conforme ou partielle ne fait jamais le moins-disant. Le RAO d'un lot reste la seule fiche de ce lot.
 - **BPU/DQE** (`bpuExport.ts`) : le classeur est aussi un format d'aller-retour que
   `bpuImport.ts` relit. L'en-tête du cabinet y est donc libre (l'import repère la
   ligne d'entête de colonnes, `detectHeader`, pas un numéro de ligne), mais les
