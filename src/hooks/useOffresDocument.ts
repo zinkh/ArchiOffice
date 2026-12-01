@@ -27,6 +27,8 @@ export interface SaisieLot {
   /** Quantités de l'entreprise sur ce lot (article -> quantité ; absent : même que le document) et articles acceptés. Omis : non touchées. */
   quantites?: Record<string, number | undefined>;
   acceptees?: ReadonlySet<string>;
+  /** Totaux de ligne écrits par l'entreprise (article -> total). Omis : non touchés. */
+  totauxSaisis?: Record<string, number | undefined>;
 }
 
 export function useOffresDocument(projectId: string, cible: CibleDocument) {
@@ -49,20 +51,26 @@ export function useOffresDocument(projectId: string, cible: CibleDocument) {
   const recharger = useCallback(async () => {
     setChargement(true);
     try {
+      // Une lecture qui échoue (droits, réseau) est rapportée à l'écran au lieu d'être prise pour « aucun document ».
+      let echec: string | null = null;
+      const lire = <T,>(url: string, defaut: T): Promise<T> => apiFetch<T>(url).catch((e: any) => {
+        echec = e?.message || 'lecture impossible';
+        return defaut;
+      });
       if (cible === 'dpgf') {
         const [doc, liste] = await Promise.all([
-          apiFetch<DocumentAvecArticles>(base).catch(() => null),
-          apiFetch<OffreDocument[]>(`${base}/offres`).catch(() => [] as OffreDocument[]),
+          lire<DocumentAvecArticles | null>(base, null),
+          lire<OffreDocument[]>(`${base}/offres`, []),
         ]);
         setDocument(doc?.lots?.length ? doc : null);
         setOffres(liste ?? []);
       } else {
-        const ligne = await apiFetch<{ id?: string; document?: any; offres?: OffreDocument[] } | null>(base).catch(() => null);
+        const ligne = await lire<{ id?: string; document?: any; offres?: OffreDocument[] } | null>(base, null);
         const d = ligne?.document;
         setDocument(d?.lots?.length ? { id: ligne?.id ?? '', version: '', totalHT: 0, ...d } : null);
         setOffres(ligne?.offres ?? []);
       }
-      setErreur(null);
+      setErreur(echec as string | null);
     } catch (e: any) {
       setErreur(e?.message || 'Les offres n’ont pas pu être lues.');
     } finally {
@@ -70,6 +78,9 @@ export function useOffresDocument(projectId: string, cible: CibleDocument) {
     }
   }, [base, cible, setOffres]);
 
+  // Changer de document de référence (DPGF <-> bordereau) ne doit jamais laisser le document ni les offres de
+  // l'autre : une saisie écrite avec l'ancien document partirait vers les routes du nouveau (404 « pas de BPU »).
+  useEffect(() => { setDocument(null); setOffres([]); }, [base, setOffres]);
   useEffect(() => { void recharger(); }, [recharger]);
 
   const enchainer = useCallback(<T,>(travail: () => Promise<T>): Promise<T> => {
@@ -101,7 +112,7 @@ export function useOffresDocument(projectId: string, cible: CibleDocument) {
   const ecrireSaisie = useCallback((saisie: SaisieLot) => enchainer(async () => {
     const miseAJour = repartirSaisie(
       offresRef.current, saisie.entreprise.id, saisie.lotId, saisie.idsLot, saisie.prix, saisie.postesAjoutes,
-      saisie.quantites, saisie.acceptees,
+      saisie.quantites, saisie.acceptees, saisie.totauxSaisis,
     );
     let courant = offresRef.current;
     for (const m of miseAJour) {
@@ -110,6 +121,7 @@ export function useOffresDocument(projectId: string, cible: CibleDocument) {
           method: 'PUT', body: JSON.stringify({
             prix: m.prix, postesAjoutes: m.postesAjoutes,
             ...(m.quantites ? { quantites: m.quantites, quantitesAcceptees: m.quantitesAcceptees ?? [] } : {}),
+            ...(m.totauxSaisis ? { totauxSaisis: m.totauxSaisis } : {}),
           }),
         });
         courant = courant.map(o => (o.id === m.id ? { ...o, ...saved } : o));
@@ -124,6 +136,7 @@ export function useOffresDocument(projectId: string, cible: CibleDocument) {
               documentVersion: document?.version ?? '', prix: m.prix, anomalies: [],
               postesAjoutes: m.postesAjoutes, statut: 'validee',
               ...(m.quantites ? { quantites: m.quantites, quantitesAcceptees: m.quantitesAcceptees ?? [] } : {}),
+              ...(m.totauxSaisis ? { totauxSaisis: m.totauxSaisis } : {}),
             },
           }),
         });

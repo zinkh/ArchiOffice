@@ -7,6 +7,7 @@ import {
   IconDownload, IconMessageDots, IconMail, IconAlertTriangle,
   IconClipboardList, IconCurrencyEuro, IconPercentage, IconStar,
   IconX, IconEdit, IconEye, IconSend, IconCircleCheck, IconSearch, IconArrowsExchange, IconAdjustments, IconGavel,
+  IconChevronDown,
 } from '@tabler/icons-react';
 import { apiFetch, fetchJson } from '../lib/api';
 import { cn } from '../lib/utils';
@@ -51,6 +52,7 @@ import {
   ecartsQuantites, quantitesAcceptees, quantitesEntreprise, totalLotQuantites, type BaseQuantites,
 } from '../lib/quantitesEntreprise';
 import { quantitesApresReponses, type LotQuantitesAConfirmer, type ReponseQuantite } from '../lib/quantitesConfirmation';
+import { totauxSaisisEntreprise } from '../lib/quantitesOffre';
 import DepotsRecusPanel from './act/DepotsRecusPanel';
 import OffresHorsPlateformePanel from './act/OffresHorsPlateformePanel';
 import { getAccessToken } from '../lib/authToken';
@@ -467,6 +469,13 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const [repondreId, setRepondreId] = useState<string | null>(null);
 
   // Lignes « options / variantes » dépliées dans la collecte (clé lot:entreprise).
+  // Blocs « par lot » de la collecte repliés (les lots sont dépliés par défaut).
+  const [lotsReplies, setLotsReplies] = useState<Set<string>>(new Set());
+  const basculerLot = (lotId: string) => setLotsReplies(prev => {
+    const n = new Set(prev);
+    if (n.has(lotId)) n.delete(lotId); else n.add(lotId);
+    return n;
+  });
   const [lignesOuvertes, setLignesOuvertes] = useState<Set<string>>(new Set());
   const basculerLignes = (cle: string) => setLignesOuvertes(prev => {
     const n = new Set(prev);
@@ -767,6 +776,23 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const docs = useOffresDocument(projectId, cibleDocument);
   const lotsDocument = useMemo<LotDocument[]>(() => docs.document?.lots ?? [], [docs.document]);
   const libelleDocument = cibleDocument === 'dpgf' ? 'DPGF' : 'bordereau';
+  const autreCible: CibleDocument = cibleDocument === 'dpgf' ? 'bpu' : 'dpgf';
+  const libelleAutre = autreCible === 'dpgf' ? 'DPGF' : 'bordereau';
+  // L'autre document existe-t-il pour cette affaire ? (null : inconnu). Sans lui, on ne propose pas d'y basculer.
+  const [autreExiste, setAutreExiste] = useState<boolean | null>(null);
+  useEffect(() => {
+    let annule = false;
+    setAutreExiste(null);
+    apiFetch<any>(`/api/projects/${projectId}/${autreCible}`)
+      .then(r => { if (!annule) setAutreExiste(!!(autreCible === 'dpgf' ? r?.lots?.length : r?.document?.lots?.length)); })
+      .catch(() => { if (!annule) setAutreExiste(null); });
+    return () => { annule = true; };
+  }, [projectId, autreCible]);
+  // Pourquoi la saisie poste par poste est indisponible : le réglage est partagé par toute l'équipe, donc le dire clairement.
+  const problemeDocument: string | null = docs.chargement ? null
+    : docs.erreur ? `Le ${libelleDocument} de référence n’a pas pu être lu (${docs.erreur}). Vérifiez vos droits d’accès à cette affaire.`
+      : !docs.document ? `Le document de référence de la consultation est le ${libelleDocument}, mais cette affaire n’a pas de ${libelleDocument} renseigné (onglet PRO), ou il ne contient aucun lot.`
+        : null;
   const [saisieOuverte, setSaisieOuverte] = useState<{ lotId: string; entreprise: EntrepriseConsultee } | null>(null);
   const [importOuvert, setImportOuvert] = useState<{ entreprise?: EntrepriseConsultee } | null>(null);
 
@@ -847,10 +873,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     lotId: string, entreprise: EntrepriseConsultee, lotDoc: LotDocument,
     prix: Parameters<typeof docs.ecrireSaisie>[0]['prix'], ajouts: Parameters<typeof docs.ecrireSaisie>[0]['postesAjoutes'],
     quantites?: Parameters<typeof docs.ecrireSaisie>[0]['quantites'], acceptees?: Parameters<typeof docs.ecrireSaisie>[0]['acceptees'],
+    totauxSaisis?: Parameters<typeof docs.ecrireSaisie>[0]['totauxSaisis'],
   ) => {
     const idsLot = chapitresDuLot(lotDoc).flatMap(c => c.lignes.map(l => l.id));
     const suivantes = await docs.ecrireSaisie({
-      entreprise: { id: entreprise.id, nom: entreprise.nom }, lotId: lotDoc.id, idsLot, prix, postesAjoutes: ajouts, quantites, acceptees,
+      entreprise: { id: entreprise.id, nom: entreprise.nom }, lotId: lotDoc.id, idsLot, prix, postesAjoutes: ajouts, quantites, acceptees, totauxSaisis,
     });
     patchOffre(lotId, entreprise.id, { mode_saisie: 'postes', ...montantsAvecRemise(totalPostesLot(lotId, entreprise.id, suivantes), remiseDe(lotId, entreprise.id)) });
   };
@@ -1664,6 +1691,12 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             onChangeConsultation={next => update(next as Consultation)}
             onImporterActe={res => update({ ...consultation, entreprises: res.entreprises as EntrepriseConsultee[], offres: res.offres as Offre[] })}
             onOpenSettings={() => setReglagesDepotOuverts(true)}
+            onSaisirDetail={(entrepriseId, lotId) => {
+              const e = consultation.entreprises.find(x => x.id === entrepriseId);
+              if (!e) return;
+              if (!lotDocumentDe(lotId)) { window.alert(`Aucun lot du ${libelleDocument} n’est rattaché à ce lot (onglet PRO) : la saisie poste par poste est impossible.`); return; }
+              setSaisieOuverte({ lotId, entreprise: e });
+            }}
           />
           <OffresHorsPlateformePanel
             projectId={projectId}
@@ -1683,14 +1716,30 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                   ? 'Lecture du document de référence…'
                   : docs.document
                     ? `Les prix unitaires se saisissent ou s’importent sur les articles du ${libelleDocument}, et se comparent à son estimation.`
-                    : `Aucun ${libelleDocument} n’est renseigné dans l’onglet PRO : seul le total du lot peut être saisi.`}
+                    : 'Seul le total du lot peut être saisi tant que le document de référence n’est pas disponible.'}
               </p>
+              {problemeDocument && (
+                <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-red-600 dark:text-red-400">
+                  <IconAlertTriangle size={13} className="shrink-0" />
+                  <span>{problemeDocument}</span>
+                  {autreExiste !== false && (
+                    <button
+                      type="button" onClick={() => update({ ...consultation, document_reference: autreCible })}
+                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-text)] hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      Passer au {libelleAutre}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg overflow-hidden border border-[var(--tblr-border)]" role="group" aria-label="Document de référence">
                 {(['dpgf', 'bpu'] as const).map(c => (
                   <button
                     key={c} type="button" aria-pressed={cibleDocument === c}
+                    disabled={c === autreCible && autreExiste === false}
+                    title={c === autreCible && autreExiste === false ? `Cette affaire n’a pas de ${libelleAutre} (onglet PRO)` : undefined}
                     onClick={() => cibleDocument !== c && update({ ...consultation, document_reference: c })}
                     className={cn('px-3 py-1.5 text-xs font-bold', c === 'bpu' && 'border-l border-[var(--tblr-border)]', cibleDocument === c ? 'bg-[var(--tblr-primary-lt)] text-[var(--tblr-primary)]' : 'bg-[var(--tblr-surface)]')}
                   >
@@ -1711,10 +1760,16 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             const lotDoc = lotDocumentDe(lot.id);
             return (
               <div key={lot.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
-                <div className="p-5 border-b border-[var(--tblr-border)]">
-                  <h3 className="text-sm font-bold text-[var(--tblr-text)] flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[0.6875rem] font-black">Lot {lot.lot_number}</span>
-                    {lot.lot_title}
+                <div className={cn('p-5', !lotsReplies.has(lot.id) && 'border-b border-[var(--tblr-border)]')}>
+                  <h3 className="text-sm font-bold text-[var(--tblr-text)]">
+                    <button
+                      type="button" aria-expanded={!lotsReplies.has(lot.id)} onClick={() => basculerLot(lot.id)}
+                      className="flex items-center gap-2 w-full text-left"
+                    >
+                      <IconChevronDown size={16} className={cn('shrink-0 transition-transform', lotsReplies.has(lot.id) && '-rotate-90')} />
+                      <span className="px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[0.6875rem] font-black">Lot {lot.lot_number}</span>
+                      {lot.lot_title}
+                    </button>
                   </h3>
                   <div className="flex items-center justify-between gap-3 mt-0.5">
                     <p className="text-[0.6875rem] text-[var(--tblr-muted)]">{entreprisesLot.length} entreprise(s) consultée(s) sur ce lot</p>
@@ -1726,7 +1781,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                     </button>
                   </div>
                 </div>
-                <div className="overflow-x-auto">
+                {!lotsReplies.has(lot.id) && (<div className="overflow-x-auto">
                   <table className="w-full text-sm min-w-[600px]">
                     <thead className="bg-[var(--tblr-surface-2)]">
                       <tr>
@@ -1770,7 +1825,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                 >Total du lot</button>
                                 <button
                                   type="button" aria-pressed={modeLigne === 'postes'} disabled={!lotDoc}
-                                  title={lotDoc ? undefined : `Aucun lot du ${libelleDocument} n’est rattaché à ce lot (onglet PRO)`}
+                                  title={lotDoc ? undefined : (problemeDocument ?? `Aucun lot du ${libelleDocument} n’est rattaché à ce lot (onglet PRO)`)}
                                   onClick={() => modeLigne !== 'postes' && changerMode(lot.id, entreprise.id, 'postes')}
                                   className={cn('px-2.5 py-1 text-xs font-bold border-l border-[var(--tblr-border)] disabled:opacity-40', modeLigne === 'postes' ? 'bg-[var(--tblr-primary-lt)] text-[var(--tblr-primary)]' : 'bg-[var(--tblr-surface)]')}
                                 >Poste par poste</button>
@@ -1870,7 +1925,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                       )}
                     </tbody>
                   </table>
-                </div>
+                </div>)}
               </div>
             );
           })}
@@ -2390,7 +2445,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             ajoutsInitiaux={ajoutsEntreprise(docs.offres, entreprise.id, lotDoc.id)}
             quantitesInitiales={quantitesEntreprise(docs.offres, entreprise.id)}
             accepteesInitiales={quantitesAcceptees(docs.offres, entreprise.id)}
-            onSave={(prix, ajouts, quantites, acceptees) => enregistrerSaisie(lotId, entreprise, lotDoc, prix, ajouts, quantites, acceptees)}
+            totauxInitiaux={totauxSaisisEntreprise(docs.offres, entreprise.id)}
+            onSave={(prix, ajouts, quantites, acceptees, totaux) => enregistrerSaisie(lotId, entreprise, lotDoc, prix, ajouts, quantites, acceptees, totaux)}
             onClose={() => setSaisieOuverte(null)}
           />
         ) : null;

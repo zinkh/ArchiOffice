@@ -398,6 +398,11 @@ export interface OffreDocument {
   quantites?: Record<string, number>;
   /** Articles dont l'architecte a accepté la quantité de l'entreprise : elle compte alors dans l'offre. */
   quantitesAcceptees?: string[];
+  /**
+   * articleId -> total de ligne tel que l'entreprise l'a écrit dans son devis. Sert à repérer les erreurs de calcul
+   * de l'entreprise (écart avec P.U. x quantité) ; jamais lu pour le total de l'offre.
+   */
+  totauxSaisis?: Record<string, number>;
   /** Mis en cache pour la liste des offres. */
   totalOffreHT?: number;
   statut: 'brouillon' | 'validee' | 'ecartee';
