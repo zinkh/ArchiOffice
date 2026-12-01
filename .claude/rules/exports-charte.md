@@ -58,6 +58,11 @@ admise que pour une donnée qui en a besoin (statut d'une réserve, retard).
   coupe jamais sur deux lignes** : `euros()` rend une espace INSÉCABLE (U+00A0, pas U+202F, absente des polices jsPDF) et
   les colonnes de montants sont en `cellWidth: 'wrap'`. L'entête du tableau de lot du RAO ne porte que les critères
   autres que prix et technique (leurs colonnes « Note » rappellent le poids), sinon note globale et rang se décalent.
+  **Colonnes masquables** : la fenêtre propose aussi les colonnes facultatives de chaque document (`COLONNES`,
+  `MiseEnPageAct.colonnesMasquees`) : estimations, évolution, écarts, objectif, décision pour la synthèse ; pièces, total,
+  variantes, remarques pour le PV ; DCE, lots chiffrés, écart, conformité, notes, classement, moins-disant, offres pour le
+  RAO. Le lot, l'entreprise et le montant de base restent toujours. `colonnesRetenues(ids, masquees)` retire les cellules
+  d'une ligne et recale `columnStyles` ; un identifiant inconnu ne masque rien.
 - **BPU/DQE** (`bpuExport.ts`) : le classeur est aussi un format d'aller-retour que
   `bpuImport.ts` relit. L'en-tête du cabinet y est donc libre (l'import repère la
   ligne d'entête de colonnes, `detectHeader`, pas un numéro de ligne), mais les

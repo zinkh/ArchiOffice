@@ -15,7 +15,7 @@ vi.mock('jspdf', async importOriginal => {
 });
 
 import {
-  MISE_EN_PAGE_DEFAUT, lireMiseEnPage, memoriserMiseEnPage, resoudreMiseEnPage,
+  MISE_EN_PAGE_DEFAUT, colonnesRetenues, lireMiseEnPage, memoriserMiseEnPage, resoudreMiseEnPage,
 } from '../actMiseEnPage';
 import { generateRAO } from '../actAnalysisExport';
 import { genererPVOuverture, genererSynthesePDF, type ConsultationNegociationExport } from '../actNegociationExport';
@@ -52,14 +52,14 @@ beforeEach(() => { pdfSaveSpy.mockClear(); saveAsMock.mockClear(); });
 
 describe('mise en page par défaut', () => {
   it("garde celle d'avant : RAO et PV paysage une page par partie, synthèse d'un seul tenant", () => {
-    expect(resoudreMiseEnPage('rao')).toEqual({ orientation: 'paysage', sautsDePage: true });
-    expect(resoudreMiseEnPage('pv')).toEqual({ orientation: 'paysage', sautsDePage: true });
-    expect(resoudreMiseEnPage('synthese')).toEqual({ orientation: 'paysage', sautsDePage: false });
+    expect(resoudreMiseEnPage('rao')).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [] });
+    expect(resoudreMiseEnPage('pv')).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [] });
+    expect(resoudreMiseEnPage('synthese')).toEqual({ orientation: 'paysage', sautsDePage: false, colonnesMasquees: [] });
   });
 
   it('un choix partiel complète avec la valeur par défaut du document', () => {
-    expect(resoudreMiseEnPage('rao', { orientation: 'portrait' })).toEqual({ orientation: 'portrait', sautsDePage: true });
-    expect(resoudreMiseEnPage('synthese', { sautsDePage: true })).toEqual({ orientation: 'paysage', sautsDePage: true });
+    expect(resoudreMiseEnPage('rao', { orientation: 'portrait' })).toEqual({ orientation: 'portrait', sautsDePage: true, colonnesMasquees: [] });
+    expect(resoudreMiseEnPage('synthese', { sautsDePage: true })).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [] });
   });
 });
 
@@ -75,8 +75,8 @@ describe('dernier choix retenu', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('se relit par document', () => {
-    memoriserMiseEnPage('rao', { orientation: 'portrait', sautsDePage: false });
-    expect(lireMiseEnPage('rao')).toEqual({ orientation: 'portrait', sautsDePage: false });
+    memoriserMiseEnPage('rao', { orientation: 'portrait', sautsDePage: false, colonnesMasquees: ['dce'] });
+    expect(lireMiseEnPage('rao')).toEqual({ orientation: 'portrait', sautsDePage: false, colonnesMasquees: ['dce'] });
     expect(lireMiseEnPage('pv')).toEqual(MISE_EN_PAGE_DEFAUT.pv);
   });
 
@@ -172,5 +172,47 @@ describe('synthèse économique : orientation et saut de page', () => {
   it("un montant s'écrit d'un seul tenant", async () => {
     await genererSynthesePDF(lots, neg, 'Projet', {}, 'courant', { orientation: 'portrait' });
     expect(contenu(dernierPdf())).toMatch(/142\u00A0608,20\u00A0./);
+  });
+});
+
+describe('colonnes masquées', () => {
+  const neg: ConsultationNegociationExport = consultation;
+
+  it('colonnesRetenues retire les cellules et recale les styles', () => {
+    const c = colonnesRetenues([null, 'a', null, 'b'], ['a']);
+    expect(c.filtrer(['w', 'x', 'y', 'z'])).toEqual(['w', 'y', 'z']);
+    expect(c.styles({ 0: 'S0', 1: 'S1', 3: 'S3' })).toEqual({ 0: 'S0', 2: 'S3' });
+  });
+
+  it('un identifiant inconnu ne masque rien et une colonne obligatoire ne se masque pas', () => {
+    expect(resoudreMiseEnPage('synthese', { colonnesMasquees: ['n_importe_quoi', 'objectif'] }).colonnesMasquees).toEqual(['objectif']);
+    expect(colonnesRetenues([null, 'a'], ['null']).filtrer(['lot', 'a'])).toEqual(['lot', 'a']);
+  });
+
+  it("la synthèse n'imprime plus les estimations masquées", async () => {
+    await genererSynthesePDF(lots, neg, 'Projet', {}, 'courant');
+    expect(contenu(dernierPdf())).toContain('Est. APD');
+    await genererSynthesePDF(lots, neg, 'Projet', {}, 'courant', { colonnesMasquees: ['est_apd', 'est_pro_base', 'est_pro_options', 'evolution'] });
+    const t = contenu(dernierPdf());
+    expect(t).not.toContain('Est. APD');
+    expect(t).not.toContain('Est. PRO');
+    expect(t).toMatch(/142 608,20 ./);
+  });
+
+  it("le PV n'imprime plus les remarques masquées", async () => {
+    await genererPVOuverture(lots, neg, 'Projet', {});
+    expect(contenu(dernierPdf())).toContain('Remarques');
+    await genererPVOuverture(lots, neg, 'Projet', {}, undefined, { colonnesMasquees: ['remarques', 'variantes'] });
+    expect(contenu(dernierPdf())).not.toContain('Remarques');
+  });
+
+  it("le RAO n'imprime plus les colonnes masquées", async () => {
+    await generateRAO(lots, consultation, 'Projet', {});
+    expect(contenu(dernierPdf())).toContain('NOTE');
+    await generateRAO(lots, consultation, 'Projet', {}, undefined, { colonnesMasquees: ['classement', 'notes', 'dce'] });
+    const t = contenu(dernierPdf());
+    expect(t).not.toContain('NOTE');
+    expect(t).not.toContain('DCE transmis le');
+    expect(t).toMatch(/142 608,20 ./);
   });
 });

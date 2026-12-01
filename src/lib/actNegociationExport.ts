@@ -21,7 +21,7 @@ import {
   type PieceAttendue,
 } from './actNegociation';
 import { libelleRemise, montantRemise, remiseActive } from './remiseCommerciale';
-import { orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
+import { colonnesRetenues, orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
 
 export interface EntrepriseExport { id: string; nom: string; email?: string; lots_ids?: string[]; ne_repond_pas?: boolean }
 interface OffreExport extends OffreMontant { motif_nc?: string }
@@ -141,14 +141,20 @@ export async function genererPVOuverture(
       ];
     });
     const colDroite = Array.from({ length: 2 + maxOptions }, (_, k) => 3 + k);
+    // Pièces, total, variantes et remarques sont facultatifs ; numéro, entreprise et base HT restent.
+    const col = colonnesRetenues(
+      [null, null, 'pieces', null, ...Array.from({ length: maxOptions }, () => null), 'total_ht', 'variantes', 'remarques'],
+      mep.colonnesMasquees,
+    );
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y,
-      head, body,
-      columnStyles: {
+      head: head.map(l => col.filtrer(l)),
+      body: body.map(l => col.filtrer(l)),
+      columnStyles: col.styles({
         0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: mep.orientation === 'portrait' ? 40 : 52 },
         ...Object.fromEntries(colDroite.map(c => [c, MONTANT])),
-      },
+      }),
     });
 
     bas = (doc as any).lastAutoTable?.finalY ?? y;
@@ -298,20 +304,26 @@ export async function genererSynthesePDF(
     ];
   });
 
+  // Colonnes facultatives (estimations, écarts, objectif...) : celles que l'architecte a masquées ne s'impriment pas.
+  const col = colonnesRetenues(
+    [null, 'est_apd', 'est_pro_base', 'est_pro_options', 'evolution', 'moins_disant', 'base_ht', 'ecart_base', 'base_options', 'ecart_options', 'objectif', 'decision'],
+    mep.colonnesMasquees,
+  );
   autoTable(doc, {
     ...tableauGris(margin), startY: y,
-    styles: { ...tableauGris().styles, fontSize: portrait ? 5.5 : 7, cellPadding: portrait ? 1 : 2 },
-    head: [['Lot', 'Est. APD', 'Est. PRO base', 'Est. PRO + opt.', 'Évolution', 'Moins-disant', 'Base HT', 'Écart base', 'Base + opt. HT', 'Écart base + opt.', 'Objectif', 'Décision']],
-    body,
-    foot: [[
+    // En vertical, le corps ne descend à 5,5 pt que si les 8 colonnes ou plus l'exigent : masquer des colonnes l'agrandit.
+    styles: { ...tableauGris().styles, fontSize: portrait && col.filtrer(Array<number>(12).fill(0)).length > 7 ? 5.5 : 7, cellPadding: portrait ? 1 : 2 },
+    head: [col.filtrer(['Lot', 'Est. APD', 'Est. PRO base', 'Est. PRO + opt.', 'Évolution', 'Moins-disant', 'Base HT', 'Écart base', 'Base + opt. HT', 'Écart base + opt.', 'Objectif', 'Décision'])],
+    body: body.map(ligne => col.filtrer(ligne)),
+    foot: [col.filtrer([
       'Total HT', euros(totaux.estimation_apd), euros(totaux.estimation_pro_base), euros(totaux.estimation_pro_options),
       `${euros(totaux.evolution)}\n${formaterPourcent(totaux.evolution_pct)}`, '',
       euros(totaux.offres_base), `${euros(totaux.ecart_base)}\n${formaterPourcent(totaux.ecart_base_pct)}`,
       euros(totaux.offres_total), `${euros(totaux.ecart_total)}\n${formaterPourcent(totaux.ecart_total_pct)}`,
       euros(totaux.objectif), '',
-    ]],
+    ])],
     // Les montants gardent la largeur de leur contenu : jamais coupés sur plusieurs lignes.
-    columnStyles: Object.fromEntries([1, 2, 3, 4, 6, 7, 8, 9, 10].map(c => [c, MONTANT])),
+    columnStyles: col.styles(Object.fromEntries([1, 2, 3, 4, 6, 7, 8, 9, 10].map(c => [c, MONTANT]))),
     showFoot: 'lastPage',
   });
 

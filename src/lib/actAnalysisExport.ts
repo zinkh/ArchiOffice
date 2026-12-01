@@ -11,7 +11,7 @@ import {
 } from './xlsxLetterhead';
 import { LIBELLE_BASE, type BaseQuantites } from './quantitesOffre';
 import { REPONSE_LABELS, syntheseConsultes, syntheseRetenues, type EntrepriseRao } from './actRaoSynthese';
-import { orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
+import { colonnesRetenues, orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
 
 interface OffreExport {
   lot_id: string;
@@ -123,6 +123,9 @@ export async function generateRAO(
   };
   // Un montant ne se coupe jamais sur deux lignes : sa colonne prend la largeur de son contenu.
   const MONTANT = { cellWidth: 'wrap' as const, halign: 'right' as const };
+  // Colonnes facultatives que l'architecte a masquées : elles ne s'impriment dans aucun des tableaux.
+  const colConsultes = colonnesRetenues([null, null, 'dce', null, 'lots_chiffres'], mep.colonnesMasquees);
+  const colRetenues = colonnesRetenues([null, null, null, 'moins_disant', 'classement', 'ecart', 'offres'], mep.colonnesMasquees);
 
   if (avecConsultes) {
     const synthese = syntheseConsultes(consultation.entreprises, consultation.offres, lots);
@@ -138,10 +141,10 @@ export async function generateRAO(
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y + 5,
-      head: [['Entreprise', 'Lots consultés', 'DCE transmis le', 'Réponse', 'Lots chiffrés']],
-      body: synthese.lignes.map(l => [l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre]),
+      head: [colConsultes.filtrer(['Entreprise', 'Lots consultés', 'DCE transmis le', 'Réponse', 'Lots chiffrés'])],
+      body: synthese.lignes.map(l => colConsultes.filtrer([l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre])),
       styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: { 0: { cellWidth: mep.orientation === 'portrait' ? 60 : 70 } },
+      columnStyles: colConsultes.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 60 : 70 } }),
     });
     finTableau();
   }
@@ -201,19 +204,23 @@ export async function generateRAO(
       ];
     });
 
+    const colLot = colonnesRetenues(
+      [null, null, 'ecart', 'conformite', 'notes', 'notes', ...autresCriteres.map(() => 'notes'), 'classement', 'classement'],
+      mep.colonnesMasquees,
+    );
     body.sort((a, b) => (parseFloat(b[b.length - 2]) || -1) - (parseFloat(a[a.length - 2]) || -1));
     body.forEach((row, i) => { row[row.length - 1] = String(i + 1); });
 
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y,
-      head,
-      body,
+      head: head.map(l => colLot.filtrer(l)),
+      body: body.map(l => colLot.filtrer(l)),
       styles: { fontSize: mep.orientation === 'portrait' ? 6.5 : 7.5, textColor: TABLEAU_GRIS.texte, cellPadding: mep.orientation === 'portrait' ? 1.2 : 2 },
-      columnStyles: {
+      columnStyles: colLot.styles({
         0: { cellWidth: mep.orientation === 'portrait' ? 32 : 40 }, 1: MONTANT,
         3: { cellWidth: mep.orientation === 'portrait' ? 24 : 34 },
-      },
+      }),
     });
     finTableau();
 
@@ -247,8 +254,8 @@ export async function generateRAO(
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y + 5,
-      head: [['Lot', 'Entreprise retenue', 'Montant HT', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées']],
-      body: retenues.lignes.map(l => [
+      head: [colRetenues.filtrer(['Lot', 'Entreprise retenue', 'Montant HT', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées'])],
+      body: retenues.lignes.map(l => colRetenues.filtrer([
         l.lot,
         l.retenue ?? 'Non attribué',
         montant(l.montant),
@@ -256,10 +263,10 @@ export async function generateRAO(
         l.directe && l.retenue ? 'Directe' : l.rang === null ? '-' : l.rang === 1 ? '1 (moins-disant)' : String(l.rang),
         l.ecartMoinsDisantPct === null ? '-' : `${l.ecartMoinsDisantPct > 0 ? '+' : ''}${String(l.ecartMoinsDisantPct).replace('.', ',')} %`,
         `${l.offres} / ${l.consultees}`,
-      ]),
-      foot: [['Total retenu HT', '', euros(retenues.totalRetenuHT), '', '', '', '']],
+      ])),
+      foot: [colRetenues.filtrer(['Total retenu HT', '', euros(retenues.totalRetenuHT), '', '', '', ''])],
       styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: { 0: { cellWidth: mep.orientation === 'portrait' ? 40 : 60 }, 2: MONTANT, 5: MONTANT },
+      columnStyles: colRetenues.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 40 : 60 }, 2: MONTANT, 5: MONTANT }),
     });
     finTableau();
   }

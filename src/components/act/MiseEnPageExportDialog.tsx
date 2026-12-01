@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { IconFileDownload, IconX } from '@tabler/icons-react';
 import {
-  lireMiseEnPage, memoriserMiseEnPage, type DocumentAct, type MiseEnPageAct,
+  COLONNES, lireMiseEnPage, memoriserMiseEnPage, type DocumentAct, type MiseEnPageAct,
 } from '../../lib/actMiseEnPage';
 import type { Orientation } from '../../lib/exportOrientation';
 
@@ -13,6 +13,8 @@ export interface DemandeMiseEnPage {
   titre: string;
   /** Ce que sépare le saut de page, dit en clair : « chaque lot », « chaque partie »... */
   sautPour: string;
+  /** Colonnes proposées (identifiants de `COLONNES`) ; toutes quand elles ne sont pas listées. */
+  colonnes?: string[];
   action: (miseEnPage: MiseEnPageAct) => void | Promise<void>;
 }
 
@@ -28,6 +30,8 @@ function Dialogue({ demande, onClose }: { demande: DemandeMiseEnPage; onClose: (
   const [choix, setChoix] = useState<MiseEnPageAct>(() => lireMiseEnPage(demande.document));
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Un RAO de lot n'a ni liste des entreprises consultées ni synthèse : on ne propose que ses colonnes.
+  const colonnesProposees = COLONNES[demande.document].filter(c => !demande.colonnes || demande.colonnes.includes(c.id));
 
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -95,6 +99,27 @@ function Dialogue({ demande, onClose }: { demande: DemandeMiseEnPage; onClose: (
             <input type="checkbox" className="w-4 h-4 mt-0.5" checked={choix.sautsDePage}
               onChange={e => setChoix(c => ({ ...c, sautsDePage: e.target.checked }))} />
           </label>
+
+          {colonnesProposees.length > 0 && (
+            <fieldset className="space-y-1.5">
+              <legend className="text-[0.6875rem] font-bold uppercase" style={{ color: 'var(--tblr-muted)' }}>Colonnes affichées</legend>
+              <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>
+                Décochez une colonne pour ne pas l'imprimer. Le lot, l'entreprise et le montant de base restent toujours.
+              </p>
+              <div className="grid grid-cols-1 gap-1">
+                {colonnesProposees.map(c => (
+                  <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                    <input type="checkbox" className="w-4 h-4" checked={!choix.colonnesMasquees.includes(c.id)}
+                      onChange={e => setChoix(m => ({
+                        ...m,
+                        colonnesMasquees: e.target.checked ? m.colonnesMasquees.filter(id => id !== c.id) : [...m.colonnesMasquees, c.id],
+                      }))} />
+                    {c.libelle}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           {erreur && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{erreur}</p>}
         </div>

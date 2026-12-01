@@ -2291,6 +2291,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                   </h3>
                   <button onClick={() => demanderMiseEnPage({
                     document: 'rao', titre: `Rapport d'analyse des offres, lot ${lot.lot_number}`, sautPour: 'chaque partie',
+                    colonnes: ['ecart', 'conformite', 'notes', 'classement'],
                     action: m => generateRAO(lots, consultationCourante, projectName, settings ?? {}, lot.id, m),
                   })}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition">
