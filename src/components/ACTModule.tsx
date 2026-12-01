@@ -2249,7 +2249,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             </div>
             <div className="flex gap-2">
               <button onClick={() => demanderMiseEnPage({
-                document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)',
+                document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)', reglages: ['classement', 'estimation'],
                 action: m => generateRAO(lots, consultationCourante, projectName, settings ?? {}, undefined, m),
               })}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">
@@ -2291,7 +2291,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                   </h3>
                   <button onClick={() => demanderMiseEnPage({
                     document: 'rao', titre: `Rapport d'analyse des offres, lot ${lot.lot_number}`, sautPour: 'chaque partie',
-                    colonnes: ['ecart', 'conformite', 'notes', 'classement'],
+                    colonnes: ['ecart', 'conformite', 'notes', 'classement'], reglages: ['estimation'],
                     action: m => generateRAO(lots, consultationCourante, projectName, settings ?? {}, lot.id, m),
                   })}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition">

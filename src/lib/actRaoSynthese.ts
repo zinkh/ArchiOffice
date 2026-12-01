@@ -68,8 +68,16 @@ export interface LigneConsultee {
   lotsAvecOffre: string;
 }
 
+/** Les entreprises d'un lot (une entreprise sur plusieurs lots figure sous chacun) ; `lot` vide pour « Sans lot assigné ». */
+export interface GroupeConsultes {
+  lot: string;
+  lignes: LigneConsultee[];
+}
+
 export interface SyntheseConsultes {
   lignes: LigneConsultee[];
+  /** Les mêmes lignes regroupées par lot (ordre des lots), chaque groupe classé par nom ; « Sans lot assigné » en dernier. */
+  parLot: GroupeConsultes[];
   consultees: number;
   ayantRepondu: number;
   sansReponse: number;
@@ -96,8 +104,17 @@ export function syntheseConsultes(entreprises: EntrepriseRao[], offres: OffreRao
       };
     });
   const ayantRepondu = lignes.filter(l => l.reponse === 'offre_remise').length;
+  const parLot: GroupeConsultes[] = lots
+    .map(lot => ({
+      lot: `Lot ${lot.lot_number} : ${lot.lot_title}`,
+      lignes: lignes.filter(l => entreprises.find(e => e.id === l.entrepriseId)?.lots_ids?.includes(lot.id)),
+    }))
+    .filter(g => g.lignes.length > 0);
+  const sansLot = lignes.filter(l => !lots.some(lot => entreprises.find(e => e.id === l.entrepriseId)?.lots_ids?.includes(lot.id)));
+  if (sansLot.length) parLot.push({ lot: 'Sans lot assigné', lignes: sansLot });
   return {
     lignes,
+    parLot,
     consultees: lignes.length,
     ayantRepondu,
     sansReponse: lignes.length - ayantRepondu,
@@ -120,6 +137,10 @@ export interface LigneRetenue {
   rang: number | null;
   /** Écart du montant retenu au moins-disant, en pourcentage ; null sans comparaison. */
   ecartMoinsDisantPct: number | null;
+  /** Estimation du lot (HT), quand elle est connue. */
+  estimation: number | null;
+  /** Écart du montant retenu à l'estimation, en pourcentage ; null sans estimation ou sans attribution. */
+  ecartEstimationPct: number | null;
 }
 
 export interface SyntheseRetenues {
@@ -127,11 +148,26 @@ export interface SyntheseRetenues {
   lotsAttribues: number;
   totalLots: number;
   totalRetenuHT: number;
+  /** Estimation des seuls lots attribués : le total retenu se compare à elle. */
+  totalEstimationAttribues: number | null;
+}
+
+/** Estimation d'un lot : celle que la consultation porte (`synthese`), à défaut l'estimatif du sous-total du comparatif. */
+export function estimationDuLot(
+  lotId: string,
+  synthese?: Record<string, { estimation_pro_base?: number }>,
+  comparatif?: { lot_id: string; articles: { is_subtotal?: boolean; estimatif?: number }[] }[],
+): number | null {
+  const saisie = synthese?.[lotId]?.estimation_pro_base;
+  if (saisie && saisie > 0) return saisie;
+  const sousTotal = comparatif?.find(c => c.lot_id === lotId)?.articles.find(a => a.is_subtotal)?.estimatif;
+  return sousTotal && sousTotal > 0 ? sousTotal : null;
 }
 
 /** Une ligne par lot : entreprise retenue, montant, et sa place par rapport au moins-disant. */
 export function syntheseRetenues(
   lots: LotRao[], entreprises: EntrepriseRao[], offres: OffreRao[], attributions: AttributionRao[],
+  estimations: Record<string, number | null> = {},
 ): SyntheseRetenues {
   const nom = (id?: string) => entreprises.find(e => e.id === id)?.nom || '-';
   const lignes = lots.map((lot): LigneRetenue => {
@@ -157,6 +193,10 @@ export function syntheseRetenues(
       moinsDisant: meilleure ? { nom: nom(meilleure.entreprise_id), montant: meilleure.montant_base } : null,
       rang: position >= 0 ? position + 1 : null,
       ecartMoinsDisantPct: ecart,
+      estimation: estimations[lot.id] ?? null,
+      ecartEstimationPct: attribution && estimations[lot.id]
+        ? Math.round(((attribution.montant - (estimations[lot.id] as number)) / (estimations[lot.id] as number)) * 1000) / 10
+        : null,
     };
   });
   const attribues = lignes.filter(l => l.retenue !== null);
@@ -165,5 +205,8 @@ export function syntheseRetenues(
     lotsAttribues: attribues.length,
     totalLots: lots.length,
     totalRetenuHT: attribues.reduce((s, l) => s + (l.montant ?? 0), 0),
+    totalEstimationAttribues: attribues.length && attribues.every(l => l.estimation !== null)
+      ? attribues.reduce((s, l) => s + (l.estimation ?? 0), 0)
+      : null,
   };
 }

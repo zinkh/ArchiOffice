@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  aRepondu, dateFr, reponseEntreprise, syntheseConsultes, syntheseRetenues,
+  aRepondu, dateFr, estimationDuLot, reponseEntreprise, syntheseConsultes, syntheseRetenues,
   type AttributionRao, type EntrepriseRao, type LotRao, type OffreRao,
 } from '../actRaoSynthese';
 
@@ -113,5 +113,46 @@ describe('syntheseRetenues', () => {
     ];
     const s = syntheseRetenues(lots, entreprises, partielle, []);
     expect(s.lignes[0].moinsDisant?.nom).toBe('alpha Construction');
+  });
+});
+
+describe('classement par lot des entreprises consultées', () => {
+  const s = syntheseConsultes(entreprises, offres, lots);
+
+  it('regroupe sous chaque lot, une entreprise sur plusieurs lots figurant sous chacun, et range les sans-lot à part', () => {
+    const groupes = syntheseConsultes([...entreprises, { id: 'z', nom: 'Zeta' }], offres, lots).parLot;
+    expect(groupes.map(g => g.lot)).toEqual(['Lot 01 : Gros oeuvre', 'Lot 02 : Charpente', 'Sans lot assigné']);
+    expect(groupes[0].lignes.map(l => l.nom)).toEqual(['alpha Construction', 'Bati SA', 'Cime']);
+    expect(groupes[1].lignes.map(l => l.nom)).toEqual(['alpha Construction', 'Delta', 'Echo']);
+    expect(groupes[2].lignes.map(l => l.nom)).toEqual(['Zeta']);
+  });
+
+  it('les comptes restent ceux des entreprises distinctes', () => {
+    expect(s.consultees).toBe(5);
+    expect(s.parLot.reduce((n, g) => n + g.lignes.length, 0)).toBe(6);
+  });
+});
+
+describe('estimation des lots', () => {
+  it("prend l'estimation saisie, à défaut l'estimatif du sous-total du comparatif", () => {
+    const comparatif = [{ lot_id: 'l2', articles: [{ is_subtotal: true, estimatif: 80000 }] }];
+    expect(estimationDuLot('l1', { l1: { estimation_pro_base: 100000 } }, comparatif)).toBe(100000);
+    expect(estimationDuLot('l2', {}, comparatif)).toBe(80000);
+    expect(estimationDuLot('l3', {}, comparatif)).toBeNull();
+    expect(estimationDuLot('l1', { l1: { estimation_pro_base: 0 } })).toBeNull();
+  });
+
+  it("rapporte le montant retenu à l'estimation", () => {
+    const r = syntheseRetenues(lots, entreprises, offres, [{ lot_id: 'l1', entreprise_id: 'a', montant: 120000 }], { l1: 100000, l2: 50000 });
+    expect(r.lignes[0].estimation).toBe(100000);
+    expect(r.lignes[0].ecartEstimationPct).toBe(20);
+    expect(r.lignes[1].ecartEstimationPct).toBeNull();
+    expect(r.totalEstimationAttribues).toBe(100000);
+  });
+
+  it("sans estimation sur un lot attribué, aucun total d'estimation n'est avancé", () => {
+    const r = syntheseRetenues(lots, entreprises, offres, [{ lot_id: 'l1', entreprise_id: 'a', montant: 120000 }]);
+    expect(r.lignes[0].estimation).toBeNull();
+    expect(r.totalEstimationAttribues).toBeNull();
   });
 });

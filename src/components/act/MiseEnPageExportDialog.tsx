@@ -15,6 +15,8 @@ export interface DemandeMiseEnPage {
   sautPour: string;
   /** Colonnes proposées (identifiants de `COLONNES`) ; toutes quand elles ne sont pas listées. */
   colonnes?: string[];
+  /** Réglages propres au RAO : classement des entreprises consultées, affichage de l'estimation. */
+  reglages?: ('classement' | 'estimation')[];
   action: (miseEnPage: MiseEnPageAct) => void | Promise<void>;
 }
 
@@ -99,6 +101,35 @@ function Dialogue({ demande, onClose }: { demande: DemandeMiseEnPage; onClose: (
             <input type="checkbox" className="w-4 h-4 mt-0.5" checked={choix.sautsDePage}
               onChange={e => setChoix(c => ({ ...c, sautsDePage: e.target.checked }))} />
           </label>
+
+          {demande.reglages?.includes('classement') && (
+            <div className="space-y-1">
+              <label htmlFor="classement-consultes" className="text-[0.6875rem] font-bold uppercase" style={{ color: 'var(--tblr-muted)' }}>
+                Classement des entreprises consultées
+              </label>
+              <select id="classement-consultes" className="tblr-input w-full text-sm" value={choix.classementConsultes}
+                onChange={e => setChoix(m => ({ ...m, classementConsultes: e.target.value === 'lot' ? 'lot' : 'nom' }))}>
+                <option value="nom">Par nom</option>
+                <option value="lot">Par lot</option>
+              </select>
+              {choix.classementConsultes === 'lot' && (
+                <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>Une entreprise consultée sur plusieurs lots figure sous chacun.</p>
+              )}
+            </div>
+          )}
+
+          {demande.reglages?.includes('estimation') && (
+            <label className="flex items-start justify-between gap-3 p-2 rounded-lg cursor-pointer" style={{ border: '1px solid var(--tblr-border)' }}>
+              <span className="text-xs">
+                Afficher l'estimation
+                <span className="block text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>
+                  Estimation du lot, écart de chaque offre et du montant retenu à l'estimation.
+                </span>
+              </span>
+              <input type="checkbox" className="w-4 h-4 mt-0.5" checked={choix.afficherEstimation}
+                onChange={e => setChoix(m => ({ ...m, afficherEstimation: e.target.checked }))} />
+            </label>
+          )}
 
           {colonnesProposees.length > 0 && (
             <fieldset className="space-y-1.5">
