@@ -53,6 +53,10 @@ await build({
   sourcemap: true,
   logLevel: 'warning',
   plugins: [externalizeNodeModules],
+  // `src/lib/pdfPolice.ts` importe Liberation Sans par `?url` (Vite, navigateur seulement). Le code partagé qui le
+  // tire (bpuImport -> bpuExport) arrive jusqu'ici : les polices y sont vides, `installerLiberationSans` échoue
+  // alors proprement et le PDF reste en Helvetica.
+  loader: { '.ttf': 'empty' },
 });
 
 // Un import nommé d'un paquet externe qui n'existe pas côté Node ne se voit qu'au démarrage du serveur : le

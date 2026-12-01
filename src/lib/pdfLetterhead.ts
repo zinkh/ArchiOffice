@@ -155,6 +155,16 @@ export function piedDePageMandataire(s: AgencySettings): string {
 }
 
 /**
+ * LE point qui dit quelle identité s'imprime en pied de page, pour tout PDF : celle du mandataire du groupement
+ * (le cabinet quand il l'est lui-même, voir `piedDePageMandataire`). Avec une page de garde, celle-ci ne porte
+ * aucun pied (son bloc de dates est dans le corps) : seules les pages suivantes l'impriment. À passer en
+ * `piedDePage` de `drawAgencyFooters`.
+ */
+export function piedDePageDocument(s: AgencySettings, { pageDeGarde = false }: { pageDeGarde?: boolean } = {}): (page: number) => string {
+  return (page: number) => (pageDeGarde && page === 1 ? '' : piedDePageMandataire(s));
+}
+
+/**
  * Charge le logo du cabinet en data URL, avec ses dimensions réelles — le
  * rapport largeur/hauteur est indispensable pour ne pas le déformer.
  * Rend null en cas d'échec : un logo manquant ne doit jamais empêcher un export.

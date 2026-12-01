@@ -33,6 +33,27 @@ const GLYPHES_LIBERATION = new Set('≤≥≈≠→←↔−‒―∞√∑Δλ�
  * Helvetica (WinAnsi) ; `liberation: true` garde aussi les symboles de Liberation Sans
  * (≤, ≥, ≈, ≠, →...) quand cette police est embarquée dans le PDF.
  */
+/** La police d'un PDF : sa famille (`LiberationSans` ou `helvetica`) et si Liberation Sans est bien embarquée. */
+export interface PolicePdf { famille: string; liberation: boolean }
+
+/**
+ * Options d'un tableau jspdf-autotable avec la police du document : la famille s'applique à tout le tableau
+ * (en-tête, corps, pied) et le texte de chaque cellule passe par `textePdf`, qui garde ≤ ≥ ≈ ≠ → avec Liberation
+ * Sans et les remplace sinon. Le `didParseCell` d'origine est conservé et appelé ensuite. Liberation Sans a les
+ * métriques d'Arial et d'Helvetica : colonnes et sauts de page ne bougent pas.
+ */
+export function optionsAvecPolice<T extends Record<string, any>>(options: T, police: PolicePdf): T & { didParseCell: (data: any) => void } {
+  const origine = options.didParseCell;
+  return {
+    ...options,
+    styles: { ...options.styles, font: police.famille },
+    didParseCell: (data: any) => {
+      if (Array.isArray(data.cell?.text)) data.cell.text = data.cell.text.map((t: string) => textePdf(String(t), { liberation: police.liberation }));
+      origine?.(data);
+    },
+  };
+}
+
 export function textePdf(texte: string, opts: { liberation?: boolean } = {}): string {
   if (!texte) return texte;
   let sortie = '';
