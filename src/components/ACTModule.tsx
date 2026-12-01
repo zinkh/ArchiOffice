@@ -776,6 +776,13 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const docs = useOffresDocument(projectId, cibleDocument);
   const lotsDocument = useMemo<LotDocument[]>(() => docs.document?.lots ?? [], [docs.document]);
   const libelleDocument = cibleDocument === 'dpgf' ? 'DPGF' : 'bordereau';
+  const autreCible: CibleDocument = cibleDocument === 'dpgf' ? 'bpu' : 'dpgf';
+  const libelleAutre = autreCible === 'dpgf' ? 'DPGF' : 'bordereau';
+  // Pourquoi la saisie poste par poste est indisponible : le réglage est partagé par toute l'équipe, donc le dire clairement.
+  const problemeDocument: string | null = docs.chargement ? null
+    : docs.erreur ? `Le ${libelleDocument} de référence n’a pas pu être lu (${docs.erreur}). Vérifiez vos droits d’accès à cette affaire.`
+      : !docs.document ? `Le document de référence de la consultation est le ${libelleDocument}, mais cette affaire n’a pas de ${libelleDocument} renseigné (onglet PRO), ou il ne contient aucun lot.`
+        : null;
   const [saisieOuverte, setSaisieOuverte] = useState<{ lotId: string; entreprise: EntrepriseConsultee } | null>(null);
   const [importOuvert, setImportOuvert] = useState<{ entreprise?: EntrepriseConsultee } | null>(null);
 
@@ -1699,8 +1706,20 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                   ? 'Lecture du document de référence…'
                   : docs.document
                     ? `Les prix unitaires se saisissent ou s’importent sur les articles du ${libelleDocument}, et se comparent à son estimation.`
-                    : `Aucun ${libelleDocument} n’est renseigné dans l’onglet PRO : seul le total du lot peut être saisi.`}
+                    : 'Seul le total du lot peut être saisi tant que le document de référence n’est pas disponible.'}
               </p>
+              {problemeDocument && (
+                <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-red-600 dark:text-red-400">
+                  <IconAlertTriangle size={13} className="shrink-0" />
+                  <span>{problemeDocument}</span>
+                  <button
+                    type="button" onClick={() => update({ ...consultation, document_reference: autreCible })}
+                    className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-text)] hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                  >
+                    Passer au {libelleAutre}
+                  </button>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg overflow-hidden border border-[var(--tblr-border)]" role="group" aria-label="Document de référence">
@@ -1792,7 +1811,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                 >Total du lot</button>
                                 <button
                                   type="button" aria-pressed={modeLigne === 'postes'} disabled={!lotDoc}
-                                  title={lotDoc ? undefined : `Aucun lot du ${libelleDocument} n’est rattaché à ce lot (onglet PRO)`}
+                                  title={lotDoc ? undefined : (problemeDocument ?? `Aucun lot du ${libelleDocument} n’est rattaché à ce lot (onglet PRO)`)}
                                   onClick={() => modeLigne !== 'postes' && changerMode(lot.id, entreprise.id, 'postes')}
                                   className={cn('px-2.5 py-1 text-xs font-bold border-l border-[var(--tblr-border)] disabled:opacity-40', modeLigne === 'postes' ? 'bg-[var(--tblr-primary-lt)] text-[var(--tblr-primary)]' : 'bg-[var(--tblr-surface)]')}
                                 >Poste par poste</button>

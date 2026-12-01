@@ -51,20 +51,26 @@ export function useOffresDocument(projectId: string, cible: CibleDocument) {
   const recharger = useCallback(async () => {
     setChargement(true);
     try {
+      // Une lecture qui échoue (droits, réseau) est rapportée à l'écran au lieu d'être prise pour « aucun document ».
+      let echec: string | null = null;
+      const lire = <T,>(url: string, defaut: T): Promise<T> => apiFetch<T>(url).catch((e: any) => {
+        echec = e?.message || 'lecture impossible';
+        return defaut;
+      });
       if (cible === 'dpgf') {
         const [doc, liste] = await Promise.all([
-          apiFetch<DocumentAvecArticles>(base).catch(() => null),
-          apiFetch<OffreDocument[]>(`${base}/offres`).catch(() => [] as OffreDocument[]),
+          lire<DocumentAvecArticles | null>(base, null),
+          lire<OffreDocument[]>(`${base}/offres`, []),
         ]);
         setDocument(doc?.lots?.length ? doc : null);
         setOffres(liste ?? []);
       } else {
-        const ligne = await apiFetch<{ id?: string; document?: any; offres?: OffreDocument[] } | null>(base).catch(() => null);
+        const ligne = await lire<{ id?: string; document?: any; offres?: OffreDocument[] } | null>(base, null);
         const d = ligne?.document;
         setDocument(d?.lots?.length ? { id: ligne?.id ?? '', version: '', totalHT: 0, ...d } : null);
         setOffres(ligne?.offres ?? []);
       }
-      setErreur(null);
+      setErreur(echec as string | null);
     } catch (e: any) {
       setErreur(e?.message || 'Les offres n’ont pas pu être lues.');
     } finally {
