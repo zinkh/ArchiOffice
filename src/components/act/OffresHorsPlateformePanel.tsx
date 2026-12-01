@@ -3,9 +3,10 @@
 // portail, mais ces pièces ne passent par aucun lien personnel : elles sont rangées dans les documents de
 // l'affaire et simplement référencées dans la consultation (`offres_recues_fichiers`, jsonb).
 import { useState } from 'react';
-import { IconCheck, IconDownload, IconFileText, IconInbox, IconSparkles, IconTrash } from '@tabler/icons-react';
+import { IconCheck, IconDownload, IconEye, IconFileText, IconInbox, IconSparkles, IconTrash } from '@tabler/icons-react';
 import { cn } from '../../lib/utils';
-import { openSignedUrl } from '../../lib/signedStorageUrl';
+import { openSignedUrl, resolveSignedUrl } from '../../lib/signedStorageUrl';
+import ApercuDocumentDialog, { octetsDepuisUrl } from '../ApercuDocumentDialog';
 import { estLisible, formatOctets, marquerOffreRecue, type OffreFichierRecu } from '../../lib/offresRecues';
 import { appliquerSaisie, type ConsultationApplicable } from '../../lib/consultationDepotApply';
 import { formaterDate } from '../../lib/depotAffichage';
@@ -28,14 +29,30 @@ const BOUTON = 'inline-flex items-center gap-1 px-2 py-1 rounded-md text-[0.6875
 export default function OffresHorsPlateformePanel({ projectId, offres, lots, consultation, onChangeConsultation, onMarquer, onRetirer }: Props) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [analyse, setAnalyse] = useState<OffreFichierRecu | null>(null);
+  const [apercuId, setApercuId] = useState<string | null>(null);
+  // Comme pour les dépôts du portail : ce qui est traité se masque, seul le reste à faire s'affiche.
+  const [afficherTraites, setAfficherTraites] = useState(false);
   const { confirm, dialog } = useConfirmDialog();
   if (offres.length === 0) return null;
 
-  const groupes = Object.values(offres.reduce<Record<string, { nom: string; lignes: OffreFichierRecu[] }>>((acc, o) => {
+  const visibles = afficherTraites ? offres : offres.filter(o => o.statut === 'recu');
+  const nbTraites = offres.length - offres.filter(o => o.statut === 'recu').length;
+  const groupes = Object.values(visibles.reduce<Record<string, { nom: string; lignes: OffreFichierRecu[] }>>((acc, o) => {
     (acc[o.entreprise_id || o.entreprise_nom] ??= { nom: o.entreprise_nom, lignes: [] }).lignes.push(o);
     return acc;
   }, {})).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const aTraiter = offres.filter(o => o.statut === 'recu').length;
+
+  // Aperçu : pièces dans l'ordre de l'écran, pour passer de l'une à l'autre sans fermer la fenêtre.
+  const pieces = groupes.flatMap(g => g.lignes);
+  const offreApercu = apercuId ? offres.find(o => o.id === apercuId) ?? null : null;
+  const rang = offreApercu ? pieces.findIndex(p => p.id === offreApercu.id) : -1;
+  const marquerDepuisApercu = (o: OffreFichierRecu) => {
+    const i = pieces.findIndex(p => p.id === o.id);
+    const voisin = (pieces[i + 1] ?? pieces[i - 1])?.id ?? null;
+    onMarquer(o.id, 'traite');
+    setApercuId(voisin);
+  };
 
   const ouvrir = async (o: OffreFichierRecu) => {
     setErreur(null);
@@ -57,15 +74,25 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
       style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       aria-label="Offres reçues hors plateforme"
     >
-      <div className="p-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-        <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--tblr-text)' }}>
-          <IconInbox size={15} /> Offres reçues hors plateforme
-          {aTraiter > 0 && <span className="px-2 py-0.5 rounded-full text-[0.6875rem] bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{aTraiter} à traiter</span>}
-        </h3>
-        <p className="text-[0.6875rem] mt-1" style={{ color: 'var(--tblr-muted)' }}>
-          Documents transmis par e-mail, clé USB ou courrier, rangés dans les documents de l'affaire.
-        </p>
+      <div className="p-4 flex flex-wrap items-start justify-between gap-3" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--tblr-text)' }}>
+            <IconInbox size={15} /> Offres reçues hors plateforme
+            {aTraiter > 0 && <span className="px-2 py-0.5 rounded-full text-[0.6875rem] bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{aTraiter} à traiter</span>}
+          </h3>
+          <p className="text-[0.6875rem] mt-1" style={{ color: 'var(--tblr-muted)' }}>
+            Documents transmis par e-mail, clé USB ou courrier, rangés dans les documents de l'affaire.
+          </p>
+        </div>
+        {nbTraites > 0 && (
+          <button type="button" className={BOUTON} aria-pressed={afficherTraites} onClick={() => setAfficherTraites(v => !v)}>
+            {afficherTraites ? 'Masquer les traités' : `Afficher les ${nbTraites} traités`}
+          </button>
+        )}
       </div>
+      {groupes.length === 0 && (
+        <p className="px-4 py-4 flex items-center gap-1.5 text-xs" style={{ color: 'var(--tblr-muted)' }}><IconCheck size={13} /> Tout est traité.</p>
+      )}
       {erreur && <p role="alert" className="px-4 py-2 text-xs text-red-600 dark:text-red-400">{erreur}</p>}
       <div className="divide-y divide-[var(--tblr-border)]">
         {groupes.map(g => (
@@ -94,6 +121,7 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
                     </span>
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
+                    <button type="button" className={BOUTON} onClick={() => setApercuId(o.id)} title="Voir le contenu du fichier sans le télécharger"><IconEye size={12} /> Aperçu</button>
                     <button type="button" className={BOUTON} onClick={() => void ouvrir(o)}><IconDownload size={12} /> Ouvrir</button>
                     {estLisible(o.nom) && (
                       <button type="button" className={BOUTON} onClick={() => setAnalyse(o)}><IconSparkles size={12} /> Lire les montants</button>
@@ -130,6 +158,31 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
             onChangeConsultation(marquerOffreRecue(suivante as any, o.id, 'traite'));
             setAnalyse(null);
           }}
+        />
+      )}
+      {offreApercu && (
+        <ApercuDocumentDialog
+          key={offreApercu.id}
+          nom={offreApercu.nom} titre={offreApercu.entreprise_nom}
+          sousTitre={`${offreApercu.chemin || ''}${offreApercu.archive ? ` · dans ${offreApercu.archive}` : ''} · reçu le ${formaterDate(offreApercu.recu_le)}`.replace(/^ · /, '')}
+          charger={async () => octetsDepuisUrl(await resolveSignedUrl(offreApercu.file_url))}
+          onOuvrir={() => void ouvrir(offreApercu)}
+          onClose={() => setApercuId(null)}
+          actions={(
+            <>
+              {estLisible(offreApercu.nom) && (
+                <button type="button" className={BOUTON} onClick={() => { setApercuId(null); setAnalyse(offreApercu); }}><IconSparkles size={12} /> Lire les montants</button>
+              )}
+              {offreApercu.statut === 'recu' && (
+                <button type="button" className={BOUTON} onClick={() => marquerDepuisApercu(offreApercu)}><IconCheck size={12} /> Marquer comme traité</button>
+              )}
+            </>
+          )}
+          navigation={rang >= 0 ? {
+            position: `${rang + 1} / ${pieces.length}`,
+            precedent: rang > 0 ? () => setApercuId(pieces[rang - 1].id) : undefined,
+            suivant: rang < pieces.length - 1 ? () => setApercuId(pieces[rang + 1].id) : undefined,
+          } : undefined}
         />
       )}
       {dialog}
