@@ -5,7 +5,9 @@ import { estHorsBase, sousTotalNature, sumLigne, sumLigneNature } from '../compo
 import type { AgencySettings } from './proposalExport';
 import { enregistrerPdf, type Sortie } from './exportSortie';
 import { ORIENTATION_DPGF, orientationPdf, type Orientation } from './exportOrientation';
-import { drawAgencyHeader, drawAgencyFooters, ENTETE_REDUIT_BAS, loadLogoDataUrl, tableauGris, TABLEAU_GRIS } from './pdfLetterhead';
+import { drawAgencyHeader, drawAgencyFooters, ENTETE_REDUIT_BAS, loadLogoDataUrl, piedDePageDocument, tableauGris, TABLEAU_GRIS } from './pdfLetterhead';
+import { installerLiberationSans, POLICE_LIBERATION } from './pdfPolice';
+import { optionsAvecPolice, textePdf } from './pdfTexte';
 import { chargerPhotoCouverture, donneesPageDeGarde, drawPageDeGardePdf, type CouvertureOptions } from './pageDeGarde';
 import {
   ajouterFeuille, chargerLogo, enregistrerClasseur, nouveauClasseur, FORMAT_EURO, FORMAT_NOMBRE, FORMAT_QUANTITE,
@@ -57,7 +59,7 @@ const corpsNature = (items: { ligne: Ligne }[], avecPrix = true): string[][] =>
  */
 function ecrireOptionsPdf(
   doc: any, autoTable: any, dpgf: DPGF,
-  { avecPrix, styles, columnStyles }: { avecPrix: boolean; styles: Record<string, unknown>; columnStyles: Record<number, unknown> },
+  { avecPrix, styles, columnStyles, famille = 'helvetica' }: { avecPrix: boolean; styles: Record<string, unknown>; columnStyles: Record<number, unknown>; famille?: string },
 ) {
   const marge = 14;
   let y = (doc as any).lastAutoTable.finalY + 8;
@@ -66,7 +68,7 @@ function ecrireOptionsPdf(
     if (!items.length) continue;
     if (y + 30 > doc.internal.pageSize.getHeight() - 20) { doc.addPage(); y = ENTETE_REDUIT_BAS + 4; }
     doc.setFontSize(10);
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(famille, 'bold');
     doc.setTextColor(...TABLEAU_GRIS.texte);
     doc.text(TITRE_DETAIL_NATURE[nature], marge, y);
     const total = dpgf.lots.reduce((s, l) => s + sousTotalNature(l, nature), 0);
@@ -323,12 +325,18 @@ export async function exportDPGFtoPDF(
     loadLogoDataUrl(settings.logoUrl),
   ]);
   const doc = new jsPDF({ orientation: orientationPdf(orientation), unit: 'mm', format: 'a4' });
+  // Liberation Sans (≤, ≥, ≈, ≠, →...) ; à défaut Helvetica, et textePdf remplace alors ces symboles.
+  const liberation = await installerLiberationSans(doc);
+  const police = { famille: liberation ? POLICE_LIBERATION : 'helvetica', liberation };
+  const tableau = (options: any) => autoTable(doc, optionsAvecPolice(options, police));
   const classement = groupement !== 'lot' ? ` — Classement : ${LIBELLES_GROUPEMENT[groupement]}` : '';
   const letterhead = {
     title: 'DPGF — Décomposition du Prix Global et Forfaitaire',
     subtitle: projectName,
     reference: `v${dpgf.version}${classement}`,
     margin: 14, logo,
+    // Page de garde : ni nom ni adresse en pied. Pages suivantes : l'identité du mandataire du groupement.
+    piedDePage: piedDePageDocument(settings, { pageDeGarde: true }),
   };
   // Page de garde, puis le tableau à la page suivante sous l'en-tête réduit (agence | document).
   drawPageDeGardePdf(doc, settings, logo, donneesPageDeGarde({
@@ -341,7 +349,7 @@ export async function exportDPGFtoPDF(
 
   if (groupement === 'lot') {
     const rows = flattenDPGF(dpgf.lots, true);
-    autoTable(doc, {
+    tableau({
       ...tableauGris(), showFoot: 'lastPage',
       ...(etroit ? { styles: { ...tableauGris().styles, fontSize: 7.5, cellPadding: 1.5 } } : {}),
       startY,
@@ -384,7 +392,7 @@ export async function exportDPGFtoPDF(
     });
   } else {
     const rows = flattenDPGFGroupe(dpgf, groupement);
-    autoTable(doc, {
+    tableau({
       ...tableauGris(), showFoot: 'lastPage',
       ...(etroit ? { styles: { ...tableauGris().styles, fontSize: 7.5, cellPadding: 1.5 } } : {}),
       startY,
@@ -419,8 +427,8 @@ export async function exportDPGFtoPDF(
     });
   }
 
-  ecrireOptionsPdf(doc, autoTable, dpgf, {
-    avecPrix,
+  ecrireOptionsPdf(doc, (d: any, o: any) => autoTable(d, optionsAvecPolice(o, police)), dpgf, {
+    avecPrix, famille: police.famille,
     styles: { fontSize: etroit ? 7.5 : 8, textColor: TABLEAU_GRIS.texte, cellPadding: etroit ? 1.5 : 2 },
     columnStyles: {
       0: { cellWidth: w(20) }, 1: { cellWidth: 'auto' }, 2: { cellWidth: w(18), halign: 'center' },
@@ -477,16 +485,21 @@ export async function exportEstimationtoPDF(
     loadLogoDataUrl(settings.logoUrl),
   ]);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const liberation = await installerLiberationSans(doc);
+  const police = { famille: liberation ? POLICE_LIBERATION : 'helvetica', liberation };
+  const tableau = (options: any) => autoTable(doc, optionsAvecPolice(options, police));
   const letterhead = {
     title: detaille ? 'ESTIMATION — Détail poste par poste' : 'ESTIMATION — Récapitulatif par lot',
     subtitle: projectName, margin: 14, logo,
+    // Pas de page de garde : l'identité du mandataire du groupement en pied de chaque page.
+    piedDePage: piedDePageDocument(settings),
   };
   const startY = drawAgencyHeader(doc, settings, letterhead);
   const ttc = (ht: number) => ht * (1 + dpgf.TVA / 100);
 
   if (detaille) {
     const rows = flattenDPGF(dpgf.lots, true);
-    autoTable(doc, {
+    tableau({
       ...tableauGris(), showFoot: 'lastPage',
       startY,
       head: [['N°', 'Désignation', 'Unité', 'Quantité', 'P.U. HT (€)', 'Total HT (€)']],
@@ -519,7 +532,7 @@ export async function exportEstimationtoPDF(
       foot: [['', 'TOTAL HT', '', '', '', fmt(dpgf.totalHT) + ' €']],
     });
   } else {
-    autoTable(doc, {
+    tableau({
       ...tableauGris(), showFoot: 'lastPage',
       startY,
       head: [['N°', 'Lot', 'Montant HT', 'Montant TTC']],
@@ -552,20 +565,20 @@ export async function exportEstimationtoPDF(
 
   reserver(14 + horsBase.length * 6);
   doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(police.famille, 'normal');
   doc.setTextColor(...TABLEAU_GRIS.texte);
-  doc.text(`TVA ${dpgf.TVA}% : ${fmt(dpgf.totalTTC - dpgf.totalHT)} €`, marge, y);
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Total TTC : ${fmt(dpgf.totalTTC)} €`, marge, y + 6);
-  doc.setFont('helvetica', 'normal');
+  doc.text(textePdf(`TVA ${dpgf.TVA}% : ${fmt(dpgf.totalTTC - dpgf.totalHT)} €`, police), marge, y);
+  doc.setFont(police.famille, 'bold');
+  doc.text(textePdf(`Total TTC : ${fmt(dpgf.totalTTC)} €`, police), marge, y + 6);
+  doc.setFont(police.famille, 'normal');
   horsBase.forEach((t, i) => {
-    doc.text(`${t.libelle} : ${fmt(t.total)} € (TTC ${fmt(ttc(t.total))} €)`, marge, y + 14 + i * 6);
+    doc.text(textePdf(`${t.libelle} : ${fmt(t.total)} € (TTC ${fmt(ttc(t.total))} €)`, police), marge, y + 14 + i * 6);
   });
   y += 14 + horsBase.length * 6 + 4;
 
   // Détail des options, PSE et variantes : un tableau par nature, hors du total de base.
-  ecrireOptionsPdf(doc, autoTable, dpgf, {
-    avecPrix: true,
+  ecrireOptionsPdf(doc, (d: any, o: any) => autoTable(d, optionsAvecPolice(o, police)), dpgf, {
+    avecPrix: true, famille: police.famille,
     styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
     columnStyles: {
       0: { cellWidth: 20 }, 1: { cellWidth: 'auto' }, 2: { cellWidth: 14, halign: 'center' },
