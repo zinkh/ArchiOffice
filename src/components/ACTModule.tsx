@@ -778,6 +778,16 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const libelleDocument = cibleDocument === 'dpgf' ? 'DPGF' : 'bordereau';
   const autreCible: CibleDocument = cibleDocument === 'dpgf' ? 'bpu' : 'dpgf';
   const libelleAutre = autreCible === 'dpgf' ? 'DPGF' : 'bordereau';
+  // L'autre document existe-t-il pour cette affaire ? (null : inconnu). Sans lui, on ne propose pas d'y basculer.
+  const [autreExiste, setAutreExiste] = useState<boolean | null>(null);
+  useEffect(() => {
+    let annule = false;
+    setAutreExiste(null);
+    apiFetch<any>(`/api/projects/${projectId}/${autreCible}`)
+      .then(r => { if (!annule) setAutreExiste(!!(autreCible === 'dpgf' ? r?.lots?.length : r?.document?.lots?.length)); })
+      .catch(() => { if (!annule) setAutreExiste(null); });
+    return () => { annule = true; };
+  }, [projectId, autreCible]);
   // Pourquoi la saisie poste par poste est indisponible : le réglage est partagé par toute l'équipe, donc le dire clairement.
   const problemeDocument: string | null = docs.chargement ? null
     : docs.erreur ? `Le ${libelleDocument} de référence n’a pas pu être lu (${docs.erreur}). Vérifiez vos droits d’accès à cette affaire.`
@@ -1712,12 +1722,14 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                 <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-red-600 dark:text-red-400">
                   <IconAlertTriangle size={13} className="shrink-0" />
                   <span>{problemeDocument}</span>
-                  <button
-                    type="button" onClick={() => update({ ...consultation, document_reference: autreCible })}
-                    className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-text)] hover:bg-zinc-200 dark:hover:bg-zinc-700"
-                  >
-                    Passer au {libelleAutre}
-                  </button>
+                  {autreExiste !== false && (
+                    <button
+                      type="button" onClick={() => update({ ...consultation, document_reference: autreCible })}
+                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-text)] hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      Passer au {libelleAutre}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1726,6 +1738,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                 {(['dpgf', 'bpu'] as const).map(c => (
                   <button
                     key={c} type="button" aria-pressed={cibleDocument === c}
+                    disabled={c === autreCible && autreExiste === false}
+                    title={c === autreCible && autreExiste === false ? `Cette affaire n’a pas de ${libelleAutre} (onglet PRO)` : undefined}
                     onClick={() => cibleDocument !== c && update({ ...consultation, document_reference: c })}
                     className={cn('px-3 py-1.5 text-xs font-bold', c === 'bpu' && 'border-l border-[var(--tblr-border)]', cibleDocument === c ? 'bg-[var(--tblr-primary-lt)] text-[var(--tblr-primary)]' : 'bg-[var(--tblr-surface)]')}
                   >
