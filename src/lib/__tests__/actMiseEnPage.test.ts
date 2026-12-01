@@ -1,0 +1,176 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { saveAsMock, pdfSaveSpy } = vi.hoisted(() => ({ saveAsMock: vi.fn(), pdfSaveSpy: vi.fn() }));
+vi.mock('file-saver', () => ({ saveAs: saveAsMock }));
+// jsPDF écrit sur disque à `.save()` en Node : on l'intercepte (même procédé que actNegociationExport.test.ts).
+vi.mock('jspdf', async importOriginal => {
+  const actual = await importOriginal<typeof import('jspdf')>();
+  class TestJsPDF extends (actual as any).default {
+    constructor(...args: any[]) {
+      super(...args);
+      (this as any).save = (...a: any[]) => { pdfSaveSpy(this, ...a); return this; };
+    }
+  }
+  return { ...actual, default: TestJsPDF };
+});
+
+import {
+  MISE_EN_PAGE_DEFAUT, lireMiseEnPage, memoriserMiseEnPage, resoudreMiseEnPage,
+} from '../actMiseEnPage';
+import { generateRAO } from '../actAnalysisExport';
+import { genererPVOuverture, genererSynthesePDF, type ConsultationNegociationExport } from '../actNegociationExport';
+
+const lots = [
+  { id: 'l1', lot_number: '01', lot_title: 'Gros oeuvre' },
+  { id: 'l2', lot_number: '02', lot_title: 'Charpente' },
+  { id: 'l3', lot_number: '03', lot_title: 'Couverture' },
+] as any[];
+
+const consultation: any = {
+  entreprises: [
+    { id: 'a', nom: 'Bati SA', lots_ids: ['l1'], dce_transmis_le: '2026-03-02' },
+    { id: 'b', nom: 'Alpha Construction', lots_ids: ['l2'], dce_transmis_le: '2026-03-02' },
+    { id: 'c', nom: 'Cime', lots_ids: ['l3'], dce_transmis_le: '2026-03-02' },
+  ],
+  offres: [
+    { lot_id: 'l1', entreprise_id: 'a', montant_base: 142608.2, note_technique: 60, conforme: true },
+    { lot_id: 'l2', entreprise_id: 'b', montant_base: 216985.58, note_technique: 60, conforme: true },
+    { lot_id: 'l3', entreprise_id: 'c', montant_base: 45030.01, note_technique: 60, conforme: true },
+  ],
+  attributions: [{ lot_id: 'l3', entreprise_id: 'c', montant: 45030.01 }],
+  criteres: [{ id: 'prix', nom: 'Prix', poids: 60 }, { id: 'tech', nom: 'Technique', poids: 30 }, { id: 'secu', nom: 'Sécurité', poids: 10 }],
+  negociations: [],
+};
+
+const dernierPdf = () => pdfSaveSpy.mock.calls[pdfSaveSpy.mock.calls.length - 1][0];
+const largeur = (pdf: any) => pdf.internal.pageSize.getWidth();
+const pages = (pdf: any) => pdf.internal.getNumberOfPages();
+/** Le contenu brut de toutes les pages : un montant écrit d'un seul tenant s'y retrouve tel quel. */
+const contenu = (pdf: any) => pdf.internal.pages.flat().filter((p: unknown) => typeof p === 'string').join('\n');
+
+beforeEach(() => { pdfSaveSpy.mockClear(); saveAsMock.mockClear(); });
+
+describe('mise en page par défaut', () => {
+  it("garde celle d'avant : RAO et PV paysage une page par partie, synthèse d'un seul tenant", () => {
+    expect(resoudreMiseEnPage('rao')).toEqual({ orientation: 'paysage', sautsDePage: true });
+    expect(resoudreMiseEnPage('pv')).toEqual({ orientation: 'paysage', sautsDePage: true });
+    expect(resoudreMiseEnPage('synthese')).toEqual({ orientation: 'paysage', sautsDePage: false });
+  });
+
+  it('un choix partiel complète avec la valeur par défaut du document', () => {
+    expect(resoudreMiseEnPage('rao', { orientation: 'portrait' })).toEqual({ orientation: 'portrait', sautsDePage: true });
+    expect(resoudreMiseEnPage('synthese', { sautsDePage: true })).toEqual({ orientation: 'paysage', sautsDePage: true });
+  });
+});
+
+describe('dernier choix retenu', () => {
+  const stockage = new Map<string, string>();
+  beforeEach(() => {
+    stockage.clear();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => stockage.get(k) ?? null,
+      setItem: (k: string, v: string) => { stockage.set(k, v); },
+    });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('se relit par document', () => {
+    memoriserMiseEnPage('rao', { orientation: 'portrait', sautsDePage: false });
+    expect(lireMiseEnPage('rao')).toEqual({ orientation: 'portrait', sautsDePage: false });
+    expect(lireMiseEnPage('pv')).toEqual(MISE_EN_PAGE_DEFAUT.pv);
+  });
+
+  it('une valeur illisible ou inconnue retombe sur la mise en page par défaut', () => {
+    stockage.set('act:mise-en-page:rao', '{pas du json');
+    expect(lireMiseEnPage('rao')).toEqual(MISE_EN_PAGE_DEFAUT.rao);
+    stockage.set('act:mise-en-page:pv', JSON.stringify({ orientation: 'diagonale', sautsDePage: 'oui' }));
+    expect(lireMiseEnPage('pv')).toEqual(MISE_EN_PAGE_DEFAUT.pv);
+  });
+
+  it('sans stockage, rien ne casse', () => {
+    vi.unstubAllGlobals();
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('bloqué'); }, setItem: () => { throw new Error('bloqué'); } });
+    expect(lireMiseEnPage('rao')).toEqual(MISE_EN_PAGE_DEFAUT.rao);
+    expect(() => memoriserMiseEnPage('rao', MISE_EN_PAGE_DEFAUT.rao)).not.toThrow();
+  });
+});
+
+describe('RAO : orientation et sauts de page', () => {
+  it('vertical : page de 210 mm, horizontal : 297 mm', async () => {
+    await generateRAO(lots, consultation, 'Projet', {}, undefined, { orientation: 'portrait' });
+    expect(largeur(dernierPdf())).toBeCloseTo(210, 0);
+    await generateRAO(lots, consultation, 'Projet', {}, undefined, { orientation: 'paysage' });
+    expect(largeur(dernierPdf())).toBeCloseTo(297, 0);
+  });
+
+  it("sans saut de page, les parties s'enchaînent : moins de pages qu'avec", async () => {
+    await generateRAO(lots, consultation, 'Projet', {}, undefined, { sautsDePage: true });
+    const avec = pages(dernierPdf());
+    await generateRAO(lots, consultation, 'Projet', {}, undefined, { sautsDePage: false });
+    const sans = pages(dernierPdf());
+    // entreprises consultées + 3 lots + synthèse des retenues
+    expect(avec).toBe(5);
+    expect(sans).toBeLessThan(avec);
+  });
+
+  it('sans choix : paysage, une page par partie (comme avant)', async () => {
+    await generateRAO(lots, consultation, 'Projet', {});
+    expect(largeur(dernierPdf())).toBeCloseTo(297, 0);
+    expect(pages(dernierPdf())).toBe(5);
+  });
+
+  it("un montant s'écrit d'un seul tenant (espace insécable), dans les deux orientations", async () => {
+    for (const orientation of ['portrait', 'paysage'] as const) {
+      await generateRAO(lots, consultation, 'Projet', {}, undefined, { orientation, sautsDePage: false });
+      const t = contenu(dernierPdf());
+      expect(t).toMatch(/142\u00A0608,20\u00A0./);
+      expect(t).toMatch(/216\u00A0985,58\u00A0./);
+    }
+  });
+});
+
+describe("PV d'ouverture : orientation et sauts de page", () => {
+  const neg: ConsultationNegociationExport = consultation;
+
+  it('une page par lot avec saut de page, un seul document continu sans', async () => {
+    await genererPVOuverture(lots, neg, 'Projet', {}, undefined, { sautsDePage: true });
+    expect(pages(dernierPdf())).toBe(3);
+    await genererPVOuverture(lots, neg, 'Projet', {}, undefined, { sautsDePage: false, orientation: 'portrait' });
+    expect(pages(dernierPdf())).toBe(1);
+    expect(largeur(dernierPdf())).toBeCloseTo(210, 0);
+  });
+
+  it('sans choix : paysage, une page par lot (comme avant)', async () => {
+    await genererPVOuverture(lots, neg, 'Projet', {});
+    expect(largeur(dernierPdf())).toBeCloseTo(297, 0);
+    expect(pages(dernierPdf())).toBe(3);
+  });
+
+  it("un montant s'écrit d'un seul tenant", async () => {
+    await genererPVOuverture(lots, neg, 'Projet', {}, undefined, { orientation: 'portrait', sautsDePage: false });
+    expect(contenu(dernierPdf())).toMatch(/142\u00A0608,20\u00A0./);
+  });
+});
+
+describe('synthèse économique : orientation et saut de page', () => {
+  const neg: ConsultationNegociationExport = consultation;
+
+  it('vertical et horizontal tiennent sur une page ; le saut de page isole les contrôles de tolérance', async () => {
+    await genererSynthesePDF(lots, neg, 'Projet', {}, 'courant', { orientation: 'portrait' });
+    expect(largeur(dernierPdf())).toBeCloseTo(210, 0);
+    expect(pages(dernierPdf())).toBe(1);
+    await genererSynthesePDF(lots, neg, 'Projet', {}, 'courant', { orientation: 'paysage', sautsDePage: true });
+    expect(pages(dernierPdf())).toBe(2);
+  });
+
+  it('sans choix : paysage, tout sur la même page (comme avant)', async () => {
+    await genererSynthesePDF(lots, neg, 'Projet', {}, 'courant');
+    expect(largeur(dernierPdf())).toBeCloseTo(297, 0);
+    expect(pages(dernierPdf())).toBe(1);
+  });
+
+  it("un montant s'écrit d'un seul tenant", async () => {
+    await genererSynthesePDF(lots, neg, 'Projet', {}, 'courant', { orientation: 'portrait' });
+    expect(contenu(dernierPdf())).toMatch(/142\u00A0608,20\u00A0./);
+  });
+});

@@ -21,6 +21,7 @@ import {
   type PieceAttendue,
 } from './actNegociation';
 import { libelleRemise, montantRemise, remiseActive } from './remiseCommerciale';
+import { orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
 
 export interface EntrepriseExport { id: string; nom: string; email?: string; lots_ids?: string[]; ne_repond_pas?: boolean }
 interface OffreExport extends OffreMontant { motif_nc?: string }
@@ -36,7 +37,10 @@ export interface ConsultationNegociationExport extends DonneesNegociation {
 
 /** L'espace fine insécable (U+202F) de `Intl` n'existe pas dans les polices standard de jsPDF : elle s'y affiche « / ». */
 const euros = (n: number | null | undefined) =>
-  n == null ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n).replace(/[\u202F\u00A0]/g, ' ');
+  n == null ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n).replace(/[\u202F\u00A0]/g, '\u00A0');
+
+/** Colonne de montants : la largeur de son contenu, align\u00E9e \u00E0 droite, jamais coup\u00E9e sur deux lignes. */
+const MONTANT = { cellWidth: 'wrap' as const, halign: 'right' as const };
 
 const dateFr = (iso?: string) => {
   if (!iso) return '—';
@@ -59,11 +63,13 @@ async function nouveauPdf(orientation: 'portrait' | 'landscape', settings: Agenc
 
 export async function genererPVOuverture(
   lots: ProjectLot[], consultation: ConsultationNegociationExport, projectName: string,
-  settings: AgencySettings = {}, lotId?: string,
+  settings: AgencySettings = {}, lotId?: string, miseEnPage?: Partial<MiseEnPageAct>,
 ): Promise<void> {
-  const { doc, autoTable, logo } = await nouveauPdf('landscape', settings);
+  const mep = resoudreMiseEnPage('pv', miseEnPage);
+  const { doc, autoTable, logo } = await nouveauPdf(orientationJsPdf(mep), settings);
   const margin = 12;
-  const W = 297;
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
   const lettre = { title: "PV d'ouverture des offres", subtitle: projectName, margin, logo };
   const pieces = [...(consultation.pieces_admin ?? []), ...piecesOffreDe(consultation)];
   const lotsPV = (lotId ? lots.filter(l => l.id === lotId) : lots)
@@ -76,9 +82,39 @@ export async function genererPVOuverture(
     doc.text('Aucune offre reçue à ce jour.', W / 2, y + 30, { align: 'center' });
   }
 
+  // Les trois mentions à remplir à la main, réparties sur la largeur utile de la page.
+  const signatures = (yy: number) => {
+    const utile = W - 2 * margin;
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...TABLEAU_GRIS.texte);
+    doc.text("Lieu et date d'ouverture :", margin, yy);
+    doc.text('Signature du responsable de la commission :', margin + utile * 0.3, yy);
+    doc.text('Signature du mandataire :', margin + utile * 0.74, yy);
+  };
+  const PLACE_SIGNATURES = 24;
+  let bas = 0;
+
   lotsPV.forEach((lot, idx) => {
-    if (idx > 0) doc.addPage();
-    const y = drawAgencyHeader(doc, settings, { ...lettre, subtitle: `${projectName} | ${intituleLot(lot)}` });
+    // Avec saut de page : une page (et son procès-verbal complet) par lot. Sans : les lots s'enchaînent sous un
+    // intitulé, les signatures venant une seule fois en fin de document.
+    let debut: number;
+    if (idx === 0) {
+      debut = drawAgencyHeader(doc, settings, { ...lettre, subtitle: mep.sautsDePage ? `${projectName} | ${intituleLot(lot)}` : projectName });
+    } else if (!mep.sautsDePage && bas + 40 < H - 18) {
+      debut = bas + 10;
+    } else {
+      doc.addPage();
+      debut = drawAgencyHeader(doc, settings, { ...lettre, subtitle: mep.sautsDePage ? `${projectName} | ${intituleLot(lot)}` : projectName });
+    }
+    let y = debut;
+    if (!mep.sautsDePage) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(...TABLEAU_GRIS.texte);
+      doc.text(intituleLot(lot), margin, y + 2);
+      y += 5;
+    }
     const offresLot = consultation.offres.filter(o => o.lot_id === lot.id);
     const maxOptions = Math.max(0, ...offresLot.map(o => (trouverNegociation(consultation.negociations, lot.id, o.entreprise_id)?.lignes.filter(l => l.kind === 'option').length ?? 0)));
 
@@ -110,19 +146,23 @@ export async function genererPVOuverture(
       startY: y,
       head, body,
       columnStyles: {
-        0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: 52 },
-        ...Object.fromEntries(colDroite.map(c => [c, { halign: 'right', cellWidth: 27 }])),
+        0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: mep.orientation === 'portrait' ? 40 : 52 },
+        ...Object.fromEntries(colDroite.map(c => [c, MONTANT])),
       },
     });
 
-    const fin = (doc as any).lastAutoTable?.finalY ?? y;
-    const bas = Math.min(fin + 14, 175);
-    doc.setFontSize(8);
-    doc.setTextColor(...TABLEAU_GRIS.texte);
-    doc.text("Lieu et date d'ouverture :", margin, bas);
-    doc.text('Signature du responsable de la commission :', W / 2 - 20, bas);
-    doc.text('Signature du mandataire :', W - margin - 60, bas);
+    bas = (doc as any).lastAutoTable?.finalY ?? y;
+    if (mep.sautsDePage) signatures(Math.min(bas + 14, H - 30));
   });
+
+  if (!mep.sautsDePage && lotsPV.length > 0) {
+    let yy = bas + 14;
+    if (yy + PLACE_SIGNATURES > H - 18) {
+      doc.addPage();
+      yy = drawAgencyHeader(doc, settings, { ...lettre, subtitle: projectName }) + 6;
+    }
+    signatures(yy);
+  }
 
   drawAgencyFooters(doc, settings, lettre);
   doc.save(`PV_ouverture_${nomFichier(projectName)}${lotId ? `_${lotId}` : ''}.pdf`);
@@ -227,9 +267,12 @@ function totalApresTour(offre: OffreMontant | undefined, neg: ReturnType<typeof 
 
 export async function genererSynthesePDF(
   lots: ProjectLot[], consultation: ConsultationNegociationExport, projectName: string,
-  settings: AgencySettings = {}, etage: Etage = 'courant',
+  settings: AgencySettings = {}, etage: Etage = 'courant', miseEnPage?: Partial<MiseEnPageAct>,
 ): Promise<void> {
-  const { doc, autoTable, logo } = await nouveauPdf('landscape', settings);
+  const mep = resoudreMiseEnPage('synthese', miseEnPage);
+  const portrait = mep.orientation === 'portrait';
+  const { doc, autoTable, logo } = await nouveauPdf(orientationJsPdf(mep), settings);
+  const H = doc.internal.pageSize.getHeight();
   const margin = 10;
   const lettre = { title: 'Synthèse économique des offres', subtitle: projectName, margin, logo };
   const y = drawAgencyHeader(doc, settings, lettre);
@@ -257,7 +300,7 @@ export async function genererSynthesePDF(
 
   autoTable(doc, {
     ...tableauGris(margin), startY: y,
-    styles: { ...tableauGris().styles, fontSize: 7 },
+    styles: { ...tableauGris().styles, fontSize: portrait ? 5.5 : 7, cellPadding: portrait ? 1 : 2 },
     head: [['Lot', 'Est. APD', 'Est. PRO base', 'Est. PRO + opt.', 'Évolution', 'Moins-disant', 'Base HT', 'Écart base', 'Base + opt. HT', 'Écart base + opt.', 'Objectif', 'Décision']],
     body,
     foot: [[
@@ -267,11 +310,17 @@ export async function genererSynthesePDF(
       euros(totaux.offres_total), `${euros(totaux.ecart_total)}\n${formaterPourcent(totaux.ecart_total_pct)}`,
       euros(totaux.objectif), '',
     ]],
-    columnStyles: Object.fromEntries([1, 2, 3, 4, 6, 7, 8, 9, 10].map(c => [c, { halign: 'right' }])),
+    // Les montants gardent la largeur de leur contenu : jamais coupés sur plusieurs lignes.
+    columnStyles: Object.fromEntries([1, 2, 3, 4, 6, 7, 8, 9, 10].map(c => [c, MONTANT])),
     showFoot: 'lastPage',
   });
 
   let yy = ((doc as any).lastAutoTable?.finalY ?? y) + 6;
+  // Saut de page demandé, ou plus de place sous le tableau : les contrôles (TVA, tolérance) ouvrent une page.
+  if (mep.sautsDePage || yy + 22 > H - 18) {
+    doc.addPage();
+    yy = drawAgencyHeader(doc, settings, lettre) + 2;
+  }
   const controle = controleTolerance(totaux.offres_total, totaux.estimation_pro_options, params);
   const libelleNiveau = { ok: 'sous l\'estimation', tolere: 'dans la tolérance du CCAP', depasse: 'au-delà de la tolérance du CCAP' }[controle.niveau];
   doc.setFontSize(8.5);
@@ -281,7 +330,12 @@ export async function genererSynthesePDF(
     `Tolérance du CCAP : ${params.tolerance_pct} %   |   Estimation actualisée (coefficient ${controle.coefficient.toFixed(4)}) : ${euros(controle.estimation_actualisee)}   |   Plafond : ${euros(controle.plafond)}`,
     `Dépassement des offres : ${euros(controle.depassement)} (${formaterPourcent(controle.depassement_pct)}) : ${libelleNiveau}.`,
   ];
-  for (const t of lignesTexte) { doc.text(t, margin, yy); yy += 5; }
+  const largeurTexte = doc.internal.pageSize.getWidth() - 2 * margin;
+  for (const t of lignesTexte) {
+    const lignes = doc.splitTextToSize(t, largeurTexte) as string[];
+    doc.text(lignes, margin, yy);
+    yy += lignes.length * 4.2 + 1;
+  }
 
   drawAgencyFooters(doc, settings, lettre);
   doc.save(`Synthese_economique_${nomFichier(projectName)}.pdf`);
