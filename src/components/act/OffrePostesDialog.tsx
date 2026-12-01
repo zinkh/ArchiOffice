@@ -227,6 +227,9 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
                     const pu = lireNombre(texte);
                     const ec = pu != null ? ecartPct(pu, l.prixUnitaire) : null;
                     const niveau = niveauEcart(ec);
+                    // Quantité qui compte pour cette ligne : celle de l'entreprise quand l'architecte la retient (même règle que le total du lot).
+                    const qeLigne = lireNombre(qtes[l.id] ?? '');
+                    const qLigne = retenues[l.id] && qeLigne != null && l.quantite > 0 ? qeLigne : l.quantite;
                     return (
                       <tr key={l.id}>
                         <td className="px-3 py-1.5 text-xs text-[var(--tblr-muted)]">{l.numero}</td>
@@ -275,7 +278,7 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
                         <td className="px-3 py-1.5 text-center">
                           <input type="checkbox" checked={!!pm[l.id]} onChange={e => basculerPm(l.id, e.target.checked)} aria-label={`Pour mémoire : ${l.designation}`} />
                         </td>
-                        <td className="px-3 py-1.5 text-right tabular-nums">{pu != null && !pm[l.id] ? euros2(pu * l.quantite) : <span className="text-[var(--tblr-muted)]">·</span>}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{pu != null && !pm[l.id] ? euros2(pu * qLigne) : <span className="text-[var(--tblr-muted)]">·</span>}</td>
                         <td className="px-3 py-1.5">
                           {(() => {
                             const saisi = lireNombre(totaux[l.id] ?? '');
