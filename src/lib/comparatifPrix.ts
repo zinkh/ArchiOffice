@@ -24,6 +24,8 @@ export const SEUIL_FILTRE_PCT = 10;
 // Formats d'affichage communs à la saisie et au comparatif (espaces ordinaires
 // non nécessaires ici : ces textes s'affichent à l'écran, pas dans un PDF).
 export const eur0 = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
+/** Montant en euros à la décimale près, jamais arrondi à l'euro (totaux de lot et de ligne). */
+export const euros2 = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 export const eur2 = (n: number) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 export const pctFr = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(1).replace('.', ',')} %`;
 
@@ -260,6 +262,8 @@ export interface MiseAJourOffre {
   /** Présents seulement quand la saisie a géré les quantités de l'entreprise (celles qui diffèrent du document) et les articles acceptés. */
   quantites?: Record<string, number>;
   quantitesAcceptees?: string[];
+  /** Présent seulement quand la saisie a géré les totaux de ligne écrits par l'entreprise. */
+  totauxSaisis?: Record<string, number>;
 }
 
 /**
@@ -282,6 +286,8 @@ export function repartirSaisie(
    */
   quantitesLot?: Record<string, number | undefined>,
   accepteesLot?: ReadonlySet<string>,
+  /** Totaux de ligne écrits par l'entreprise (article -> total ; undefined : non renseigné). Omis : non touchés. */
+  totauxLot?: Record<string, number | undefined>,
 ): MiseAJourOffre[] {
   const miennes = offres.filter(o => retenue(o, entrepriseId))
     .sort((a, b) => (b.importedAt || '').localeCompare(a.importedAt || ''));
@@ -331,6 +337,24 @@ export function repartirSaisie(
     }
   }
 
+  // Totaux de ligne de l'entreprise : même rangement que les quantités (offre qui porte le prix, à défaut « Saisie manuelle »).
+  if (totauxLot) {
+    const tEtat = (o: OffreDocument | null) => {
+      const e = etat(o);
+      e.totauxSaisis ??= { ...(o?.totauxSaisis ?? {}) };
+      return e as MiseAJourOffre & { totauxSaisis: Record<string, number> };
+    };
+    for (const id of idsLot) {
+      for (const o of miennes) {
+        if (Object.prototype.hasOwnProperty.call(o.totauxSaisis ?? {}, id)) delete tEtat(o).totauxSaisis[id];
+      }
+      const voulu = totauxLot[id];
+      if (typeof voulu !== 'number') continue;
+      const porteuses = miennes.filter(o => Object.prototype.hasOwnProperty.call(o.prix ?? {}, id));
+      tEtat(porteuses[0] ?? manuelle).totauxSaisis[id] = voulu;
+    }
+  }
+
   const voulus = new Map(ajoutsLot.map(p => [p.id, p]));
   const places = new Set<string>();
   for (const o of miennes) {
@@ -346,8 +370,9 @@ export function repartirSaisie(
   const originaux = new Map(miennes.map(o => [o.id, o]));
   return [...etats.values()].filter(e => {
     const o = e.id ? originaux.get(e.id) : null;
-    if (!o) return Object.keys(e.prix).length > 0 || e.postesAjoutes.length > 0 || Object.keys(e.quantites ?? {}).length > 0;
+    if (!o) return Object.keys(e.prix).length > 0 || e.postesAjoutes.length > 0 || Object.keys(e.quantites ?? {}).length > 0 || Object.keys(e.totauxSaisis ?? {}).length > 0;
     return JSON.stringify(e.prix) !== JSON.stringify(o.prix ?? {})
+      || (e.totauxSaisis !== undefined && JSON.stringify(e.totauxSaisis) !== JSON.stringify(o.totauxSaisis ?? {}))
       || JSON.stringify(e.postesAjoutes) !== JSON.stringify(o.postesAjoutes ?? [])
       || (e.quantites !== undefined && JSON.stringify(e.quantites) !== JSON.stringify(o.quantites ?? {}))
       || (e.quantitesAcceptees !== undefined && JSON.stringify([...e.quantitesAcceptees].sort()) !== JSON.stringify([...(o.quantitesAcceptees ?? [])].sort()));

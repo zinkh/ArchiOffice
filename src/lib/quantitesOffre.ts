@@ -31,6 +31,16 @@ export function quantitesEntreprise(offres: OffreDocument[], entrepriseId: strin
   return out;
 }
 
+/** Totaux de ligne écrits par l'entreprise dans son devis (l'offre la plus récente l'emporte sur un même article). */
+export function totauxSaisisEntreprise(offres: OffreDocument[], entrepriseId: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  const docs = offres.filter(o => retenue(o, entrepriseId)).sort((a, b) => (a.importedAt || '').localeCompare(b.importedAt || ''));
+  for (const o of docs) for (const [id, t] of Object.entries(o.totauxSaisis ?? {})) {
+    if (typeof t === 'number' && Number.isFinite(t)) out[id] = t;
+  }
+  return out;
+}
+
 /** Articles dont l'architecte a accepté la quantité de l'entreprise (au plus récent état de ses offres). */
 export function quantitesAcceptees(offres: OffreDocument[], entrepriseId: string): Set<string> {
   const docs = offres.filter(o => retenue(o, entrepriseId)).sort((a, b) => (a.importedAt || '').localeCompare(b.importedAt || ''));
