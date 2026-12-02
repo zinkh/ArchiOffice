@@ -52,14 +52,14 @@ beforeEach(() => { pdfSaveSpy.mockClear(); saveAsMock.mockClear(); });
 
 describe('mise en page par défaut', () => {
   it("garde celle d'avant : RAO et PV paysage une page par partie, synthèse d'un seul tenant", () => {
-    expect(resoudreMiseEnPage('rao')).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [] });
-    expect(resoudreMiseEnPage('pv')).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [] });
-    expect(resoudreMiseEnPage('synthese')).toEqual({ orientation: 'paysage', sautsDePage: false, colonnesMasquees: [] });
+    expect(resoudreMiseEnPage('rao')).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false });
+    expect(resoudreMiseEnPage('pv')).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false });
+    expect(resoudreMiseEnPage('synthese')).toEqual({ orientation: 'paysage', sautsDePage: false, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false });
   });
 
   it('un choix partiel complète avec la valeur par défaut du document', () => {
-    expect(resoudreMiseEnPage('rao', { orientation: 'portrait' })).toEqual({ orientation: 'portrait', sautsDePage: true, colonnesMasquees: [] });
-    expect(resoudreMiseEnPage('synthese', { sautsDePage: true })).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [] });
+    expect(resoudreMiseEnPage('rao', { orientation: 'portrait' })).toEqual({ orientation: 'portrait', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false });
+    expect(resoudreMiseEnPage('synthese', { sautsDePage: true })).toEqual({ orientation: 'paysage', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false });
   });
 });
 
@@ -75,8 +75,8 @@ describe('dernier choix retenu', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('se relit par document', () => {
-    memoriserMiseEnPage('rao', { orientation: 'portrait', sautsDePage: false, colonnesMasquees: ['dce'] });
-    expect(lireMiseEnPage('rao')).toEqual({ orientation: 'portrait', sautsDePage: false, colonnesMasquees: ['dce'] });
+    memoriserMiseEnPage('rao', { orientation: 'portrait', sautsDePage: false, colonnesMasquees: ['dce'], classementConsultes: 'lot', afficherEstimation: true });
+    expect(lireMiseEnPage('rao')).toEqual({ orientation: 'portrait', sautsDePage: false, colonnesMasquees: ['dce'], classementConsultes: 'lot', afficherEstimation: true });
     expect(lireMiseEnPage('pv')).toEqual(MISE_EN_PAGE_DEFAUT.pv);
   });
 
@@ -214,5 +214,26 @@ describe('colonnes masquées', () => {
     expect(t).not.toContain('NOTE');
     expect(t).not.toContain('DCE transmis le');
     expect(t).toMatch(/142 608,20 ./);
+  });
+});
+
+describe('RAO : classement des consultées et estimation', () => {
+  const avecEstimations = { ...consultation, synthese: { l1: { estimation_pro_base: 100000 } } };
+
+  it('par nom (défaut) ou par lot : la phrase de synthèse dit le classement', async () => {
+    await generateRAO(lots, consultation, 'Projet', {});
+    expect(contenu(dernierPdf())).not.toContain('classées par lot');
+    await generateRAO(lots, consultation, 'Projet', {}, undefined, { classementConsultes: 'lot' });
+    expect(contenu(dernierPdf())).toContain('classées par lot');
+  });
+
+  it("l'estimation ne s'imprime que si le réglage l'affiche", async () => {
+    await generateRAO(lots, avecEstimations, 'Projet', {});
+    expect(contenu(dernierPdf())).not.toContain('Estimation');
+    await generateRAO(lots, avecEstimations, 'Projet', {}, undefined, { afficherEstimation: true });
+    const t = contenu(dernierPdf());
+    expect(t).toContain('Estimation du lot');
+    expect(t).toMatch(/100\u00A0000,00\u00A0./);
+    expect(t).toContain('+42,6 %');
   });
 });

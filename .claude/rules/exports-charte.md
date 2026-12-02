@@ -63,6 +63,13 @@ admise que pour une donnée qui en a besoin (statut d'une réserve, retard).
   variantes, remarques pour le PV ; DCE, lots chiffrés, écart, conformité, notes, classement, moins-disant, offres pour le
   RAO. Le lot, l'entreprise et le montant de base restent toujours. `colonnesRetenues(ids, masquees)` retire les cellules
   d'une ligne et recale `columnStyles` ; un identifiant inconnu ne masque rien.
+  **Réglages propres au RAO** (`MiseEnPageAct.classementConsultes`, `afficherEstimation`) : les entreprises consultées se
+  classent par nom (défaut) ou par lot (`syntheseConsultes().parLot` : intitulé de lot en ligne de groupe, une entreprise
+  sur plusieurs lots figure sous chacun, « Sans lot assigné » en dernier, comptes sur les entreprises distinctes).
+  L'estimation (`estimationDuLot` : `synthese[lot].estimation_pro_base`, à défaut l'estimatif du sous-total du comparatif,
+  `ConsultationExport.synthese`) est masquée par défaut ; affichée, elle ajoute « Estimation du lot » et « Écart à
+  l'estimation » par offre sur la page du lot, puis « Estimation HT » et l'écart du montant retenu dans la synthèse des
+  retenues (total limité aux lots attribués, et seulement si tous ont une estimation).
 - **BPU/DQE** (`bpuExport.ts`) : le classeur est aussi un format d'aller-retour que
   `bpuImport.ts` relit. L'en-tête du cabinet y est donc libre (l'import repère la
   ligne d'entête de colonnes, `detectHeader`, pas un numéro de ligne), mais les

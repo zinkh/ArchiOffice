@@ -10,7 +10,7 @@ import {
   type Cellule, type Colonne,
 } from './xlsxLetterhead';
 import { LIBELLE_BASE, type BaseQuantites } from './quantitesOffre';
-import { REPONSE_LABELS, syntheseConsultes, syntheseRetenues, type EntrepriseRao } from './actRaoSynthese';
+import { REPONSE_LABELS, estimationDuLot, syntheseConsultes, syntheseRetenues, type EntrepriseRao } from './actRaoSynthese';
 import { colonnesRetenues, orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
 
 interface OffreExport {
@@ -50,6 +50,8 @@ export interface ConsultationExport {
   offres: OffreExport[];
   attributions: { lot_id: string; entreprise_id: string; montant: number; directe?: boolean }[];
   comparatif?: { lot_id: string; articles: ComparatifArticleExport[] }[];
+  /** Estimations saisies par lot (synthèse économique) ; à défaut, l'estimatif du comparatif. */
+  synthese?: Record<string, { estimation_pro_base?: number }>;
   /** Base de quantités des montants du comparatif : celle du maître d'œuvre (défaut) ou celles des entreprises. */
   base_quantites?: BaseQuantites;
 }
@@ -124,25 +126,38 @@ export async function generateRAO(
   // Un montant ne se coupe jamais sur deux lignes : sa colonne prend la largeur de son contenu.
   const MONTANT = { cellWidth: 'wrap' as const, halign: 'right' as const };
   // Colonnes facultatives que l'architecte a masquées : elles ne s'impriment dans aucun des tableaux.
-  const colConsultes = colonnesRetenues([null, null, 'dce', null, 'lots_chiffres'], mep.colonnesMasquees);
-  const colRetenues = colonnesRetenues([null, null, null, 'moins_disant', 'classement', 'ecart', 'offres'], mep.colonnesMasquees);
+  // L'estimation est un réglage à part : décochée, ses colonnes se masquent comme les autres.
+  const avecEstimation = mep.afficherEstimation;
+  const masquees = avecEstimation ? mep.colonnesMasquees : [...mep.colonnesMasquees, 'estimation'];
+  const estimations = Object.fromEntries(lots.map(l => [l.id, estimationDuLot(l.id, consultation.synthese, consultation.comparatif)]));
+  const colConsultes = colonnesRetenues([null, null, 'dce', null, 'lots_chiffres'], masquees);
+  const colRetenues = colonnesRetenues([null, null, null, 'estimation', 'estimation', 'moins_disant', 'classement', 'ecart', 'offres'], masquees);
+  const pct = (n: number) => `${n > 0 ? '+' : ''}${(Math.round(n * 10) / 10).toFixed(1).replace('.', ',')} %`;
 
   if (avecConsultes) {
     const synthese = syntheseConsultes(consultation.entreprises, consultation.offres, lots);
     const y = titreSection('Entreprises consultées et réponses', ouvrirPage(`${projectName} - Entreprises consultées`));
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
+    const nbColonnesConsultes = colConsultes.filtrer([0, 1, 2, 3, 4]).length;
     const taux = synthese.tauxReponse === null ? '' : ` (${synthese.tauxReponse} %)`;
     doc.text(
       `${synthese.consultees} entreprise${synthese.consultees > 1 ? 's' : ''} consultée${synthese.consultees > 1 ? 's' : ''}, `
-      + `${synthese.ayantRepondu} ayant remis une offre${taux}, ${synthese.sansReponse} sans offre.`,
+      + `${synthese.ayantRepondu} ayant remis une offre${taux}, ${synthese.sansReponse} sans offre`
+      + (mep.classementConsultes === 'lot' ? ', classées par lot (une entreprise consultée sur plusieurs lots figure sous chacun).' : '.'),
       margin, y + 1,
     );
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y + 5,
       head: [colConsultes.filtrer(['Entreprise', 'Lots consultés', 'DCE transmis le', 'Réponse', 'Lots chiffrés'])],
-      body: synthese.lignes.map(l => colConsultes.filtrer([l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre])),
+      body: (mep.classementConsultes === 'lot'
+        // Par lot : un intitulé de lot sur toute la largeur, puis ses entreprises ; une entreprise sur plusieurs lots figure sous chacun.
+        ? synthese.parLot.flatMap(g => [
+          [{ content: g.lot, colSpan: nbColonnesConsultes, styles: { fillColor: TABLEAU_GRIS.groupe, fontStyle: 'bold' as const } }],
+          ...g.lignes.map(l => colConsultes.filtrer([l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre])),
+        ])
+        : synthese.lignes.map(l => colConsultes.filtrer([l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre]))) as any[],
       styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
       columnStyles: colConsultes.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 60 : 70 } }),
     });
@@ -181,7 +196,8 @@ export async function generateRAO(
     // Les critères prix et technique ont leurs colonnes « Note » (poids rappelé) ; seuls les autres critères ajoutent une colonne,
     // comme le corps du tableau : sinon l'entête compte plus de colonnes que les lignes et décale la note globale et le rang.
     const autresCriteres = consultation.criteres.filter(c => c.id !== 'prix' && c.id !== 'tech');
-    const head = [['Entreprise', 'Montant HT', '% / moins-\ndisant', 'Conformité', `Note prix\n(${poidsPrix}%)`, `Note tech.\n(${poidsTech}%)`, ...autresCriteres.map(c => `${c.nom}\n(${c.poids}%)`), 'NOTE\nGLOBALE', 'Rang']];
+    const estimationLot = estimations[lot.id] ?? null;
+    const head = [['Entreprise', 'Montant HT', '% / moins-\ndisant', 'Écart à l\'\nestimation', 'Conformité', `Note prix\n(${poidsPrix}%)`, `Note tech.\n(${poidsTech}%)`, ...autresCriteres.map(c => `${c.nom}\n(${c.poids}%)`), 'NOTE\nGLOBALE', 'Rang']];
     const body = offresLot.map(offre => {
       const entreprise = consultation.entreprises.find(e => e.id === offre.entreprise_id);
       const partielle = !!offre.partielle;
@@ -194,6 +210,7 @@ export async function generateRAO(
         entreprise?.nom || '—',
         euros(offre.montant_base),
         !offre.conforme ? 'NC' : partielle ? '—' : `+${pctMinDisant}`,
+        estimationLot && offre.montant_base > 0 ? pct(((offre.montant_base - estimationLot) / estimationLot) * 100) : '—',
         !offre.conforme ? `Non conforme : ${offre.motif_nc || 'motif non précisé'}`
           : partielle ? `Offre partielle${offre.perimetre ? ` : ${offre.perimetre}` : ''}` : 'Conforme',
         notePrix,
@@ -205,21 +222,30 @@ export async function generateRAO(
     });
 
     const colLot = colonnesRetenues(
-      [null, null, 'ecart', 'conformite', 'notes', 'notes', ...autresCriteres.map(() => 'notes'), 'classement', 'classement'],
-      mep.colonnesMasquees,
+      [null, null, 'ecart', 'estimation', 'conformite', 'notes', 'notes', ...autresCriteres.map(() => 'notes'), 'classement', 'classement'],
+      masquees,
     );
     body.sort((a, b) => (parseFloat(b[b.length - 2]) || -1) - (parseFloat(a[a.length - 2]) || -1));
     body.forEach((row, i) => { row[row.length - 1] = String(i + 1); });
 
+    // Estimation du lot au-dessus du tableau, quand le réglage l'affiche.
+    let departTableau = y;
+    if (avecEstimation) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...TABLEAU_GRIS.texte);
+      doc.text(`Estimation du lot : ${estimationLot ? `${euros(estimationLot)} HT` : 'non renseignée'}`, margin, y + 1);
+      departTableau = y + 4;
+    }
     autoTable(doc, {
       ...tableauGris(margin),
-      startY: y,
+      startY: departTableau,
       head: head.map(l => colLot.filtrer(l)),
       body: body.map(l => colLot.filtrer(l)),
       styles: { fontSize: mep.orientation === 'portrait' ? 6.5 : 7.5, textColor: TABLEAU_GRIS.texte, cellPadding: mep.orientation === 'portrait' ? 1.2 : 2 },
       columnStyles: colLot.styles({
         0: { cellWidth: mep.orientation === 'portrait' ? 32 : 40 }, 1: MONTANT,
-        3: { cellWidth: mep.orientation === 'portrait' ? 24 : 34 },
+        4: { cellWidth: mep.orientation === 'portrait' ? 24 : 34 },
       }),
     });
     finTableau();
@@ -245,7 +271,7 @@ export async function generateRAO(
   });
 
   if (avecRetenues) {
-    const retenues = syntheseRetenues(lots, consultation.entreprises, consultation.offres, consultation.attributions);
+    const retenues = syntheseRetenues(lots, consultation.entreprises, consultation.offres, consultation.attributions, estimations);
     const y = titreSection('Synthèse des entreprises retenues', ouvrirPage(`${projectName} - Synthèse des retenues`));
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
@@ -254,19 +280,24 @@ export async function generateRAO(
     autoTable(doc, {
       ...tableauGris(margin),
       startY: y + 5,
-      head: [colRetenues.filtrer(['Lot', 'Entreprise retenue', 'Montant HT', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées'])],
+      head: [colRetenues.filtrer(['Lot', 'Entreprise retenue', 'Montant HT', 'Estimation HT', 'Écart à l\'estimation', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées'])],
       body: retenues.lignes.map(l => colRetenues.filtrer([
         l.lot,
         l.retenue ?? 'Non attribué',
         montant(l.montant),
+        l.estimation === null ? '-' : euros(l.estimation),
+        l.ecartEstimationPct === null ? '-' : pct(l.ecartEstimationPct),
         l.moinsDisant ? `${l.moinsDisant.nom}\n${euros(l.moinsDisant.montant)}` : '-',
         l.directe && l.retenue ? 'Directe' : l.rang === null ? '-' : l.rang === 1 ? '1 (moins-disant)' : String(l.rang),
         l.ecartMoinsDisantPct === null ? '-' : `${l.ecartMoinsDisantPct > 0 ? '+' : ''}${String(l.ecartMoinsDisantPct).replace('.', ',')} %`,
         `${l.offres} / ${l.consultees}`,
       ])),
-      foot: [colRetenues.filtrer(['Total retenu HT', '', euros(retenues.totalRetenuHT), '', '', '', ''])],
+      foot: [colRetenues.filtrer(['Total retenu HT', '', euros(retenues.totalRetenuHT),
+        retenues.totalEstimationAttribues === null ? '' : euros(retenues.totalEstimationAttribues),
+        retenues.totalEstimationAttribues ? pct(((retenues.totalRetenuHT - retenues.totalEstimationAttribues) / retenues.totalEstimationAttribues) * 100) : '',
+        '', '', '', ''])],
       styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: colRetenues.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 40 : 60 }, 2: MONTANT, 5: MONTANT }),
+      columnStyles: colRetenues.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 40 : 60 }, 2: MONTANT, 3: MONTANT, 4: MONTANT, 7: MONTANT }),
     });
     finTableau();
   }

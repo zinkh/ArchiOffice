@@ -12,13 +12,19 @@ export interface MiseEnPageAct {
   sautsDePage: boolean;
   /** Identifiants (`COLONNES`) des colonnes facultatives que le document n'imprime pas. */
   colonnesMasquees: string[];
+  /** RAO : entreprises consultées classées par nom ou regroupées sous chaque lot. */
+  classementConsultes: ClassementConsultes;
+  /** RAO : estimation du lot, écart des offres à l'estimation, estimation des lots attribués. */
+  afficherEstimation: boolean;
 }
+
+export type ClassementConsultes = 'nom' | 'lot';
 
 /** Mise en page d'avant le choix : RAO et PV paysage, une page par lot ; synthèse paysage, d'un seul tenant ; toutes les colonnes. */
 export const MISE_EN_PAGE_DEFAUT: Record<DocumentAct, MiseEnPageAct> = {
-  rao: { orientation: 'paysage', sautsDePage: true, colonnesMasquees: [] },
-  pv: { orientation: 'paysage', sautsDePage: true, colonnesMasquees: [] },
-  synthese: { orientation: 'paysage', sautsDePage: false, colonnesMasquees: [] },
+  rao: { orientation: 'paysage', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false },
+  pv: { orientation: 'paysage', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false },
+  synthese: { orientation: 'paysage', sautsDePage: false, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false },
 };
 
 /** Colonnes qu'on peut masquer, par document. Les colonnes d'identification (lot, entreprise, montant de base) restent toujours. */
@@ -58,6 +64,8 @@ export const resoudreMiseEnPage = (document: DocumentAct, choix?: Partial<MiseEn
   ...MISE_EN_PAGE_DEFAUT[document],
   ...(choix?.orientation ? { orientation: choix.orientation } : {}),
   ...(typeof choix?.sautsDePage === 'boolean' ? { sautsDePage: choix.sautsDePage } : {}),
+  ...(choix?.classementConsultes === 'lot' || choix?.classementConsultes === 'nom' ? { classementConsultes: choix.classementConsultes } : {}),
+  ...(typeof choix?.afficherEstimation === 'boolean' ? { afficherEstimation: choix.afficherEstimation } : {}),
   // Un identifiant inconnu est ignoré : il ne masque rien.
   ...(Array.isArray(choix?.colonnesMasquees)
     ? { colonnesMasquees: choix.colonnesMasquees.filter(id => COLONNES[document].some(c => c.id === id)) }
@@ -93,7 +101,8 @@ export function lireMiseEnPage(document: DocumentAct): MiseEnPageAct {
     if (brut) {
       const lu = JSON.parse(brut) as Partial<MiseEnPageAct>;
       const orientation = lu.orientation === 'portrait' || lu.orientation === 'paysage' ? lu.orientation : undefined;
-      return resoudreMiseEnPage(document, { orientation, sautsDePage: lu.sautsDePage, colonnesMasquees: lu.colonnesMasquees });
+      return resoudreMiseEnPage(document, { orientation, sautsDePage: lu.sautsDePage, colonnesMasquees: lu.colonnesMasquees,
+        classementConsultes: lu.classementConsultes, afficherEstimation: lu.afficherEstimation });
     }
   } catch { /* stockage indisponible ou illisible : la mise en page par défaut s'applique */ }
   return MISE_EN_PAGE_DEFAUT[document];
