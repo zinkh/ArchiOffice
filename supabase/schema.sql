@@ -241,7 +241,8 @@ CREATE TABLE IF NOT EXISTS tenders (
   mandatory_visit BOOLEAN DEFAULT false, visit_date TEXT,
   withdrawal_deadline TEXT, archived BOOLEAN DEFAULT false,
   ville_execution TEXT, description TEXT,
-  adresse_terrain TEXT, site_lat DOUBLE PRECISION, site_lon DOUBLE PRECISION
+  adresse_terrain TEXT, site_lat DOUBLE PRECISION, site_lon DOUBLE PRECISION,
+  submission_time TEXT CHECK (submission_time IS NULL OR submission_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
 );
 
 CREATE TABLE IF NOT EXISTS tender_specialties (

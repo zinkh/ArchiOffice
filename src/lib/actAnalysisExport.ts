@@ -534,6 +534,75 @@ export function lignesEcartsQuantites(
   return sortie;
 }
 
+
+// ── Codes couleur du comparatif Excel : des DONNÉES, donc les seules couleurs admises par la charte ──
+/** Un P.U. s'écarte « anormalement » de l'estimation au-delà de ce seuil (même règle que le comparatif à l'écran). */
+const SEUIL_ECART_PU = 0.15;
+const FORMAT_ECART = '+0.0%;-0.0%;0.0%';
+const COULEURS_ENTREPRISES = [
+  'FF2F5597', 'FFC55A11', 'FF548235', 'FF7030A0', 'FF1F7A7A', 'FFA52A2A',
+  'FFBF8F00', 'FF5B6B7B', 'FFB03A6F', 'FF3B5BA5', 'FF6B8E23', 'FF8B4513',
+];
+const CODE_COULEUR = {
+  haut: { fond: 'FFFFC7CE', texte: 'FF9C0006', legende: 'P.U. anormalement haut (plus de 15 % au-dessus de l\'estimation)' },
+  bas: { fond: 'FFFFEB9C', texte: 'FF7F6000', legende: 'P.U. anormalement bas (plus de 15 % sous l\'estimation)' },
+  manquant: { fond: 'FFD9D9D9', texte: 'FF595959', legende: 'Prix manquant (l\'entreprise n\'a pas chiffré ce poste)' },
+  quantite: { fond: 'FFBDD7EE', texte: 'FF1F3864', legende: 'Quantité modifiée par l\'entreprise' },
+  ajout: { fond: 'FFE4DFEC', texte: 'FF3F3151', legende: 'Poste ajouté ou proposition de l\'entreprise' },
+} as const;
+type CodeCouleur = keyof typeof CODE_COULEUR;
+
+const couleurEntreprise = (rang: number) => COULEURS_ENTREPRISES[rang % COULEURS_ENTREPRISES.length];
+
+function peindreCellule(cell: { fill: unknown; font: unknown }, code: CodeCouleur, gras = false): void {
+  const { fond, texte } = CODE_COULEUR[code];
+  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fond } };
+  cell.font = { ...(cell.font as object), color: { argb: texte }, bold: gras };
+}
+
+/** Entête d'entreprise : fond de sa couleur, texte blanc, sur toutes ses colonnes. */
+function colorerEntete(ws: any, ligneEntete: number, premiereColonne: number, nbColonnes: number, argb: string): void {
+  const row = ws.getRow(ligneEntete);
+  for (let c = premiereColonne; c < premiereColonne + nbColonnes; c++) {
+    const cell = row.getCell(c);
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } };
+    cell.font = { ...(cell.font as object), bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  }
+}
+
+export interface LecturePrixUnitaire {
+  quantite: number | null;
+  prixUnitaire: number | null;
+  ecart: number | null;
+  code?: CodeCouleur;
+}
+
+/**
+ * Lecture d'un article chez une entreprise : quantité retenue, P.U. et écart à l'estimation.
+ * `estimeePU` est le P.U. de l'estimation ; un poste sans quantité (forfait) se compare montant contre montant.
+ * Logique pure : tout le code couleur du comparatif en dépend.
+ */
+export function lirePrixUnitaire(
+  article: ComparatifArticleExport,
+  entrepriseId: string,
+  seuil = SEUIL_ECART_PU,
+): LecturePrixUnitaire {
+  const qDoc = article.quantite && article.quantite > 0 ? article.quantite : null;
+  const diviseurDoc = qDoc ?? 1;
+  const estimeePU = article.estimatif && article.estimatif > 0 ? article.estimatif / diviseurDoc : null;
+  const prix = article.prix[entrepriseId];
+  const ec = article.ecartsQuantites?.[entrepriseId];
+  const quantite = ec ? ec.quantite : qDoc;
+  const prixUnitaire = ec ? ec.prixUnitaire : typeof prix === 'number' ? prix / diviseurDoc : null;
+  if (prixUnitaire == null) {
+    return { quantite, prixUnitaire: null, ecart: null, code: typeof prix === 'number' ? undefined : 'manquant' };
+  }
+  const ecart = estimeePU ? prixUnitaire / estimeePU - 1 : null;
+  const code: CodeCouleur | undefined = ecart == null ? undefined : ecart > seuil ? 'haut' : ecart < -seuil ? 'bas' : undefined;
+  return { quantite, prixUnitaire, ecart, code };
+}
+
 export async function generateComparatifExcel(
   lots: ProjectLot[],
   consultation: ConsultationExport,
@@ -546,86 +615,145 @@ export async function generateComparatifExcel(
   const base = consultation.base_quantites ?? 'moe';
   const ecarts = lignesEcartsQuantites(lots, comparatif, entreprises);
 
-  // ── Comparaison : une colonne par entreprise ───────────────────────────────
-  const colonnes: Colonne[] = [
-    { header: 'Code', width: 12 },
-    { header: 'Titre', width: 45 },
-    { header: 'Estimatif HT (€)', width: 16, align: 'right', numFmt: FORMAT_EURO },
-    ...entreprises.map(e => ({ header: e.nom, width: 18, align: 'right' as const, numFmt: FORMAT_EURO })),
-  ];
-  const comparaison = ajouterFeuille(wb, {
-    nom: 'Comparaison', settings, logo,
-    title: 'Comparatif des offres',
-    // Quand une entreprise a changé des quantités, le classeur dit sur quelle base les montants sont calculés.
-    subtitle: ecarts.length ? `${projectName} - Base de comparaison : ${LIBELLE_BASE[base]}` : projectName,
-    colonnes,
-  });
-  const vides = entreprises.map((): Cellule => '');
+  // ── Entreprises ayant remis une offre, lot par lot ─────────────────────────
+  // Une entreprise consultée qui n'a rien remis sur un lot n'a pas de colonne dans l'onglet de ce lot.
+  const offreDuLot = (lotId: string, entrepriseId: string) =>
+    consultation.offres.find(o => o.lot_id === lotId && o.entreprise_id === entrepriseId);
+  const aRemisOffre = (lotId: string, entrepriseId: string): boolean => {
+    const offre = offreDuLot(lotId, entrepriseId);
+    if (offre && offre.montant_base > 0) return true;
+    return (comparatif.find(c => c.lot_id === lotId)?.articles ?? [])
+      .some(a => !a.is_section_header && !a.is_subtotal && typeof a.prix[entrepriseId] === 'number');
+  };
+  const offrantsDuLot = (lotId: string) => entreprises.filter(e => aRemisOffre(lotId, e.id));
+  const lotsAvecOffre = lots.filter(l => offrantsDuLot(l.id).length > 0);
+  const subtitle = ecarts.length ? `${projectName} - Base de comparaison : ${LIBELLE_BASE[base]}` : projectName;
 
+  // ── Récapitulatif : un lot par ligne, une colonne par entreprise ayant remis une offre ──
+  const offrantsRecap = entreprises.filter(e => lots.some(l => aRemisOffre(l.id, e.id)));
+  const recap = ajouterFeuille(wb, {
+    nom: 'Récapitulatif', settings, logo,
+    title: 'Comparatif des offres - Récapitulatif',
+    subtitle,
+    colonnes: [
+      { header: 'Lot', width: 45 },
+      { header: 'Estimatif HT (€)', width: 16, align: 'right', numFmt: FORMAT_EURO },
+      ...offrantsRecap.map(e => ({ header: e.nom, width: 18, align: 'right' as const, numFmt: FORMAT_EURO })),
+    ],
+  });
+  offrantsRecap.forEach(e => {
+    const col = 3 + offrantsRecap.indexOf(e);
+    colorerEntete(recap.ws, recap.entete, col, 1, couleurEntreprise(entreprises.indexOf(e)));
+  });
   for (const lot of lots) {
-    const cl = comparatif.find(c => c.lot_id === lot.id);
-    comparaison.ligne([`Lot ${lot.lot_number} - ${lot.lot_title}`, '', '', ...vides], { gras: true, fond: 'groupe' });
-    for (const article of cl?.articles ?? []) {
-      if (article.is_section_header) {
-        comparaison.ligne([article.code || '', article.titre, '', ...vides], { gras: true, fond: 'doux' });
-      } else if (article.is_subtotal) {
-        comparaison.ligne(['', article.titre, '', ...entreprises.map(e => cellule(article.prix[e.id]))], { gras: true });
-      } else {
-        comparaison.ligne([article.code || '', titreArticle(article), cellule(article.estimatif), ...entreprises.map(e => cellule(article.prix[e.id]))]);
-      }
-    }
-    comparaison.total([
-      '', 'Sous-total du lot HT', '',
-      ...entreprises.map(e => {
-        const offre = consultation.offres.find(o => o.lot_id === lot.id && o.entreprise_id === e.id);
-        return offre && offre.montant_base ? offre.montant_base : '';
-      }),
+    recap.ligne([
+      `Lot ${lot.lot_number} - ${lot.lot_title}`,
+      cellule(estimationDuLot(lot.id, consultation.synthese, comparatif)),
+      ...offrantsRecap.map(e => (aRemisOffre(lot.id, e.id) ? cellule(offreDuLot(lot.id, e.id)?.montant_base || undefined) : '')),
     ]);
-    comparaison.vide();
   }
 
-  // ── Une feuille par entreprise ─────────────────────────────────────────────
-  const noms = new Set<string>(['comparaison']);
-  for (const e of entreprises) {
-    // Les noms d'onglet sont uniques : deux entreprises aux 31 premiers caractères identiques se heurteraient.
-    let nom = e.nom.substring(0, 31).replace(/[\\/:*?[\]]/g, '_') || 'Entreprise';
-    for (let n = 2; noms.has(nom.toLowerCase()); n++) {
-      nom = `${nom.substring(0, 28)} ${n}`;
-    }
+  // ── Un onglet par lot, avec les seules entreprises ayant remis une offre ───
+  const noms = new Set<string>(['récapitulatif']);
+  for (const lot of lotsAvecOffre) {
+    const offrants = offrantsDuLot(lot.id);
+    // Les noms d'onglet sont uniques et limités à 31 caractères.
+    const base31 = `Lot ${lot.lot_number} - ${lot.lot_title}`.substring(0, 31).replace(/[\\/:*?[\]]/g, '_');
+    let nom = base31;
+    for (let n = 2; noms.has(nom.toLowerCase()); n++) nom = `${base31.substring(0, 28)} ${n}`;
     noms.add(nom.toLowerCase());
 
-    // Une entreprise qui a changé des quantités voit s'ajouter la quantité du document et la sienne.
-    const avecQuantites = ecarts.some(x => x.entrepriseId === e.id);
+    const NB = 4; // Qté, P.U., Écart, Montant par entreprise
+    const PREMIERE = 7;
     const f = ajouterFeuille(wb, {
       nom, settings, logo,
-      title: e.nom,
-      subtitle: `Offre — ${projectName}`,
-      paysage: false,
+      title: `Lot ${lot.lot_number} - ${lot.lot_title}`,
+      subtitle: `Comparatif des offres - ${subtitle}`,
       colonnes: [
         { header: 'Code', width: 12 },
-        { header: 'Désignation', width: 45 },
-        ...(avecQuantites ? [
-          { header: 'Qté document', width: 14, align: 'right' as const, numFmt: FORMAT_QUANTITE },
-          { header: 'Qté entreprise', width: 14, align: 'right' as const, numFmt: FORMAT_QUANTITE },
-        ] : []),
-        { header: 'Estimatif HT', width: 16, align: 'right', numFmt: FORMAT_EURO },
-        { header: 'Offre HT', width: 18, align: 'right', numFmt: FORMAT_EURO },
+        { header: 'Titre', width: 45 },
+        { header: 'U', width: 6 },
+        { header: 'Qté document', width: 11, align: 'right', numFmt: FORMAT_QUANTITE },
+        { header: 'P.U. estimé HT', width: 13, align: 'right', numFmt: FORMAT_EURO },
+        { header: 'Estimatif HT (€)', width: 15, align: 'right', numFmt: FORMAT_EURO },
+        ...offrants.flatMap(e => [
+          { header: `${e.nom}\nQté`, width: 10, align: 'right' as const, numFmt: FORMAT_QUANTITE },
+          { header: `${e.nom}\nP.U. HT`, width: 13, align: 'right' as const, numFmt: FORMAT_EURO },
+          { header: `${e.nom}\nÉcart / estimation`, width: 11, align: 'right' as const, numFmt: FORMAT_ECART },
+          { header: `${e.nom}\nMontant HT`, width: 15, align: 'right' as const, numFmt: FORMAT_EURO },
+        ]),
       ],
     });
-    for (const lot of lots) {
-      const cl = comparatif.find(c => c.lot_id === lot.id);
-      f.ligne([`Lot ${lot.lot_number} - ${lot.lot_title}`], { gras: true, fond: 'groupe', fusionner: true });
-      for (const article of cl?.articles ?? []) {
-        if (article.is_section_header || article.is_subtotal) continue;
-        f.ligne([
-          article.code || '', titreArticle(article),
-          ...(avecQuantites ? [cellule(article.quantite), cellule(article.ecartsQuantites?.[e.id]?.quantite)] : []),
-          cellule(article.estimatif), cellule(article.prix[e.id]),
-        ]);
+    f.ws.getRow(f.entete).height = 42;
+    offrants.forEach((e, i) => colorerEntete(f.ws, f.entete, PREMIERE + i * NB, NB, couleurEntreprise(entreprises.indexOf(e))));
+
+    const cl = comparatif.find(c => c.lot_id === lot.id);
+    const vides = offrants.flatMap((): Cellule[] => ['', '', '', '']);
+    const codesUtilises = new Set<CodeCouleur>();
+    for (const article of cl?.articles ?? []) {
+      if (article.is_section_header) {
+        f.ligne([article.code || '', article.titre, '', '', '', '', ...vides], { gras: true, fond: 'doux' });
+        continue;
       }
-      const offre = consultation.offres.find(o => o.lot_id === lot.id && o.entreprise_id === e.id);
-      f.ligne(['', 'Total lot HT', ...(avecQuantites ? ['', ''] : []), '', offre?.montant_base ?? ''], { gras: true });
+      if (article.is_subtotal) {
+        f.ligne(['', article.titre, '', '', '', cellule(article.estimatif),
+          ...offrants.flatMap(e => ['', '', '', cellule(article.prix[e.id])])], { gras: true });
+        continue;
+      }
+      const qDoc = article.quantite && article.quantite > 0 ? article.quantite : null;
+      const estimeePU = article.estimatif && article.estimatif > 0 ? article.estimatif / (qDoc ?? 1) : null;
+      // Un poste ajouté par une entreprise n'a pas d'estimation : les autres n'ont pas à être signalées « manquantes ».
+      const poste = article.ajoute_par ? entreprises.find(e => e.nom === article.ajoute_par) : undefined;
+      const lectures = offrants.map(e => (article.ajoute_par ? null : lirePrixUnitaire(article, e.id)));
+      f.ligne([
+        article.code || '', titreArticle(article), article.unite ?? '', cellule(qDoc), cellule(estimeePU), cellule(article.estimatif),
+        ...offrants.flatMap((e, i) => {
+          const l = lectures[i];
+          if (!l) return ['', '', '', cellule(article.prix[e.id])];
+          return [cellule(l.quantite), l.code === 'manquant' ? 'Manquant' : cellule(l.prixUnitaire), cellule(l.ecart), cellule(article.prix[e.id])];
+        }),
+      ]);
+      const row = f.ws.lastRow!;
+      if (poste) {
+        peindreCellule(row.getCell(2), 'ajout'); codesUtilises.add('ajout');
+      }
+      offrants.forEach((e, i) => {
+        const debut = PREMIERE + i * NB;
+        if (article.ajoute_par) {
+          if (poste && poste.id === e.id) { peindreCellule(row.getCell(debut + 3), 'ajout'); }
+          return;
+        }
+        const l = lectures[i]!;
+        if (l.code === 'manquant') { peindreCellule(row.getCell(debut + 1), 'manquant'); codesUtilises.add('manquant'); }
+        else if (l.code) {
+          peindreCellule(row.getCell(debut + 1), l.code, true);
+          peindreCellule(row.getCell(debut + 2), l.code, true);
+          codesUtilises.add(l.code);
+        }
+        if (article.ecartsQuantites?.[e.id] && article.ecartsQuantites[e.id].quantite !== (qDoc ?? undefined)) {
+          peindreCellule(row.getCell(debut), 'quantite', true); codesUtilises.add('quantite');
+        }
+        if (article.propositions?.some(p => p.entrepriseId === e.id)) {
+          peindreCellule(row.getCell(debut + 3), 'ajout'); codesUtilises.add('ajout');
+        }
+      });
+      if (poste) codesUtilises.add('ajout');
+    }
+    const estimationLot = estimationDuLot(lot.id, consultation.synthese, comparatif);
+    f.total(['', 'Total du lot HT', '', '', '', cellule(estimationLot),
+      ...offrants.flatMap(e => {
+        const montant = offreDuLot(lot.id, e.id)?.montant_base || undefined;
+        return ['', '', estimationLot && montant ? montant / estimationLot - 1 : '', cellule(montant)];
+      })]);
+    // Légende : seulement les codes qui apparaissent dans cet onglet.
+    if (codesUtilises.size) {
       f.vide();
+      f.ligne(['Légende'], { gras: true });
+      for (const code of Object.keys(CODE_COULEUR) as CodeCouleur[]) {
+        if (!codesUtilises.has(code)) continue;
+        f.ligne(['', CODE_COULEUR[code].legende]);
+        peindreCellule(f.ws.lastRow!.getCell(2), code);
+      }
     }
   }
 
