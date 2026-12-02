@@ -185,6 +185,66 @@ describe('outils métier : situations, notices, consultation, facture, agenda', 
       };
       const routes = { 'GET /api/projects/p1/act': actOffres, 'GET /api/projects/p1/lots': lots, 'PUT /api/projects/p1/act': { id: 'a' } };
 
+      describe('analyse des offres', () => {
+        const grilleAct = {
+          consultation: {
+            ...actOffres.consultation,
+            criteres: [{ id: 'prix', nom: 'Prix', poids: 60 }, { id: 'meth', nom: 'Méthodologie', poids: 40, points_max: 5 }],
+            offres: [
+              { id: 'o1', lot_id: 'l1', entreprise_id: 'e1', montant_base: 1000, mode_saisie: 'total', conforme: true },
+              { id: 'o3', lot_id: 'l1', entreprise_id: 'e2', montant_base: 1250, mode_saisie: 'total', conforme: true, notes_criteres: { meth: 5 } },
+            ],
+          },
+        };
+        const r2 = { ...routes, 'GET /api/projects/p1/act': grilleAct };
+
+        it('enregistre les points par critère (identifiant ou nom) et les commentaires', async () => {
+          const m = stub(r2);
+          const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', notes_criteres: { 'méthodologie': 4 }, analyse_financiere: 'Poste 1.5.1 élevé', pistes_economie: '- Portail manuel' }] });
+          expect(r.response.success).toBe(true);
+          const o = sent(m, 'PUT', '/act')[0].consultation.offres.find((x: any) => x.id === 'o1');
+          expect(o).toMatchObject({ notes_criteres: { meth: 4 }, analyse_financiere: 'Poste 1.5.1 élevé', pistes_economie: '- Portail manuel', montant_base: 1000 });
+        });
+
+        it('refuse un critère inconnu, le prix, la valeur technique et des points hors barème', async () => {
+          const m = stub(r2);
+          for (const notes of [{ zzz: 3 }, { prix: 3 }, { meth: 9 }, { tech: 50 }]) {
+            const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', notes_criteres: notes }] });
+            expect(r.response.error).toBeDefined();
+          }
+          expect(m.mock.calls.some(c => c[1]?.method === 'PUT')).toBe(false);
+        });
+
+        it('rend les notes calculées et le rang', async () => {
+          stub(r2);
+          const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'list_offres', lot: '01' });
+          const [dupont, martin] = r.response.offres;
+          // Dupont : prix 60, méthodologie 0 = 60 ; Martin : prix 48, méthodologie 40 = 88
+          expect(dupont.notes).toMatchObject({ prix: 60, total: 60, rang: 2 });
+          expect(martin.notes).toMatchObject({ prix: 48, total: 88, rang: 1 });
+          expect(martin.notes.criteres[0]).toMatchObject({ id: 'meth', points: 5, sur: 5, note: 40 });
+        });
+
+        it("set_analyse_lot garde les autres lots et refuse une proposition inconnue", async () => {
+          const m = stub({ ...r2, 'GET /api/projects/p1/act': { consultation: { ...grilleAct.consultation, analyses_lots: { l2: { negociations: 'à garder' } } } } });
+          const bad = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_analyse_lot', analyses: [{ lot: '01', proposition_moe: 'peut-être' }] });
+          expect(bad.response.error).toBeDefined();
+          const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_analyse_lot', analyses: [{ lot: '01', proposition_moe: 'negociation', negociations: 'Confirmer les prix' }] });
+          expect(r.response.success).toBe(true);
+          expect(sent(m, 'PUT', '/act')[0].consultation.analyses_lots).toEqual({ l2: { negociations: 'à garder' }, l1: { proposition_moe: 'negociation', negociations: 'Confirmer les prix' } });
+        });
+
+        it("set_objet écrit marche.objet sans toucher au reste du marché", async () => {
+          const m = stub({ ...r2, 'GET /api/projects/p1/act': { consultation: { ...grilleAct.consultation, marche: { moa_nom: 'Mairie' } } } });
+          await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_objet', objet: 'Construction d\'une école' });
+          expect(sent(m, 'PUT', '/act')[0].consultation.marche).toEqual({ moa_nom: 'Mairie', objet: 'Construction d\'une école' });
+          stub({ ...r2, 'GET /api/projects/p1/act': { consultation: { ...grilleAct.consultation, marche: { objet: 'X' } } } });
+          const l = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'list' });
+          expect(l.response.objet).toBe('X');
+          expect(l.response.criteres[1]).toMatchObject({ id: 'meth', bareme: 5 });
+        });
+      });
+
       it('liste les offres par lot et par entreprise, avec filtre', async () => {
         stub(routes);
         const all = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'list_offres' });
