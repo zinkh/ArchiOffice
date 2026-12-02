@@ -492,9 +492,14 @@ restent lisibles par le cabinet.
   **Export et comparatif enregistré** : `versComparatif` / `comparatifDepuisOffres` prennent la base (`quantitesOffre.ts`, module
   SANS dépendance, pour ne pas fermer de cercle avec `comparatifPrix.ts`) : les montants par article et le sous-total suivent la base,
   et chaque article porte `ecartsQuantites` (quantité, acceptée ou non, P.U.). L'export Excel du comparatif
-  (`generateComparatifExcel`) dit la base dans le sous-titre, ajoute « Qté document » et « Qté entreprise » à la feuille d'une
-  entreprise qui a changé des quantités (les autres feuilles sont inchangées) et une feuille « Quantités modifiées » (écart, P.U., effet
-  HT, acceptée, du plus lourd au plus léger : `lignesEcartsQuantites`) ; sans écart, le classeur est celui d'avant.
+  (`generateComparatifExcel`) : un onglet « Récapitulatif » (un lot par ligne, une colonne par entreprise ayant remis une offre),
+  puis UN ONGLET PAR LOT (lot sans offre : pas d'onglet) qui ne porte que les entreprises ayant remis une offre sur CE lot
+  (`aRemisOffre` : montant de base ou au moins un prix). Par entreprise : Qté, P.U., écart à l'estimation, montant, entête de
+  sa couleur (`COULEURS_ENTREPRISES`, la même partout). Code couleur (`CODE_COULEUR`, légende en pied d'onglet) :
+  P.U. anormalement haut (rouge) ou bas (ambre) au-delà de ±15 % de l'estimation (`lirePrixUnitaire`, testé), prix manquant (gris),
+  quantité modifiée (bleu), poste ajouté ou proposition rattachée (violet). L'onglet dit la base dans le sous-titre et une feuille
+  « Quantités modifiées » (écart, P.U., effet HT, acceptée, du plus lourd au plus léger : `lignesEcartsQuantites`) suit quand il y
+  en a. Il n'y a plus d'onglet par entreprise.
   **Quantités à confirmer** (`src/lib/quantitesConfirmation.ts`, testé ; migration `supabase/migrate_consultation_quantites_reponses.sql`) :
   le bouton « Demander confirmation aux entreprises » du panneau des écarts ouvre `DceEnvoiGroupeDialog` en mode `quantites`
   (une entreprise par ligne, seulement celles qui ont des écarts NON acceptés ; `ContexteEnvoiDce.quantites`, jeton `{{quantites}}`,
