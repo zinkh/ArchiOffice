@@ -603,6 +603,9 @@ tourner ses agents sur Mistral plutôt que sur Gemini ou Claude.
 ```` ```artifact ```` (docx, pdf, xlsx, csv). Tous portent la charte du cabinet
 lue dans `settings` par `server/agencyIdentity.ts` : logo et coordonnées en
 en-tête, adresse et SIRET en pied de page, pagination « P1|2 » en bas à droite.
+Ils suivent aussi le thème des documents du cabinet (`settings.document_theme` : police, accent, logo, tableaux,
+texte du pied) par `AgencyIdentity.theme` ; voir `.claude/rules/exports-charte.md`. La copie du module de thème
+du paquet (`server/documentTheme.ts`) doit rester identique à `src/lib/documentTheme.ts` (test de parité).
 
 ### Remplir un modèle Word (`fill_docx_template`) et affaire ouverte à l'écran
 

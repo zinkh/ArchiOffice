@@ -125,9 +125,19 @@ logoHauteurMm: 8 à 30, styleTableau: 'gris' | 'filets' | 'accent', piedDePageTe
   qui a les réglages passe par `themeDe(settings)` ; ceux qui ne les ont pas (`tableauGris`, Word) lisent le
   **thème actif**, renseigné par `useSettings`, `fetchAgencySettings` et la carte de réglages
   (`setActiveDocumentTheme`). La pagination « P1|2 » en bas à droite n'est jamais réglable.
-- **Pas encore couvert** : les documents fabriqués par un agent côté serveur
-  (`packages/archioffice-agents/src/server/artifacts.ts`, `agencyIdentity.ts`), les PDF Chromium (panneaux,
-  dossier de références) et les pieds de page Word, qui gardent la charte sobre.
+- **Pieds de page Word** : le texte passe par `agencyFooterLine`, donc il suit le texte choisi par le cabinet ;
+  la police suit `STYLES_WORD_ARIAL`.
+- **Documents d'agent** (`packages/archioffice-agents/src/server/artifacts.ts`) : mêmes réglages en DOCX, PDF et
+  Excel (police, accent sur le nom du cabinet et les filets, hauteur du logo, entête de tableau, texte du pied).
+  Le paquet n'importe rien de `src/` : il a sa copie `packages/archioffice-agents/src/server/documentTheme.ts`,
+  et `tests/documentThemeExtension.test.ts` compare les deux sorties (**toute modification de la normalisation se
+  fait dans les deux fichiers**). `AgencyIdentity.theme` est lu par `loadAgencyIdentity` ; une instance dont la
+  migration n'est pas passée relit sans la colonne plutôt que de perdre l'identité. Un DOCX d'agent ne reçoit une
+  police que si le cabinet en a choisi une autre que la sans empattement : le défaut n'en fixait aucune.
+- **PDF Chromium** : seul le **dossier de références** reprend le thème, et seulement la couleur d'accent
+  (`DossierAgency.accent`, validée `#RRGGBB` avant d'entrer dans le CSS) ; sans choix du cabinet l'accent
+  d'origine `#b2242a` reste. Sa police (Source Sans 3 embarquée) et sa mise en page ne changent pas. Les
+  **panneaux d'affichage** gardent leur charte : sans accent, sans pied ni pagination.
 
 ### Charte sobre : documents générés, pas l'interface
 

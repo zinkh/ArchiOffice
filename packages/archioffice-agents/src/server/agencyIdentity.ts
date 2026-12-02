@@ -4,6 +4,8 @@
 // ceux produits depuis l'interface (src/lib/templateExport.ts), pas une page
 // blanche anonyme. Les valeurs viennent de la table settings du cabinet,
 // c'est-à-dire exactement de ce qui est saisi dans Paramètres > Cabinet.
+import { normaliserTheme, type DocumentTheme } from './documentTheme.js';
+
 const LOGO_MAX_BYTES = 2_000_000;
 
 export interface AgencyLogo {
@@ -23,6 +25,8 @@ export interface AgencyIdentity {
   vatNumber: string;
   ape: string;
   logo: AgencyLogo | null;
+  /** Apparence des documents choisie par le cabinet (settings.document_theme) ; absente = charte sobre. */
+  theme?: DocumentTheme;
 }
 
 export const EMPTY_AGENCY: AgencyIdentity = {
@@ -31,6 +35,8 @@ export const EMPTY_AGENCY: AgencyIdentity = {
 
 /** Ligne de pied de page : tout ce qui est renseigné, séparé par des points médians. */
 export function agencyFooterLine(agency: AgencyIdentity): string {
+  // Texte de pied de page choisi par le cabinet : il remplace la ligne composée.
+  if (agency.theme?.piedDePageTexte) return agency.theme.piedDePageTexte;
   return [
     agency.name,
     agency.address,
@@ -108,11 +114,20 @@ async function loadLogo(supabaseAdmin: any, logoUrl: string): Promise<AgencyLogo
 
 export async function loadAgencyIdentity(supabaseAdmin: any, tenantId: string): Promise<AgencyIdentity> {
   try {
-    const { data } = await supabaseAdmin
+    let { data, error } = await supabaseAdmin
       .from('settings')
-      .select('agency_name, address, phone, email, siret, vat_number, ape, logo_url')
+      .select('agency_name, address, phone, email, siret, vat_number, ape, logo_url, document_theme')
       .eq('tenant_id', tenantId)
       .maybeSingle();
+    // Instance dont la migration du thème n'est pas passée : on relit sans la colonne
+    // plutôt que de perdre l'identité du cabinet.
+    if (error) {
+      ({ data } = await supabaseAdmin
+        .from('settings')
+        .select('agency_name, address, phone, email, siret, vat_number, ape, logo_url')
+        .eq('tenant_id', tenantId)
+        .maybeSingle());
+    }
     if (!data) return EMPTY_AGENCY;
     const row = data as any;
     return {
@@ -124,6 +139,7 @@ export async function loadAgencyIdentity(supabaseAdmin: any, tenantId: string): 
       vatNumber: row.vat_number || '',
       ape: row.ape || '',
       logo: await loadLogo(supabaseAdmin, row.logo_url || ''),
+      theme: normaliserTheme(row.document_theme),
     };
   } catch {
     return EMPTY_AGENCY;
