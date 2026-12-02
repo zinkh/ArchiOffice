@@ -100,7 +100,7 @@ async function withReportNumbers(supabaseAdmin: any, tenantId: string, rows: any
   }
   const ref = (id: string | null | undefined) => (id && numbers.has(id) ? { report_number: numbers.get(id) } : null);
   // `created_report_date` : date du compte rendu qui a émis l'observation (colonne « Émise le »).
-  return rows.map((o) => ({ ...o, created_report: ref(o.created_report_id), resolved_report: ref(o.resolved_report_id), created_report_date: (o.created_report_id && dates.get(o.created_report_id)) || null }));
+  return rows.map((o) => ({ ...o, created_report: ref(o.created_report_id), resolved_report: ref(o.resolved_report_id), created_report_date: (o.created_report_id && dates.get(o.created_report_id)) || null, resolved_report_date: (o.resolved_report_id && dates.get(o.resolved_report_id)) || null }));
 }
 
 export function registerObservationRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, uploadToStorage }: RouteDeps) {

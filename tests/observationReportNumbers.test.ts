@@ -52,6 +52,7 @@ describe('GET /api/projects/:projectId/observations : numéros de compte rendu',
     ]);
     const res = await list(s.token, s.projectId);
     expect(res.body.map((o: any) => o.created_report_date)).toEqual(['2026-11-25', null]);
+    expect(res.body.map((o: any) => o.resolved_report_date)).toEqual([null, null]);
   });
 
   it('garde la forme d\'avant : created_report et resolved_report portent report_number, ou null sans lien', async () => {

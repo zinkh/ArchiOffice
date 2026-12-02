@@ -728,7 +728,8 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
     .filter(id => id && id !== 'actions' && id !== 'number' && id !== 'expand');
 
   // Export PDF / impression : la liste telle qu'affichée (filtres, regroupement par lot).
-  const [exporting, setExporting] = useState<'pdf' | 'print' | null>(null);
+  const [exporting, setExporting] = useState<'pdf' | 'print' | 'recap' | null>(null);
+  const [recapPhotos, setRecapPhotos] = useState(false);
   const titreExport = typeFilter === 'reserve' || (!typeFilter && defaultType === 'reserve') ? 'Liste des réserves à lever' : 'Liste des observations';
   const lancerExport = async (mode: 'pdf' | 'print') => {
     const groupes = groupByLot && lotGroups.length > 0
@@ -752,6 +753,21 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
     } catch (err) {
       console.error('[ObservationsTable] export', err);
       setAorMessage({ tone: 'error', text: "L'export n'a pas pu être généré." });
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  // Récapitulatif de fin de chantier : toutes les observations de l'opération, filtres ignorés, compact, photos en option.
+  const lancerRecapitulatif = async () => {
+    setExporting('recap');
+    try {
+      const [{ produireRecapitulatif }, { telechargerPdf }] = await Promise.all([import('../lib/observationsRecap'), import('../lib/observationsExport')]);
+      telechargerPdf(await produireRecapitulatif(projectId, project ?? { name: '' }, { photos: recapPhotos, onProgress: m => setAorMessage({ tone: 'ok', text: m }) }));
+      setAorMessage(null);
+    } catch (err) {
+      console.error('[ObservationsTable] récapitulatif', err);
+      setAorMessage({ tone: 'error', text: "Le récapitulatif n'a pas pu être généré." });
     } finally {
       setExporting(null);
     }
@@ -819,6 +835,14 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
           className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
           <IconFileTypePdf size={15} /> {exporting === 'pdf' ? 'Génération…' : 'Exporter PDF'}
         </button>
+        <button type="button" onClick={() => void lancerRecapitulatif()} disabled={exporting !== null}
+          title="Toutes les observations de l'opération, tous comptes-rendus confondus, en version compacte pour la remise du DOE"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
+          <IconFileTypePdf size={15} /> {exporting === 'recap' ? 'Génération…' : 'Récapitulatif de fin de chantier'}
+        </button>
+        <label className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 cursor-pointer select-none" title="Ajoute les photos sous chaque observation du récapitulatif">
+          <input type="checkbox" checked={recapPhotos} onChange={e => setRecapPhotos(e.target.checked)} className="rounded" /> avec photos
+        </label>
         <button type="button" onClick={() => void lancerExport('print')} disabled={exporting !== null}
           className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
           <IconPrinter size={15} /> {exporting === 'print' ? 'Préparation…' : 'Imprimer'}

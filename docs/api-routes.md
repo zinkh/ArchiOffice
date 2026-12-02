@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-903 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+904 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -199,7 +199,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PATCH | `/api/documents/:id/statut` | [server/routes/documents.ts:437](../server/routes/documents.ts#L437) |
 | GET | `/api/documents/:id/versions` | [server/routes/documents.ts:426](../server/routes/documents.ts#L426) |
 | POST | `/api/documents/link` | [server/routes/documents.ts:227](../server/routes/documents.ts#L227) |
-| PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:264](../server/routes/doeAtelier.ts#L264) |
+| PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:269](../server/routes/doeAtelier.ts#L269) |
 | POST | `/api/dpgf` | [server/routes/dpgf.ts:451](../server/routes/dpgf.ts#L451) |
 | DELETE | `/api/dpgf/:id` | [server/routes/dpgf.ts:490](../server/routes/dpgf.ts#L490) |
 | PUT | `/api/dpgf/:id` | [server/routes/dpgf.ts:474](../server/routes/dpgf.ts#L474) |
@@ -403,11 +403,11 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/notifications/mark-read` | [server/routes/activityFeed.ts:327](../server/routes/activityFeed.ts#L327) |
 | GET | `/api/notifications/pending` | [server/routes/push.ts:153](../server/routes/push.ts#L153) |
 | GET | `/api/notifications/unread-count` | [server/routes/activityFeed.ts:304](../server/routes/activityFeed.ts#L304) |
-| DELETE | `/api/observations/:id` | [server/routes/observations.ts:344](../server/routes/observations.ts#L344) |
-| PUT | `/api/observations/:id` | [server/routes/observations.ts:202](../server/routes/observations.ts#L202) |
-| POST | `/api/observations/:id/link/:reportId` | [server/routes/observations.ts:383](../server/routes/observations.ts#L383) |
-| POST | `/api/observations/:id/photos` | [server/routes/observations.ts:306](../server/routes/observations.ts#L306) |
-| POST | `/api/observations/:id/to-reserve` | [server/routes/observations.ts:263](../server/routes/observations.ts#L263) |
+| DELETE | `/api/observations/:id` | [server/routes/observations.ts:346](../server/routes/observations.ts#L346) |
+| PUT | `/api/observations/:id` | [server/routes/observations.ts:204](../server/routes/observations.ts#L204) |
+| POST | `/api/observations/:id/link/:reportId` | [server/routes/observations.ts:385](../server/routes/observations.ts#L385) |
+| POST | `/api/observations/:id/photos` | [server/routes/observations.ts:308](../server/routes/observations.ts#L308) |
+| POST | `/api/observations/:id/to-reserve` | [server/routes/observations.ts:265](../server/routes/observations.ts#L265) |
 | DELETE | `/api/odoo/disconnect` | [server/routes/odoo.ts:159](../server/routes/odoo.ts#L159) |
 | GET | `/api/odoo/status` | [server/routes/odoo.ts:146](../server/routes/odoo.ts#L146) |
 | POST | `/api/odoo/sync` | [server/routes/odoo.ts:175](../server/routes/odoo.ts#L175) |
@@ -555,14 +555,15 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/projects/:projectId/devis-travaux-modificatifs` | [server/routes/travauxModificatifs.ts:255](../server/routes/travauxModificatifs.ts#L255) |
 | POST | `/api/projects/:projectId/devis-travaux-modificatifs` | [server/routes/travauxModificatifs.ts:308](../server/routes/travauxModificatifs.ts#L308) |
 | GET | `/api/projects/:projectId/doe` | [server/routes/doeAtelier.ts:89](../server/routes/doeAtelier.ts#L89) |
-| POST | `/api/projects/:projectId/doe/analyser` | [server/routes/doeAtelier.ts:335](../server/routes/doeAtelier.ts#L335) |
-| POST | `/api/projects/:projectId/doe/archive` | [server/routes/doeAtelier.ts:505](../server/routes/doeAtelier.ts#L505) |
-| POST | `/api/projects/:projectId/doe/documents` | [server/routes/doeAtelier.ts:237](../server/routes/doeAtelier.ts#L237) |
-| POST | `/api/projects/:projectId/doe/requests` | [server/routes/doeAtelier.ts:174](../server/routes/doeAtelier.ts#L174) |
-| DELETE | `/api/projects/:projectId/doe/requests/:id` | [server/routes/doeAtelier.ts:221](../server/routes/doeAtelier.ts#L221) |
-| POST | `/api/projects/:projectId/doe/requests/tout-solliciter` | [server/routes/doeAtelier.ts:197](../server/routes/doeAtelier.ts#L197) |
-| PUT | `/api/projects/:projectId/doe/settings` | [server/routes/doeAtelier.ts:132](../server/routes/doeAtelier.ts#L132) |
-| POST | `/api/projects/:projectId/doe/visas` | [server/routes/doeAtelier.ts:352](../server/routes/doeAtelier.ts#L352) |
+| POST | `/api/projects/:projectId/doe/analyser` | [server/routes/doeAtelier.ts:340](../server/routes/doeAtelier.ts#L340) |
+| POST | `/api/projects/:projectId/doe/archive` | [server/routes/doeAtelier.ts:544](../server/routes/doeAtelier.ts#L544) |
+| POST | `/api/projects/:projectId/doe/documents` | [server/routes/doeAtelier.ts:242](../server/routes/doeAtelier.ts#L242) |
+| POST | `/api/projects/:projectId/doe/observations` | [server/routes/doeAtelier.ts:512](../server/routes/doeAtelier.ts#L512) |
+| POST | `/api/projects/:projectId/doe/requests` | [server/routes/doeAtelier.ts:179](../server/routes/doeAtelier.ts#L179) |
+| DELETE | `/api/projects/:projectId/doe/requests/:id` | [server/routes/doeAtelier.ts:226](../server/routes/doeAtelier.ts#L226) |
+| POST | `/api/projects/:projectId/doe/requests/tout-solliciter` | [server/routes/doeAtelier.ts:202](../server/routes/doeAtelier.ts#L202) |
+| PUT | `/api/projects/:projectId/doe/settings` | [server/routes/doeAtelier.ts:137](../server/routes/doeAtelier.ts#L137) |
+| POST | `/api/projects/:projectId/doe/visas` | [server/routes/doeAtelier.ts:357](../server/routes/doeAtelier.ts#L357) |
 | GET | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:77](../server/routes/dpgf.ts#L77) |
 | POST | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:97](../server/routes/dpgf.ts#L97) |
 | POST | `/api/projects/:projectId/dpgf/lignes` | [server/routes/dpgf.ts:153](../server/routes/dpgf.ts#L153) |
@@ -580,9 +581,9 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/projects/:projectId/lots` | [server/routes/lots.ts:28](../server/routes/lots.ts#L28) |
 | PUT | `/api/projects/:projectId/lots/order` | [server/routes/lots.ts:125](../server/routes/lots.ts#L125) |
 | POST | `/api/projects/:projectId/marches-act` | [server/routes/marchesEntreprises.ts:102](../server/routes/marchesEntreprises.ts#L102) |
-| GET | `/api/projects/:projectId/observations` | [server/routes/observations.ts:105](../server/routes/observations.ts#L105) |
-| POST | `/api/projects/:projectId/observations` | [server/routes/observations.ts:139](../server/routes/observations.ts#L139) |
-| POST | `/api/projects/:projectId/observations/to-reserves` | [server/routes/observations.ts:282](../server/routes/observations.ts#L282) |
+| GET | `/api/projects/:projectId/observations` | [server/routes/observations.ts:107](../server/routes/observations.ts#L107) |
+| POST | `/api/projects/:projectId/observations` | [server/routes/observations.ts:141](../server/routes/observations.ts#L141) |
+| POST | `/api/projects/:projectId/observations/to-reserves` | [server/routes/observations.ts:284](../server/routes/observations.ts#L284) |
 | POST | `/api/projects/:projectId/offres-recues/:documentId/analyser` | [server/routes/offresRecues.ts:59](../server/routes/offresRecues.ts#L59) |
 | GET | `/api/projects/:projectId/panneau-chantier` | [server/routes/panneaux.ts:89](../server/routes/panneaux.ts#L89) |
 | PUT | `/api/projects/:projectId/panneau-chantier` | [server/routes/panneaux.ts:118](../server/routes/panneaux.ts#L118) |
@@ -682,7 +683,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/reports/:reportId/diffuse` | [server/routes/siteReportDiffusion.ts:72](../server/routes/siteReportDiffusion.ts#L72) |
 | GET | `/api/reports/:reportId/notes` | [server/routes/siteReports.ts:117](../server/routes/siteReports.ts#L117) |
 | POST | `/api/reports/:reportId/notes` | [server/routes/siteReports.ts:130](../server/routes/siteReports.ts#L130) |
-| GET | `/api/reports/:reportId/observations` | [server/routes/observations.ts:360](../server/routes/observations.ts#L360) |
+| GET | `/api/reports/:reportId/observations` | [server/routes/observations.ts:362](../server/routes/observations.ts#L362) |
 | POST | `/api/reserve-exports/:id/send` | [server/routes/reserveExports.ts:112](../server/routes/reserveExports.ts#L112) |
 | GET | `/api/reserves` | [server/routes/reserves.ts:30](../server/routes/reserves.ts#L30) |
 | POST | `/api/reserves` | [server/routes/reserves.ts:42](../server/routes/reserves.ts#L42) |

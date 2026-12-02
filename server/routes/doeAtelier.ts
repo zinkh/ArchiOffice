@@ -101,6 +101,8 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
       }
       const { data: archives } = await supabaseAdmin.from('documents').select('*')
         .eq('tenant_id', tenantId).eq('project_id', projet.id).eq('doc_type', 'DOE_ARCHIVE');
+      const { data: recapsObs } = await supabaseAdmin.from('documents').select('*')
+        .eq('tenant_id', tenantId).eq('project_id', projet.id).eq('doc_type', 'DOE_OBS');
 
       res.json({
         disponible: dossier.disponible,
@@ -118,6 +120,9 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
         })),
         non_affectes: dossier.non_affectes.map(docPublic),
         archives: ((archives as any[]) || [])
+          .sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime())
+          .map(a => ({ id: a.id, name: a.name, size_bytes: a.size_bytes ?? null, uploaded_at: a.uploaded_at, uploaded_by: a.uploaded_by ?? null, file_url: a.file_url })),
+        recaps_observations: ((recapsObs as any[]) || [])
           .sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime())
           .map(a => ({ id: a.id, name: a.name, size_bytes: a.size_bytes ?? null, uploaded_at: a.uploaded_at, uploaded_by: a.uploaded_by ?? null, file_url: a.file_url })),
         moa: { nom: projet.client ?? null, email: isValidEmail(projet.client_email) ? projet.client_email : null },
@@ -498,6 +503,40 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
     } catch (e: any) {
       console.error('[POST doe/visas]', e?.message);
       res.status(e?.status || 500).json({ error: e?.status ? e.message : "Le visa n'a pas pu être émis." });
+    }
+  });
+
+  // ── Récapitulatif des observations de fin de chantier ──────────────────────
+  // PDF produit par le navigateur (export « Récapitulatif de fin de chantier ») : déposé comme document de
+  // l'affaire, il entre ensuite dans l'archive du DOE sous « 04 - Observations de chantier » (le plus récent).
+  app.post('/api/projects/:projectId/doe/observations', handleDocumentUpload('file'), async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const projet = await operation(req, res, tenantId);
+      if (!projet) return;
+      if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu.' });
+      if (req.file.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ error: 'Le récapitulatif doit être un PDF.' });
+      await checkQuota(tenantId, 'documents');
+      const deposePar = await getUserName(tenantId, req.user.id, req.user.email);
+      const id = crypto.randomUUID();
+      const nom = `Observations de chantier - ${new Date().toISOString().slice(0, 10)}.pdf`;
+      const stocke = await storeBusinessFile({
+        tenantId, bucket: 'documents', folderPath: [...dossierDoe(projet, 'x').slice(0, -1), 'Observations'],
+        fileName: nom, supabasePath: `${tenantId}/${projet.id}/AOR/${id}/${nom.replace(/[^A-Za-z0-9._-]+/g, '_')}`,
+      }, req.file.buffer, 'application/pdf');
+      const uploadedAt = new Date().toISOString();
+      const { error } = await supabaseAdmin.from('documents').insert({
+        id, tenant_id: tenantId, project_id: projet.id, resource_type: 'projects', resource_id: projet.id,
+        name: nom, category: 'DOE', phase: 'AOR', version: 1, file_url: stocke.fileUrl, storage_backend: stocke.storageBackend,
+        mime_type: 'application/pdf', size_bytes: stocke.sizeBytes, uploaded_by: deposePar, uploaded_at: uploadedAt,
+        description: 'Récapitulatif des observations de fin de chantier, tous comptes-rendus confondus.',
+        indice: 'A', doc_statut: 'en_cours', doc_type: 'DOE_OBS',
+      });
+      if (error) throw error;
+      res.status(201).json({ id, name: nom, size_bytes: stocke.sizeBytes, uploaded_at: uploadedAt, uploaded_by: deposePar, file_url: stocke.fileUrl });
+    } catch (e: any) {
+      console.error('[POST doe/observations]', e?.message);
+      res.status(e?.status || 500).json({ error: e?.status ? e.message : "Le récapitulatif n'a pas pu être enregistré." });
     }
   });
 

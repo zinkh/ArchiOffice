@@ -1568,6 +1568,8 @@ export interface Observation {
   created_report_number?: number;
   /** Date du compte rendu qui a émis l'observation (AAAA-MM-JJ). */
   created_report_date?: string | null;
+  /** Date du compte rendu qui a levé l'observation. */
+  resolved_report_date?: string | null;
   resolved_report_id?: string;
   resolved_report_number?: number;
   number?: number;
