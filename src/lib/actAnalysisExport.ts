@@ -15,12 +15,19 @@ import {
   type EntrepriseRao, type LigneConsultee,
 } from './actRaoSynthese';
 import { colonnesRetenues, orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
+import { bareme, classerOffres, coefficient, montantReference, totalPonderations, type CritereNote } from './actNotation';
+import { construireRaoDetaille, type OffreRaoDetail } from './actRaoDetail';
+import type { AnalyseLot, AnalyseOffre } from './actAnalyseDetail';
+import type { Negociation } from './actNegociation';
 
-interface OffreExport {
+interface OffreExport extends AnalyseOffre {
+  id?: string;
   lot_id: string;
   entreprise_id: string;
   montant_base: number;
   note_technique: number;
+  /** Points par critère hors prix et valeur technique (voir actNotation.ts). */
+  notes_criteres?: Record<string, number>;
   conforme: boolean;
   motif_nc?: string;
   /** Devis partiel : affiché avec son périmètre, jamais pris pour moins-disant ni noté. */
@@ -49,10 +56,15 @@ interface ComparatifArticleExport {
 export interface ConsultationExport {
   /** Les champs de suivi (lots, DCE transmis, offre reçue...) alimentent la liste des entreprises consultées du RAO. */
   entreprises: EntrepriseRao[];
-  criteres: { id: string; nom: string; poids: number }[];
+  criteres: CritereNote[];
   offres: OffreExport[];
   attributions: { lot_id: string; entreprise_id: string; montant: number; directe?: boolean }[];
   comparatif?: { lot_id: string; articles: ComparatifArticleExport[] }[];
+  /** Rapport détaillé : offres telles qu'ouvertes, négociations (montants vérifiés), objet du marché et analyses par lot. */
+  offres_ouverture?: { lot_id: string; entreprise_id: string; montant_base: number }[];
+  negociations?: Negociation[];
+  objet?: string;
+  analyses_lots?: Record<string, AnalyseLot>;
   /** Estimations saisies par lot (synthèse économique) ; à défaut, l'estimatif du comparatif. */
   synthese?: Record<string, { estimation_pro_base?: number }>;
   /** Base de quantités des montants du comparatif : celle du maître d'œuvre (défaut) ou celles des entreprises. */
@@ -60,6 +72,11 @@ export interface ConsultationExport {
 }
 
 const nomFichier = (s: string) => s.replace(/\s+/g, '_');
+
+const CRITERES_PAR_DEFAUT: CritereNote[] = [
+  { id: 'prix', nom: 'Prix (offre financière)', poids: 60 },
+  { id: 'tech', nom: 'Valeur technique (mémoire)', poids: 40 },
+];
 
 const euros = (n?: number) =>
   n == null ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n).replace(/[  ]/g, ' ');
@@ -249,31 +266,29 @@ export async function generateRAO(
 
   // ── Grille de notation : critères, pondérations et formules, avant l'analyse lot par lot ──
   if (global && lotsToAnalyse.length > 0) {
-    const criteres = consultation.criteres.length
-      ? consultation.criteres
-      : [{ id: 'prix', nom: 'Prix des prestations', poids: 60 }, { id: 'tech', nom: 'Valeur technique', poids: 40 }];
-    const pPrix = criteres.find(c => c.id === 'prix')?.poids ?? 60;
-    const pTech = criteres.find(c => c.id === 'tech')?.poids ?? 40;
-    const autres = criteres.filter(c => c.id !== 'prix' && c.id !== 'tech');
+    const criteres = consultation.criteres.length ? consultation.criteres : CRITERES_PAR_DEFAUT;
+    const pPrix = criteres.find(c => c.id === 'prix')?.poids ?? 0;
+    const autres = criteres.filter(c => c.id !== 'prix');
     let yg = titreChapitre('Grille de notation', ouvrirPage(`${projectName} - Grille de notation`));
     yg = paragraphe(`Le jugement des offres repose sur ${criteres.length} critère${criteres.length > 1 ? 's' : ''}, pondérés comme suit :`, yg);
     autoTable(doc, {
       ...tableauGris(margin),
       startY: yg,
-      head: [['Critère', 'Pondération']],
-      body: criteres.map(c => [c.nom, `${c.poids} %`]),
-      foot: [['Total', `${criteres.reduce((n, c) => n + (Number(c.poids) || 0), 0)} %`]],
+      head: [['Critère', 'Pondération', 'Barème', 'Coefficient']],
+      body: criteres.map(c => (c.id === 'prix'
+        ? [c.nom, `${c.poids} %`, 'Formule du prix', '-']
+        : [c.nom, `${c.poids} %`, `De 0 à ${bareme(c)}`, String(Math.round(coefficient(c) * 100) / 100).replace('.', ',')])),
+      foot: [['Total', `${totalPonderations(criteres)} %`, '', '']],
       styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: { 1: { cellWidth: 'wrap' as const, halign: 'right' as const } },
+      columnStyles: { 1: { halign: 'right' }, 3: { halign: 'right' } },
     });
     yg = finTableau() + 6;
-    yg = paragraphe(`Note de prix (sur 100) : montant de l'offre conforme la moins élevée / montant de l'offre du candidat x 100, comptée pour ${pPrix} %.`, yg);
-    yg = paragraphe(`Note technique (sur 100) : attribuée par la maîtrise d'œuvre d'après le mémoire technique de l'entreprise, comptée pour ${pTech} %.`, yg);
-    yg = paragraphe(`Note globale : note de prix x ${pPrix} % + note technique x ${pTech} %. Le classement suit la note globale décroissante.`, yg);
-    yg = paragraphe("Une offre non conforme n'est pas notée (NC). Une offre partielle, qui ne couvre pas tout le lot, n'est ni notée ni classée.", yg);
+    yg = paragraphe(`Note de prix : (montant de l'offre conforme la moins élevée / montant de l'offre du candidat) x ${pPrix}.`, yg);
     if (autres.length) {
-      paragraphe(`Les critères ${autres.map(c => `« ${c.nom} » (${c.poids} %)`).join(', ')} sont rappelés à titre d'information : ils ne sont pas intégrés au calcul automatique de la note globale.`, yg);
+      yg = paragraphe(`Note d'un autre critère : pondération x points obtenus / barème (par exemple 20 % noté sur 5 : coefficient 4). La valeur technique se note sur 100.`, yg);
     }
+    yg = paragraphe(`Note globale : somme des notes de chaque critère${totalPonderations(criteres) === 100 ? ', sur 100' : ''}. Le classement suit la note globale décroissante.`, yg);
+    paragraphe("Une offre non conforme n'est pas notée (NC). Une offre partielle, qui ne couvre pas tout le lot, n'est ni notée ni classée.", yg);
     bas = Math.max(bas, yg);
   }
 
@@ -304,46 +319,39 @@ export async function generateRAO(
       return;
     }
 
-    // Une offre partielle n'est ni moins-disante ni notée : elle ne couvre pas tout le lot.
-    const montantsConformes = offresLot.filter(o => o.conforme && !o.partielle && o.montant_base > 0).map(o => o.montant_base);
-    const minMontant = montantsConformes.length > 0 ? Math.min(...montantsConformes) : 0;
-    const poidsPrix = consultation.criteres.find(c => c.id === 'prix')?.poids ?? 60;
-    const poidsTech = consultation.criteres.find(c => c.id === 'tech')?.poids ?? 40;
-
-    // Les critères prix et technique ont leurs colonnes « Note » (poids rappelé) ; seuls les autres critères ajoutent une colonne,
-    // comme le corps du tableau : sinon l'entête compte plus de colonnes que les lignes et décale la note globale et le rang.
-    const autresCriteres = consultation.criteres.filter(c => c.id !== 'prix' && c.id !== 'tech');
+    // Notes et classement : un seul calcul, partagé avec l'écran d'analyse (actNotation.ts). Une offre non conforme ou partielle
+    // n'est ni moins-disante, ni notée, ni classée.
+    const grille = consultation.criteres.length ? consultation.criteres : CRITERES_PAR_DEFAUT;
+    const poidsPrix = grille.find(c => c.id === 'prix')?.poids ?? 0;
+    const autresCriteres = grille.filter(c => c.id !== 'prix');
+    const minMontant = montantReference(offresLot);
+    const notation = classerOffres(offresLot, grille);
     const estimationLot = estimations[lot.id] ?? null;
-    const head = [['Entreprise', 'Montant HT', '% / moins-\ndisant', 'Écart à l\'\nestimation', 'Conformité', `Note prix\n(${poidsPrix}%)`, `Note tech.\n(${poidsTech}%)`, ...autresCriteres.map(c => `${c.nom}\n(${c.poids}%)`), 'NOTE\nGLOBALE', 'Rang']];
-    const body = offresLot.map(offre => {
+    const head = [['Entreprise', 'Montant HT', '% / moins-\ndisant', 'Écart à l\'\nestimation', 'Conformité', `Note prix\n(/${poidsPrix})`, ...autresCriteres.map(c => `${c.nom}\n(/${c.poids})`), 'NOTE\nGLOBALE', 'Rang']];
+    const body = notation.map(ligne => {
+      const offre = ligne.offre;
       const entreprise = consultation.entreprises.find(e => e.id === offre.entreprise_id);
       const partielle = !!offre.partielle;
-      const pctMinDisant = minMontant > 0 ? ((offre.montant_base - minMontant) / minMontant * 100).toFixed(1) + '%' : '—';
-      const notePrix = offre.conforme && !partielle && offre.montant_base > 0 && minMontant > 0 ? (minMontant / offre.montant_base * 100).toFixed(1) : '—';
-      const noteGlobale = !offre.conforme ? 'NC' : partielle ? '—'
-        : ((parseFloat(notePrix) || 0) * poidsPrix / 100 + (offre.note_technique || 0) * poidsTech / 100).toFixed(1);
-      const extraCriteres = autresCriteres.map(() => '—');
+      const horsNotation = !ligne.notable;
+      const symbole = !offre.conforme ? 'NC' : '—';
       return [
         entreprise?.nom || '—',
         euros(offre.montant_base),
-        !offre.conforme ? 'NC' : partielle ? '—' : `+${pctMinDisant}`,
+        horsNotation ? symbole : `+${(((offre.montant_base - minMontant) / minMontant) * 100).toFixed(1)}%`,
         estimationLot && offre.montant_base > 0 ? pct(((offre.montant_base - estimationLot) / estimationLot) * 100) : '—',
         !offre.conforme ? `Non conforme : ${offre.motif_nc || 'motif non précisé'}`
           : partielle ? `Offre partielle${offre.perimetre ? ` : ${offre.perimetre}` : ''}` : 'Conforme',
-        notePrix,
-        partielle ? '—' : String(offre.note_technique || '—'),
-        ...extraCriteres,
-        noteGlobale,
-        '—',
+        horsNotation ? symbole : (ligne.notePrix ?? 0).toFixed(1),
+        ...autresCriteres.map((_, k) => (horsNotation ? symbole : (ligne.criteres[k]?.note ?? 0).toFixed(1))),
+        horsNotation ? symbole : (ligne.total ?? 0).toFixed(1),
+        ligne.rang === null ? '—' : String(ligne.rang),
       ];
     });
 
     const colLot = colonnesRetenues(
-      [null, null, 'ecart', 'estimation', 'conformite', 'notes', 'notes', ...autresCriteres.map(() => 'notes'), 'classement', 'classement'],
+      [null, null, 'ecart', 'estimation', 'conformite', 'notes', ...autresCriteres.map(() => 'notes'), 'classement', 'classement'],
       masquees,
     );
-    body.sort((a, b) => (parseFloat(b[b.length - 2]) || -1) - (parseFloat(a[a.length - 2]) || -1));
-    body.forEach((row, i) => { row[row.length - 1] = String(i + 1); });
 
     // Estimation du lot au-dessus du tableau, quand le réglage l'affiche.
     let departTableau = y;
@@ -425,6 +433,50 @@ export async function generateRAO(
 
   drawAgencyFooters(doc, settings, letterhead);
   doc.save(`RAO_${nomFichier(projectName)}_${lotId ? `Lot${lotId}` : 'Global'}.pdf`);
+}
+
+// ── RAO détaillé (PDF ou Word) ────────────────────────────────────────────────
+
+export type FormatRao = 'pdf' | 'word';
+
+/**
+ * Version DÉTAILLÉE du rapport : présentation de la consultation, analyse de chaque offre avec ses commentaires et ses notes
+ * par critère, classement après analyse, propositions de la maîtrise d'œuvre. Même contenu en PDF et en Word (blocs de
+ * `actRaoDetail.ts`) ; la version synthétique reste `generateRAO`.
+ */
+export async function generateRAODetaille(
+  lots: ProjectLot[],
+  consultation: ConsultationExport,
+  projectName: string,
+  settings: AgencySettings = {},
+  format: FormatRao = 'pdf',
+  miseEnPage?: Partial<MiseEnPageAct>,
+): Promise<void> {
+  const mep = resoudreMiseEnPage('rao_detaille', miseEnPage);
+  const rao = construireRaoDetaille({
+    projectName,
+    objet: consultation.objet,
+    lots,
+    entreprises: consultation.entreprises,
+    offres: consultation.offres as OffreRaoDetail[],
+    offresOuverture: consultation.offres_ouverture,
+    negociations: consultation.negociations,
+    criteres: consultation.criteres,
+    attributions: consultation.attributions,
+    analysesLots: consultation.analyses_lots,
+    synthese: consultation.synthese,
+    comparatif: consultation.comparatif,
+    afficherEstimation: mep.afficherEstimation,
+    sautsDePage: mep.sautsDePage,
+  });
+  const nom = `RAO_${nomFichier(projectName)}_Detaille`;
+  if (format === 'word') {
+    const [{ construireDocxRaoDetaille }, { saveAs }] = await Promise.all([import('./actRaoDetailDocx'), import('file-saver')]);
+    saveAs(await construireDocxRaoDetaille(rao, projectName, settings, mep), `${nom}.docx`);
+    return;
+  }
+  const { dessinerRaoDetaillePdf } = await import('./actRaoDetailPdf');
+  (await dessinerRaoDetaillePdf(rao, projectName, settings, mep)).save(`${nom}.pdf`);
 }
 
 // ── Comparatif des offres (Excel) ─────────────────────────────────────────────

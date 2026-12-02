@@ -14,7 +14,7 @@ import { cn } from '../lib/utils';
 import type { Contact, ProjectLot } from '../types';
 import type { Referentiels, CorpsEtat } from '../types/library';
 import { useSettings } from '../hooks/useSettings';
-import { generateRAO, generateComparatifExcel } from '../lib/actAnalysisExport';
+import { generateRAO, generateRAODetaille, generateComparatifExcel } from '../lib/actAnalysisExport';
 import {
   exportEntreprisesConsulteesToExcel, exportEntreprisesConsulteesToPDF, groupByLot,
   exportLotsToExcel, exportLotsToPDF,
@@ -40,6 +40,9 @@ import MarcheDocumentsPanel, { type OperationMarche } from './act/MarcheDocument
 import MarchesPhase from './act/MarchesPhase';
 import AttributionDirecte from './act/AttributionDirecte';
 import { useMiseEnPageExport } from './act/MiseEnPageExportDialog';
+import { AnalyseLotDetail, AnalyseOffreDetail } from './act/AnalyseDetailEditors';
+import { classerOffres } from '../lib/actNotation';
+import type { AnalyseLot, AnalyseOffre } from '../lib/actAnalyseDetail';
 import { attribuerSansOffre, estAttributionDirecte, retirerAttribution } from '../lib/attributionDirecte';
 import type { ParametresMarche } from '../lib/actMarche';
 import { useConsultationDepot } from '../hooks/useConsultationDepot';
@@ -126,6 +129,8 @@ interface CritereNotation {
   id: string;
   nom: string;
   poids: number;
+  /** Barème en points d'un critère noté par offre (5 par défaut) ; la valeur technique est sur 100 (voir actNotation.ts). */
+  points_max?: number;
 }
 
 interface PieceAdmin {
@@ -151,12 +156,14 @@ interface QuestionReponse {
   diffusee_le?: string;
 }
 
-interface Offre {
+interface Offre extends AnalyseOffre {
   id: string;
   lot_id: string;
   entreprise_id: string;
   montant_base: number;
   note_technique: number;
+  /** Points obtenus par critère (hors prix et valeur technique), de 0 à son barème (voir actNotation.ts). */
+  notes_criteres?: Record<string, number>;
   conforme: boolean;
   motif_nc?: string;
   /** Devis qui ne chiffre qu'une partie du lot (spécialiste en chape, par exemple) : jamais classé ni noté. */
@@ -231,6 +238,8 @@ interface Consultation extends DonneesNegociation {
   document_reference?: CibleDocument;
   /** Pièces d'offre remises hors plateforme (PDF, contenu d'un ZIP), rangées dans les documents de l'affaire. */
   offres_recues_fichiers?: OffreFichierRecu[];
+  /** Négociations à mener, propositions de la maîtrise d'œuvre et de la commission, par lot (version détaillée du RAO). */
+  analyses_lots?: Record<string, AnalyseLot>;
 }
 
 type Phase = 'preparation' | 'criteres' | 'portail' | 'collecte' | 'negociation' | 'analyse' | 'marches';
@@ -1080,6 +1089,13 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     () => offresAuPrixCourant(consultation.offres, consultation.negociations),
     [consultation.offres, consultation.negociations],
   );
+  // Analyse détaillée : offres et lots dont le volet de notes et de commentaires est ouvert.
+  const [detailsOuverts, setDetailsOuverts] = useState<Set<string>>(new Set());
+  const basculerDetail = (cle: string) => setDetailsOuverts(prev => {
+    const suite = new Set(prev);
+    if (suite.has(cle)) suite.delete(cle); else suite.add(cle);
+    return suite;
+  });
   // Fenêtre de mise en page (vertical ou horizontal, saut de page) commune au RAO et au PV d'ouverture.
   const { demander: demanderMiseEnPage, dialogue: dialogueMiseEnPage } = useMiseEnPageExport();
   const consultationCourante = useMemo(
@@ -1421,6 +1437,15 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                       onChange={e => { const cr = [...consultation.criteres]; cr[idx] = { ...c, poids: parseInt(e.target.value) || 0 }; update({ ...consultation, criteres: cr }); }} />
                     <span className="text-xs text-[var(--tblr-muted)]">%</span>
                   </div>
+                  {c.id !== 'prix' && c.id !== 'tech' && (
+                    <div className="flex items-center gap-1.5 flex-shrink-0" title="Barème de notation de ce critère : les points saisis par offre vont de 0 à ce nombre">
+                      <input type="number" min={1} max={100} aria-label={`Barème en points du critère ${c.nom || 'sans nom'}`}
+                        className="w-14 text-sm text-center px-2 py-2 border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
+                        value={c.points_max ?? 5}
+                        onChange={e => { const cr = [...consultation.criteres]; cr[idx] = { ...c, points_max: Math.max(1, parseInt(e.target.value) || 5) }; update({ ...consultation, criteres: cr }); }} />
+                      <span className="text-xs text-[var(--tblr-muted)]">pts</span>
+                    </div>
+                  )}
                   <button onClick={() => update({ ...consultation, criteres: consultation.criteres.filter(x => x.id !== c.id) })} className="p-1 text-zinc-300 hover:text-red-500"><IconTrash size={13} /></button>
                 </div>
               ))}
@@ -2249,8 +2274,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             </div>
             <div className="flex gap-2">
               <button onClick={() => demanderMiseEnPage({
-                document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)', reglages: ['classement', 'estimation'],
-                action: m => generateRAO(lots, consultationCourante, projectName, settings ?? {}, undefined, m),
+                document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)', reglages: ['classement', 'estimation'], choixVersion: true,
+                action: (m, v) => (v.detail
+                  // Version détaillée : offres au prix courant, avec celles de l'ouverture pour le « montant à l'ouverture ».
+                  ? generateRAODetaille(lots, { ...consultationCourante, offres_ouverture: consultation.offres }, projectName, settings ?? {}, v.format, m)
+                  : generateRAO(lots, consultationCourante, projectName, settings ?? {}, undefined, m)),
               })}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">
                 <IconDownload size={14} /> RAO Global
@@ -2266,16 +2294,14 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             const minMontant = offresConformes.length > 0 ? Math.min(...offresConformes.map(o => o.montant_base)) : 0;
             const attribution = consultation.attributions.find(a => a.lot_id === lot.id);
             const poidsPrix = consultation.criteres.find(c => c.id === 'prix')?.poids ?? 60;
-            const poidsTech = consultation.criteres.find(c => c.id === 'tech')?.poids ?? 40;
-
-            const scored = offresLot.map(offre => {
-              const entreprise = consultation.entreprises.find(e => e.id === offre.entreprise_id);
-              const notePrix = offre.conforme && !offre.partielle && offre.montant_base > 0 && minMontant > 0
-                ? minMontant / offre.montant_base * 100 : 0;
-              const noteGlobale = offre.conforme && !offre.partielle
-                ? notePrix * poidsPrix / 100 + (offre.note_technique || 0) * poidsTech / 100 : 0;
-              return { offre, entreprise, notePrix, noteGlobale };
-            }).sort((a, b) => Number(!!a.offre.partielle) - Number(!!b.offre.partielle) || b.noteGlobale - a.noteGlobale);
+            // Notes et classement : un seul calcul, partagé avec les rapports (actNotation.ts).
+            const critereNotes = consultation.criteres.filter(c => c.id !== 'prix');
+            const scored = classerOffres(offresLot, consultation.criteres).map(ligne => ({
+              ligne, offre: ligne.offre, entreprise: consultation.entreprises.find(e => e.id === ligne.offre.entreprise_id),
+            }));
+            // Offres non notables à la suite (partielles d'abord), comme avant.
+            scored.sort((x, y) => Number(!!x.offre.partielle) - Number(!!y.offre.partielle) || (y.ligne.total ?? -1) - (x.ligne.total ?? -1));
+            const nbColonnes = 5 + critereNotes.length + 3;
 
             return (
               <div key={lot.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -2317,19 +2343,26 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Entreprise</th>
                         <th className="px-4 py-2.5 text-right text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Montant HT</th>
                         <th className="px-4 py-2.5 text-right text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">% / moins-disant</th>
-                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Note prix ({poidsPrix}%)</th>
-                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Note tech. ({poidsTech}%)</th>
+                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Note prix (/{poidsPrix})</th>
+                        {critereNotes.map(c => (
+                          <th key={c.id} className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">{c.nom || 'Critère'} (/{c.poids})</th>
+                        ))}
                         <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">NOTE GLOBALE</th>
+                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Détail</th>
                         <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Attribuer</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--tblr-border)]">
-                      {scored.map(({ offre, entreprise, notePrix, noteGlobale }, rank) => {
+                      {scored.map(({ ligne, offre, entreprise }) => {
+                        const rank = ligne.rang !== null ? ligne.rang - 1 : 99;
+                        const cleDetail = `offre:${offre.id}`;
+                        const offreBase = consultation.offres.find(o => o.id === offre.id) ?? offre;
                         const isAttribue = attribution?.entreprise_id === offre.entreprise_id;
                         const pctMinDisant = minMontant > 0 && offre.montant_base > 0
                           ? ((offre.montant_base - minMontant) / minMontant * 100).toFixed(1) : '—';
                         return (
-                          <tr key={offre.id} className={cn(
+                          <React.Fragment key={offre.id}>
+                          <tr className={cn(
                             'hover:bg-zinc-50 dark:hover:bg-zinc-800/30 transition-colors',
                             isAttribue && 'bg-green-50 dark:bg-green-900/10',
                             !offre.conforme && 'bg-red-50/50 dark:bg-red-900/10',
@@ -2337,6 +2370,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                             <td className="px-4 py-3 text-center">
                               {offre.partielle ? (
                                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">Partielle</span>
+                              ) : offre.conforme && ligne.rang === null ? (
+                                <span className="text-xs text-[var(--tblr-muted)]">—</span>
                               ) : offre.conforme ? (
                                 <span className={cn('text-sm font-black', rank === 0 ? 'text-yellow-500' : rank === 1 ? 'text-[var(--tblr-muted)]' : rank === 2 ? 'text-amber-600' : 'text-[var(--tblr-muted)]')}>
                                   {rank === 0 ? '🥇' : rank === 1 ? '🥈' : rank === 2 ? '🥉' : `#${rank + 1}`}
@@ -2360,15 +2395,23 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                               {offre.conforme && !offre.partielle && pctMinDisant !== '—' ? `+${pctMinDisant}%` : '—'}
                             </td>
                             <td className="px-4 py-3 text-center font-bold" style={{ color: offre.conforme ? '#206bc4' : '#d63939' }}>
-                              {!offre.conforme ? 'NC' : offre.partielle ? '—' : notePrix.toFixed(1)}
+                              {!offre.conforme ? 'NC' : offre.partielle ? '—' : (ligne.notePrix ?? 0).toFixed(1)}
                             </td>
-                            <td className="px-4 py-3 text-center font-bold text-indigo-600 dark:text-indigo-400">
-                              {!offre.conforme ? 'NC' : offre.partielle ? '—' : (offre.note_technique || '—')}
-                            </td>
+                            {critereNotes.map((c, i) => (
+                              <td key={c.id} className="px-4 py-3 text-center font-bold text-indigo-600 dark:text-indigo-400">
+                                {!offre.conforme ? 'NC' : offre.partielle ? '—' : (ligne.criteres[i]?.note ?? 0).toFixed(1)}
+                              </td>
+                            ))}
                             <td className="px-4 py-3 text-center">
                               <span className={cn('text-sm font-black px-2 py-0.5 rounded-lg', offre.conforme && !offre.partielle && rank === 0 ? 'bg-green-100 text-green-700' : 'text-[var(--tblr-muted)]')}>
-                                {!offre.conforme ? 'NC' : offre.partielle ? '—' : noteGlobale.toFixed(1)}
+                                {!offre.conforme ? 'NC' : offre.partielle ? '—' : (ligne.total ?? 0).toFixed(1)}
                               </span>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <button type="button" aria-expanded={detailsOuverts.has(cleDetail)} onClick={() => basculerDetail(cleDetail)}
+                                className="px-2 py-1 rounded-lg text-[0.6875rem] font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-muted)] hover:bg-zinc-200 dark:hover:bg-zinc-700">
+                                {detailsOuverts.has(cleDetail) ? 'Fermer' : 'Notes et avis'}
+                              </button>
                             </td>
                             <td className="px-4 py-3 text-center">
                               {offre.conforme && (
@@ -2389,11 +2432,40 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                               )}
                             </td>
                           </tr>
+                          {detailsOuverts.has(cleDetail) && (
+                            <tr>
+                              <td colSpan={nbColonnes} className="p-0">
+                                <AnalyseOffreDetail
+                                  offre={offreBase}
+                                  criteres={consultation.criteres}
+                                  onChange={patch => update({ ...consultation, offres: consultation.offres.map(o => (o.id === offre.id ? { ...o, ...patch } : o)) })}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                          </React.Fragment>
                         );
                       })}
-                      {scored.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-[var(--tblr-muted)] italic text-sm">Aucune offre saisie pour ce lot (phase 4).</td></tr>}
+                      {scored.length === 0 && <tr><td colSpan={nbColonnes} className="px-4 py-8 text-center text-[var(--tblr-muted)] italic text-sm">Aucune offre saisie pour ce lot (phase 4).</td></tr>}
                     </tbody>
                   </table>
+                </div>
+                {/* Négociations et propositions du lot : matière de la version détaillée du RAO. */}
+                <div className="border-t border-[var(--tblr-border)]">
+                  <button type="button" aria-expanded={detailsOuverts.has(`lot:${lot.id}`)} onClick={() => basculerDetail(`lot:${lot.id}`)}
+                    className="w-full px-5 py-2.5 text-left text-xs font-bold text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]">
+                    {detailsOuverts.has(`lot:${lot.id}`) ? 'Masquer' : 'Négociations et propositions du lot (rapport détaillé)'}
+                  </button>
+                  {detailsOuverts.has(`lot:${lot.id}`) && (
+                    <AnalyseLotDetail
+                      lotId={lot.id}
+                      analyse={consultation.analyses_lots?.[lot.id]}
+                      onChange={patch => update({
+                        ...consultation,
+                        analyses_lots: { ...(consultation.analyses_lots ?? {}), [lot.id]: { ...(consultation.analyses_lots?.[lot.id] ?? {}), ...patch } },
+                      })}
+                    />
+                  )}
                 </div>
               </div>
             );

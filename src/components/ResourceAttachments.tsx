@@ -64,7 +64,8 @@ async function postForm<T>(url: string, form: FormData): Promise<T> {
 }
 
 /** Dépose des fichiers sur une fiche (même appel que le bouton « Ajouter » de ResourceAttachments). */
-export async function uploadResourceFiles(resourceType: AttachableResourceType, resourceId: string, files: File[], category?: string): Promise<void> {
+export async function uploadResourceFiles(resourceType: AttachableResourceType, resourceId: string, files: File[], category?: string): Promise<string[]> {
+  const ids: string[] = [];
   for (const file of files) {
     const form = new FormData();
     form.append('file', file);
@@ -72,15 +73,19 @@ export async function uploadResourceFiles(resourceType: AttachableResourceType, 
     form.append('resource_id', resourceId);
     form.append('name', file.name);
     if (category) form.append('category', category);
-    await postForm('/api/documents', form);
+    const created = await postForm<{ id?: string }>('/api/documents', form);
+    if (created?.id) ids.push(created.id);
   }
+  return ids;
 }
 
-export function ResourceAttachments({ resourceType, resourceId, category }: {
+export function ResourceAttachments({ resourceType, resourceId, category, refreshKey }: {
   resourceType: AttachableResourceType;
   resourceId: string;
   /** Classement posé automatiquement sur chaque dépôt (ex. "CERFA" pour un permis). */
   category?: string;
+  /** Change quand des pièces ont été déposées ailleurs sur l'écran : la liste se relit. */
+  refreshKey?: number;
 }) {
   const [docs, setDocs] = useState<ResourceAttachment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,7 +110,7 @@ export function ResourceAttachments({ resourceType, resourceId, category }: {
     }
   }
 
-  useEffect(() => { load(); }, [resourceType, resourceId]);
+  useEffect(() => { load(); }, [resourceType, resourceId, refreshKey]);
 
   async function handleUpload(files: FileList | null) {
     if (!files || files.length === 0) return;

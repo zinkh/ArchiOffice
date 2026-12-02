@@ -799,6 +799,8 @@ export interface Tender {
   title: string;
   client: string;
   submission_deadline: string;
+  /** Heure limite de remise, `HH:mm` (24 h), facultative : la date reste dans `submission_deadline`. */
+  submission_time?: string | null;
   status: 'Draft' | 'Submitted' | 'Won' | 'Lost';
   value: number;
   notes: string;

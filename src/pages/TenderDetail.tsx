@@ -4,7 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   IconArrowLeft, IconBuildingSkyscraper, IconUsers, IconCalendar, IconCurrencyEuro,
   IconPlus, IconTrash, IconMapPin, IconFileText, IconSparkles, IconLock, IconCheck,
-  IconAlertTriangle, IconX, IconSearch, IconWand, IconMail,
+  IconAlertTriangle, IconX, IconSearch, IconWand, IconMail, IconUpload, IconLoader2,
 } from '@tabler/icons-react';
 import { fetchJson, apiFetch } from '../lib/api';
 import { fetchEmailTemplate, fillTemplate } from '../lib/emailTemplates';
@@ -18,7 +18,9 @@ import type {
 import { useTranslation } from 'react-i18next';
 import { OrgChart, OrgNode } from '../components/OrgChart';
 import CorrespondenceTab from '../components/CorrespondenceTab';
-import { ResourceAttachments } from '../components/ResourceAttachments';
+import { ResourceAttachments, uploadResourceFiles } from '../components/ResourceAttachments';
+import { detectCandidaturePiece, findMatchingPiece } from '../lib/candidaturePieceDetection';
+import { formatSubmissionDeadline } from '../lib/tenderDeadline';
 import { ContactAutocomplete } from '../components/ContactAutocomplete';
 import { ContactModal } from '../components/ContactModal';
 import { MatchDetailContent } from '../components/tenderRss/MatchDetailContent';
@@ -57,6 +59,17 @@ function inputStyle(): React.CSSProperties {
 }
 
 /** Bandeau affiché à la place d'une action IA quand le cabinet n'est pas au plan Enterprise. */
+/** Réponse de `POST /api/tenders/:id/analyze-dce` (server/routes/tenderAi.ts). */
+interface DceAnalysisResult {
+  inserted: number;
+  total_detected: number;
+  filled: string[];
+  differing: { field: string; current: string; found: string }[];
+  specialties_added: string[];
+  criteria_skipped: boolean;
+  fill_error: boolean;
+}
+
 function EnterpriseLockBanner({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-3 p-3 rounded-lg text-sm" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>
@@ -112,7 +125,13 @@ export default function TenderDetail() {
   const [piecesLoaded, setPiecesLoaded] = useState(false);
   const [isAnalyzingDce, setIsAnalyzingDce] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [analyzeSummary, setAnalyzeSummary] = useState<DceAnalysisResult | null>(null);
   const [newPiece, setNewPiece] = useState({ section: 'candidature' as TenderPieceRequise['section'], label: '' });
+  // Dépôt glisser-déposer des pièces de candidature : état du dépôt, bilan par fichier, relecture de la liste des pièces jointes.
+  const [candidatureDragOver, setCandidatureDragOver] = useState(false);
+  const [candidatureBusy, setCandidatureBusy] = useState(false);
+  const [candidatureResults, setCandidatureResults] = useState<{ name: string; label: string | null; outcome: 'rattachee' | 'creee' | 'non_reconnue' | 'erreur'; error?: string }[]>([]);
+  const [attachmentsRefresh, setAttachmentsRefresh] = useState(0);
 
   // ── Partenaires ──
   const [mandataireId, setMandataireId] = useState('');
@@ -343,10 +362,27 @@ export default function TenderDetail() {
     if (!tender) return;
     setIsAnalyzingDce(true);
     setAnalyzeError(null);
+    setAnalyzeSummary(null);
     try {
-      await apiFetch(`/api/tenders/${tender.id}/analyze-dce`, { method: 'POST' });
-      const refreshed = await fetchJson<TenderPieceRequise[]>(`/api/tender-pieces?tender_id=${tender.id}`);
+      const result = await apiFetch<DceAnalysisResult>(`/api/tenders/${tender.id}/analyze-dce`, { method: 'POST' });
+      const [refreshed, refreshedTender] = await Promise.all([
+        fetchJson<TenderPieceRequise[]>(`/api/tender-pieces?tender_id=${tender.id}`),
+        fetchJson<Tender>(`/api/tenders/${tender.id}`),
+      ]);
       setPieces(refreshed);
+      // L'analyse a pu renseigner l'Aperçu et les spécialités : la fiche et ses brouillons se relisent. Un brouillon
+      // de partenaires non enregistré n'est pas perdu : les spécialités ajoutées s'y ajoutent au lieu de le remplacer.
+      setTender({ ...refreshedTender, mandatory_visit: !!refreshedTender.mandatory_visit });
+      if (result.filled?.includes('description')) setDescriptionDraft(refreshedTender.description || '');
+      if (result.filled?.includes('criteria')) setCriteriaForm(refreshedTender.evaluation_criteria_list || []);
+      if (result.filled?.includes('enveloppe_previsionnelle')) setEnveloppeDraft(refreshedTender.enveloppe_previsionnelle != null ? String(refreshedTender.enveloppe_previsionnelle) : '');
+      if (result.filled?.includes('exclusivite')) setExclusiviteForm(refreshedTender.exclusivite || null);
+      if (result.specialties_added?.length) {
+        const known = new Set(specialtiesForm.map(s => s.specialty_name.trim().toLowerCase()));
+        const added = (refreshedTender.specialties_list || []).filter(s => !known.has(s.specialty_name.trim().toLowerCase()));
+        setSpecialtiesForm(prev => [...prev, ...added]);
+      }
+      setAnalyzeSummary(result);
     } catch (err: any) {
       setAnalyzeError(err?.message || "Échec de l'analyse du DCE.");
     } finally {
@@ -369,6 +405,46 @@ export default function TenderDetail() {
     });
     setPieces(prev => [...prev, created]);
     setNewPiece({ section: 'candidature', label: '' });
+  };
+
+  // Dépose les fichiers sur l'appel d'offres, reconnaît le type de chaque pièce d'après son nom, puis la
+  // rattache à la pièce demandée correspondante (marquée « fournie ») ou, à défaut, en crée une.
+  // Un fichier dont le type n'est pas reconnu est déposé tel quel : rien n'est deviné.
+  const handleCandidatureDrop = async (fileList: FileList | File[]) => {
+    if (!tender) return;
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    setCandidatureBusy(true);
+    setCandidatureResults([]);
+    let working = [...pieces];
+    const results: typeof candidatureResults = [];
+    for (const file of files) {
+      const type = detectCandidaturePiece(file.name);
+      try {
+        const [documentId] = await uploadResourceFiles('tenders', tender.id, [file], 'Candidature');
+        if (!type || !documentId) { results.push({ name: file.name, label: null, outcome: 'non_reconnue' }); continue; }
+        const match = findMatchingPiece(type, working);
+        if (match) {
+          const updated = { ...match, status: 'fournie' as const, document_id: documentId };
+          await apiFetch(`/api/tender-pieces/${match.id}`, { method: 'PUT', body: JSON.stringify(updated) });
+          working = working.map(p => p.id === match.id ? updated : p);
+          results.push({ name: file.name, label: match.label, outcome: 'rattachee' });
+        } else {
+          const created = await apiFetch<TenderPieceRequise>('/api/tender-pieces', {
+            method: 'POST',
+            body: JSON.stringify({ tender_id: tender.id, section: 'candidature', label: type.label, obligatoire: true, status: 'fournie', document_id: documentId }),
+          });
+          working = [...working, created];
+          results.push({ name: file.name, label: type.label, outcome: 'creee' });
+        }
+      } catch (err: any) {
+        results.push({ name: file.name, label: type?.label ?? null, outcome: 'erreur', error: err?.message });
+      }
+    }
+    setPieces(working);
+    setCandidatureResults(results);
+    setAttachmentsRefresh(n => n + 1);
+    setCandidatureBusy(false);
   };
 
   // ── Partenaires handlers ──
@@ -438,7 +514,7 @@ export default function TenderDetail() {
   const solicitationEmailBody = async (sol: TenderPartnerSolicitation, isRelance: boolean) => {
     if (!tender) return { subject: '', text: '' };
     const dateLimiteClause = tender.submission_deadline
-      ? `, dont la date limite de remise est fixée au ${new Date(tender.submission_deadline).toLocaleDateString('fr-FR')}`
+      ? `, dont la date limite de remise est fixée au ${formatSubmissionDeadline(tender.submission_deadline, tender.submission_time, 'fr-FR')}`
       : '';
     // Fallback text if the tenant's "tender_solicitation"/"tender_relance"
     // email template can't be fetched — exactly what this used to send
@@ -1016,7 +1092,61 @@ export default function TenderDetail() {
       {activeTab === 'documents' && (
         <div className="space-y-6">
           <div className="rounded-lg p-5" style={surfaceCardStyle()}>
-            <ResourceAttachments resourceType="tenders" resourceId={tender.id} category="DCE" />
+            <ResourceAttachments resourceType="tenders" resourceId={tender.id} category="DCE" refreshKey={attachmentsRefresh} />
+          </div>
+
+          <div className="rounded-lg p-5 space-y-3" style={surfaceCardStyle()}>
+            <h3 className="text-sm font-bold flex items-center gap-2" style={{ color: 'var(--tblr-text)' }}>
+              <IconUpload size={18} /> {t('tender_detail_candidature_drop_title')}
+            </h3>
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label={t('tender_detail_candidature_drop_title')}
+              onClick={() => document.getElementById('candidature-file-input')?.click()}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); document.getElementById('candidature-file-input')?.click(); } }}
+              onDragEnter={e => { e.preventDefault(); if (e.dataTransfer.types.includes('Files')) setCandidatureDragOver(true); }}
+              onDragOver={e => e.preventDefault()}
+              onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setCandidatureDragOver(false); }}
+              onDrop={e => { e.preventDefault(); setCandidatureDragOver(false); handleCandidatureDrop(e.dataTransfer.files); }}
+              className="flex flex-col items-center justify-center gap-1 rounded-lg px-4 py-6 text-center cursor-pointer transition-colors"
+              style={{
+                border: `2px dashed ${candidatureDragOver ? 'var(--tblr-primary)' : 'var(--tblr-border)'}`,
+                background: candidatureDragOver ? 'var(--tblr-primary-lt)' : 'transparent',
+              }}
+            >
+              {candidatureBusy ? <IconLoader2 size={20} className="animate-spin" /> : <IconUpload size={20} style={{ color: 'var(--tblr-muted)' }} />}
+              <p className="text-sm font-medium" style={{ color: 'var(--tblr-text)' }}>
+                {candidatureBusy ? t('tender_detail_candidature_drop_busy') : candidatureDragOver ? t('tender_detail_candidature_drop_release') : t('tender_detail_candidature_drop_prompt')}
+              </p>
+              <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_candidature_drop_hint')}</p>
+              <input
+                id="candidature-file-input"
+                type="file"
+                multiple
+                className="hidden"
+                disabled={candidatureBusy}
+                onChange={e => { if (e.target.files) handleCandidatureDrop(e.target.files); e.target.value = ''; }}
+              />
+            </div>
+            {candidatureResults.length > 0 && (
+              <ul className="space-y-1" aria-live="polite">
+                {candidatureResults.map((r, i) => (
+                  <li key={`${r.name}-${i}`} className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-xs" style={{ border: '1px solid var(--tblr-border)' }}>
+                    <span className="truncate" style={{ color: 'var(--tblr-text)' }}>{r.name}</span>
+                    <span
+                      className="shrink-0 font-bold"
+                      style={{ color: r.outcome === 'erreur' ? 'var(--tblr-danger)' : r.outcome === 'non_reconnue' ? 'var(--tblr-muted)' : 'var(--tblr-success)' }}
+                    >
+                      {r.outcome === 'rattachee' && t('tender_detail_candidature_result_rattachee', { label: r.label })}
+                      {r.outcome === 'creee' && t('tender_detail_candidature_result_creee', { label: r.label })}
+                      {r.outcome === 'non_reconnue' && t('tender_detail_candidature_result_unknown')}
+                      {r.outcome === 'erreur' && (r.error || t('tender_detail_candidature_result_error'))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="rounded-lg p-5 space-y-3" style={surfaceCardStyle()}>
@@ -1039,6 +1169,27 @@ export default function TenderDetail() {
             {!isEnterprise && <EnterpriseLockBanner label={t('tender_detail_ai_enterprise_only')} />}
             {analyzeError && (
               <p className="text-xs flex items-center gap-1" style={{ color: 'var(--tblr-danger)' }}><IconAlertTriangle size={12} /> {analyzeError}</p>
+            )}
+            {analyzeSummary && (
+              <div className="rounded-lg p-3 space-y-1 text-xs" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} aria-live="polite">
+                <p>{t('tender_detail_dce_summary_pieces', { count: analyzeSummary.inserted })}</p>
+                {analyzeSummary.filled.length > 0 && (
+                  <p>{t('tender_detail_dce_summary_filled', { fields: analyzeSummary.filled.map(f => t(`tender_detail_dce_field_${f}`)).join(', ') })}</p>
+                )}
+                {analyzeSummary.specialties_added.length > 0 && (
+                  <p>{t('tender_detail_dce_summary_specialties', { list: analyzeSummary.specialties_added.join(', ') })}</p>
+                )}
+                {analyzeSummary.filled.length === 0 && analyzeSummary.differing.length === 0 && !analyzeSummary.fill_error && (
+                  <p style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_dce_summary_nothing')}</p>
+                )}
+                {analyzeSummary.differing.map(d => (
+                  <p key={d.field} style={{ color: 'var(--tblr-warning)' }}>
+                    {t('tender_detail_dce_summary_differing', { field: t(`tender_detail_dce_field_${d.field}`), current: d.current, found: d.found })}
+                  </p>
+                ))}
+                {analyzeSummary.criteria_skipped && <p style={{ color: 'var(--tblr-warning)' }}>{t('tender_detail_dce_summary_criteria_skipped')}</p>}
+                {analyzeSummary.fill_error && <p style={{ color: 'var(--tblr-danger)' }}>{t('tender_detail_dce_summary_fill_error')}</p>}
+              </div>
             )}
 
             {(['candidature', 'offre_technique', 'offre_financiere'] as const).map(section => {
