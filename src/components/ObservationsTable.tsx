@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from 'react';
+import { trierObservations, useOrdreObservations } from '../lib/observationOrder';
 import { useTranslation } from 'react-i18next';
 import {
   useReactTable,
@@ -124,6 +125,7 @@ const COLUMN_LABELS: Record<string, string> = {
   urgence: 'Urgence',
   due_date: 'Délai',
   created_report_number: 'CR émis',
+  created_report_date: 'Émise le',
   resolved_report_number: 'CR levée',
   photos: 'Photos',
   aor: 'Réserve AOR',
@@ -140,6 +142,8 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
   const [showColumnMenu, setShowColumnMenu] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [lotFilter, setLotFilter] = useState('');
+  // Réglage du poste, commun à la vue Entreprises : numéro croissant ou plus récentes d'abord.
+  const [ordre, setOrdre] = useOrdreObservations();
   // Vue par défaut du cabinet (Paramètres), sauf si l'appelant impose déjà « ouverts » (revue des non levées)
   // ou une nature fixe (`typeFilter`).
   const { settings: cabinetSettings } = useSettings();
@@ -412,7 +416,7 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
   // component with real data outside the browser: it never settles). Data
   // with zero rows never hit this because there was no row model diverging
   // for the memoization to keep rebuilding — see the 2026-09-08 incident.
-  const filtered = useMemo(() => observations.filter(o => {
+  const filtered = useMemo(() => trierObservations(observations, ordre).filter(o => {
     if (typeFilter && (o.type || 'observation') !== typeFilter) return false;
     if (typeSelect && (o.type || 'observation') !== typeSelect) return false;
     if (openOnly && o.statut === 'Levée') return false;
@@ -425,7 +429,7 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
         (o.lot?.lot_title || '').toLowerCase().includes(q);
     }
     return true;
-  }), [observations, typeFilter, typeSelect, openOnly, statusFilter, lotFilter, filtreDecoupage, globalFilter]);
+  }), [observations, ordre, typeFilter, typeSelect, openOnly, statusFilter, lotFilter, filtreDecoupage, globalFilter]);
 
   const columns = useMemo(() => [
     columnHelper.display({
@@ -595,6 +599,16 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
       cell: info => {
         const v = info.getValue();
         return v ? <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500">#{String(v).padStart(2, '0')}</span> : null;
+      },
+    }),
+    columnHelper.accessor('created_report_date', {
+      header: 'Émise le',
+      size: 92,
+      // Date du compte rendu émetteur ; à défaut, jour de création de l'observation.
+      cell: info => {
+        const brut = info.getValue() || info.row.original.created_at || '';
+        const d = /^\d{4}-\d{2}-\d{2}/.test(brut) ? brut.slice(0, 10).split('-').reverse().join('/') : '';
+        return d ? <span className="text-xs text-zinc-500 dark:text-zinc-400 whitespace-nowrap">{d}</span> : null;
       },
     }),
     columnHelper.accessor('resolved_report_number', {
@@ -779,6 +793,15 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
         >
           <option value="">Tous les statuts</option>
           {STATUTS.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <select
+          value={ordre}
+          onChange={e => setOrdre(e.target.value === 'recentes' ? 'recentes' : 'anciennes')}
+          aria-label="Ordre des observations"
+          className="px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
+        >
+          <option value="anciennes">Plus anciennes d'abord</option>
+          <option value="recentes">Plus récentes d'abord</option>
         </select>
         <label className="flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
           <input type="checkbox" checked={openOnly} onChange={e => setOpenOnly(e.target.checked)} className="rounded" />

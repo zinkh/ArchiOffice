@@ -1855,7 +1855,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
               onChanged={() => { fetchAllObservations().catch(() => {}); fetchReportObservations().catch(() => {}); }} />
           )}
 
-          {activeTab === 'entreprises' && <EntreprisesTab projectId={project.id} lots_list={lots_list} observations={allObservations} />}
+          {activeTab === 'entreprises' && <EntreprisesTab projectId={project.id} lots_list={lots_list} observations={allObservations} onObservationsChange={() => { void fetchAllObservations(); }} />}
 
           {activeTab === 'os' && osSituationsContent}
 
