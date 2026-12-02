@@ -108,15 +108,15 @@ describe('RAO : orientation et sauts de page', () => {
     const avec = pages(dernierPdf());
     await generateRAO(lots, consultation, 'Projet', {}, undefined, { sautsDePage: false });
     const sans = pages(dernierPdf());
-    // entreprises consultées + 3 lots + synthèse des retenues
-    expect(avec).toBe(5);
+    // entreprises consultées + réponses + grille de notation + 3 lots + synthèse des offres pressenties
+    expect(avec).toBe(7);
     expect(sans).toBeLessThan(avec);
   });
 
   it('sans choix : paysage, une page par partie (comme avant)', async () => {
     await generateRAO(lots, consultation, 'Projet', {});
     expect(largeur(dernierPdf())).toBeCloseTo(297, 0);
-    expect(pages(dernierPdf())).toBe(5);
+    expect(pages(dernierPdf())).toBe(7);
   });
 
   it("un montant s'écrit d'un seul tenant (espace insécable), dans les deux orientations", async () => {
@@ -235,5 +235,93 @@ describe('RAO : classement des consultées et estimation', () => {
     expect(t).toContain('Estimation du lot');
     expect(t).toMatch(/100\u00A0000,00\u00A0./);
     expect(t).toContain('+42,6 %');
+  });
+});
+
+describe('RAO global : chapitres numérotés, sauts obligatoires, lots sans réponse', () => {
+  const lotsSansOffre = [...lots, { id: 'l4', lot_number: '04', lot_title: 'Menuiseries' }];
+  const avecLotSansOffre = {
+    ...consultation,
+    entreprises: [...consultation.entreprises, { id: 'd', nom: 'Delta', lots_ids: ['l4'], dce_transmis_le: '2026-03-02' }],
+  };
+
+  it('numérote les chapitres, dans l\'ordre', async () => {
+    await generateRAO(lots, consultation, 'Projet', {});
+    const t = contenu(dernierPdf());
+    const rang = (x: string) => t.indexOf(x);
+    expect(rang('1. Entreprises consultées')).toBeGreaterThan(-1);
+    expect(rang('2. Réponses des entreprises')).toBeGreaterThan(rang('1. Entreprises consultées'));
+    expect(rang('3. Grille de notation')).toBeGreaterThan(rang('2. Réponses des entreprises'));
+    expect(rang('4. Analyse des offres par lot')).toBeGreaterThan(rang('3. Grille de notation'));
+    expect(rang('5. Synthèse des offres pressenties')).toBeGreaterThan(rang('4. Analyse des offres par lot'));
+    expect(t).not.toContain('Synthèse des entreprises retenues');
+  });
+
+  it("les réponses et la synthèse des offres pressenties ouvrent toujours une page neuve, même sans saut de page", async () => {
+    await generateRAO(lots, consultation, 'Projet', {}, undefined, { sautsDePage: false });
+    // chapitre 1, chapitre 2 (forcé), lots (à la suite), chapitre 4 (forcé) : au moins trois pages
+    expect(pages(dernierPdf())).toBeGreaterThanOrEqual(3);
+    const pdf = dernierPdf();
+    const pagesTexte: string[] = pdf.internal.pages.filter((p: unknown) => Array.isArray(p) || typeof p === 'string').map((p: any) => (Array.isArray(p) ? p.join('\n') : p));
+    const pageDe = (x: string) => pagesTexte.findIndex(p => p.includes(x));
+    expect(pageDe('2. Réponses des entreprises')).toBeGreaterThan(pageDe('1. Entreprises consultées'));
+    expect(pageDe('5. Synthèse des offres pressenties')).toBeGreaterThan(pageDe('4. Analyse des offres par lot'));
+  });
+
+  it('signale les lots sans aucune réponse', async () => {
+    await generateRAO(lotsSansOffre, avecLotSansOffre, 'Projet', {});
+    const t = contenu(dernierPdf());
+    expect(t).toContain('Lot sans aucune réponse');
+    expect(t).toContain('Lot 04 : Menuiseries');
+    expect(t).toContain('Aucune réponse');
+  });
+
+  it("dit qu'aucun lot n'est sans réponse quand tous en ont", async () => {
+    await generateRAO(lots, consultation, 'Projet', {});
+    expect(contenu(dernierPdf())).toContain('Chaque lot a reçu au moins une réponse.');
+  });
+
+  it('la phrase des entreprises consultées est mise en lignes, jamais sur une seule ligne trop longue', async () => {
+    await generateRAO(lots, consultation, 'Projet', {}, undefined, { orientation: 'portrait', classementConsultes: 'lot' });
+    // chaque ligne de texte du paragraphe tient dans la largeur utile : la phrase se coupe en plusieurs `Tj`
+    const t = contenu(dernierPdf());
+    expect(t).toContain('classées par lot');
+    expect(t).not.toMatch(/classées par lot \(une entreprise consultée sur plusieurs lots figure sous chacun\)\./);
+  });
+
+  it('renomme la synthèse et ses colonnes', async () => {
+    await generateRAO(lots, consultation, 'Projet', {});
+    const t = contenu(dernierPdf());
+    expect(t).toContain('Entreprise pressentie');
+    expect(t).toContain('Total pressenti HT');
+  });
+});
+
+describe('RAO global : grille de notation', () => {
+  it('rappelle les critères, leurs pondérations et les formules de note', async () => {
+    await generateRAO(lots, consultation, 'Projet', {});
+    const t = contenu(dernierPdf());
+    expect(t).toContain('3. Grille de notation');
+    // les phrases se coupent en lignes : on cherche des fragments courts
+    expect(t).toContain('Note de prix');
+    expect(t).toContain('Note globale');
+    expect(t).toContain('Note technique');
+    expect(t).toContain('60 %');
+    expect(t).toContain('30 %');
+    expect(t).toContain('100 %');
+    // le critère « Sécurité » n'entre pas dans le calcul : le rapport le dit
+    expect(t).toContain('ne sont pas intégrés au calcul automatique');
+  });
+
+  it('sans critère enregistré, la grille reprend la pondération par défaut (prix 60, technique 40)', async () => {
+    await generateRAO(lots, { ...consultation, criteres: [] }, 'Projet', {});
+    const t = contenu(dernierPdf());
+    expect(t).toContain('Valeur technique');
+    expect(t).toContain('40 %');
+  });
+
+  it("le RAO d'un seul lot n'a pas de grille", async () => {
+    await generateRAO(lots, consultation, 'Projet', {}, 'l1');
+    expect(contenu(dernierPdf())).not.toContain('Grille de notation');
   });
 });

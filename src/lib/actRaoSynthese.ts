@@ -210,3 +210,43 @@ export function syntheseRetenues(
       : null,
   };
 }
+
+// ── Réponses, lot par lot ─────────────────────────────────────────────────────
+
+export interface ReponsesLot {
+  lot: string;
+  /** Entreprises consultées sur ce lot. */
+  consultees: number;
+  /** Entreprises ayant répondu pour ce lot (offre saisie, ou réception datée sans offre saisie encore). */
+  offres: number;
+  neRepondPas: number;
+  /** DCE transmis, sans réponse. */
+  sansReponse: number;
+  dceNonTransmis: number;
+  entreprisesAvecOffre: string[];
+  /** Aucune offre reçue : le lot est à signaler. */
+  aucuneReponse: boolean;
+}
+
+/** Pour chaque lot du projet : qui a été consulté, qui a répondu, et si le lot reste sans aucune réponse. */
+export function reponsesParLot(lots: LotRao[], entreprises: EntrepriseRao[], offres: OffreRao[]): ReponsesLot[] {
+  return lots.map(lot => {
+    const consultees = entreprises.filter(e => e.lots_ids?.includes(lot.id));
+    const aRepondu_ = (e: EntrepriseRao) =>
+      offres.some(o => o.lot_id === lot.id && o.entreprise_id === e.id)
+      // Une réception datée sans aucune offre saisie vaut réponse sur chacun des lots de l'entreprise.
+      || (aRepondu(e, offres) && !offres.some(o => o.entreprise_id === e.id));
+    const avec = consultees.filter(aRepondu_);
+    const autres = consultees.filter(e => !aRepondu_(e));
+    return {
+      lot: `Lot ${lot.lot_number} : ${lot.lot_title}`,
+      consultees: consultees.length,
+      offres: avec.length,
+      neRepondPas: autres.filter(e => e.ne_repond_pas).length,
+      sansReponse: autres.filter(e => !e.ne_repond_pas && !!e.dce_transmis_le).length,
+      dceNonTransmis: autres.filter(e => !e.ne_repond_pas && !e.dce_transmis_le).length,
+      entreprisesAvecOffre: avec.map(e => e.nom || '-').sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' })),
+      aucuneReponse: avec.length === 0,
+    };
+  });
+}
