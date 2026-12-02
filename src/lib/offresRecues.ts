@@ -10,7 +10,7 @@ export const EXTENSIONS_TABLEURS = ['xlsx', 'xls', 'ods', 'csv'] as const;
 /** Catégorie des documents de l'affaire créés par ce dépôt ; la route de lecture des montants n'accepte que celle-là. */
 export const CATEGORIE_OFFRES_RECUES = 'Consultation - offres reçues';
 
-/** Formats dont le texte se lit côté serveur (PDF, Word, Excel, ODS, ODT) : les seuls pour « Lire les montants ». */
+/** Formats dont le texte se lit côté serveur (PDF, Word, Excel, ODS, ODT) : les seuls pour « Repérer les montants ». */
 export const EXTENSIONS_LISIBLES = ['pdf', 'docx', 'xlsx', 'ods', 'odt'] as const;
 
 export const TAILLE_MAX_PIECE = 50 * 1024 * 1024;
