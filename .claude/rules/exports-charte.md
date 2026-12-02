@@ -77,6 +77,23 @@ admise que pour une donnée qui en a besoin (statut d'une réserve, retard).
   critères hors calcul signalés) ; 4. Analyse des offres par lot (4.1, 4.2...) ; 5. Synthèse des offres pressenties,
   **toujours sur une page neuve** (anciennement « entreprises retenues »). Les phrases passent par `paragraphe()`
   (mise en lignes sur la largeur utile). Le RAO d'un lot n'a ni chapitres ni grille.
+  **Notation par critère** (`src/lib/actNotation.ts`, testé, partagé par l'écran d'analyse, le RAO synthétique et le détaillé) :
+  prix = (offre conforme la moins élevée / offre du candidat) x pondération ; valeur technique (`tech`) = `note_technique` sur 100 ;
+  tout autre critère = points de 0 à `points_max` (5 par défaut, réglé dans la phase « Critères ») saisis par offre dans
+  `Offre.notes_criteres` ; note d'un critère = pondération x points / barème (coefficient = pondération / barème), note globale =
+  somme (sur 100 si les pondérations totalisent 100). Une offre non conforme ou partielle n'est ni notée ni classée ; les ex æquo
+  partagent le rang. Grille par défaut (prix 60, technique 40) : même résultat qu'avant.
+  **RAO détaillé** (`generateRAODetaille`, PDF ou Word, choix « Synthétique / Détaillée » de la fenêtre du RAO global) : contenu construit
+  une fois en blocs neutres (`actRaoDetail.ts`, `construireRaoDetaille`, testé sans navigateur) puis rendu à l'identique par
+  `actRaoDetailPdf.ts` et `actRaoDetailDocx.ts` (même patron que le PV d'OPR). Plan : 1. présentation (objet, lots, critères, barème,
+  estimation si affichée) ; 2. entreprises consultées et réponses par lot ; 3. analyse, un lot par page (classement à l'ouverture et
+  montant vérifié, une fiche par offre avec analyse financière, analyse technique, notes par critère, conclusion, pistes d'économie,
+  classement après analyse, négociations, propositions de la maîtrise d'œuvre et de la commission, cadre à remplir si elle n'est pas
+  saisie) ; 4. synthèse des offres pressenties, toujours sur une page neuve (`pressentiDuLot` : « / » pour une relance ou un lot
+  infructueux, sinon l'attributaire, à défaut la mieux classée). Données facultatives de la consultation (jsonb, aucune migration) :
+  `Offre.analyse_financiere`, `analyse_technique`, `conclusion`, `pistes_economie`, `notes_criteres` ; `Consultation.analyses_lots`
+  (`negociations`, `proposition_moe`, `proposition_moe_texte`, `proposition_commission`) ; saisie dans `act/AnalyseDetailEditors.tsx`
+  (bouton « Notes et avis » de chaque offre, volet « Négociations et propositions du lot »). Vertical et un lot par page par défaut.
 - **BPU/DQE** (`bpuExport.ts`) : le classeur est aussi un format d'aller-retour que
   `bpuImport.ts` relit. L'en-tête du cabinet y est donc libre (l'import repère la
   ligne d'entête de colonnes, `detectHeader`, pas un numéro de ligne), mais les
