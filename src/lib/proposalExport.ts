@@ -42,6 +42,8 @@ export interface AgencySettings {
   maf_taux_contrat_permil?: number | string;
   maf_numero_adherent?: string;
   maf_declaration_year?: number;
+  /** Apparence des documents générés (voir documentTheme.ts) ; absent = charte sobre. */
+  documentTheme?: unknown;
   [key: string]: unknown;
 }
 

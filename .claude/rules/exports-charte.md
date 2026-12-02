@@ -105,6 +105,30 @@ admise que pour une donnée qui en a besoin (statut d'une réserve, retard).
 - **Hors périmètre** : la facture d'abonnement ArchiOffice (`subscriptionInvoice.ts`),
   émise par la plateforme et non par le cabinet, et les exports Word (hors règle de l'en-tête réduit ci-dessus).
 
+### Apparence des documents : thème par cabinet
+
+Chaque cabinet règle l'apparence de ses PDF, classeurs Excel et documents Word dans
+`/settings` > Cabinet > « Apparence des documents » (`DocumentThemeCard.tsx`, aperçu en direct).
+Le thème vit dans `settings.document_theme` (jsonb, `supabase/migrate_add_document_theme.sql`,
+NULL = charte sobre) : `{ police: 'sans' | 'serif' | 'mono', couleurAccent: '#RRGGBB' | null,
+logoHauteurMm: 8 à 30, styleTableau: 'gris' | 'filets' | 'accent', piedDePageTexte }`.
+
+- **Le défaut est la charte sobre** (noir, blanc, gris, Helvetica / Arial / Calibri) : un cabinet qui ne
+  touche à rien obtient les mêmes documents qu'avant. La règle « couleur seulement pour une donnée » est celle
+  de l'architecte fondateur, pas une contrainte imposée aux autres cabinets : ils peuvent choisir un accent.
+- **Un seul module** : `src/lib/documentTheme.ts` (pur, aussi importé par le serveur). `normaliserTheme`
+  valide tout (vocabulaire fermé, couleur #RRGGBB, logo borné, pied de page sur une ligne) ; le serveur
+  (`PUT /api/settings`) n'enregistre jamais que sa sortie, `null` rétablit la charte.
+- **Application** : `pdfLetterhead.ts` (`drawAgencyHeader`, `drawCompactHeader`, `drawAgencyFooters`,
+  `tableauGris`, `agencyFooterLine`), `xlsxLetterhead.ts` (`ajouterFeuille`), `docxRunningHeader.ts`
+  (`STYLES_WORD_ARIAL` lit la police à la construction du Document, `docxSectionChrome`). Un générateur
+  qui a les réglages passe par `themeDe(settings)` ; ceux qui ne les ont pas (`tableauGris`, Word) lisent le
+  **thème actif**, renseigné par `useSettings`, `fetchAgencySettings` et la carte de réglages
+  (`setActiveDocumentTheme`). La pagination « P1|2 » en bas à droite n'est jamais réglable.
+- **Pas encore couvert** : les documents fabriqués par un agent côté serveur
+  (`packages/archioffice-agents/src/server/artifacts.ts`, `agencyIdentity.ts`), les PDF Chromium (panneaux,
+  dossier de références) et les pieds de page Word, qui gardent la charte sobre.
+
 ### Charte sobre : documents générés, pas l'interface
 
 La préférence de l'architecte pour le noir, le blanc et les gris, la couleur étant

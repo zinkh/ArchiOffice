@@ -869,6 +869,8 @@ CREATE TABLE IF NOT EXISTS settings (
   siret TEXT, ape TEXT, vat_number TEXT, currency TEXT, language TEXT,
   sender_option TEXT, default_email_template TEXT, logo_url TEXT,
   seller_iban TEXT, seller_bic TEXT,
+  -- Apparence des documents générés (voir migrate_add_document_theme.sql) ; NULL = charte sobre en gris.
+  document_theme JSONB,
   smtp_host TEXT, smtp_port TEXT, smtp_user TEXT, smtp_pass TEXT,
   zoho_client_id TEXT, zoho_client_secret TEXT, zoho_org_id TEXT,
   zoho_data_center TEXT, zoho_refresh_token TEXT,
