@@ -11,11 +11,15 @@
 //   - les critères d'évaluation ne sont posés que si la liste est vide ET que leurs poids font 100 ;
 //   - les spécialités déjà présentes (comparées sans casse ni accents) ne sont jamais dupliquées.
 
-export const DCE_TENDER_TYPES = ['MAPA', 'Concours', 'Other'] as const;
+import { normalizeSubmissionTime } from '../src/lib/tenderDeadline';
+
+export const DCE_TENDER_TYPES =['MAPA', 'Concours', 'Other'] as const;
 export type DceTenderType = typeof DCE_TENDER_TYPES[number];
 
 export interface DceExtraction {
   submission_deadline: string | null;
+  /** Heure limite de remise, `HH:mm` (24 h). */
+  submission_time: string | null;
   withdrawal_deadline: string | null;
   mandatory_visit: boolean | null;
   visit_date: string | null;
@@ -33,12 +37,13 @@ export interface DceExtraction {
 
 /** Champs d'écran que l'analyse peut renseigner (clés des libellés côté interface). */
 export type DceFillField =
-  | 'submission_deadline' | 'withdrawal_deadline' | 'mandatory_visit' | 'visit_date' | 'type' | 'surface'
+  | 'submission_deadline' | 'submission_time' | 'withdrawal_deadline' | 'mandatory_visit' | 'visit_date' | 'type' | 'surface'
   | 'construction_cost' | 'enveloppe_previsionnelle' | 'ville_execution' | 'adresse_terrain' | 'description'
   | 'exclusivite' | 'criteria' | 'specialties';
 
 export interface TenderForFill {
   submission_deadline?: string | null;
+  submission_time?: string | null;
   withdrawal_deadline?: string | null;
   mandatory_visit?: boolean | null;
   visit_date?: string | null;
@@ -70,6 +75,7 @@ export const DCE_EXTRACTION_PROMPT = `Réponds UNIQUEMENT avec un JSON valide (s
   "pieces": [{"section": "candidature" | "offre_technique" | "offre_financiere", "label": "intitulé de la pièce", "obligatoire": true, "quantity_required": null ou un nombre (ex. 3 pour "3 références exigées"), "source_hint": "où c'est écrit, ex. \\"RC p.5\\""}],
   "informations": {
     "submission_deadline": "AAAA-MM-JJ" ou null,
+    "submission_time": "HH:MM" ou null,
     "withdrawal_deadline": "AAAA-MM-JJ" ou null,
     "mandatory_visit": true, false ou null,
     "visit_date": "AAAA-MM-JJ" ou "AAAA-MM-JJTHH:MM" ou null,
@@ -86,7 +92,7 @@ export const DCE_EXTRACTION_PROMPT = `Réponds UNIQUEMENT avec un JSON valide (s
   }
 }
 Sens des informations :
-- submission_deadline : date limite de remise des candidatures ou des offres ; withdrawal_deadline : date limite de retrait du dossier, seulement si elle est indiquée.
+- submission_deadline : date limite de remise des candidatures ou des offres ; submission_time : l'heure limite de cette remise, au format 24 h (ex. "12:00" pour midi), seulement si elle est indiquée ; withdrawal_deadline : date limite de retrait du dossier, seulement si elle est indiquée.
 - mandatory_visit : la visite de site est obligatoire ; visit_date : sa date.
 - type : MAPA pour une procédure adaptée, Concours pour un concours, Other pour toute autre procédure (appel d'offres ouvert ou restreint...).
 - surface : surface de l'opération ; construction_cost : montant prévisionnel des TRAVAUX ; enveloppe_previsionnelle : montant des HONORAIRES de maîtrise d'œuvre annoncé par le maître d'ouvrage, jamais le montant des travaux.
@@ -149,6 +155,7 @@ export function normalizeDceExtraction(raw: unknown): DceExtraction {
 
   return {
     submission_deadline: cleanDate(r.submission_deadline, false),
+    submission_time: normalizeSubmissionTime(r.submission_time),
     withdrawal_deadline: cleanDate(r.withdrawal_deadline, false),
     mandatory_visit: typeof r.mandatory_visit === 'boolean' ? r.mandatory_visit : null,
     visit_date: cleanDate(r.visit_date, true),
@@ -194,6 +201,7 @@ export function planTenderFill(
   };
 
   text('submission_deadline', 'submission_deadline', extraction.submission_deadline);
+  text('submission_time', 'submission_time', extraction.submission_time);
   text('withdrawal_deadline', 'withdrawal_deadline', extraction.withdrawal_deadline);
 
   // La visite ne s'active que sur l'affirmation du DCE ; « non obligatoire » ou silence ne décochent jamais.

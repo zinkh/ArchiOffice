@@ -20,6 +20,7 @@ import { OrgChart, OrgNode } from '../components/OrgChart';
 import CorrespondenceTab from '../components/CorrespondenceTab';
 import { ResourceAttachments, uploadResourceFiles } from '../components/ResourceAttachments';
 import { detectCandidaturePiece, findMatchingPiece } from '../lib/candidaturePieceDetection';
+import { formatSubmissionDeadline } from '../lib/tenderDeadline';
 import { ContactAutocomplete } from '../components/ContactAutocomplete';
 import { ContactModal } from '../components/ContactModal';
 import { MatchDetailContent } from '../components/tenderRss/MatchDetailContent';
@@ -513,7 +514,7 @@ export default function TenderDetail() {
   const solicitationEmailBody = async (sol: TenderPartnerSolicitation, isRelance: boolean) => {
     if (!tender) return { subject: '', text: '' };
     const dateLimiteClause = tender.submission_deadline
-      ? `, dont la date limite de remise est fixée au ${new Date(tender.submission_deadline).toLocaleDateString('fr-FR')}`
+      ? `, dont la date limite de remise est fixée au ${formatSubmissionDeadline(tender.submission_deadline, tender.submission_time, 'fr-FR')}`
       : '';
     // Fallback text if the tenant's "tender_solicitation"/"tender_relance"
     // email template can't be fetched — exactly what this used to send

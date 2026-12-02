@@ -171,13 +171,16 @@ ${DCE_EXTRACTION_PROMPT}`;
       let fill: DceFillPlan | null = null;
       let fillError = false;
       try {
-        const [{ data: current }, { data: existingCriteria }, { data: existingSpecialties }] = await Promise.all([
-          tenantScopedFrom(supabaseAdmin, tenantId, 'tenders').select('submission_deadline, withdrawal_deadline, mandatory_visit, visit_date, type, surface, construction_cost, enveloppe_previsionnelle, ville_execution, adresse_terrain, description, exclusivite').eq('id', tenderId).maybeSingle(),
+        const [{ data: current, error: currentError }, { data: existingCriteria }, { data: existingSpecialties }] = await Promise.all([
+          tenantScopedFrom(supabaseAdmin, tenantId, 'tenders').select('submission_deadline, submission_time, withdrawal_deadline, mandatory_visit, visit_date, type, surface, construction_cost, enveloppe_previsionnelle, ville_execution, adresse_terrain, description, exclusivite').eq('id', tenderId).maybeSingle(),
           tenantScopedFrom(supabaseAdmin, tenantId, 'tender_evaluation_criteria').select('id').eq('tender_id', tenderId),
           tenantScopedFrom(supabaseAdmin, tenantId, 'tender_specialties').select('specialty_name').eq('tender_id', tenderId),
         ]);
+        // Sans la ligne de la fiche (colonne absente d'une instance non migrée, erreur de lecture), on ne remplit
+        // rien : une fiche lue « vide » verrait ses saisies écrasées.
+        if (currentError || !current) throw currentError || new Error('Fiche introuvable au remplissage');
         fill = planTenderFill(
-          (current || {}) as any,
+          current as any,
           normalizeDceExtraction(parsed?.informations),
           (existingCriteria || []).length,
           (existingSpecialties || []).map((s: any) => s.specialty_name).filter(Boolean),
