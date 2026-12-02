@@ -4,7 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   IconArrowLeft, IconBuildingSkyscraper, IconUsers, IconCalendar, IconCurrencyEuro,
   IconPlus, IconTrash, IconMapPin, IconFileText, IconSparkles, IconLock, IconCheck,
-  IconAlertTriangle, IconX, IconSearch, IconWand, IconMail,
+  IconAlertTriangle, IconX, IconSearch, IconWand, IconMail, IconUpload, IconLoader2,
 } from '@tabler/icons-react';
 import { fetchJson, apiFetch } from '../lib/api';
 import { fetchEmailTemplate, fillTemplate } from '../lib/emailTemplates';
@@ -18,7 +18,8 @@ import type {
 import { useTranslation } from 'react-i18next';
 import { OrgChart, OrgNode } from '../components/OrgChart';
 import CorrespondenceTab from '../components/CorrespondenceTab';
-import { ResourceAttachments } from '../components/ResourceAttachments';
+import { ResourceAttachments, uploadResourceFiles } from '../components/ResourceAttachments';
+import { detectCandidaturePiece, findMatchingPiece } from '../lib/candidaturePieceDetection';
 import { ContactAutocomplete } from '../components/ContactAutocomplete';
 import { ContactModal } from '../components/ContactModal';
 import { MatchDetailContent } from '../components/tenderRss/MatchDetailContent';
@@ -113,6 +114,11 @@ export default function TenderDetail() {
   const [isAnalyzingDce, setIsAnalyzingDce] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [newPiece, setNewPiece] = useState({ section: 'candidature' as TenderPieceRequise['section'], label: '' });
+  // Dépôt glisser-déposer des pièces de candidature : état du dépôt, bilan par fichier, relecture de la liste des pièces jointes.
+  const [candidatureDragOver, setCandidatureDragOver] = useState(false);
+  const [candidatureBusy, setCandidatureBusy] = useState(false);
+  const [candidatureResults, setCandidatureResults] = useState<{ name: string; label: string | null; outcome: 'rattachee' | 'creee' | 'non_reconnue' | 'erreur'; error?: string }[]>([]);
+  const [attachmentsRefresh, setAttachmentsRefresh] = useState(0);
 
   // ── Partenaires ──
   const [mandataireId, setMandataireId] = useState('');
@@ -369,6 +375,46 @@ export default function TenderDetail() {
     });
     setPieces(prev => [...prev, created]);
     setNewPiece({ section: 'candidature', label: '' });
+  };
+
+  // Dépose les fichiers sur l'appel d'offres, reconnaît le type de chaque pièce d'après son nom, puis la
+  // rattache à la pièce demandée correspondante (marquée « fournie ») ou, à défaut, en crée une.
+  // Un fichier dont le type n'est pas reconnu est déposé tel quel : rien n'est deviné.
+  const handleCandidatureDrop = async (fileList: FileList | File[]) => {
+    if (!tender) return;
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    setCandidatureBusy(true);
+    setCandidatureResults([]);
+    let working = [...pieces];
+    const results: typeof candidatureResults = [];
+    for (const file of files) {
+      const type = detectCandidaturePiece(file.name);
+      try {
+        const [documentId] = await uploadResourceFiles('tenders', tender.id, [file], 'Candidature');
+        if (!type || !documentId) { results.push({ name: file.name, label: null, outcome: 'non_reconnue' }); continue; }
+        const match = findMatchingPiece(type, working);
+        if (match) {
+          const updated = { ...match, status: 'fournie' as const, document_id: documentId };
+          await apiFetch(`/api/tender-pieces/${match.id}`, { method: 'PUT', body: JSON.stringify(updated) });
+          working = working.map(p => p.id === match.id ? updated : p);
+          results.push({ name: file.name, label: match.label, outcome: 'rattachee' });
+        } else {
+          const created = await apiFetch<TenderPieceRequise>('/api/tender-pieces', {
+            method: 'POST',
+            body: JSON.stringify({ tender_id: tender.id, section: 'candidature', label: type.label, obligatoire: true, status: 'fournie', document_id: documentId }),
+          });
+          working = [...working, created];
+          results.push({ name: file.name, label: type.label, outcome: 'creee' });
+        }
+      } catch (err: any) {
+        results.push({ name: file.name, label: type?.label ?? null, outcome: 'erreur', error: err?.message });
+      }
+    }
+    setPieces(working);
+    setCandidatureResults(results);
+    setAttachmentsRefresh(n => n + 1);
+    setCandidatureBusy(false);
   };
 
   // ── Partenaires handlers ──
@@ -1016,7 +1062,61 @@ export default function TenderDetail() {
       {activeTab === 'documents' && (
         <div className="space-y-6">
           <div className="rounded-lg p-5" style={surfaceCardStyle()}>
-            <ResourceAttachments resourceType="tenders" resourceId={tender.id} category="DCE" />
+            <ResourceAttachments resourceType="tenders" resourceId={tender.id} category="DCE" refreshKey={attachmentsRefresh} />
+          </div>
+
+          <div className="rounded-lg p-5 space-y-3" style={surfaceCardStyle()}>
+            <h3 className="text-sm font-bold flex items-center gap-2" style={{ color: 'var(--tblr-text)' }}>
+              <IconUpload size={18} /> {t('tender_detail_candidature_drop_title')}
+            </h3>
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label={t('tender_detail_candidature_drop_title')}
+              onClick={() => document.getElementById('candidature-file-input')?.click()}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); document.getElementById('candidature-file-input')?.click(); } }}
+              onDragEnter={e => { e.preventDefault(); if (e.dataTransfer.types.includes('Files')) setCandidatureDragOver(true); }}
+              onDragOver={e => e.preventDefault()}
+              onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setCandidatureDragOver(false); }}
+              onDrop={e => { e.preventDefault(); setCandidatureDragOver(false); handleCandidatureDrop(e.dataTransfer.files); }}
+              className="flex flex-col items-center justify-center gap-1 rounded-lg px-4 py-6 text-center cursor-pointer transition-colors"
+              style={{
+                border: `2px dashed ${candidatureDragOver ? 'var(--tblr-primary)' : 'var(--tblr-border)'}`,
+                background: candidatureDragOver ? 'var(--tblr-primary-lt)' : 'transparent',
+              }}
+            >
+              {candidatureBusy ? <IconLoader2 size={20} className="animate-spin" /> : <IconUpload size={20} style={{ color: 'var(--tblr-muted)' }} />}
+              <p className="text-sm font-medium" style={{ color: 'var(--tblr-text)' }}>
+                {candidatureBusy ? t('tender_detail_candidature_drop_busy') : candidatureDragOver ? t('tender_detail_candidature_drop_release') : t('tender_detail_candidature_drop_prompt')}
+              </p>
+              <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_candidature_drop_hint')}</p>
+              <input
+                id="candidature-file-input"
+                type="file"
+                multiple
+                className="hidden"
+                disabled={candidatureBusy}
+                onChange={e => { if (e.target.files) handleCandidatureDrop(e.target.files); e.target.value = ''; }}
+              />
+            </div>
+            {candidatureResults.length > 0 && (
+              <ul className="space-y-1" aria-live="polite">
+                {candidatureResults.map((r, i) => (
+                  <li key={`${r.name}-${i}`} className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-xs" style={{ border: '1px solid var(--tblr-border)' }}>
+                    <span className="truncate" style={{ color: 'var(--tblr-text)' }}>{r.name}</span>
+                    <span
+                      className="shrink-0 font-bold"
+                      style={{ color: r.outcome === 'erreur' ? 'var(--tblr-danger)' : r.outcome === 'non_reconnue' ? 'var(--tblr-muted)' : 'var(--tblr-success)' }}
+                    >
+                      {r.outcome === 'rattachee' && t('tender_detail_candidature_result_rattachee', { label: r.label })}
+                      {r.outcome === 'creee' && t('tender_detail_candidature_result_creee', { label: r.label })}
+                      {r.outcome === 'non_reconnue' && t('tender_detail_candidature_result_unknown')}
+                      {r.outcome === 'erreur' && (r.error || t('tender_detail_candidature_result_error'))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="rounded-lg p-5 space-y-3" style={surfaceCardStyle()}>
