@@ -10,8 +10,10 @@
 import { useState } from 'react';
 import {
   IconAlertTriangle, IconCheck, IconChevronDown, IconDownload, IconEdit, IconEye, IconFileText, IconLoader2, IconLock, IconSettings,
-  IconSparkles, IconTableImport, IconUpload, IconX,
+  IconLayoutList, IconSparkles, IconTableImport, IconUpload, IconX,
 } from '@tabler/icons-react';
+import VueCompacteParLot from './VueCompacteParLot';
+import { grouperParLot } from '../../lib/depotsParLot';
 import { cn } from '../../lib/utils';
 import ApercuDocumentDialog, { octetsDepuisUrl } from '../ApercuDocumentDialog';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
@@ -79,6 +81,8 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
   const [depliees, setDepliees] = useState<ReadonlySet<string>>(new Set());
   const [versionsDepliees, setVersionsDepliees] = useState<ReadonlySet<string>>(new Set());
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  // Vue compacte : les pièces rangées lot par lot (automatiquement), une ligne chacune.
+  const [vueParLot, setVueParLot] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   // Aperçu d'une pièce (identifiant de la remise) : on peut y passer d'une pièce à l'autre et la traiter sur place.
   const [apercuId, setApercuId] = useState<string | null>(null);
@@ -148,7 +152,12 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
   // Aperçu : les pièces qui peuvent s'ouvrir, dans l'ordre de l'écran (entreprise par entreprise). Un pli scellé
   // n'a ni nom ni contenu pour le cabinet, et une saisie en ligne a déjà son propre aperçu d'intégration.
   const apercuPossible = (d: DepotRecu) => !!d.file_name && d.kind !== 'saisie' && !d.scelle;
-  const piecesApercu = groupes.filter(g => estDeplie(g.id)).flatMap(g => repliDe(g.lignes).visibles.filter(apercuPossible));
+  const groupesParLot = vueParLot
+    ? grouperParLot(groupes.flatMap(g => repliDe(g.lignes).visibles), lots, d => ({ lot_id: d.lot_id, nom: d.file_name, lots_ids: lotsOuvertsDe(d) }))
+    : [];
+  const piecesApercu = vueParLot
+    ? groupesParLot.flatMap(g => g.lignes.map(l => l.piece).filter(apercuPossible))
+    : groupes.filter(g => estDeplie(g.id)).flatMap(g => repliDe(g.lignes).visibles.filter(apercuPossible));
   const depotApercu = apercuId ? depots.find(d => d.id === apercuId) ?? null : null;
   const rangApercu = depotApercu ? piecesApercu.findIndex(p => p.id === depotApercu.id) : -1;
 
@@ -475,7 +484,13 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
             </select>
           )}
           {filtreActif(filtre) && <button type="button" className={BOUTON} onClick={() => setFiltre(FILTRE_VIDE)}>Réinitialiser</button>}
-          {groupes.length > 1 && (
+          <button
+            type="button" className={vueParLot ? BOUTON_PRIMAIRE : BOUTON} aria-pressed={vueParLot} onClick={() => setVueParLot(v => !v)}
+            title="Range les pièces lot par lot d’après le lot déclaré, le nom du fichier ou le lot de l’entreprise"
+          >
+            <IconLayoutList size={13} /> Vue compacte par lot
+          </button>
+          {groupes.length > 1 && !vueParLot && (
             <button
               type="button" className={cn(BOUTON, 'ml-auto')}
               onClick={() => setDepliees(prec => (groupes.every(g => prec.has(g.id)) ? new Set() : new Set(groupes.map(g => g.id))))}
@@ -495,6 +510,25 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
         <p className="px-4 py-6 text-center text-xs italic" style={{ color: 'var(--tblr-muted)' }}>
           Aucune remise ne correspond à ces filtres.
         </p>
+      ) : vueParLot ? (
+        <VueCompacteParLot
+          groupes={groupesParLot} cle={d => d.id}
+          ligne={d => (
+            <>
+              <strong className="min-w-[9rem]">{d.entreprise_nom}</strong>
+              <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-semibold">{DEPOT_KIND_LABELS[d.kind]}</span>
+              <span className="min-w-0 flex-1 truncate">{d.scelle ? 'Pli scellé' : d.file_name || (d.payload ? `Offre saisie : ${euros(d.payload.montant_base)} HT` : '')}</span>
+              <span style={{ color: 'var(--tblr-muted)' }}>v{d.version} · {formaterDate(d.received_at)}</span>
+              {d.hors_delai && <span className="px-1.5 py-0.5 rounded font-bold bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">Hors délai</span>}
+              <span className={cn('px-1.5 py-0.5 rounded font-bold', PILL_STATUT[d.status])}>{DEPOT_STATUT_LABELS[d.status]}</span>
+              {d.status === 'recu' && !d.scelle && (
+                d.kind === 'saisie'
+                  ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => setDialogue({ type: 'saisie', depot: d })}><IconCheck size={12} /> Intégrer</button>
+                  : apercuPossible(d) && <button type="button" className={BOUTON} onClick={() => setApercuId(d.id)}><IconEye size={12} /> Traiter</button>
+              )}
+            </>
+          )}
+        />
       ) : (
         <div className="divide-y divide-[var(--tblr-border)]">
           {groupes.map(g => (
@@ -522,6 +556,8 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
       {dialogue?.type === 'bordereau' && (
         <BordereauImporter
           projectId={projectId} depot={dialogue.depot} fichier={dialogue.fichier}
+          // Lot de la remise ; à défaut, les lots que l'entreprise peut viser.
+          lotsProjetIds={dialogue.depot.lot_id ? [dialogue.depot.lot_id] : lotsOuvertsDe(dialogue.depot)}
           onClose={() => setDialogue(null)}
           onDone={async () => { await depot.marquer(dialogue.depot.id, 'integrer'); setDialogue(null); }}
         />

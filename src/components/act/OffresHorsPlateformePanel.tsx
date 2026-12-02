@@ -6,7 +6,9 @@
 // Lecture : une ligne de synthèse par entreprise, barre de filtres, anciennes versions repliées, pièces
 // administratives marquées d'un coup. Toute la logique de tri est dans `src/lib/offresHorsPlateformeSynthese.ts`.
 import { useState } from 'react';
-import { IconCheck, IconChevronDown, IconDownload, IconEye, IconFileText, IconInbox, IconSparkles, IconTrash } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDownload, IconEye, IconFileText, IconInbox, IconLayoutList, IconSparkles, IconTrash } from '@tabler/icons-react';
+import VueCompacteParLot from './VueCompacteParLot';
+import { grouperParLot } from '../../lib/depotsParLot';
 import { cn } from '../../lib/utils';
 import { openSignedUrl, resolveSignedUrl } from '../../lib/signedStorageUrl';
 import ApercuDocumentDialog, { octetsDepuisUrl } from '../ApercuDocumentDialog';
@@ -55,6 +57,8 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
   const [depliees, setDepliees] = useState<ReadonlySet<string>>(new Set());
   const [versionsDepliees, setVersionsDepliees] = useState<ReadonlySet<string>>(new Set());
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  // Vue compacte : les pièces rangées lot par lot (automatiquement), une ligne chacune.
+  const [vueParLot, setVueParLot] = useState(false);
   const { confirm, dialog } = useConfirmDialog();
   if (offres.length === 0) return null;
 
@@ -78,7 +82,12 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
   const repliDe = (lignes: OffreFichierRecu[]) => replierVersionsOffres(lignesVisibles(lignes));
 
   // Aperçu : pièces dans l'ordre de l'écran, pour passer de l'une à l'autre sans fermer la fenêtre.
-  const pieces = groupes.filter(g => estDeplie(g.id)).flatMap(g => repliDe(g.lignes).visibles);
+  const groupesParLot = vueParLot
+    ? grouperParLot(groupes.flatMap(g => repliDe(g.lignes).visibles), lots, o => ({ nom: o.chemin || o.nom, lots_ids: o.lots_ids }))
+    : [];
+  const pieces = vueParLot
+    ? groupesParLot.flatMap(g => g.lignes.map(l => l.piece))
+    : groupes.filter(g => estDeplie(g.id)).flatMap(g => repliDe(g.lignes).visibles);
   const offreApercu = apercuId ? offres.find(o => o.id === apercuId) ?? null : null;
   const rang = offreApercu ? pieces.findIndex(p => p.id === offreApercu.id) : -1;
   const marquerDepuisApercu = (o: OffreFichierRecu) => {
@@ -286,7 +295,13 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
           </select>
         )}
         {filtreOffresActif(filtre) && <button type="button" className={BOUTON} onClick={() => setFiltre(FILTRE_OFFRES_VIDE)}>Réinitialiser</button>}
-        {groupes.length > 1 && (
+        <button
+          type="button" className={vueParLot ? BOUTON_PRIMAIRE : BOUTON} aria-pressed={vueParLot} onClick={() => setVueParLot(v => !v)}
+          title="Range les pièces lot par lot d’après le nom du fichier ou le lot de l’entreprise"
+        >
+          <IconLayoutList size={13} /> Vue compacte par lot
+        </button>
+        {groupes.length > 1 && !vueParLot && (
           <button
             type="button" className={cn(BOUTON, 'ml-auto')}
             onClick={() => setDepliees(prec => (groupes.every(g => prec.has(g.id)) ? new Set() : new Set(groupes.map(g => g.id))))}
@@ -299,6 +314,21 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
       {erreur && <p role="alert" className="px-4 py-2 text-xs text-red-600 dark:text-red-400">{erreur}</p>}
       {groupes.length === 0 ? (
         <p className="px-4 py-4 text-xs italic" style={{ color: 'var(--tblr-muted)' }}>Aucune pièce ne correspond à ces filtres.</p>
+      ) : vueParLot ? (
+        <VueCompacteParLot
+          groupes={groupesParLot} cle={o => o.id}
+          ligne={o => (
+            <>
+              <strong className="min-w-[9rem]">{o.entreprise_nom}</strong>
+              <span className="min-w-0 flex-1 truncate">{o.chemin || o.nom}</span>
+              <span style={{ color: 'var(--tblr-muted)' }}>{formaterDate(o.recu_le)}</span>
+              <span className={cn('px-1.5 py-0.5 rounded font-bold', o.statut === 'recu' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-zinc-100 dark:bg-zinc-800')}>
+                {o.statut === 'recu' ? 'À traiter' : 'Traité'}
+              </span>
+              <button type="button" className={BOUTON} onClick={() => setApercuId(o.id)}><IconEye size={12} /> Traiter</button>
+            </>
+          )}
+        />
       ) : (
         <div className="divide-y divide-[var(--tblr-border)]">
           {groupes.map(g => (

@@ -633,3 +633,18 @@ consultation », avec un lot facultatif.
 (le texte par défaut, `objetDuMarche()` dans `actMarche.ts`, s'affiche en aide : nature des travaux et lieu, à défaut nom de l'opération).
 Il est repris par le RC (article « Objet de la consultation ») et par le rapport d'analyse des offres détaillé (`consultation.objet`).
 Modifiable aussi par le MCP (`manage_consultation`, `set_objet`).
+
+## Onglet « Analyse » (ACT), vue compacte par lot, rattachement des bordereaux
+
+- **Phase `analyse_offres`** (libellé « Analyse », entre « Offres » et « Négociation », `ACTModule.tsx`) : elle reçoit le comparatif des prix
+  unitaires (avec la demande de confirmation des quantités et le comparatif manuel) et l'**analyse technique** : une table par lot avec la
+  note de valeur technique /100 de chaque offre (`Offre.note_technique`). Cette colonne a quitté la saisie de la phase « Offres », qui ne garde
+  que le montant, la conformité, la partielle et les options. Aucune donnée ne change, aucune migration.
+- **Vue compacte par lot** (`act/VueCompacteParLot.tsx`, `src/lib/depotsParLot.ts`, testé) : bouton « Vue compacte par lot » des dépôts des
+  entreprises (`DepotsRecusPanel`) et des offres reçues hors plateforme (`OffresHorsPlateformePanel`). Une ligne par pièce, rangée lot par lot dans
+  l'ordre des lots : lot déclaré à la remise, à défaut lot annoncé par le nom du fichier (« Lot 08 », « 08-REVETEMENTS... », titre du lot, jamais
+  deviné quand deux lots sont cités), à défaut unique lot de l'entreprise ; sans indice, « Lot non précisé » (pastille « auto » quand le lot est déduit).
+  Les gestes restent ceux de l'aperçu de la pièce.
+- **Rattachement d'un bordereau** (`OffreImportDialog`, prop `lotsProjetIds`, `src/lib/articlesRattachables.ts`, testé) : le menu « Rattacher à… »
+  ne propose que les postes du lot visé (lot de la remise, de la ligne d'offre, à défaut les lots de l'entreprise) et jamais un poste « CCTP seul »
+  (`cctpOnly` sur le poste, un parent ou le chapitre). Sans lot rattaché au document, tous les lots sont gardés (hors CCTP seul).

@@ -5,7 +5,7 @@ import {
   IconPlus, IconTrash, IconCheck, IconChevronRight, IconChevronLeft,
   IconFileText, IconBuilding, IconUsers, IconScale, IconTrophy,
   IconDownload, IconMessageDots, IconMail, IconAlertTriangle,
-  IconClipboardList, IconCurrencyEuro, IconPercentage, IconStar,
+  IconClipboardList, IconCurrencyEuro, IconListDetails, IconPercentage, IconStar,
   IconX, IconEdit, IconEye, IconSend, IconCircleCheck, IconSearch, IconArrowsExchange, IconAdjustments, IconGavel,
   IconChevronDown,
 } from '@tabler/icons-react';
@@ -242,13 +242,14 @@ interface Consultation extends DonneesNegociation {
   analyses_lots?: Record<string, AnalyseLot>;
 }
 
-type Phase = 'preparation' | 'criteres' | 'portail' | 'collecte' | 'negociation' | 'analyse' | 'marches';
+type Phase = 'preparation' | 'criteres' | 'portail' | 'collecte' | 'analyse_offres' | 'negociation' | 'analyse' | 'marches';
 
 const PHASES: { id: Phase; label: string; short: string; icon: React.ElementType }[] = [
   { id: 'preparation', label: 'Préparation de la consultation', short: 'Préparation', icon: IconFileText },
   { id: 'criteres', label: 'Critères d\'analyse', short: 'Critères', icon: IconScale },
   { id: 'portail', label: 'Portail entreprises / Q&R', short: 'Q & R', icon: IconMessageDots },
   { id: 'collecte', label: 'Collecte des offres', short: 'Offres', icon: IconCurrencyEuro },
+  { id: 'analyse_offres', label: 'Analyse des offres reçues', short: 'Analyse', icon: IconListDetails },
   { id: 'negociation', label: 'Négociation des offres', short: 'Négociation', icon: IconArrowsExchange },
   { id: 'analyse', label: 'Analyse & Attribution', short: 'Attribution', icon: IconTrophy },
   { id: 'marches', label: 'Marchés de travaux', short: 'Marchés', icon: IconGavel },
@@ -804,7 +805,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
       : !docs.document ? `Le document de référence de la consultation est le ${libelleDocument}, mais cette affaire n’a pas de ${libelleDocument} renseigné (onglet PRO), ou il ne contient aucun lot.`
         : null;
   const [saisieOuverte, setSaisieOuverte] = useState<{ lotId: string; entreprise: EntrepriseConsultee } | null>(null);
-  const [importOuvert, setImportOuvert] = useState<{ entreprise?: EntrepriseConsultee } | null>(null);
+  const [importOuvert, setImportOuvert] = useState<{ entreprise?: EntrepriseConsultee; lotId?: string } | null>(null);
 
   const lotDocumentDe = useCallback(
     (lotId: string) => lotsDocument.find(l => l.projectLotId === lotId),
@@ -1821,7 +1822,6 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Entreprise</th>
                         <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Mode de saisie</th>
                         <th className="px-4 py-2.5 text-right text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Montant HT (€)</th>
-                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Note technique /100</th>
                         <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Conforme</th>
                         <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Motif NC</th>
                         <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Offre partielle</th>
@@ -1872,7 +1872,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                   <div className="flex justify-end gap-1.5 mt-1.5">
                                     <button type="button" onClick={() => setSaisieOuverte({ lotId: lot.id, entreprise })}
                                       className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[var(--tblr-primary)] text-white hover:opacity-90">Saisir les postes</button>
-                                    <button type="button" onClick={() => setImportOuvert({ entreprise })}
+                                    <button type="button" onClick={() => setImportOuvert({ entreprise, lotId: lot.id })}
                                       className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700">Importer</button>
                                   </div>
                                 </div>
@@ -1896,13 +1896,6 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                   {fmt(offre.montant_brut)} − {fmt(montantRemise(offre.montant_brut, offre.remise))} ({libelleRemise(offre.remise)}) = <span className="font-bold text-[var(--tblr-text)]">{fmt(offre.montant_base)}</span>
                                 </div>
                               )}
-                            </td>
-                            <td className="px-4 py-3">
-                              <input type="number" min={0} max={100}
-                                className="w-20 mx-auto block text-center px-2 py-1.5 text-sm border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
-                                value={offre.note_technique || ''}
-                                onChange={e => updateOffre({ note_technique: parseFloat(e.target.value) || 0 })}
-                                placeholder="—" />
                             </td>
                             <td className="px-4 py-3 text-center">
                               <input type="checkbox" checked={!!offre.conforme}
@@ -1942,7 +1935,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                           </tr>
                           {lignesOuvertes.has(cleLignes) && (
                             <tr className="bg-[var(--tblr-surface-2)]/40">
-                              <td colSpan={8} className="px-4 py-3">
+                              <td colSpan={7} className="px-4 py-3">
                                 <LignesOffreEditor
                                   lotId={lot.id} entrepriseId={entreprise.id} negociations={consultation.negociations}
                                   onChange={negociations => update({ ...consultation, negociations })}
@@ -1954,7 +1947,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         );
                       })}
                       {entreprisesLot.length === 0 && (
-                        <tr><td colSpan={8} className="px-4 py-6 text-center text-[var(--tblr-muted)] italic text-sm">Aucune entreprise affectée à ce lot (phase 1).</td></tr>
+                        <tr><td colSpan={7} className="px-4 py-6 text-center text-[var(--tblr-muted)] italic text-sm">Aucune entreprise affectée à ce lot (phase 1).</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -1963,6 +1956,67 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             );
           })}
           {lots.length === 0 && <div className="rounded-lg p-8 text-center text-[var(--tblr-muted)] italic" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>Aucun lot défini. Créez les lots en phase 1.</div>}
+
+        </div>
+      )}
+
+      {/* ── Analyse des offres reçues : analyse technique et comparatif des prix unitaires ── */}
+      {phase === 'analyse_offres' && (
+        <div className="space-y-6">
+          {/* Analyse technique : la note de valeur technique de chaque offre, par lot */}
+          {lots.map(lot => {
+            const offresLot = consultation.offres.filter(o => o.lot_id === lot.id);
+            const entreprisesLot = consultation.entreprises.filter(e => e.lots_ids.includes(lot.id));
+            if (entreprisesLot.length === 0) return null;
+            const noteDe = (entrepriseId: string) => offresLot.find(o => o.entreprise_id === entrepriseId);
+            const majNote = (entrepriseId: string, valeur: number) => {
+              const existante = noteDe(entrepriseId);
+              update({
+                ...consultation,
+                offres: existante
+                  ? consultation.offres.map(o => (o.lot_id === lot.id && o.entreprise_id === entrepriseId ? { ...o, note_technique: valeur } : o))
+                  : [...consultation.offres, { id: crypto.randomUUID(), lot_id: lot.id, entreprise_id: entrepriseId, montant_base: 0, note_technique: valeur, conforme: true }],
+              });
+            };
+            return (
+              <div key={lot.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
+                <div className="p-4 border-b border-[var(--tblr-border)]">
+                  <h3 className="text-sm font-bold text-[var(--tblr-text)] flex items-center gap-2">
+                    <IconListDetails size={15} /> Analyse technique
+                    <span className="px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[0.6875rem] font-black">Lot {lot.lot_number}</span>
+                    {lot.lot_title}
+                  </h3>
+                </div>
+                <table className="w-full text-sm">
+                  <thead className="bg-[var(--tblr-surface-2)]">
+                    <tr>
+                      <th className="px-4 py-2 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Entreprise</th>
+                      <th className="px-4 py-2 text-right text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Montant HT</th>
+                      <th className="px-4 py-2 text-center text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Note technique /100</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--tblr-border)]">
+                    {entreprisesLot.map(entreprise => {
+                      const offre = noteDe(entreprise.id);
+                      return (
+                        <tr key={entreprise.id} className={cn(offre && !offre.conforme && 'bg-red-50/50 dark:bg-red-900/10')}>
+                          <td className="px-4 py-2.5 font-medium">{entreprise.nom}{offre && !offre.conforme && <span className="ml-2 text-[0.6875rem] text-red-600">non conforme</span>}</td>
+                          <td className="px-4 py-2.5 text-right tabular-nums">{offre?.montant_base ? fmt(offre.montant_base) : <span className="text-[var(--tblr-muted)]">·</span>}</td>
+                          <td className="px-4 py-2.5">
+                            <input type="number" min={0} max={100} aria-label={`Note technique, ${entreprise.nom}, lot ${lot.lot_number}`}
+                              className="w-20 mx-auto block text-center px-2 py-1.5 text-sm border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
+                              value={offre?.note_technique || ''}
+                              onChange={e => majNote(entreprise.id, parseFloat(e.target.value) || 0)}
+                              placeholder="—" />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
 
           {/* ── Comparatif des prix unitaires, lu dans les offres du document de référence ── */}
           <ComparatifPrixUnitaires
@@ -2545,6 +2599,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
           docLabel={libelleDocument}
           entreprises={consultation.entreprises.map(e => ({ id: e.id, nom: e.nom }))}
           entrepriseInitiale={importOuvert.entreprise ? { id: importOuvert.entreprise.id, nom: importOuvert.entreprise.nom } : undefined}
+          lotsProjetIds={importOuvert.lotId ? [importOuvert.lotId] : importOuvert.entreprise?.lots_ids}
           onClose={() => setImportOuvert(null)}
           onConfirm={confirmerImport}
           onDocumentsRecus={enregistrerDocumentsRecus}

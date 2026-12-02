@@ -13,6 +13,7 @@ import { formatCurrency } from '../../lib/utils';
 import { quantitesUtiles } from '../../lib/quantitesEntreprise';
 import { estTableur, formatOctets, lireDepot, type PieceIgnoree, type PieceRecue } from '../../lib/offresRecues';
 import { EntrepriseConsulteeCombobox } from '../act/EntrepriseConsulteeCombobox';
+import { articlesRattachables } from '../../lib/articlesRattachables';
 
 interface Entreprise { id: string; nom: string }
 
@@ -48,6 +49,8 @@ interface Props {
   /** Entreprise connue d'avance (celle du lien de dépôt) et date de réception réelle. */
   entrepriseInitiale?: { id?: string; nom: string };
   dateReceptionInitiale?: string;
+  /** Lots du projet visés par l'offre : le menu « Rattacher à… » ne propose que leurs postes (voir `articlesRattachables`). */
+  lotsProjetIds?: string[];
 }
 
 type Etape = 'fichier' | 'rapprochement';
@@ -66,7 +69,7 @@ const CONFIANCE_LABEL: Record<string, string> = {
 
 export const OffreImportDialog: React.FC<Props> = ({
   doc, docLabel = 'bordereau', entreprises = [], mode = 'offre', onClose, onConfirm, onCreerPostes, onDocumentsRecus,
-  fichierInitial, entrepriseInitiale, dateReceptionInitiale,
+  fichierInitial, entrepriseInitiale, dateReceptionInitiale, lotsProjetIds,
 }) => {
   const [etape, setEtape] = useState<Etape>('fichier');
   const [fichier, setFichier] = useState<File | null>(fichierInitial ?? null);
@@ -124,16 +127,8 @@ export const OffreImportDialog: React.FC<Props> = ({
   const [manuels, setManuels] = useState<Map<number, string>>(new Map());
   const [ignorees, setIgnorees] = useState<Set<number>>(new Set());
 
-  /** Tous les articles chiffrables, pour les listes de rattachement manuel. */
-  const articles = useMemo(() => {
-    const out: { id: string; numero: string; designation: string }[] = [];
-    const walk = (lignes: any[]) => lignes.forEach(l => {
-      if (l.children?.length) { walk(l.children); return; }
-      out.push({ id: l.id, numero: l.numero, designation: l.designation });
-    });
-    doc.lots.forEach(lot => lot.chapitres.forEach(c => walk(c.lignes)));
-    return out;
-  }, [doc]);
+  /** Articles chiffrables du lot visé (hors postes « CCTP seul »), pour les listes de rattachement manuel. */
+  const articles = useMemo(() => articlesRattachables(doc.lots as Lot[], lotsProjetIds), [doc, lotsProjetIds]);
 
   const lancerAnalyse = useCallback(async () => {
     if (!fichier) return;
@@ -229,7 +224,7 @@ export const OffreImportDialog: React.FC<Props> = ({
   );
 
   const ecartEstimation = doc.totalHT > 0 ? (totalOffre - doc.totalHT) / doc.totalHT * 100 : null;
-  const nbNonChiffres = articles.length - Object.values(prixFinal).filter(p => p != null).length;
+  const nbNonChiffres = Math.max(0, articles.length - articles.filter(a => prixFinal[a.id] != null).length);
   const nbAConfirmer = resultat
     ? resultat.rapprochements.filter((r, i) => r.confiance === 'basse' && !approxValides.has(i)).length : 0;
   const nbNonRattachees = resultat
