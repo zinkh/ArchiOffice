@@ -4,7 +4,7 @@
 // les parties. Sans choix, chaque document garde la mise en page d'avant.
 import { orientationPdf, type Orientation } from './exportOrientation';
 
-export type DocumentAct = 'rao' | 'pv' | 'synthese';
+export type DocumentAct = 'rao' | 'rao_detaille' | 'pv' | 'synthese';
 
 export interface MiseEnPageAct {
   orientation: Orientation;
@@ -23,6 +23,8 @@ export type ClassementConsultes = 'nom' | 'lot';
 /** Mise en page d'avant le choix : RAO et PV paysage, une page par lot ; synthèse paysage, d'un seul tenant ; toutes les colonnes. */
 export const MISE_EN_PAGE_DEFAUT: Record<DocumentAct, MiseEnPageAct> = {
   rao: { orientation: 'paysage', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false },
+  // Rapport détaillé : un texte courant, donc vertical par défaut, un lot par page.
+  rao_detaille: { orientation: 'portrait', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false },
   pv: { orientation: 'paysage', sautsDePage: true, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false },
   synthese: { orientation: 'paysage', sautsDePage: false, colonnesMasquees: [], classementConsultes: 'nom', afficherEstimation: false },
 };
@@ -39,6 +41,7 @@ export const COLONNES: Record<DocumentAct, { id: string; libelle: string }[]> = 
     { id: 'moins_disant', libelle: 'Moins-disant (synthèse des retenues)' },
     { id: 'offres', libelle: 'Offres / consultées (synthèse des retenues)' },
   ],
+  rao_detaille: [],
   pv: [
     { id: 'pieces', libelle: 'Pièces remises' },
     { id: 'total_ht', libelle: 'Total HT (avec options)' },

@@ -305,12 +305,13 @@ describe('RAO global : grille de notation', () => {
     // les phrases se coupent en lignes : on cherche des fragments courts
     expect(t).toContain('Note de prix');
     expect(t).toContain('Note globale');
-    expect(t).toContain('Note technique');
+    expect(t).toContain('Bar');
+    expect(t).toContain('Coefficient');
     expect(t).toContain('60 %');
     expect(t).toContain('30 %');
     expect(t).toContain('100 %');
-    // le critère « Sécurité » n'entre pas dans le calcul : le rapport le dit
-    expect(t).toContain('ne sont pas intégrés au calcul automatique');
+    // chaque critère entre dans la note globale : plus de critère « rappelé à titre d'information »
+    expect(t).not.toContain('ne sont pas intégrés au calcul automatique');
   });
 
   it('sans critère enregistré, la grille reprend la pondération par défaut (prix 60, technique 40)', async () => {

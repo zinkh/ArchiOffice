@@ -17,8 +17,13 @@ export interface DemandeMiseEnPage {
   colonnes?: string[];
   /** Réglages propres au RAO : classement des entreprises consultées, affichage de l'estimation. */
   reglages?: ('classement' | 'estimation')[];
-  action: (miseEnPage: MiseEnPageAct) => void | Promise<void>;
+  /** RAO global : propose la version synthétique ou détaillée (PDF ou Word). */
+  choixVersion?: boolean;
+  action: (miseEnPage: MiseEnPageAct, version: VersionRao) => void | Promise<void>;
 }
+
+/** Version du rapport : synthétique (PDF) ou détaillée, avec ses commentaires (PDF ou Word). */
+export interface VersionRao { detail: boolean; format: 'pdf' | 'word' }
 
 const BOUTON_PRIMAIRE = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--tblr-primary)] text-white hover:opacity-90 disabled:opacity-50 pointer-coarse:min-h-11';
 const BOUTON = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-text)] hover:bg-zinc-200 dark:hover:bg-zinc-700 pointer-coarse:min-h-11';
@@ -29,11 +34,19 @@ const ORIENTATIONS: { valeur: Orientation; libelle: string; largeur: number; hau
 ];
 
 function Dialogue({ demande, onClose }: { demande: DemandeMiseEnPage; onClose: () => void }) {
+  const [version, setVersion] = useState<VersionRao>({ detail: false, format: 'pdf' });
+  // La version détaillée a sa propre mise en page retenue (vertical par défaut, un lot par page).
+  const documentCourant: DocumentAct = demande.choixVersion && version.detail ? 'rao_detaille' : demande.document;
   const [choix, setChoix] = useState<MiseEnPageAct>(() => lireMiseEnPage(demande.document));
+  const changerVersion = (suite: VersionRao) => {
+    const doc: DocumentAct = demande.choixVersion && suite.detail ? 'rao_detaille' : demande.document;
+    if (doc !== documentCourant) setChoix(lireMiseEnPage(doc));
+    setVersion(suite);
+  };
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   // Un RAO de lot n'a ni liste des entreprises consultées ni synthèse : on ne propose que ses colonnes.
-  const colonnesProposees = COLONNES[demande.document].filter(c => !demande.colonnes || demande.colonnes.includes(c.id));
+  const colonnesProposees = COLONNES[documentCourant].filter(c => !demande.colonnes || demande.colonnes.includes(c.id));
 
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -45,8 +58,8 @@ function Dialogue({ demande, onClose }: { demande: DemandeMiseEnPage; onClose: (
     setEnCours(true);
     setErreur(null);
     try {
-      memoriserMiseEnPage(demande.document, choix);
-      await demande.action(choix);
+      memoriserMiseEnPage(documentCourant, choix);
+      await demande.action(choix, version);
       onClose();
     } catch (e) {
       setErreur(e instanceof Error ? e.message : 'Le document n\'a pas pu être généré.');
@@ -69,6 +82,40 @@ function Dialogue({ demande, onClose }: { demande: DemandeMiseEnPage; onClose: (
         </div>
 
         <div className="p-4 space-y-4 text-sm" style={{ color: 'var(--tblr-text)' }}>
+          {demande.choixVersion && (
+            <fieldset className="space-y-2">
+              <legend className="text-[0.6875rem] font-bold uppercase" style={{ color: 'var(--tblr-muted)' }}>Version du rapport</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {([[false, 'Synthétique', 'Tableaux : consultées, réponses, notes, synthèse.'], [true, 'Détaillée', 'Commentaires sur chaque offre, notes par critère, propositions.']] as const).map(([detail, titre, aide]) => {
+                  const actif = version.detail === detail;
+                  return (
+                    <label key={titre} className="flex flex-col gap-1 p-3 rounded-lg cursor-pointer text-xs"
+                      style={actif
+                        ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)', border: '1px solid var(--tblr-primary)' }
+                        : { border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>
+                      <input type="radio" name="version-rao" className="sr-only" checked={actif}
+                        onChange={() => changerVersion({ ...version, detail })} />
+                      <span className="font-bold">{titre}</span>
+                      <span>{aide}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {version.detail && (
+                <div className="space-y-1">
+                  <label htmlFor="format-rao" className="text-[0.6875rem] font-bold uppercase" style={{ color: 'var(--tblr-muted)' }}>Format</label>
+                  <select id="format-rao" className="tblr-input w-full text-sm" value={version.format}
+                    onChange={e => setVersion(v => ({ ...v, format: e.target.value === 'word' ? 'word' : 'pdf' }))}>
+                    <option value="pdf">PDF</option>
+                    <option value="word">Word (modifiable)</option>
+                  </select>
+                  <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>
+                    Les commentaires et les notes se saisissent dans l'analyse de chaque offre (bouton « Notes et avis »).
+                  </p>
+                </div>
+              )}
+            </fieldset>
+          )}
           <fieldset className="space-y-2">
             <legend className="text-[0.6875rem] font-bold uppercase" style={{ color: 'var(--tblr-muted)' }}>Orientation de la page</legend>
             <div className="grid grid-cols-2 gap-2">
@@ -102,7 +149,7 @@ function Dialogue({ demande, onClose }: { demande: DemandeMiseEnPage; onClose: (
               onChange={e => setChoix(c => ({ ...c, sautsDePage: e.target.checked }))} />
           </label>
 
-          {demande.reglages?.includes('classement') && (
+          {demande.reglages?.includes('classement') && !(demande.choixVersion && version.detail) && (
             <div className="space-y-1">
               <label htmlFor="classement-consultes" className="text-[0.6875rem] font-bold uppercase" style={{ color: 'var(--tblr-muted)' }}>
                 Classement des entreprises consultées
@@ -158,7 +205,7 @@ function Dialogue({ demande, onClose }: { demande: DemandeMiseEnPage; onClose: (
         <div className="p-4 flex justify-end gap-2" style={{ borderTop: '1px solid var(--tblr-border)' }}>
           <button type="button" className={BOUTON} onClick={onClose}>Annuler</button>
           <button type="button" className={BOUTON_PRIMAIRE} disabled={enCours} onClick={generer}>
-            <IconFileDownload size={14} /> {enCours ? 'Génération...' : 'Générer le PDF'}
+            <IconFileDownload size={14} /> {enCours ? 'Génération...' : version.detail && version.format === 'word' ? 'Générer le Word' : 'Générer le PDF'}
           </button>
         </div>
       </div>
