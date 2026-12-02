@@ -10,7 +10,10 @@ import {
   type Cellule, type Colonne,
 } from './xlsxLetterhead';
 import { LIBELLE_BASE, type BaseQuantites } from './quantitesOffre';
-import { REPONSE_LABELS, estimationDuLot, syntheseConsultes, syntheseRetenues, type EntrepriseRao } from './actRaoSynthese';
+import {
+  REPONSE_LABELS, estimationDuLot, reponsesParLot, syntheseConsultes, syntheseRetenues,
+  type EntrepriseRao, type LigneConsultee,
+} from './actRaoSynthese';
 import { colonnesRetenues, orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
 
 interface OffreExport {
@@ -105,9 +108,10 @@ export async function generateRAO(
   let pagesOuvertes = 0;
   let bas = 0;
   const PLACE_MINI = 40;
-  const ouvrirPage = (subtitle: string): number => {
+  // `forcer` : un chapitre qui ouvre toujours une page neuve, quel que soit le réglage des sauts de page.
+  const ouvrirPage = (subtitle: string, forcer = false): number => {
     if (pagesOuvertes++ === 0) return drawAgencyHeader(doc, settings, { ...letterhead, subtitle });
-    if (!mep.sautsDePage && bas + PLACE_MINI < H - 18) return bas + 8;
+    if (!forcer && !mep.sautsDePage && bas + PLACE_MINI < H - 18) return bas + 8;
     doc.addPage();
     return drawAgencyHeader(doc, settings, { ...letterhead, subtitle });
   };
@@ -130,36 +134,108 @@ export async function generateRAO(
   const avecEstimation = mep.afficherEstimation;
   const masquees = avecEstimation ? mep.colonnesMasquees : [...mep.colonnesMasquees, 'estimation'];
   const estimations = Object.fromEntries(lots.map(l => [l.id, estimationDuLot(l.id, consultation.synthese, consultation.comparatif)]));
-  const colConsultes = colonnesRetenues([null, null, 'dce', null, 'lots_chiffres'], masquees);
+  const colConsultes = colonnesRetenues([null, null, 'dce'], masquees);
+  const colReponses = colonnesRetenues([null, null, 'lots_chiffres'], masquees);
   const colRetenues = colonnesRetenues([null, null, null, 'estimation', 'estimation', 'moins_disant', 'classement', 'ecart', 'offres'], masquees);
+  // Chapitres numérotés ; un paragraphe se met en lignes sur la largeur utile (jamais coupé hors de la page).
+  let chapitre = 0;
+  const titreChapitre = (texte: string, y: number): number => titreSection(`${++chapitre}. ${texte}`, y);
+  const paragraphe = (texte: string, y: number): number => {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(...TABLEAU_GRIS.texte);
+    const lignes = doc.splitTextToSize(texte, W - 2 * margin) as string[];
+    // Un paragraphe qui ne tient plus sous le contenu déjà posé passe sur la page suivante.
+    if (y + lignes.length * 4.2 > H - 18) {
+      doc.addPage();
+      y = drawAgencyHeader(doc, settings, { ...letterhead, subtitle: projectName });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(...TABLEAU_GRIS.texte);
+    }
+    doc.text(lignes, margin, y + 1);
+    return y + lignes.length * 4.2 + 3;
+  };
   const pct = (n: number) => `${n > 0 ? '+' : ''}${(Math.round(n * 10) / 10).toFixed(1).replace('.', ',')} %`;
 
   if (avecConsultes) {
     const synthese = syntheseConsultes(consultation.entreprises, consultation.offres, lots);
-    const y = titreSection('Entreprises consultées et réponses', ouvrirPage(`${projectName} - Entreprises consultées`));
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    const nbColonnesConsultes = colConsultes.filtrer([0, 1, 2, 3, 4]).length;
-    const taux = synthese.tauxReponse === null ? '' : ` (${synthese.tauxReponse} %)`;
-    doc.text(
-      `${synthese.consultees} entreprise${synthese.consultees > 1 ? 's' : ''} consultée${synthese.consultees > 1 ? 's' : ''}, `
-      + `${synthese.ayantRepondu} ayant remis une offre${taux}, ${synthese.sansReponse} sans offre`
-      + (mep.classementConsultes === 'lot' ? ', classées par lot (une entreprise consultée sur plusieurs lots figure sous chacun).' : '.'),
-      margin, y + 1,
+    const nbParLigne = (cellules: (l: LigneConsultee) => string[], col: { filtrer: <T>(l: T[]) => T[] }, nbCol: number) =>
+      (mep.classementConsultes === 'lot'
+        // Par lot : un intitulé de lot sur toute la largeur, puis ses entreprises ; une entreprise sur plusieurs lots figure sous chacun.
+        ? synthese.parLot.flatMap(g => [
+          [{ content: g.lot, colSpan: nbCol, styles: { fillColor: TABLEAU_GRIS.groupe, fontStyle: 'bold' as const } }],
+          ...g.lignes.map(l => col.filtrer(cellules(l))),
+        ])
+        : synthese.lignes.map(l => col.filtrer(cellules(l)))) as any[];
+
+    // ── 1. Entreprises consultées ────────────────────────────────────────────
+    const lotsConsultes = lots.filter(l => consultation.entreprises.some(e => e.lots_ids?.includes(l.id))).length;
+    let y = titreChapitre('Entreprises consultées', ouvrirPage(`${projectName} - Entreprises consultées`));
+    y = paragraphe(
+      `${synthese.consultees} entreprise${synthese.consultees > 1 ? 's' : ''} consultée${synthese.consultees > 1 ? 's' : ''} sur ${lotsConsultes} lot${lotsConsultes > 1 ? 's' : ''}`
+      + (mep.classementConsultes === 'lot' ? ', classées par lot (une entreprise consultée sur plusieurs lots figure sous chacun).' : ', classées par nom.'),
+      y,
     );
     autoTable(doc, {
       ...tableauGris(margin),
-      startY: y + 5,
-      head: [colConsultes.filtrer(['Entreprise', 'Lots consultés', 'DCE transmis le', 'Réponse', 'Lots chiffrés'])],
-      body: (mep.classementConsultes === 'lot'
-        // Par lot : un intitulé de lot sur toute la largeur, puis ses entreprises ; une entreprise sur plusieurs lots figure sous chacun.
-        ? synthese.parLot.flatMap(g => [
-          [{ content: g.lot, colSpan: nbColonnesConsultes, styles: { fillColor: TABLEAU_GRIS.groupe, fontStyle: 'bold' as const } }],
-          ...g.lignes.map(l => colConsultes.filtrer([l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre])),
-        ])
-        : synthese.lignes.map(l => colConsultes.filtrer([l.nom, l.lots, l.dceTransmisLe, REPONSE_LABELS[l.reponse], l.lotsAvecOffre]))) as any[],
+      startY: y,
+      head: [colConsultes.filtrer(['Entreprise', 'Lots consultés', 'DCE transmis le'])],
+      body: nbParLigne(l => [l.nom, l.lots, l.dceTransmisLe], colConsultes, colConsultes.filtrer([0, 1, 2]).length),
       styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: colConsultes.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 60 : 70 } }),
+      columnStyles: colConsultes.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 80 : 110 } }),
+    });
+    finTableau();
+
+    // ── 2. Réponses des entreprises : toujours sur une page neuve ────────────
+    const parReponse = (r: LigneConsultee['reponse']) => synthese.lignes.filter(l => l.reponse === r).length;
+    const reponses = reponsesParLot(lots, consultation.entreprises, consultation.offres);
+    const lotsSansReponse = reponses.filter(r => r.aucuneReponse);
+    const taux = synthese.tauxReponse === null ? '' : ` (${synthese.tauxReponse} %)`;
+    let y2 = titreChapitre('Réponses des entreprises', ouvrirPage(`${projectName} - Réponses des entreprises`, true));
+    y2 = paragraphe(
+      `${synthese.ayantRepondu} entreprise${synthese.ayantRepondu > 1 ? 's' : ''} sur ${synthese.consultees} ayant remis une offre${taux} : `
+      + `${parReponse('ne_repond_pas')} ne répond${parReponse('ne_repond_pas') > 1 ? 'ent' : ''} pas, `
+      + `${parReponse('sans_reponse')} sans réponse, ${parReponse('dce_non_transmis')} DCE non transmis.`
+      + (lotsSansReponse.length
+        ? ` Lot${lotsSansReponse.length > 1 ? 's' : ''} sans aucune réponse : ${lotsSansReponse.map(r => r.lot).join(' ; ')}.`
+        : ' Chaque lot a reçu au moins une réponse.'),
+      y2,
+    );
+    y2 = titreSection(`${chapitre}.1 Réponses par lot`, y2 + 1);
+    autoTable(doc, {
+      ...tableauGris(margin),
+      startY: y2,
+      head: [['Lot', 'Consultées', 'Offres\nremises', 'Ne répondent\npas', 'Sans\nréponse', 'DCE non\ntransmis', 'Situation']],
+      body: reponses.map(r => [
+        r.lot, String(r.consultees), String(r.offres), String(r.neRepondPas), String(r.sansReponse), String(r.dceNonTransmis),
+        r.consultees === 0 ? 'Aucune entreprise consultée' : r.aucuneReponse ? 'Aucune réponse' : `${r.offres} offre${r.offres > 1 ? 's' : ''} reçue${r.offres > 1 ? 's' : ''}`,
+      ]),
+      styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
+      columnStyles: { 0: { cellWidth: mep.orientation === 'portrait' ? 62 : 90 }, 1: { halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'center' } },
+      // Un lot sans aucune réponse se repère d'un coup d'œil : ligne grisée en gras.
+      didParseCell: (data: any) => {
+        if (data.section === 'body' && reponses[data.row.index]?.aucuneReponse) {
+          data.cell.styles.fontStyle = 'bold';
+          data.cell.styles.fillColor = TABLEAU_GRIS.groupe;
+        }
+      },
+    });
+    finTableau();
+
+    let y3 = bas + 8;
+    if (y3 + 30 > H - 18) {
+      doc.addPage();
+      y3 = drawAgencyHeader(doc, settings, { ...letterhead, subtitle: `${projectName} - Réponses des entreprises` });
+    }
+    y3 = titreSection(`${chapitre}.2 Réponse de chaque entreprise`, y3);
+    autoTable(doc, {
+      ...tableauGris(margin),
+      startY: y3,
+      head: [colReponses.filtrer(['Entreprise', 'Réponse', 'Lots chiffrés'])],
+      body: nbParLigne(l => [l.nom, REPONSE_LABELS[l.reponse], l.lotsAvecOffre], colReponses, colReponses.filtrer([0, 1, 2]).length),
+      styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
+      columnStyles: colReponses.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 80 : 110 } }),
     });
     finTableau();
   }
@@ -171,17 +247,58 @@ export async function generateRAO(
     doc.text('Aucun lot avec des offres à analyser.', W / 2, y + 30, { align: 'center' });
   }
 
+  // ── Grille de notation : critères, pondérations et formules, avant l'analyse lot par lot ──
+  if (global && lotsToAnalyse.length > 0) {
+    const criteres = consultation.criteres.length
+      ? consultation.criteres
+      : [{ id: 'prix', nom: 'Prix des prestations', poids: 60 }, { id: 'tech', nom: 'Valeur technique', poids: 40 }];
+    const pPrix = criteres.find(c => c.id === 'prix')?.poids ?? 60;
+    const pTech = criteres.find(c => c.id === 'tech')?.poids ?? 40;
+    const autres = criteres.filter(c => c.id !== 'prix' && c.id !== 'tech');
+    let yg = titreChapitre('Grille de notation', ouvrirPage(`${projectName} - Grille de notation`));
+    yg = paragraphe(`Le jugement des offres repose sur ${criteres.length} critère${criteres.length > 1 ? 's' : ''}, pondérés comme suit :`, yg);
+    autoTable(doc, {
+      ...tableauGris(margin),
+      startY: yg,
+      head: [['Critère', 'Pondération']],
+      body: criteres.map(c => [c.nom, `${c.poids} %`]),
+      foot: [['Total', `${criteres.reduce((n, c) => n + (Number(c.poids) || 0), 0)} %`]],
+      styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
+      columnStyles: { 1: { cellWidth: 'wrap' as const, halign: 'right' as const } },
+    });
+    yg = finTableau() + 6;
+    yg = paragraphe(`Note de prix (sur 100) : montant de l'offre conforme la moins élevée / montant de l'offre du candidat x 100, comptée pour ${pPrix} %.`, yg);
+    yg = paragraphe(`Note technique (sur 100) : attribuée par la maîtrise d'œuvre d'après le mémoire technique de l'entreprise, comptée pour ${pTech} %.`, yg);
+    yg = paragraphe(`Note globale : note de prix x ${pPrix} % + note technique x ${pTech} %. Le classement suit la note globale décroissante.`, yg);
+    yg = paragraphe("Une offre non conforme n'est pas notée (NC). Une offre partielle, qui ne couvre pas tout le lot, n'est ni notée ni classée.", yg);
+    if (autres.length) {
+      paragraphe(`Les critères ${autres.map(c => `« ${c.nom} » (${c.poids} %)`).join(', ')} sont rappelés à titre d'information : ils ne sont pas intégrés au calcul automatique de la note globale.`, yg);
+    }
+    bas = Math.max(bas, yg);
+  }
+
+  let chapitreLotsOuvert = false;
+  let numeroLot = 0;
   lotsToAnalyse.forEach(lot => {
     const intitule = `Lot ${lot.lot_number} : ${lot.lot_title}`;
     const debut = ouvrirPage(`${projectName} - ${intitule}`);
-    // Une page par lot : l'intitulé est déjà dans l'en-tête. Les lots à la suite se repèrent par un titre.
-    const y = mep.sautsDePage ? debut : titreSection(intitule, debut + 2);
+    let y: number;
+    if (global) {
+      // RAO global : chapitre « Analyse des offres par lot » (ouvert au premier lot), puis chaque lot numéroté.
+      y = debut;
+      if (!chapitreLotsOuvert) { y = titreChapitre('Analyse des offres par lot', y) + 1; chapitreLotsOuvert = true; }
+      numeroLot += 1;
+      y = titreSection(`${chapitre}.${numeroLot} ${intitule}`, y);
+    } else {
+      // RAO d'un lot : une page, l'intitulé est déjà dans l'en-tête.
+      y = mep.sautsDePage ? debut : titreSection(intitule, debut + 2);
+    }
 
     const offresLot = consultation.offres.filter(o => o.lot_id === lot.id);
     if (offresLot.length === 0) {
       doc.setTextColor(...TABLEAU_GRIS.texte);
       doc.setFontSize(10);
-      if (mep.sautsDePage) doc.text('Aucune offre saisie pour ce lot.', W / 2, y + 30, { align: 'center' });
+      if (mep.sautsDePage && !global) doc.text('Aucune offre saisie pour ce lot.', W / 2, y + 30, { align: 'center' });
       else doc.text('Aucune offre saisie pour ce lot.', margin, y + 2);
       bas = y + 6;
       return;
@@ -272,18 +389,19 @@ export async function generateRAO(
 
   if (avecRetenues) {
     const retenues = syntheseRetenues(lots, consultation.entreprises, consultation.offres, consultation.attributions, estimations);
-    const y = titreSection('Synthèse des entreprises retenues', ouvrirPage(`${projectName} - Synthèse des retenues`));
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.text(`${retenues.lotsAttribues} lot${retenues.lotsAttribues > 1 ? 's' : ''} attribué${retenues.lotsAttribues > 1 ? 's' : ''} sur ${retenues.totalLots}.`, margin, y + 1);
+    // Chapitre toujours sur une page neuve.
+    const y = paragraphe(
+      `${retenues.lotsAttribues} lot${retenues.lotsAttribues > 1 ? 's' : ''} avec une offre pressentie sur ${retenues.totalLots}.`,
+      titreChapitre('Synthèse des offres pressenties', ouvrirPage(`${projectName} - Synthèse des offres pressenties`, true)),
+    );
     const montant = (n: number | null) => (n == null ? '-' : euros(n));
     autoTable(doc, {
       ...tableauGris(margin),
-      startY: y + 5,
-      head: [colRetenues.filtrer(['Lot', 'Entreprise retenue', 'Montant HT', 'Estimation HT', 'Écart à l\'estimation', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées'])],
+      startY: y,
+      head: [colRetenues.filtrer(['Lot', 'Entreprise pressentie', 'Montant HT', 'Estimation HT', 'Écart à l\'estimation', 'Moins-disant', 'Rang', 'Écart', 'Offres / consultées'])],
       body: retenues.lignes.map(l => colRetenues.filtrer([
         l.lot,
-        l.retenue ?? 'Non attribué',
+        l.retenue ?? 'Aucune offre pressentie',
         montant(l.montant),
         l.estimation === null ? '-' : euros(l.estimation),
         l.ecartEstimationPct === null ? '-' : pct(l.ecartEstimationPct),
@@ -292,12 +410,15 @@ export async function generateRAO(
         l.ecartMoinsDisantPct === null ? '-' : `${l.ecartMoinsDisantPct > 0 ? '+' : ''}${String(l.ecartMoinsDisantPct).replace('.', ',')} %`,
         `${l.offres} / ${l.consultees}`,
       ])),
-      foot: [colRetenues.filtrer(['Total retenu HT', '', euros(retenues.totalRetenuHT),
+      foot: [colRetenues.filtrer(['Total pressenti HT', '', euros(retenues.totalRetenuHT),
         retenues.totalEstimationAttribues === null ? '' : euros(retenues.totalEstimationAttribues),
         retenues.totalEstimationAttribues ? pct(((retenues.totalRetenuHT - retenues.totalEstimationAttribues) / retenues.totalEstimationAttribues) * 100) : '',
         '', '', '', ''])],
-      styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-      columnStyles: colRetenues.styles({ 0: { cellWidth: mep.orientation === 'portrait' ? 40 : 60 }, 2: MONTANT, 3: MONTANT, 4: MONTANT, 7: MONTANT }),
+      styles: { fontSize: mep.orientation === 'portrait' ? 6.5 : 8, textColor: TABLEAU_GRIS.texte, cellPadding: mep.orientation === 'portrait' ? 1.2 : 2 },
+      // En vertical, les colonnes de chiffres prennent leur contenu et laissent la place aux noms (lot, entreprise, moins-disant).
+      columnStyles: colRetenues.styles(mep.orientation === 'portrait'
+        ? { 0: { cellWidth: 30 }, 1: { cellWidth: 26 }, 2: MONTANT, 3: MONTANT, 4: MONTANT, 5: { cellWidth: 36 }, 6: { cellWidth: 'wrap' as const }, 7: MONTANT, 8: { cellWidth: 'wrap' as const } }
+        : { 0: { cellWidth: 60 }, 2: MONTANT, 3: MONTANT, 4: MONTANT, 7: MONTANT }),
     });
     finTableau();
   }

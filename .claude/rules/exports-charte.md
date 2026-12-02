@@ -70,6 +70,13 @@ admise que pour une donnée qui en a besoin (statut d'une réserve, retard).
   `ConsultationExport.synthese`) est masquée par défaut ; affichée, elle ajoute « Estimation du lot » et « Écart à
   l'estimation » par offre sur la page du lot, puis « Estimation HT » et l'écart du montant retenu dans la synthèse des
   retenues (total limité aux lots attribués, et seulement si tous ont une estimation).
+  **Chapitres du RAO global** (numérotés, `generateRAO`) : 1. Entreprises consultées (nom, lots, DCE transmis) ;
+  2. Réponses des entreprises, **toujours sur une page neuve** (2.1 `reponsesParLot` : consultées, offres, ne répondent pas,
+  sans réponse, DCE non transmis, lots sans aucune réponse en gras grisé et cités dans la phrase ; 2.2 réponse de chaque
+  entreprise) ; 3. Grille de notation (critères et pondérations, formules de la note de prix, technique et globale,
+  critères hors calcul signalés) ; 4. Analyse des offres par lot (4.1, 4.2...) ; 5. Synthèse des offres pressenties,
+  **toujours sur une page neuve** (anciennement « entreprises retenues »). Les phrases passent par `paragraphe()`
+  (mise en lignes sur la largeur utile). Le RAO d'un lot n'a ni chapitres ni grille.
 - **BPU/DQE** (`bpuExport.ts`) : le classeur est aussi un format d'aller-retour que
   `bpuImport.ts` relit. L'en-tête du cabinet y est donc libre (l'import repère la
   ligne d'entête de colonnes, `detectHeader`, pas un numéro de ligne), mais les

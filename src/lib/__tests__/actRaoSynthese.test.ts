@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  aRepondu, dateFr, estimationDuLot, reponseEntreprise, syntheseConsultes, syntheseRetenues,
+  aRepondu, dateFr, estimationDuLot, reponseEntreprise, reponsesParLot, syntheseConsultes, syntheseRetenues,
   type AttributionRao, type EntrepriseRao, type LotRao, type OffreRao,
 } from '../actRaoSynthese';
 
@@ -154,5 +154,28 @@ describe('estimation des lots', () => {
     const r = syntheseRetenues(lots, entreprises, offres, [{ lot_id: 'l1', entreprise_id: 'a', montant: 120000 }]);
     expect(r.lignes[0].estimation).toBeNull();
     expect(r.totalEstimationAttribues).toBeNull();
+  });
+});
+
+describe('réponses par lot', () => {
+  const r = reponsesParLot(lots, entreprises, offres);
+
+  it('compte, pour chaque lot, qui a répondu, ne répond pas ou reste sans réponse', () => {
+    // l1 : Bati et alpha ont une offre, Cime ne répond pas ; l2 : alpha a une offre, Delta sans réponse, Echo DCE non transmis
+    expect(r[0]).toMatchObject({ consultees: 3, offres: 2, neRepondPas: 1, sansReponse: 0, dceNonTransmis: 0, aucuneReponse: false });
+    expect(r[0].entreprisesAvecOffre).toEqual(['alpha Construction', 'Bati SA']);
+    expect(r[1]).toMatchObject({ consultees: 3, offres: 1, neRepondPas: 0, sansReponse: 1, dceNonTransmis: 1, aucuneReponse: false });
+  });
+
+  it('signale un lot sans aucune réponse, y compris sans entreprise consultée', () => {
+    const lots3 = [...lots, { id: 'l3', lot_number: '03', lot_title: 'Couverture' }];
+    const sans = reponsesParLot(lots3, entreprises, []);
+    expect(sans.every(l => l.aucuneReponse)).toBe(true);
+    expect(sans[2]).toMatchObject({ consultees: 0, offres: 0, aucuneReponse: true });
+  });
+
+  it('une réception datée sans offre saisie vaut réponse sur les lots de l\'entreprise', () => {
+    const recu = reponsesParLot(lots, [{ id: 'q', nom: 'Q', lots_ids: ['l1'], offre_recue_le: '2026-04-01' }], []);
+    expect(recu[0]).toMatchObject({ offres: 1, aucuneReponse: false });
   });
 });
