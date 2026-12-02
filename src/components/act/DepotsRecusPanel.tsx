@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import {
   IconAlertTriangle, IconCheck, IconChevronDown, IconDownload, IconEdit, IconEye, IconFileText, IconLoader2, IconLock, IconSettings,
-  IconSearch, IconTableImport, IconUpload, IconX,
+  IconSparkles, IconTableImport, IconUpload, IconX,
 } from '@tabler/icons-react';
 import { cn } from '../../lib/utils';
 import ApercuDocumentDialog, { octetsDepuisUrl } from '../ApercuDocumentDialog';
@@ -221,7 +221,7 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
         )}
         {d.kind !== 'bordereau' && (
           <button type="button" className={BOUTON} onClick={() => depuisApercu(() => setDialogue({ type: 'analyse', depot: d }))}>
-            <IconSearch size={12} /> Repérer les montants
+            <IconSparkles size={12} /> Lire les montants
           </button>
         )}
         {d.kind === 'fichier' && (
@@ -296,7 +296,7 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
             )}
             {lisible && d.kind !== 'bordereau' && (
               <button type="button" className={BOUTON} onClick={() => setDialogue({ type: 'analyse', depot: d })}>
-                <IconSearch size={12} /> Repérer les montants
+                <IconSparkles size={12} /> Lire les montants
               </button>
             )}
             {d.kind === 'fichier' && (

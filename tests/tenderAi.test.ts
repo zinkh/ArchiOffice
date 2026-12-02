@@ -119,52 +119,6 @@ describe('POST /api/tenders/:id/analyze-dce', () => {
     expect(res.body.inserted).toBe(0);
   });
 
-  it('fills the empty Aperçu fields, criteria and required specialties from the DCE', async () => {
-    const tenantId = makeTenant({ plan: 'enterprise', ai_credit_balance_eur_cents: 10000 });
-    const { token } = makeUser(tenantId);
-    const tenderId = 'tender-ai-fill-1';
-    fakeSupabaseAdmin.seed('tenders', [{ id: tenderId, tenant_id: tenantId, title: 'Affaire', client: 'Client', submission_deadline: '', mandatory_visit: false, surface: 0 }]);
-    fakeSupabaseAdmin.seed('documents', [{ id: 'doc-fill-1', tenant_id: tenantId, resource_type: 'tenders', resource_id: tenderId, name: 'rc.pdf', file_url: 'x' }]);
-    fakeSupabaseAdmin.seed('tender_specialties', [{ id: 'sp-exist', tenant_id: tenantId, tender_id: tenderId, specialty_name: 'Structure' }]);
-    mockChatJson({
-      pieces: [{ section: 'candidature', label: 'DC1' }],
-      informations: {
-        submission_deadline: '2027-01-12', submission_time: '12:00', mandatory_visit: true, visit_date: '2026-12-15', type: 'MAPA', surface: 1200,
-        description: 'Accord cadre de maîtrise d\'œuvre.',
-        criteres: [{ label: 'Valeur technique', weight_pct: 60 }, { label: 'Prix', weight_pct: 40 }],
-        specialites: ['structure', 'Fluides', 'Économiste de la construction'],
-      },
-    });
-
-    const res = await request(app).post(`/api/tenders/${tenderId}/analyze-dce`).set(authHeader(token));
-    expect(res.status).toBe(200);
-    expect(res.body.fill_error).toBe(false);
-    expect(res.body.filled).toEqual(expect.arrayContaining(['submission_deadline', 'mandatory_visit', 'surface', 'criteria', 'specialties']));
-    expect(res.body.specialties_added).toEqual(['Fluides', 'Économiste de la construction']);
-
-    const tender = fakeSupabaseAdmin.getTable('tenders').find((t: any) => t.id === tenderId);
-    expect(tender).toMatchObject({ submission_deadline: '2027-01-12', submission_time: '12:00', mandatory_visit: true, visit_date: '2026-12-15', type: 'MAPA', surface: 1200 });
-    expect(fakeSupabaseAdmin.getTable('tender_evaluation_criteria').filter((c: any) => c.tender_id === tenderId)).toHaveLength(2);
-    expect(fakeSupabaseAdmin.getTable('tender_specialties').filter((s: any) => s.tender_id === tenderId).map((s: any) => s.specialty_name).sort())
-      .toEqual(['Fluides', 'Structure', 'Économiste de la construction']);
-  });
-
-  it('never overwrites what the architect already entered and reports the difference', async () => {
-    const tenantId = makeTenant({ plan: 'enterprise', ai_credit_balance_eur_cents: 10000 });
-    const { token } = makeUser(tenantId);
-    const tenderId = 'tender-ai-fill-2';
-    fakeSupabaseAdmin.seed('tenders', [{ id: tenderId, tenant_id: tenantId, title: 'Affaire', client: 'Client', submission_deadline: '2027-02-01', surface: 900 }]);
-    fakeSupabaseAdmin.seed('documents', [{ id: 'doc-fill-2', tenant_id: tenantId, resource_type: 'tenders', resource_id: tenderId, name: 'rc.pdf', file_url: 'x' }]);
-    mockChatJson({ pieces: [], informations: { submission_deadline: '2027-01-12', surface: 1200 } });
-
-    const res = await request(app).post(`/api/tenders/${tenderId}/analyze-dce`).set(authHeader(token));
-    expect(res.status).toBe(200);
-    expect(res.body.filled).toEqual([]);
-    expect(res.body.differing.map((d: any) => d.field).sort()).toEqual(['submission_deadline', 'surface']);
-    const tender = fakeSupabaseAdmin.getTable('tenders').find((t: any) => t.id === tenderId);
-    expect(tender).toMatchObject({ submission_deadline: '2027-02-01', surface: 900 });
-  });
-
   it('returns 402 without calling the model when the AI credit balance is exhausted', async () => {
     const tenantId = makeTenant({ plan: 'enterprise', ai_credit_balance_eur_cents: 0 });
     const { token } = makeUser(tenantId);

@@ -259,7 +259,7 @@ export function AnalyseMontantsDialog({ depot, urlAnalyse, lots, lotsOuverts, on
   const choix = lots.filter(l => lotsOuverts.length === 0 || lotsOuverts.includes(l.id));
 
   return (
-    <Fenetre titre={`Montants repérés dans ${depot.file_name || 'le fichier'}`} onClose={onClose}>
+    <Fenetre titre={`Montants lus dans ${depot.file_name || 'le fichier'}`} onClose={onClose}>
       <div className="space-y-3">
         <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
           Lecture automatique du texte, sans modèle ni coût : ce ne sont que des propositions. Vérifiez le montant dans le document avant de l’utiliser.
