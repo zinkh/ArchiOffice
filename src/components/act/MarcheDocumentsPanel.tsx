@@ -4,7 +4,7 @@ import type { Contact, ProjectLot } from '../../types';
 import { cn } from '../../lib/utils';
 import { fetchAgencySettings } from '../../lib/pdfLetterhead';
 import {
-  PARAMETRES_MARCHE_DEFAUT, construireCCAP, construireRC,
+  PARAMETRES_MARCHE_DEFAUT, construireCCAP, construireRC, objetDuMarche,
   type ContexteMarche, type DocModele, type ParametresMarche,
 } from '../../lib/actMarche';
 import { exporterMarcheDocx, exporterMarchePdf } from '../../lib/actMarcheExport';
@@ -299,6 +299,10 @@ export default function MarcheDocumentsPanel({ consultation, lots, contacts, ope
           <Champ label="Visite du site" large>{texte('rc_visite_site', 'ex : visite obligatoire le jj/mm/aaaa à 10 h, sur rendez-vous')}</Champ>
           {case_('rc_variantes', 'Variantes autorisées')}
           {case_('rc_negociation', 'Négociation possible avec les candidats')}
+          <Champ label="Objet du marché" large>
+            <textarea className={CHAMP} rows={2} value={consultation.marche?.objet ?? ''} onChange={e => maj({ objet: e.target.value })}
+              placeholder={objetDuMarche(consultation.marche, operation.nom, operation.adresse)} />
+          </Champ>
           <Champ label="Nature des travaux" large>{texte('nature_travaux', 'ex : la construction d\'une maison individuelle')}</Champ>
           <Boutons id="rc" />
         </>
@@ -309,6 +313,10 @@ export default function MarcheDocumentsPanel({ consultation, lots, contacts, ope
       aide: 'D\'après le modèle de CCAP de l\'annexe Maison individuelle : 17 articles, norme NF P 03-001.',
       contenu: (
         <>
+          <Champ label="Objet du marché" large>
+            <textarea className={CHAMP} rows={2} value={consultation.marche?.objet ?? ''} onChange={e => maj({ objet: e.target.value })}
+              placeholder={objetDuMarche(consultation.marche, operation.nom, operation.adresse)} />
+          </Champ>
           <Champ label="Nature des travaux" large>{texte('nature_travaux', 'ex : la construction d\'une maison individuelle')}</Champ>
           <Champ label="Lieu de construction">{texte('lieu_construction', operation.adresse)}</Champ>
           <Champ label="Maître d'ouvrage">{texte('moa_nom', operation.maitreOuvrage)}</Champ>

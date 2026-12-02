@@ -13,6 +13,8 @@ export const POINTILLES = '……';
 
 /** Réglages du marché, enregistrés dans `consultation.marche` (jsonb, sans migration). */
 export interface ParametresMarche {
+  /** Objet du marché, en toutes lettres : repris dans le RC, le CCAP et le rapport d'analyse des offres détaillé. */
+  objet?: string;
   nature_travaux?: string;
   lieu_construction?: string;
   permis_numero?: string;
@@ -134,6 +136,16 @@ export interface EntreesRC {
   lots: { numero: string; titre: string }[];
 }
 
+/** Objet du marché : le texte saisi, à défaut déduit de la nature des travaux et du lieu, à défaut du nom de l'opération. */
+export function objetDuMarche(marche: ParametresMarche | undefined, nomOperation: string, adresse?: string): string {
+  const saisi = marche?.objet?.trim();
+  if (saisi) return saisi;
+  const nature = marche?.nature_travaux?.trim();
+  const lieu = (marche?.lieu_construction || adresse || '').trim();
+  if (nature) return `Consultation des entreprises pour ${nature}${lieu ? `, situés ${lieu}` : ''}.`;
+  return `Consultation des entreprises pour l'opération « ${nomOperation} ».`;
+}
+
 export function construireRC(ctx: ContexteMarche, e: EntreesRC): DocModele {
   const p = { ...PARAMETRES_MARCHE_DEFAUT, ...ctx.params };
   const blocs: Bloc[] = [];
@@ -146,7 +158,7 @@ export function construireRC(ctx: ContexteMarche, e: EntreesRC): DocModele {
   ] });
 
   blocs.push({ t: 'h', text: '1. Objet de la consultation' });
-  blocs.push({ t: 'p', text: `La présente consultation porte sur ${v(p.nature_travaux)}, situés ${v(p.lieu_construction || ctx.operation.adresse)}.` });
+  blocs.push({ t: 'p', text: p.objet?.trim() || `La présente consultation porte sur ${v(p.nature_travaux)}, situés ${v(p.lieu_construction || ctx.operation.adresse)}.` });
   if (p.permis_numero || p.permis_date) {
     blocs.push({ t: 'p', text: `Permis de construire n° ${v(p.permis_numero)}, délivré le ${dateFr(p.permis_date)}.` });
   }

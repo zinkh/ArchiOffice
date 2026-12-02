@@ -224,7 +224,7 @@ La fenêtre « Importer une offre » (`OffreImportDialog`, appelée depuis l'ACT
   (jsonb, `OffreFichierRecu`, **aucune migration**, aucune lecture du contenu). Les pièces non envoyées sont rendues à la
   fenêtre, qui ne garde qu'elles : un nouvel essai ne crée pas de doublon. Panneau `act/OffresHorsPlateformePanel.tsx`
   sous les dépôts du portail : ouvrir, marquer comme traité, retirer (le document reste dans l'affaire).
-- **Repérer les montants (plan Pro et supérieurs)** : `POST /api/projects/:projectId/offres-recues/:documentId/analyser`
+- **Lire les montants (plan Pro et supérieurs)** : `POST /api/projects/:projectId/offres-recues/:documentId/analyser`
   (`server/routes/offresRecues.ts`, `tests/offresRecuesAnalyse.test.ts`). Même lecture que les remises du portail
   (`analyserFichier`, `server/consultationDepot/analyse.ts` : texte puis règles, sans modèle ni coût ni OCR), mais **le
   portail exige Enterprise, cette lecture s'ouvre dès le plan Pro** (`isPlanAtLeast(plan, 'pro')`, 403 `plan_requis`
@@ -232,7 +232,7 @@ La fenêtre « Importer une offre » (`OffreImportDialog`, appelée depuis l'ACT
   affaire et de CE cabinet de catégorie `CATEGORIE_OFFRES_RECUES` (404 sinon), seulement PDF, Word, Excel, ODS, ODT
   (`estLisible`, 400 sinon), relit les octets (`verifierOctets` : macros, actions PDF à l'ouverture) avant de lire, et
   rend 404 si le fichier a disparu du drive. Les octets viennent du drive du cabinet (`parseExternalRef`) ou de
-  Supabase Storage (`readStorageObject`). Écran : bouton « Repérer les montants » du panneau (recherche de nombres suivis de « € » dans le texte, pas une IA : les champs d'un acte d'engagement formulaire passent par « Lire l'acte d'engagement »), même dialogue que le portail
+  Supabase Storage (`readStorageObject`). Écran : bouton « Lire les montants » du panneau, même dialogue que le portail
   (`AnalyseMontantsDialog`, prop `urlAnalyse`) ; « Utiliser comme offre de base » pose le montant sur le lot choisi
   (`appliquerSaisie`) et marque la pièce traitée, seulement si l'entreprise figure dans la consultation. Une SUGGESTION,
   jamais appliquée seule.
@@ -492,14 +492,9 @@ restent lisibles par le cabinet.
   **Export et comparatif enregistré** : `versComparatif` / `comparatifDepuisOffres` prennent la base (`quantitesOffre.ts`, module
   SANS dépendance, pour ne pas fermer de cercle avec `comparatifPrix.ts`) : les montants par article et le sous-total suivent la base,
   et chaque article porte `ecartsQuantites` (quantité, acceptée ou non, P.U.). L'export Excel du comparatif
-  (`generateComparatifExcel`) : un onglet « Récapitulatif » (un lot par ligne, une colonne par entreprise ayant remis une offre),
-  puis UN ONGLET PAR LOT (lot sans offre : pas d'onglet) qui ne porte que les entreprises ayant remis une offre sur CE lot
-  (`aRemisOffre` : montant de base ou au moins un prix). Par entreprise : Qté, P.U., écart à l'estimation, montant, entête de
-  sa couleur (`COULEURS_ENTREPRISES`, la même partout). Code couleur (`CODE_COULEUR`, légende en pied d'onglet) :
-  P.U. anormalement haut (rouge) ou bas (ambre) au-delà de ±15 % de l'estimation (`lirePrixUnitaire`, testé), prix manquant (gris),
-  quantité modifiée (bleu), poste ajouté ou proposition rattachée (violet). L'onglet dit la base dans le sous-titre et une feuille
-  « Quantités modifiées » (écart, P.U., effet HT, acceptée, du plus lourd au plus léger : `lignesEcartsQuantites`) suit quand il y
-  en a. Il n'y a plus d'onglet par entreprise.
+  (`generateComparatifExcel`) dit la base dans le sous-titre, ajoute « Qté document » et « Qté entreprise » à la feuille d'une
+  entreprise qui a changé des quantités (les autres feuilles sont inchangées) et une feuille « Quantités modifiées » (écart, P.U., effet
+  HT, acceptée, du plus lourd au plus léger : `lignesEcartsQuantites`) ; sans écart, le classeur est celui d'avant.
   **Quantités à confirmer** (`src/lib/quantitesConfirmation.ts`, testé ; migration `supabase/migrate_consultation_quantites_reponses.sql`) :
   le bouton « Demander confirmation aux entreprises » du panneau des écarts ouvre `DceEnvoiGroupeDialog` en mode `quantites`
   (une entreprise par ligne, seulement celles qui ont des écarts NON acceptés ; `ContexteEnvoiDce.quantites`, jeton `{{quantites}}`,
@@ -631,3 +626,10 @@ consultation », avec un lot facultatif.
 `supabase/migrate_assurance_rge_lots.sql` ajoute l'organisme `assurance` aux qualifications d'une entreprise (`contact_qualifications`, qui porte déjà début et fin de validité, saisie depuis la fiche contact comme Qualibat) et `project_lots.rge_required` (faux par défaut, case « RGE exigé » de `LotsManager`, `PUT /api/lots/:id`). **Une attestation d'assurance n'est pas une qualification professionnelle** : `resumeQualifications` l'ignore, sinon une assurance valide rendrait « valide » une entreprise dont le Qualibat a expiré (pastille de l'ACT, alerte `qualification_expiree`). Lecture dédiée : `resumeAssurance`, et `resumeRge` pour le RGE (`estQualificationRge` : organisme RGE, Qualit'EnR, Certibat, ou « RGE » cité dans le libellé, les domaines ou la référence). Sans date de fin saisie, la validité est inconnue et rien n'est signalé ; une attestation saisie sur la fiche vaut présence pour la règle « sans attestation ». Pour un lot RGE, l'absence de toute qualification RGE EST signalée (c'est le lot qui l'exige) ; l'entreprise vient de la fiche du lot, à défaut du marché du même numéro (`lot_numero`, « 02 » = « 2 »). Instance non migrée : la lecture des lots retombe sur les colonnes d'origine, la règle RGE se tait.
 
 **Valeur de départ de « RGE exigé »** (`rgeExigeParDefaut`, `src/lib/rgeLots.ts`, testé) : coché à la création d'un lot dont le titre cite isolation ou chauffage (hors isolation phonique ou acoustique), par l'application d'un modèle de projet (`TemplateLot.rge_required` l'emporte quand le modèle le porte) et par `POST /api/projects/:id/lots` (sauf valeur envoyée). Même valeur de départ pour les lots importés du CCTP (nouveaux lots par `POST`, lots existants renommés par `PUT /api/lots/:id` : un lot qui passe d'un titre sans RGE à « isolation » ou « chauffage » est coché, une case décochée à la main n'est jamais recochée tant que le titre reste dans la même famille) et pour la liste de lots d'une affaire (`POST` et `PUT /api/projects/:id`, lignes NOUVELLES seulement : `replaceList` reçoit un `forNew`). Toujours modifiable ; un lot existant n'est jamais requalifié autrement que par un renommage. Sans la migration, la création et le renommage retombent sur les colonnes d'origine (`replaceList` a déjà supprimé la liste : il réessaie sans la colonne plutôt que de perdre les lots).
+
+## Objet du marché
+
+`ParametresMarche.objet` (jsonb `consultation.marche`, aucune migration) : saisi dans les sections RC et CCAP de `MarcheDocumentsPanel`
+(le texte par défaut, `objetDuMarche()` dans `actMarche.ts`, s'affiche en aide : nature des travaux et lieu, à défaut nom de l'opération).
+Il est repris par le RC (article « Objet de la consultation ») et par le rapport d'analyse des offres détaillé (`consultation.objet`).
+Modifiable aussi par le MCP (`manage_consultation`, `set_objet`).

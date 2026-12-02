@@ -44,7 +44,7 @@ import { AnalyseLotDetail, AnalyseOffreDetail } from './act/AnalyseDetailEditors
 import { classerOffres } from '../lib/actNotation';
 import type { AnalyseLot, AnalyseOffre } from '../lib/actAnalyseDetail';
 import { attribuerSansOffre, estAttributionDirecte, retirerAttribution } from '../lib/attributionDirecte';
-import type { ParametresMarche } from '../lib/actMarche';
+import { objetDuMarche, type ParametresMarche } from '../lib/actMarche';
 import { useConsultationDepot } from '../hooks/useConsultationDepot';
 import { marquageEnvoi } from '../lib/dceEnvoiGroupe';
 import { entreprisesDeLaReponse, marquerDiffusee, questionsAReprendre, reponseDiffusable, type QuestionRecue } from '../lib/depotQuestions';
@@ -2277,7 +2277,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                 document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)', reglages: ['classement', 'estimation'], choixVersion: true,
                 action: (m, v) => (v.detail
                   // Version détaillée : offres au prix courant, avec celles de l'ouverture pour le « montant à l'ouverture ».
-                  ? generateRAODetaille(lots, { ...consultationCourante, offres_ouverture: consultation.offres }, projectName, settings ?? {}, v.format, m)
+                  ? generateRAODetaille(lots, { ...consultationCourante, offres_ouverture: consultation.offres, objet: objetDuMarche(consultation.marche, projectName, operation?.adresse) }, projectName, settings ?? {}, v.format, m)
                   : generateRAO(lots, consultationCourante, projectName, settings ?? {}, undefined, m)),
               })}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">

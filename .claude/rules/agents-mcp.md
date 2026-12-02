@@ -120,6 +120,13 @@ ajouter quand la saisie est refusée ; `remove_offre` ne retire jamais l'entrepr
 (`offre_recue_le` de la ligne) ; une date déjà enregistrée n'est jamais écrasée d'office, et une entreprise
 marquée « ne répond pas » garde ce statut (avertissement dans la réponse). Un devis qui ne couvre qu'une partie
 du lot (spécialiste en chape) se marque `partielle: true` avec `perimetre` : voir `.claude/rules/act-marches.md`.
+`set_offre` accepte aussi `notes_criteres` (points par critère hors prix et valeur technique, 0 au barème du critère,
+clé = identifiant ou nom ; le prix est calculé, la valeur technique reste `note_technique` sur 100) et les commentaires
+`analyse_financiere`, `analyse_technique`, `conclusion`, `pistes_economie` ; `list_offres` rend les notes calculées
+(prix, critères, total, rang) par `consultationNotation.ts`, copie de `src/lib/actNotation.ts` (le paquet n'importe rien
+de `src/`, parité vérifiée par `tests/agentConsultationNotation.test.ts`). `set_analyse_lot` écrit
+`consultation.analyses_lots` (négociations, proposition de la maîtrise d'œuvre, décision de la commission) et `set_objet`
+écrit `consultation.marche.objet` ; `list` rend l'objet et la grille de critères.
 `set_postes` (`consultationPostes.ts`, testé dans `tests/agentConsultationPostes.test.ts`) saisit le DÉTAIL d'un devis dans
 le DPGF de référence : `offres: [{lot, entreprise, postes: [{numero | id, prix_unitaire | pour_memoire: true}],
 postes_ajoutes?: [{numero?, designation, unite?, quantite?, prix_unitaire | pour_memoire}]}]`. Il écrit ce que l'écran écrit

@@ -6,7 +6,7 @@
 // Lecture : une ligne de synthèse par entreprise, barre de filtres, anciennes versions repliées, pièces
 // administratives marquées d'un coup. Toute la logique de tri est dans `src/lib/offresHorsPlateformeSynthese.ts`.
 import { useState } from 'react';
-import { IconCheck, IconChevronDown, IconDownload, IconEye, IconFileText, IconInbox, IconSearch, IconTrash } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDownload, IconEye, IconFileText, IconInbox, IconSparkles, IconTrash } from '@tabler/icons-react';
 import { cn } from '../../lib/utils';
 import { openSignedUrl, resolveSignedUrl } from '../../lib/signedStorageUrl';
 import ApercuDocumentDialog, { octetsDepuisUrl } from '../ApercuDocumentDialog';
@@ -159,7 +159,7 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
         <button type="button" className={BOUTON} onClick={() => setApercuId(o.id)} title="Voir le contenu du fichier sans le télécharger"><IconEye size={12} /> Aperçu</button>
         <button type="button" className={BOUTON} onClick={() => void ouvrir(o)}><IconDownload size={12} /> Ouvrir</button>
         {estLisible(o.nom) && (
-          <button type="button" className={BOUTON} onClick={() => setAnalyse(o)}><IconSearch size={12} /> Repérer les montants</button>
+          <button type="button" className={BOUTON} onClick={() => setAnalyse(o)}><IconSparkles size={12} /> Lire les montants</button>
         )}
         {o.statut === 'recu'
           ? <button type="button" className={BOUTON} onClick={() => onMarquer(o.id, 'traite')}><IconCheck size={12} /> Marquer comme traité</button>
@@ -343,7 +343,7 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
           actions={(
             <>
               {estLisible(offreApercu.nom) && (
-                <button type="button" className={BOUTON} onClick={() => { setApercuId(null); setAnalyse(offreApercu); }}><IconSearch size={12} /> Repérer les montants</button>
+                <button type="button" className={BOUTON} onClick={() => { setApercuId(null); setAnalyse(offreApercu); }}><IconSparkles size={12} /> Lire les montants</button>
               )}
               {offreApercu.statut === 'recu' && (
                 <button type="button" className={BOUTON} onClick={() => marquerDepuisApercu(offreApercu)}>
