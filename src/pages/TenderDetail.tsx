@@ -58,6 +58,17 @@ function inputStyle(): React.CSSProperties {
 }
 
 /** Bandeau affiché à la place d'une action IA quand le cabinet n'est pas au plan Enterprise. */
+/** Réponse de `POST /api/tenders/:id/analyze-dce` (server/routes/tenderAi.ts). */
+interface DceAnalysisResult {
+  inserted: number;
+  total_detected: number;
+  filled: string[];
+  differing: { field: string; current: string; found: string }[];
+  specialties_added: string[];
+  criteria_skipped: boolean;
+  fill_error: boolean;
+}
+
 function EnterpriseLockBanner({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-3 p-3 rounded-lg text-sm" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>
@@ -113,6 +124,7 @@ export default function TenderDetail() {
   const [piecesLoaded, setPiecesLoaded] = useState(false);
   const [isAnalyzingDce, setIsAnalyzingDce] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [analyzeSummary, setAnalyzeSummary] = useState<DceAnalysisResult | null>(null);
   const [newPiece, setNewPiece] = useState({ section: 'candidature' as TenderPieceRequise['section'], label: '' });
   // Dépôt glisser-déposer des pièces de candidature : état du dépôt, bilan par fichier, relecture de la liste des pièces jointes.
   const [candidatureDragOver, setCandidatureDragOver] = useState(false);
@@ -349,10 +361,27 @@ export default function TenderDetail() {
     if (!tender) return;
     setIsAnalyzingDce(true);
     setAnalyzeError(null);
+    setAnalyzeSummary(null);
     try {
-      await apiFetch(`/api/tenders/${tender.id}/analyze-dce`, { method: 'POST' });
-      const refreshed = await fetchJson<TenderPieceRequise[]>(`/api/tender-pieces?tender_id=${tender.id}`);
+      const result = await apiFetch<DceAnalysisResult>(`/api/tenders/${tender.id}/analyze-dce`, { method: 'POST' });
+      const [refreshed, refreshedTender] = await Promise.all([
+        fetchJson<TenderPieceRequise[]>(`/api/tender-pieces?tender_id=${tender.id}`),
+        fetchJson<Tender>(`/api/tenders/${tender.id}`),
+      ]);
       setPieces(refreshed);
+      // L'analyse a pu renseigner l'Aperçu et les spécialités : la fiche et ses brouillons se relisent. Un brouillon
+      // de partenaires non enregistré n'est pas perdu : les spécialités ajoutées s'y ajoutent au lieu de le remplacer.
+      setTender({ ...refreshedTender, mandatory_visit: !!refreshedTender.mandatory_visit });
+      if (result.filled?.includes('description')) setDescriptionDraft(refreshedTender.description || '');
+      if (result.filled?.includes('criteria')) setCriteriaForm(refreshedTender.evaluation_criteria_list || []);
+      if (result.filled?.includes('enveloppe_previsionnelle')) setEnveloppeDraft(refreshedTender.enveloppe_previsionnelle != null ? String(refreshedTender.enveloppe_previsionnelle) : '');
+      if (result.filled?.includes('exclusivite')) setExclusiviteForm(refreshedTender.exclusivite || null);
+      if (result.specialties_added?.length) {
+        const known = new Set(specialtiesForm.map(s => s.specialty_name.trim().toLowerCase()));
+        const added = (refreshedTender.specialties_list || []).filter(s => !known.has(s.specialty_name.trim().toLowerCase()));
+        setSpecialtiesForm(prev => [...prev, ...added]);
+      }
+      setAnalyzeSummary(result);
     } catch (err: any) {
       setAnalyzeError(err?.message || "Échec de l'analyse du DCE.");
     } finally {
@@ -1139,6 +1168,27 @@ export default function TenderDetail() {
             {!isEnterprise && <EnterpriseLockBanner label={t('tender_detail_ai_enterprise_only')} />}
             {analyzeError && (
               <p className="text-xs flex items-center gap-1" style={{ color: 'var(--tblr-danger)' }}><IconAlertTriangle size={12} /> {analyzeError}</p>
+            )}
+            {analyzeSummary && (
+              <div className="rounded-lg p-3 space-y-1 text-xs" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} aria-live="polite">
+                <p>{t('tender_detail_dce_summary_pieces', { count: analyzeSummary.inserted })}</p>
+                {analyzeSummary.filled.length > 0 && (
+                  <p>{t('tender_detail_dce_summary_filled', { fields: analyzeSummary.filled.map(f => t(`tender_detail_dce_field_${f}`)).join(', ') })}</p>
+                )}
+                {analyzeSummary.specialties_added.length > 0 && (
+                  <p>{t('tender_detail_dce_summary_specialties', { list: analyzeSummary.specialties_added.join(', ') })}</p>
+                )}
+                {analyzeSummary.filled.length === 0 && analyzeSummary.differing.length === 0 && !analyzeSummary.fill_error && (
+                  <p style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_dce_summary_nothing')}</p>
+                )}
+                {analyzeSummary.differing.map(d => (
+                  <p key={d.field} style={{ color: 'var(--tblr-warning)' }}>
+                    {t('tender_detail_dce_summary_differing', { field: t(`tender_detail_dce_field_${d.field}`), current: d.current, found: d.found })}
+                  </p>
+                ))}
+                {analyzeSummary.criteria_skipped && <p style={{ color: 'var(--tblr-warning)' }}>{t('tender_detail_dce_summary_criteria_skipped')}</p>}
+                {analyzeSummary.fill_error && <p style={{ color: 'var(--tblr-danger)' }}>{t('tender_detail_dce_summary_fill_error')}</p>}
+              </div>
             )}
 
             {(['candidature', 'offre_technique', 'offre_financiere'] as const).map(section => {
