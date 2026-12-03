@@ -106,9 +106,18 @@ CREATE INDEX IF NOT EXISTS idx_visa_documents_suite   ON visa_documents(tenant_i
 CREATE UNIQUE INDEX IF NOT EXISTS visa_documents_import_key_idx
   ON visa_documents(tenant_id, project_id, import_key) WHERE import_key IS NOT NULL;
 
-DROP TRIGGER IF EXISTS trg_touch_updated_at ON visa_documents;
-CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON visa_documents
-  FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+-- Gardé par l'existence de la fonction : sur une installation neuve (client Electron), elle est créée par
+-- une migration qui vient après celle-ci, et c'est la boucle de migrate_add_sync_infra.sql qui pose alors
+-- le déclencheur. Un CREATE TRIGGER nu échouait à la première passe puis collisionnait au réessai.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'touch_updated_at') THEN
+    EXECUTE 'DROP TRIGGER IF EXISTS trg_touch_updated_at ON visa_documents';
+    EXECUTE 'CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON visa_documents '
+         || 'FOR EACH ROW EXECUTE FUNCTION touch_updated_at()';
+  END IF;
+END;
+$$;
 
 ALTER TABLE visa_documents ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON visa_documents;
@@ -136,9 +145,15 @@ CREATE TABLE IF NOT EXISTS visa_a_fournir (
 );
 CREATE INDEX IF NOT EXISTS idx_visa_a_fournir_lot ON visa_a_fournir(tenant_id, project_id, lot_id, position);
 
-DROP TRIGGER IF EXISTS trg_touch_updated_at ON visa_a_fournir;
-CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON visa_a_fournir
-  FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'touch_updated_at') THEN
+    EXECUTE 'DROP TRIGGER IF EXISTS trg_touch_updated_at ON visa_a_fournir';
+    EXECUTE 'CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON visa_a_fournir '
+         || 'FOR EACH ROW EXECUTE FUNCTION touch_updated_at()';
+  END IF;
+END;
+$$;
 
 ALTER TABLE visa_a_fournir ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON visa_a_fournir;
