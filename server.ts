@@ -114,6 +114,7 @@ import { registerChorusProRoutes } from "./server/routes/chorusPro";
 import { registerRegistrationRoutes } from "./server/routes/registration";
 import { registerAgencySetupRoutes } from "./server/routes/agencySetup";
 import { registerTeamRoutes } from "./server/routes/team";
+import { registerStagiairesRoutes } from "./server/routes/stagiaires";
 import { registerTenantMembershipRoutes } from "./server/routes/tenantMemberships";
 import { runWithTenantContext, activeTenantFor, TENANT_HEADER } from "./server/tenantContext";
 import { suspensionFor, TENANT_SUSPENDED_CODE, TENANT_SUSPENDED_MESSAGE } from "./server/tenantSuspension";
@@ -1263,6 +1264,7 @@ export async function createApp() {
   registerRegistrationRoutes(app, { supabaseAdmin });
   registerAgencySetupRoutes(app, { supabaseAdmin });
   registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota });
+  registerStagiairesRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireRole });
   registerTenantMembershipRoutes(app, { supabaseAdmin, getTenantId });
   registerProposalFollowUpRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerSignatureRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin });
