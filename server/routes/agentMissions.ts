@@ -93,7 +93,7 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
         sourceRef = String(req.body?.document_id || '');
         const { data: doc } = await db.from('documents')
           .select('id,name,project_id,file_url,mime_type,size_bytes').eq('id', sourceRef)
-          .eq('tenant_id', tenantId).maybeSingle();
+          .eq('tenant_id', tenantId).neq('resource_type', 'stagiaires').maybeSingle();
         if (!doc) return res.status(404).json({ error: 'Document introuvable dans ce cabinet.' });
         if (!doc.file_url || Number(doc.size_bytes || 0) > 25 * 1024 * 1024) {
           return res.status(422).json({ error: 'Document indisponible ou trop volumineux pour une lecture agentique.' });

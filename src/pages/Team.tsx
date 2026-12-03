@@ -18,9 +18,11 @@ import TeamNotice, { type TeamNoticeData } from '../components/team/TeamNotice';
 import AddMemberModal from '../components/team/AddMemberModal';
 import { EmptyTeam, LoadError, NoResults, TeamSkeleton } from '../components/team/TeamStates';
 import { ROLE_RANK } from '../components/team/teamShared';
+import { peutGererStagiaires } from '../lib/stagiairesAccess';
 
 const Leave = lazy(() => import('./Leave'));
 const TimeTracking = lazy(() => import('./TimeTracking'));
+const Stagiaires = lazy(() => import('../components/team/Stagiaires'));
 
 function sortMembers(list: UserProfile[], sort: TeamSort): UserProfile[] {
   const byName = (a: UserProfile, b: UserProfile) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
@@ -55,7 +57,10 @@ export default function Team() {
 
   const [pendingLeave, setPendingLeave] = useState(0);
   // Un lien vers un membre (`?member=`) ouvre toujours l'onglet Équipe.
-  const tab: TeamTab = highlightId ? 'team' : tabFromParam(searchParams.get('tab'));
+  const canSeeStagiaires = peutGererStagiaires(currentUser?.system_role);
+  const requestedTab = tabFromParam(searchParams.get('tab'));
+  // Un lien vers l'onglet Stagiaires ouvre l'équipe pour un rôle sans droit (une fois le profil chargé).
+  const tab: TeamTab = highlightId || (requestedTab === 'stagiaires' && currentUser && !canSeeStagiaires) ? 'team' : requestedTab;
 
   const changeTab = (next: TeamTab) => {
     const params = new URLSearchParams(searchParams);
@@ -244,7 +249,7 @@ export default function Team() {
         onAdd={() => setIsModalOpen(true)}
       />
 
-      <TeamTabs tab={tab} onTab={changeTab} pendingLeave={pendingLeave} />
+      <TeamTabs tab={tab} onTab={changeTab} pendingLeave={pendingLeave} canSeeStagiaires={canSeeStagiaires} />
 
       {tab === 'team' && (
         <>
@@ -268,9 +273,9 @@ export default function Team() {
         </>
       )}
 
-      {tab !== 'team' && (
+      {tab !== 'team' && (tab !== 'stagiaires' || canSeeStagiaires) && (
         <Suspense fallback={<TeamSkeleton />}>
-          {tab === 'leave' ? <Leave embedded /> : <TimeTracking embedded />}
+          {tab === 'leave' ? <Leave embedded /> : tab === 'stagiaires' ? <Stagiaires team={team} /> : <TimeTracking embedded />}
         </Suspense>
       )}
 

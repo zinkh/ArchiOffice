@@ -709,7 +709,7 @@ export interface TeamMember {
   email: string;
   avatar?: string;
   // `guest` : confrère invité sur une affaire, sans cabinet à lui (server/guestAccessGuard.ts).
-  system_role: 'admin' | 'manager' | 'pm' | 'user' | 'guest';
+  system_role: 'admin' | 'manager' | 'administratif' | 'pm' | 'user' | 'guest';
   manager_id?: string | null;
   senderOption?: 'agency' | 'personal';
   defaultEmailTemplate?: string;

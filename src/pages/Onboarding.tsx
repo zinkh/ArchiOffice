@@ -27,7 +27,7 @@ const STEPS = [
   { id: 'invite', label: 'Équipe', icon: IconUsers },
 ];
 
-type SystemRole = 'user' | 'pm' | 'manager' | 'admin';
+type SystemRole = 'user' | 'pm' | 'administratif' | 'manager' | 'admin';
 interface InviteRow { name: string; email: string; role: SystemRole }
 
 async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
@@ -606,6 +606,7 @@ export default function Onboarding() {
                       >
                         <option value="user">{t('team_role_user')}</option>
                         <option value="pm">{t('team_role_pm')}</option>
+                        <option value="administratif">{t('team_role_administratif')}</option>
                         <option value="manager">{t('team_role_manager')}</option>
                         <option value="admin">{t('team_role_admin')}</option>
                       </select>

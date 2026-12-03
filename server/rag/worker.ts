@@ -34,9 +34,14 @@ export async function indexRagDocument(db: any, candidate: any): Promise<boolean
   if (!row) return false;
   try {
     const {data:doc,error} = await db.from('documents')
-      .select('id,name,file_url,mime_type,size_bytes,version')
+      .select('id,name,file_url,mime_type,size_bytes,version,resource_type')
       .eq('tenant_id',row.tenant_id).eq('id',row.document_id).maybeSingle();
     if(error) throw error;
+    // Pièces de stagiaires : données personnelles réservées, jamais indexées (voir migrate_rag_exclude_stagiaires.sql).
+    if(doc?.resource_type === 'stagiaires') {
+      await db.from('rag_documents').delete().eq('tenant_id',row.tenant_id).eq('document_id',row.document_id);
+      return false;
+    }
     if(!doc || Number(doc.version || 1)!==row.source_version) {
       // A concurrent edit has already queued the new version, or deleted it.
       return false;
