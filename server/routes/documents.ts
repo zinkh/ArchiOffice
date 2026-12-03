@@ -50,6 +50,7 @@ export const ATTACHABLE_RESOURCE_TYPES: string[] = [
   'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas', 'visa_documents',
   'notes_honoraires', 'marches_entreprises', 'tasks', 'milestones', 'agents',
   'agency_library', 'custom_references', 'ftm', 'devis_travaux_modificatifs', 'kb_pages',
+  'stagiaires',
 ];
 
 /** Type MIME porté par les pièces jointes qui sont des liens web (aucun fichier derrière). */
