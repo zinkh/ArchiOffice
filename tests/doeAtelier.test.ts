@@ -454,3 +454,56 @@ describe('relances automatiques', () => {
     expect(actives[0]).toMatchObject({ id: avant.id, reminder_count: 0 });
   });
 });
+
+describe('pièce non requise pour une entreprise (dérogation)', () => {
+  const dispenser = (c: Cabinet, corps: Record<string, any>) =>
+    request(app).put(`/api/projects/${c.projectId}/doe/dispenses`).set(authHeader(c.token)).send(corps);
+
+  it("retire la pièce des exigées de cette seule entreprise, puis rétablit l'exigence", async () => {
+    const c = cabinet();
+    const avant = await etat(c);
+    expect(entrepriseDe(avant.body, c.contactA).requises).toContain('garanties');
+
+    const res = await dispenser(c, { entreprise_key: c.contactA, piece: 'garanties', dispense: true, motif: 'Lot sans garantie spécifique' });
+    expect(res.status).toBe(200);
+
+    const apres = await etat(c);
+    const dupont = entrepriseDe(apres.body, c.contactA);
+    expect(dupont.requises).not.toContain('garanties');
+    expect(dupont.couverture.requises).not.toContain('garanties');
+    expect(dupont.dispenses).toEqual([{ piece: 'garanties', motif: 'Lot sans garantie spécifique' }]);
+    // Les autres entreprises et les réglages de l'opération ne bougent pas.
+    expect(entrepriseDe(apres.body, 'Toitures Durand').requises).toContain('garanties');
+    expect(apres.body.requises).toContain('garanties');
+
+    const retour = await dispenser(c, { entreprise_key: c.contactA, piece: 'garanties', dispense: false });
+    expect(retour.status).toBe(200);
+    expect(entrepriseDe((await etat(c)).body, c.contactA).requises).toContain('garanties');
+    expect(fakeSupabaseAdmin.getTable('doe_piece_dispenses').filter((d: any) => d.project_id === c.projectId)).toHaveLength(0);
+  });
+
+  it('ne duplique pas une dérogation répétée et refuse les corps invalides', async () => {
+    const c = cabinet();
+    await dispenser(c, { entreprise_key: c.contactA, piece: 'notices', dispense: true });
+    await dispenser(c, { entreprise_key: c.contactA, piece: 'notices', dispense: true, motif: 'Plus de notice' });
+    expect(fakeSupabaseAdmin.getTable('doe_piece_dispenses').filter((d: any) => d.project_id === c.projectId)).toHaveLength(1);
+    expect((await dispenser(c, { entreprise_key: c.contactA, piece: 'pirate', dispense: true })).status).toBe(400);
+    expect((await dispenser(c, { entreprise_key: c.contactA, piece: 'notices' })).status).toBe(400);
+    expect((await dispenser(c, { entreprise_key: 'inconnue', piece: 'notices', dispense: true })).status).toBe(404);
+  });
+
+  it("refuse l'opération d'un autre cabinet", async () => {
+    const c = cabinet(); const autre = cabinet();
+    const res = await request(app).put(`/api/projects/${autre.projectId}/doe/dispenses`).set(authHeader(c.token))
+      .send({ entreprise_key: autre.contactA, piece: 'notices', dispense: true });
+    expect(res.status).toBe(404);
+  });
+
+  it('permet un dossier conforme sans la pièce dispensée', async () => {
+    const c = cabinet();
+    const { jeton } = await lien(c, c.contactA);
+    await dispenser(c, { entreprise_key: c.contactA, piece: 'garanties', dispense: true });
+    const portail = await request(app).get(`/api/public/doe/${jeton}`);
+    expect(portail.body.pieces.find((p: any) => p.key === 'garanties').requise).toBe(false);
+  });
+});

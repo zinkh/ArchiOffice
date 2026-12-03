@@ -4,7 +4,7 @@
 // visa et l'archive : le statut n'est JAMAIS stocké, il se recalcule ici.
 import {
   DOE_PIECES, archivePrete, avisSuggere, couvertureDossier, piecesRequises, prochaineRelance,
-  statutEntreprise, syntheseOperation,
+  pieceConnue, statutEntreprise, syntheseOperation,
   type Couverture, type DoeAvisVisa, type DoePieceKey, type DoeStatut, type SyntheseDoe,
 } from '../../src/lib/doeAtelier';
 import { contactLabel } from '../../src/lib/crDiffusion';
@@ -54,6 +54,10 @@ export interface EntrepriseDossier {
   documents: any[];
   visas: any[];
   visa: any | null;
+  /** Pièces exigées de CETTE entreprise : celles de l'opération moins les dérogations. */
+  requises: DoePieceKey[];
+  /** Pièces déclarées non requises pour cette entreprise. */
+  dispenses: Array<{ piece: DoePieceKey; motif: string | null }>;
   statut: DoeStatut;
   couverture: Couverture;
   avis_suggere: DoeAvisVisa;
@@ -76,17 +80,22 @@ const parDate = (champ: string) => (a: any, b: any) =>
 
 export async function chargerDossier(supabaseAdmin: any, tenantId: string, projectId: string): Promise<DossierDoe> {
   const lire = (table: string) => supabaseAdmin.from(table).select('*').eq('tenant_id', tenantId).eq('project_id', projectId);
-  const [lotsR, docsR, reglagesR, requetesR, visasR] = await Promise.all([
+  const [lotsR, docsR, reglagesR, requetesR, visasR, dispensesR] = await Promise.all([
     lire('project_lots'),
     lire('documents').eq('doc_type', 'DOE'),
     lire('doe_settings').maybeSingle(),
     lire('doe_requests').is('revoked_at', null),
     lire('doe_visas'),
+    lire('doe_piece_dispenses'),
   ]);
   if (lotsR.error) throw lotsR.error;
   if (docsR.error) throw docsR.error;
   const absente = [reglagesR, requetesR, visasR].some(r => tableAbsente(r.error));
   for (const r of [reglagesR, requetesR, visasR]) if (r.error && !tableAbsente(r.error)) throw r.error;
+
+  // Table des dérogations : une instance qui n'a pas joué sa migration n'en lit aucune (l'atelier reste disponible).
+  if (dispensesR.error && !tableAbsente(dispensesR.error)) throw dispensesR.error;
+  const dispenses: any[] = dispensesR.error ? [] : (dispensesR.data as any[]) || [];
 
   const reglages: ReglagesDoe = { ...REGLAGES_DOE_PAR_DEFAUT, ...((reglagesR.data as any) || {}) };
   const requises = piecesRequises(reglages.required_pieces);
@@ -100,7 +109,7 @@ export async function chargerDossier(supabaseAdmin: any, tenantId: string, proje
     let e = parCle.get(key);
     if (!e) {
       e = {
-        key, nom, contact_id: contactId, email: null, lots: [], request: null, documents: [], visas: [], visa: null,
+        key, nom, contact_id: contactId, email: null, lots: [], request: null, documents: [], visas: [], visa: null, requises, dispenses: [],
         statut: 'a_solliciter', couverture: couvertureDossier([], requises), avis_suggere: 'defavorable', prochaine_relance: null,
       };
       parCle.set(key, e);
@@ -145,15 +154,20 @@ export async function chargerDossier(supabaseAdmin: any, tenantId: string, proje
     e.request = requetes.find(r => r.entreprise_key === e.key) || null;
     e.visas = visas.filter(v => v.entreprise_key === e.key);
     e.visa = e.visas[0] || null;
+    e.dispenses = dispenses
+      .filter(d => d.entreprise_key === e.key && pieceConnue(d.piece))
+      .map(d => ({ piece: d.piece as DoePieceKey, motif: d.motif ?? null }));
+    const exemptees = new Set(e.dispenses.map(d => d.piece));
+    e.requises = requises.filter(k => !exemptees.has(k));
     e.email = e.request?.email || (e.contact_id ? emailsContacts.get(e.contact_id) : null) || null;
     e.statut = statutEntreprise({
       sollicitee: !!e.request?.sent_at,
       documents: e.documents,
-      requises,
+      requises: e.requises,
       visa: e.visa ? { avis: e.visa.avis, issued_at: e.visa.issued_at } : null,
     });
-    e.couverture = couvertureDossier(e.documents, requises);
-    e.avis_suggere = avisSuggere(e.documents, requises);
+    e.couverture = couvertureDossier(e.documents, e.requises);
+    e.avis_suggere = avisSuggere(e.documents, e.requises);
     e.prochaine_relance = prochaineRelance(e.request ? { ...e.request, email: e.request.email || e.email } : null, reglages, e.statut)?.toISOString() ?? null;
   }
 
