@@ -473,6 +473,7 @@ export function registerGoogleCalendarSyncRoutes(app: Express, { supabaseAdmin, 
       res.json({ pushed, updated, deleted, errors });
     } catch (error: any) {
       console.error('[POST /api/google-calendar/sync]', error.message);
+      if (error.code === 'GOOGLE_REAUTH_REQUIRED') return res.status(409).json({ error: error.message, code: error.code });
       res.status(500).json({ error: error.message || 'Échec de la synchronisation Google Calendar' });
     }
   });
