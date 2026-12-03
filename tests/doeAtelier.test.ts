@@ -539,3 +539,41 @@ describe('indexation dans la base de connaissances', () => {
     expect(res).toEqual({ misEnFile: 0, retires: 0 });
   });
 });
+
+describe("composition d'un document", () => {
+  it("vise chaque pièce à part, déduit l'avis du document et le fige dans le visa", async () => {
+    const c = cabinet();
+    await request(app).put(`/api/projects/${c.projectId}/doe/settings`).set(authHeader(c.token)).send({ required_pieces: ['notices'] });
+    const { jeton } = await lien(c, c.contactA);
+    await deposer(jeton, 'Dossier technique.pdf', faussePdf());
+    const [doc] = documentsDoe(c.projectId);
+    const put = (corps: any) => request(app).put(`/api/doe/documents/${doc.id}`).set(authHeader(c.token)).send(corps);
+
+    const a = await put({ doe_piece: 'notices', composition: [
+      { id: 'p1', type: 'fiche', designation: 'Fiche chaudière', avis: 'approved' },
+      { id: 'p2', type: 'plan', designation: 'Plan chaufferie', pages: '4', avis: 'pending' },
+    ] });
+    expect(a.status).toBe(200);
+    expect(a.body.validation_status).toBe('pending');
+    expect(a.body.composition).toHaveLength(2);
+    // L'avis global ne se donne plus directement sur un document composé.
+    expect((await put({ validation_status: 'approved' })).status).toBe(409);
+
+    const b = await put({ composition: [
+      { id: 'p1', type: 'fiche', designation: 'Fiche chaudière', avis: 'approved' },
+      { id: 'p2', type: 'plan', designation: 'Plan chaufferie', pages: '4', avis: 'rejected', commentaire: 'Cotes manquantes' },
+    ] });
+    expect(b.body.validation_status).toBe('commented');
+    const visa = await request(app).post(`/api/projects/${c.projectId}/doe/visas`).set(authHeader(c.token))
+      .send({ entreprise_key: c.contactA, avis: 'avec_observations' });
+    expect(visa.status).toBe(201);
+    const fige = fakeSupabaseAdmin.getTable('doe_visas').find((v: any) => v.id === visa.body.visa.id)!;
+    const docVise = fige.pieces.flatMap((p: any) => p.documents)[0];
+    expect(docVise.composition.map((x: any) => x.avis)).toEqual(['approved', 'rejected']);
+
+    // Vider la composition rend la main à l'avis du document.
+    const vide = await put({ composition: [] });
+    expect(vide.body.composition).toEqual([]);
+    expect(vide.body.validation_status).toBe('pending');
+  });
+});

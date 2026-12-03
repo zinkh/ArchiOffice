@@ -28,6 +28,7 @@ const DEFAULT_MAX_PAGES = 5;
 const DEFAULT_LANG = 'fra+eng';
 const RASTER_DPI = 150;
 const RASTER_TIMEOUT_MS = 20_000;
+const OCR_BATCH_PAGES = 10;
 
 export const OCR_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp', '.webp'];
 
@@ -85,13 +86,13 @@ function run(command: string, args: string[], timeoutMs: number): Promise<{ code
 }
 
 /** Rend les premières pages d'un PDF en PNG. null si pdftoppm est absent. */
-export async function rasterizePdf(buffer: Buffer, maxPages: number): Promise<Buffer[] | null> {
+export async function rasterizePdf(buffer: Buffer, maxPages: number, firstPage: number = 1): Promise<Buffer[] | null> {
   const dir = await mkdtemp(path.join(tmpdir(), 'archioffice-ocr-'));
   try {
     const pdfPath = path.join(dir, 'in.pdf');
     await writeFile(pdfPath, buffer);
     try {
-      await run('pdftoppm', ['-png', '-r', String(RASTER_DPI), '-f', '1', '-l', String(maxPages), pdfPath, path.join(dir, 'page')], RASTER_TIMEOUT_MS);
+      await run('pdftoppm', ['-png', '-r', String(RASTER_DPI), '-f', String(firstPage), '-l', String(firstPage + maxPages - 1), pdfPath, path.join(dir, 'page')], RASTER_TIMEOUT_MS);
     } catch (e: any) {
       // ENOENT = poppler-utils non installé sur cette image.
       if (e?.code === 'ENOENT') return null;
@@ -152,7 +153,7 @@ async function recognize(images: Buffer[]): Promise<OcrResult> {
  * l'OCR est désactivé ; sinon un résultat, éventuellement porteur d'un
  * `unavailableReason` quand la reconnaissance n'a pas pu avoir lieu.
  */
-export async function ocrDocument(fileName: string, buffer: Buffer): Promise<OcrResult | null> {
+export async function ocrDocument(fileName: string, buffer: Buffer, options: { maxPages?: number } = {}): Promise<OcrResult | null> {
   if (!isOcrEnabled()) return null;
   const lower = fileName.toLowerCase();
 
@@ -162,7 +163,13 @@ export async function ocrDocument(fileName: string, buffer: Buffer): Promise<Ocr
 
   if (!lower.endsWith('.pdf')) return null;
 
-  const pages = await rasterizePdf(buffer, ocrMaxPages());
+  // Un PDF long (DOE scanné de plusieurs dizaines de pages) est lu par lots : jamais toutes les images en mémoire
+  // à la fois, et le délai de pdftoppm s'applique à chaque lot. Le plafond par défaut reste celui du chat ; la
+  // lecture de fond (indexation) en passe un plus haut.
+  const plafond = Math.max(1, options.maxPages ?? ocrMaxPages());
+  if (plafond > OCR_BATCH_PAGES) return ocrPdfByBatches(buffer, plafond);
+
+  const pages = await rasterizePdf(buffer, plafond);
   if (pages === null) {
     return {
       text: '', pages: 0,
@@ -171,4 +178,25 @@ export async function ocrDocument(fileName: string, buffer: Buffer): Promise<Ocr
   }
   if (pages.length === 0) return { text: '', pages: 0, unavailableReason: 'aucune page exploitable dans ce PDF' };
   return recognize(pages);
+}
+
+async function ocrPdfByBatches(buffer: Buffer, maxPages: number): Promise<OcrResult> {
+  const chunks: string[] = [];
+  let lues = 0;
+  for (let debut = 1; lues < maxPages; debut += OCR_BATCH_PAGES) {
+    const lot = await rasterizePdf(buffer, Math.min(OCR_BATCH_PAGES, maxPages - lues), debut);
+    if (lot === null) {
+      return { text: '', pages: 0, unavailableReason: "conversion des pages impossible (utilitaire pdftoppm/poppler-utils absent de ce serveur)" };
+    }
+    if (lot.length === 0) break;
+    const res = await recognize(lot);
+    if (res.unavailableReason) return lues ? { text: chunks.join('\n\n'), pages: lues } : res;
+    // Les repères « page n » de recognize() repartent de 1 à chaque lot : on les recale sur le document.
+    if (res.text) chunks.push(res.text.replace(/--- page (\d+) ---/g, (_m, n) => `--- page ${Number(n) + debut - 1} ---`));
+    lues += lot.length;
+    if (lot.length < OCR_BATCH_PAGES) break;
+  }
+  return lues === 0
+    ? { text: '', pages: 0, unavailableReason: 'aucune page exploitable dans ce PDF' }
+    : { text: chunks.join('\n\n'), pages: lues };
 }

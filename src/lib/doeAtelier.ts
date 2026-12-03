@@ -110,6 +110,62 @@ export function avisDocument(valeur: unknown): DoeAvisDocument {
   return valeur === 'approved' || valeur === 'commented' || valeur === 'rejected' ? valeur : 'pending';
 }
 
+// ── Composition d'un document ────────────────────────────────────────────────
+// Un même fichier peut réunir plusieurs fiches techniques, notices ou plans. Chaque composante porte son
+// avis ; celui du document (documents.validation_status) en est déduit, de sorte que couverture, visa et
+// indexation continuent de ne lire qu'un avis par document.
+
+export const DOE_COMPOSANTE_TYPES = ['fiche', 'plan', 'notice', 'autre'] as const;
+export type DoeComposanteType = typeof DOE_COMPOSANTE_TYPES[number];
+
+export interface ComposanteDoe {
+  id: string;
+  type: DoeComposanteType;
+  designation: string;
+  reference: string;
+  /** Pages du fichier concernées, texte libre (« 3-5 », « 12 »). */
+  pages: string;
+  avis: DoeAvisDocument;
+  commentaire: string | null;
+}
+
+export const DOE_COMPOSANTES_MAX = 100;
+
+/** Composition saisie, nettoyée : types et avis connus, textes bornés, identifiants uniques, 100 lignes au plus. */
+export function normaliserComposition(brut: unknown, nouvelId: () => string = () => Math.random().toString(36).slice(2, 12)): ComposanteDoe[] {
+  if (!Array.isArray(brut)) return [];
+  const vus = new Set<string>();
+  const sortie: ComposanteDoe[] = [];
+  for (const l of brut.slice(0, DOE_COMPOSANTES_MAX)) {
+    if (!l || typeof l !== 'object') continue;
+    const texte = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const designation = texte((l as any).designation, 200);
+    if (!designation) continue;
+    let id = texte((l as any).id, 40) || nouvelId();
+    if (vus.has(id)) id = nouvelId();
+    vus.add(id);
+    const type = (DOE_COMPOSANTE_TYPES as readonly string[]).includes((l as any).type) ? (l as any).type : 'autre';
+    sortie.push({
+      id, type, designation, reference: texte((l as any).reference, 80), pages: texte((l as any).pages, 40),
+      avis: avisDocument((l as any).avis), commentaire: texte((l as any).commentaire, 2000) || null,
+    });
+  }
+  return sortie;
+}
+
+/**
+ * Avis d'un document déduit de ses composantes (null sans composante) : à analyser tant qu'une reste à viser ;
+ * défavorable si toutes sont refusées ; favorable si toutes le sont ; sinon avec observations (un plan refusé
+ * parmi des pièces acceptées se représente, il ne rend pas tout le fichier irrecevable).
+ */
+export function avisDepuisComposition(composition: ReadonlyArray<{ avis: DoeAvisDocument }>): DoeAvisDocument | null {
+  if (!composition.length) return null;
+  if (composition.some(c => c.avis === 'pending')) return 'pending';
+  if (composition.every(c => c.avis === 'rejected')) return 'rejected';
+  if (composition.every(c => c.avis === 'approved')) return 'approved';
+  return 'commented';
+}
+
 /** Avis d'un visa, au vocabulaire du maître d'œuvre (jamais « validé »). */
 export type DoeAvisVisa = 'favorable' | 'avec_observations' | 'defavorable';
 

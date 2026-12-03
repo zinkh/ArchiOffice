@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../lib/api';
 import type {
-  Couverture, DoeAvisDocument, DoeAvisVisa, DoePieceKey, DoeStatut, SyntheseDoe, AnomalieDoe, ClassementPiece,
+  ComposanteDoe, Couverture, DoeAvisDocument, DoeAvisVisa, DoePieceKey, DoeStatut, SyntheseDoe, AnomalieDoe, ClassementPiece,
 } from '../lib/doeAtelier';
 
 export interface DoeDocumentVue {
@@ -21,6 +21,8 @@ export interface DoeDocumentVue {
   size_bytes: number | null;
   file_url: string;
   contact_id: string | null;
+  /** Fiches, plans ou notices réunis dans ce fichier, chacun avec son avis. */
+  composition: ComposanteDoe[];
 }
 
 export interface DoeVisaVue {
@@ -167,7 +169,7 @@ export function useDoeAtelier(projectId: string) {
     enregistrerReglages: (r: Partial<DoeReglagesVue>) =>
       geste(() => apiFetch(`${base}/settings`, { method: 'PUT', body: JSON.stringify(r) })),
 
-    modifierDocument: (id: string, maj: { doe_piece?: DoePieceKey | null; validation_status?: DoeAvisDocument; validation_comments?: string | null; entreprise_key?: string }) =>
+    modifierDocument: (id: string, maj: { doe_piece?: DoePieceKey | null; validation_status?: DoeAvisDocument; validation_comments?: string | null; entreprise_key?: string; composition?: ComposanteDoe[] }) =>
       geste(() => apiFetch(`/api/doe/documents/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(maj) })),
 
     /** Déclare une pièce non requise pour une entreprise (`dispense: true`), ou rétablit l'exigence. */

@@ -225,6 +225,8 @@ export async function extractKnowledgeDocText(
   // message n'apporterait rien qu'une lecture locale n'ait déjà donné.
   // Vrai pour une lecture ponctuelle (analyse du DCE, génération du CCTP).
   allowNomic: boolean = true,
+  // Pages lues par l'OCR : le plafond du chat par défaut, plus haut pour l'indexation de fond (server/rag).
+  ocrPages?: number,
 ): Promise<string | null> {
   const fetched = await readStorageObject(supabaseAdmin, tenantId, doc.file_url);
   if (!fetched) return null;
@@ -246,7 +248,7 @@ export async function extractKnowledgeDocText(
   }
 
   if (isOcrCandidate(lowerName, text)) {
-    const ocr = await ocrDocument(lowerName, buffer).catch(() => null);
+    const ocr = await ocrDocument(lowerName, buffer, { maxPages: ocrPages }).catch(() => null);
     if (ocr?.text?.trim()) text = ocr.text;
   }
 

@@ -17,12 +17,15 @@ import {
 } from './doeAtelier';
 
 const MARGE = 14;
+const TYPE_COMPOSANTE: Record<string, string> = { fiche: 'Fiche', plan: 'Plan', notice: 'Notice', autre: 'Autre' };
 
 export interface DocumentVise {
   nom: string;
   avis: DoeAvisDocument;
   commentaire?: string | null;
   recu_le?: string | null;
+  /** Composition du fichier (fiches, plans, notices), chacune avec son avis. */
+  composition?: Array<{ type: string; designation: string; reference?: string; pages?: string; avis: DoeAvisDocument; commentaire?: string | null }>;
 }
 
 export interface PieceVisee {
@@ -98,6 +101,14 @@ export function rendreVisaDoe(r: RenduPdf, visa: VisaDoePdf, operation: Operatio
         DOE_AVIS_DOCUMENT_LABELS[d.avis],
         d.commentaire || '',
       ]);
+      for (const c of d.composition ?? []) {
+        const detail = [c.reference, c.pages ? `p. ${c.pages}` : ''].filter(Boolean).join(', ');
+        corps.push([
+          { content: `      ${TYPE_COMPOSANTE[c.type] ?? 'Autre'} : ${c.designation}${detail ? ` (${detail})` : ''}`, styles: { textColor: [107, 114, 128], fontSize: 7 } },
+          DOE_AVIS_DOCUMENT_LABELS[c.avis],
+          c.commentaire || '',
+        ]);
+      }
     }
   }
   r.autoTable(r.pdf, {

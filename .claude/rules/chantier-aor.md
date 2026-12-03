@@ -282,3 +282,15 @@ PDF de plusieurs dizaines de Mo pour rien.
 - **Règle** (`documentIndexable`, `src/lib/doeAtelier.ts`) : dernier visa de l'entreprise favorable ou avec observations, document à l'avis favorable ou avec observations, déposé AVANT ce visa. Un document déposé ensuite attend un nouveau visa.
 - **Synchronisation** (`synchroniserIndexDoe`) : appelée après un visa et après un changement d'avis ; remet en file les documents devenus recevables, retire de l'index (passages supprimés, statut `waiting`) ceux qui ne le sont plus. Au meilleur effort, jamais bloquante.
 - **Scans** : lus par le Tesseract local déjà branché dans `extractKnowledgeDocText` (`AGENT_OCR_MAX_PAGES`, 5 par défaut, 20 au plus ; `AGENT_OCR_LANG`). Nomic n'est pas utilisé.
+
+## Composition d'un document du DOE (fiches, plans, notices)
+
+- Un fichier peut réunir plusieurs pièces. `documents.doe_composition` (jsonb, `supabase/migrate_doe_composition.sql`) porte la liste `{ id, type: fiche|plan|notice|autre, designation, reference, pages, avis, commentaire }` (100 au plus, nettoyée par `normaliserComposition`, `src/lib/doeAtelier.ts`).
+- **Chaque composante a son avis.** L'avis du document (`validation_status`) est DÉDUIT par le serveur (`avisDepuisComposition`) : à analyser tant qu'une pièce l'est, défavorable si toutes le sont, favorable si toutes le sont, sinon avec observations. Couverture, visa et indexation (`documentIndexable`) ne lisent donc toujours qu'un avis par document.
+- `PUT /api/doe/documents/:id` accepte `composition` ; sur un document composé, un `validation_status` direct est refusé (409 `avis_par_composante`). Une composition vidée rend la main à l'avis du document. Colonne absente : 503.
+- **Le visa fige la composition** (`pieces[].documents[].composition`) et le PDF la détaille sous chaque document, avec l'avis de chaque pièce (`src/lib/doePdf.ts`).
+- Écran : bouton « Détailler la composition » sur chaque ligne de document (`DoeEntrepriseModal`) ; les boutons d'avis du document disparaissent tant qu'il est composé.
+
+## Lecture OCR à l'indexation
+
+La limite de 5 pages (20 au plus, `AGENT_OCR_MAX_PAGES`) est celle du chat, où chaque message attend la lecture. L'indexation tourne en tâche de fond (bail de 20 min) : `ragOcrMaxPages()` (`server/knowledge/documentSource.ts`, `RAG_OCR_MAX_PAGES`, 100 par défaut, 300 au plus) la relève, et `ocrDocument` lit les PDF longs par lots de 10 pages (`ocrPdfByBatches`) pour ne jamais garder toutes les images en mémoire.

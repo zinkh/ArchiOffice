@@ -18,7 +18,7 @@ import { aiGenerationLimiter } from '../rateLimit';
 import { isValidEmail } from '../../src/lib/crDiffusion';
 import {
   DOE_PIECE_LABELS, analyserDocument, avisDocument, avisVisaValide, construireMessageVisa, intervalleRelance, maxRelances,
-  numeroVisa, pieceConnue,
+  avisDepuisComposition, normaliserComposition, numeroVisa, pieceConnue,
   type DoeAvisVisa, type DoePieceKey,
 } from '../../src/lib/doeAtelier';
 import type { PieceVisee } from '../../src/lib/doePdf';
@@ -57,6 +57,7 @@ const docPublic = (d: any) => ({
   validation_status: avisDocument(d.validation_status), validation_comments: d.validation_comments ?? null,
   uploaded_at: d.uploaded_at, uploaded_by: d.uploaded_by ?? null, size_bytes: d.size_bytes ?? null,
   file_url: d.file_url, contact_id: d.contact_id ?? null,
+  composition: normaliserComposition(d.doe_composition, () => crypto.randomUUID()),
 });
 
 const visaPublic = (v: any, documents: Map<string, any>) => ({
@@ -314,7 +315,19 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
         if (b.doe_piece !== null && !pieceConnue(b.doe_piece)) return res.status(400).json({ error: 'Pièce inconnue.' });
         maj.doe_piece = b.doe_piece;
       }
-      if (b.validation_status !== undefined) {
+      const compositionActuelle = normaliserComposition((doc as any).doe_composition, () => crypto.randomUUID());
+      if (b.composition !== undefined) {
+        if (!Array.isArray(b.composition)) return res.status(400).json({ error: 'Composition invalide.' });
+        const composition = normaliserComposition(b.composition, () => crypto.randomUUID());
+        maj.doe_composition = composition.length ? composition : null;
+        // L'avis du document se déduit de ses composantes ; sans composante, il reprend la main.
+        const deduit = avisDepuisComposition(composition);
+        if (deduit) maj.validation_status = deduit;
+        else if (b.validation_status === undefined) maj.validation_status = 'pending';
+      } else if (b.validation_status !== undefined && compositionActuelle.length) {
+        return res.status(409).json({ error: "Ce document est composé de plusieurs pièces : donnez l'avis sur chacune.", code: 'avis_par_composante' });
+      }
+      if (b.validation_status !== undefined && !maj.doe_composition) {
         if (!['pending', 'approved', 'commented', 'rejected'].includes(b.validation_status)) return res.status(400).json({ error: 'Avis inconnu.' });
         maj.validation_status = b.validation_status;
       }
@@ -332,7 +345,12 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
 
       const { data, error } = await supabaseAdmin.from('documents').update(maj)
         .eq('id', req.params.id).eq('tenant_id', tenantId).select().single();
-      if (error) throw error;
+      if (error) {
+        if (maj.doe_composition !== undefined && (error.code === '42703' || error.code === 'PGRST204' || /doe_composition/.test(String(error.message)))) {
+          return res.status(503).json({ error: "La composition des documents n'est pas disponible sur cette instance (migration non jouée)." });
+        }
+        throw error;
+      }
       // Un avis changé après un visa change l'indexabilité du document.
       if (maj.validation_status !== undefined || maj.contact_id !== undefined) {
         const cle = String((data as any).contact_id || (data as any).contact_name || '').trim();
@@ -435,6 +453,7 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
             : entreprise.couverture.enAttente.includes(k) ? 'en_attente' as const : 'manquante' as const,
           documents: docs.map(d => ({
             nom: d.name, avis: avisDocument(d.validation_status), commentaire: d.validation_comments, recu_le: d.uploaded_at,
+            composition: normaliserComposition(d.doe_composition, () => crypto.randomUUID()),
           })),
         };
       });
@@ -442,7 +461,10 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
       if (nonClasses.length) {
         pieces.push({
           piece: 'autre', label: 'Documents non classés', requise: false, statut: 'en_attente',
-          documents: nonClasses.map(d => ({ nom: d.name, avis: avisDocument(d.validation_status), commentaire: d.validation_comments, recu_le: d.uploaded_at })),
+          documents: nonClasses.map(d => ({
+            nom: d.name, avis: avisDocument(d.validation_status), commentaire: d.validation_comments, recu_le: d.uploaded_at,
+            composition: normaliserComposition(d.doe_composition, () => crypto.randomUUID()),
+          })),
         });
       }
 

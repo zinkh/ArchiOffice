@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  analyserDocument, archivePrete, avisSuggere, cheminsArchive, classerPiece, construireRelance,
+  analyserDocument, archivePrete, avisDepuisComposition, avisSuggere, cheminsArchive, classerPiece, construireRelance,
   construireSollicitation, couvertureDossier, documentIndexable, expirationLienDoe, nomSur, numeroVisa, piecesRequises,
-  prochaineRelance, relanceDue, statutEntreprise, syntheseOperation,
+  normaliserComposition, prochaineRelance, relanceDue, statutEntreprise, syntheseOperation,
   type DoeDocument, type DoePieceKey,
 } from '../doeAtelier';
 
@@ -193,5 +193,29 @@ describe('indexation après visa', () => {
     expect(documentIndexable({ validation_status: 'pending', uploaded_at: '2026-10-01T10:00:00Z' }, visa)).toBe(false);
     expect(documentIndexable({ validation_status: 'rejected', uploaded_at: '2026-10-01T10:00:00Z' }, visa)).toBe(false);
     expect(documentIndexable({ validation_status: 'approved', uploaded_at: '2026-10-11T10:00:00Z' }, visa)).toBe(false);
+  });
+});
+
+describe("composition d'un document", () => {
+  it('nettoie la saisie : désignation obligatoire, types et avis connus, identifiants uniques', () => {
+    let n = 0;
+    const res = normaliserComposition([
+      { id: 'a', type: 'plan', designation: ' Plan R+1 ', pages: '3-5', avis: 'approved' },
+      { id: 'a', type: 'inconnu', designation: 'Fiche PAC', avis: 'bidon' },
+      { designation: '   ' }, null, 'x',
+    ], () => `id${++n}`);
+    expect(res).toHaveLength(2);
+    expect(res[0]).toMatchObject({ id: 'a', type: 'plan', designation: 'Plan R+1', pages: '3-5', avis: 'approved' });
+    expect(res[1]).toMatchObject({ id: 'id1', type: 'autre', avis: 'pending' });
+    expect(normaliserComposition('nope')).toEqual([]);
+  });
+  it("déduit l'avis du document de ses composantes", () => {
+    const c = (...a: any[]) => a.map(avis => ({ avis }));
+    expect(avisDepuisComposition([])).toBeNull();
+    expect(avisDepuisComposition(c('approved', 'pending'))).toBe('pending');
+    expect(avisDepuisComposition(c('approved', 'approved'))).toBe('approved');
+    expect(avisDepuisComposition(c('rejected', 'rejected'))).toBe('rejected');
+    expect(avisDepuisComposition(c('approved', 'rejected'))).toBe('commented');
+    expect(avisDepuisComposition(c('approved', 'commented'))).toBe('commented');
   });
 });

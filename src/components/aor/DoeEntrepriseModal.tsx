@@ -6,18 +6,18 @@
 //
 // L'analyse automatique SUGGÈRE (pièce reconnue, scan, doublon...) ; l'avis sur
 // un document n'est jamais posé par elle.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   IconCheck, IconEye, IconFileOff, IconFilePlus, IconLink, IconMessageDots, IconRubberStamp, IconScanEye, IconSend,
-  IconTrash, IconX,
+  IconListDetails, IconPlus, IconTrash, IconX,
 } from '@tabler/icons-react';
 import { ModalShell } from '../ui/ModalShell';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
 import { formatOctets } from '../../lib/consultationDepot';
 import {
-  DOE_ANOMALIE_LABELS, DOE_PIECES, piecesRequises, pieceConnue,
-  type DoeAvisDocument, type DoePieceKey, type DoeStatut,
+  DOE_ANOMALIE_LABELS, DOE_COMPOSANTE_TYPES, DOE_PIECES, piecesRequises, pieceConnue,
+  type ComposanteDoe, type DoeAvisDocument, type DoePieceKey, type DoeStatut,
 } from '../../lib/doeAtelier';
 import type { DoeAtelierApi, DoeDocumentVue, DoeEntrepriseVue, ResultatAnalyseDoc } from '../../hooks/useDoeAtelier';
 import { CHAMP_DOE, usePieceLabel } from './DoeDialogs';
@@ -315,13 +315,22 @@ function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer
   analyse?: ResultatAnalyseDoc;
   occupe: boolean;
   onApercu: (document: { name: string; file_url: string }) => void;
-  onModifier: (maj: { doe_piece?: DoePieceKey | null; validation_status?: DoeAvisDocument; validation_comments?: string | null }) => void;
+  onModifier: (maj: { doe_piece?: DoePieceKey | null; validation_status?: DoeAvisDocument; validation_comments?: string | null; composition?: ComposanteDoe[] }) => void;
   onSupprimer: () => void;
 }) {
   const { t } = useTranslation();
   const labelPiece = usePieceLabel();
   const [commentaire, setCommentaire] = useState(doc.validation_comments ?? '');
   const avis = doc.validation_status;
+  const [composition, setComposition] = useState<ComposanteDoe[]>(doc.composition ?? []);
+  const [compositionOuverte, setCompositionOuverte] = useState((doc.composition ?? []).length > 0);
+  useEffect(() => { setComposition(doc.composition ?? []); }, [doc.composition]);
+  const compose = (doc.composition ?? []).length > 0;
+  const enregistrerComposition = (suite: ComposanteDoe[]) => { setComposition(suite); onModifier({ composition: suite }); };
+  const modifierComposante = (id: string, maj: Partial<ComposanteDoe>, enregistrer: boolean) => {
+    const suite = composition.map(c => (c.id === id ? { ...c, ...maj } : c));
+    if (enregistrer) enregistrerComposition(suite); else setComposition(suite);
+  };
   const demandeCommentaire = avis === 'commented' || avis === 'rejected' || commentaire !== '';
 
   const donnerAvis = (a: DoeAvisDocument) => onModifier({ validation_status: a === avis ? 'pending' : a });
@@ -355,15 +364,72 @@ function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer
         </select>
         <span className={cn('px-2 py-1 rounded-full text-[0.6875rem] font-bold uppercase', AVIS_STYLE[avis])}>{t(`doe_avis_doc_${avis}`)}</span>
         <div className="flex items-stretch gap-1 basis-full sm:basis-auto" role="group" aria-label={`${t('doe_avis_group')} : ${doc.name}`}>
-          {bouton('approved', IconCheck, 'doe_avis_doc_approved', AVIS_STYLE.approved + ' border-transparent')}
-          {bouton('commented', IconMessageDots, 'doe_avis_doc_commented', AVIS_STYLE.commented + ' border-transparent')}
-          {bouton('rejected', IconX, 'doe_avis_doc_rejected', AVIS_STYLE.rejected + ' border-transparent')}
+          {!compose && bouton('approved', IconCheck, 'doe_avis_doc_approved', AVIS_STYLE.approved + ' border-transparent')}
+          {!compose && bouton('commented', IconMessageDots, 'doe_avis_doc_commented', AVIS_STYLE.commented + ' border-transparent')}
+          {!compose && bouton('rejected', IconX, 'doe_avis_doc_rejected', AVIS_STYLE.rejected + ' border-transparent')}
+          <button type="button" disabled={occupe} aria-expanded={compositionOuverte} title={t('doe_composition_detail')} aria-label={`${t('doe_composition_detail')} : ${doc.name}`}
+            onClick={() => setCompositionOuverte(o => !o)}
+            className={cn('p-2 rounded-lg border min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 flex items-center justify-center gap-1 text-xs',
+              compose ? 'border-[var(--tblr-primary)] text-[var(--tblr-text)]' : 'border-[var(--tblr-border)] text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)]')}>
+            <IconListDetails size={16} aria-hidden />{compose && <span>{doc.composition.length}</span>}
+          </button>
           <button type="button" disabled={occupe} title={t('projectdetail_doe_delete')} aria-label={t('projectdetail_doe_delete_named', { name: doc.name })}
             onClick={onSupprimer} className="p-2 rounded-lg text-[var(--tblr-muted)] hover:text-red-600 hover:bg-[var(--tblr-surface-2)] min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 flex items-center justify-center">
             <IconTrash size={15} aria-hidden />
           </button>
         </div>
       </div>
+
+      {compositionOuverte && (
+        <div className="rounded-lg border border-[var(--tblr-border)] p-2 space-y-2" role="group" aria-label={`${t('doe_composition_title')} : ${doc.name}`}>
+          <p className="text-xs text-[var(--tblr-muted)]">{t('doe_composition_hint')}</p>
+          <ul className="space-y-2">
+            {composition.map(c => (
+              <li key={c.id} className="space-y-1.5 border-b border-[var(--tblr-border)] pb-2 last:border-b-0 last:pb-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select aria-label={t('doe_composition_title')} className={cn(CHAMP_DOE, '!w-auto', TOUCH_TARGET)} disabled={occupe} value={c.type}
+                    onChange={e => modifierComposante(c.id, { type: e.target.value as ComposanteDoe['type'] }, !!c.designation)}>
+                    {DOE_COMPOSANTE_TYPES.map(k => <option key={k} value={k}>{t(`doe_composition_type_${k}`)}</option>)}
+                  </select>
+                  <input className={cn(CHAMP_DOE, 'flex-1 basis-48 min-w-0', TOUCH_TARGET)} disabled={occupe} placeholder={t('doe_composition_designation')} aria-label={t('doe_composition_designation')}
+                    value={c.designation} onChange={e => modifierComposante(c.id, { designation: e.target.value }, false)}
+                    onBlur={() => { if (c.designation.trim()) enregistrerComposition(composition); }} />
+                  <input className={cn(CHAMP_DOE, 'basis-32 !w-32', TOUCH_TARGET)} disabled={occupe} placeholder={t('doe_composition_reference')} aria-label={t('doe_composition_reference')}
+                    value={c.reference} onChange={e => modifierComposante(c.id, { reference: e.target.value }, false)}
+                    onBlur={() => { if (c.designation.trim()) enregistrerComposition(composition); }} />
+                  <input className={cn(CHAMP_DOE, '!w-24', TOUCH_TARGET)} disabled={occupe} placeholder={t('doe_composition_pages')} aria-label={t('doe_composition_pages')}
+                    value={c.pages} onChange={e => modifierComposante(c.id, { pages: e.target.value }, false)}
+                    onBlur={() => { if (c.designation.trim()) enregistrerComposition(composition); }} />
+                  <div className="flex items-stretch gap-1" role="group" aria-label={`${t('doe_avis_group')} : ${c.designation || t('doe_composition_title')}`}>
+                    {([['approved', IconCheck], ['commented', IconMessageDots], ['rejected', IconX]] as const).map(([a, Icone]) => (
+                      <button key={a} type="button" disabled={occupe || !c.designation.trim()} aria-pressed={c.avis === a} title={t(`doe_avis_doc_${a}`)} aria-label={`${t(`doe_avis_doc_${a}`)} : ${c.designation}`}
+                        onClick={() => modifierComposante(c.id, { avis: c.avis === a ? 'pending' : a }, true)}
+                        className={cn('p-2 rounded-lg border min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 flex items-center justify-center disabled:opacity-50',
+                          c.avis === a ? AVIS_STYLE[a] + ' border-transparent' : 'border-[var(--tblr-border)] text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)]')}>
+                        <Icone size={15} aria-hidden />
+                      </button>
+                    ))}
+                    <button type="button" disabled={occupe} title={t('doe_composition_remove')} aria-label={`${t('doe_composition_remove')} : ${c.designation}`}
+                      onClick={() => enregistrerComposition(composition.filter(x => x.id !== c.id))}
+                      className="p-2 rounded-lg text-[var(--tblr-muted)] hover:text-red-600 hover:bg-[var(--tblr-surface-2)] min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 flex items-center justify-center">
+                      <IconTrash size={15} aria-hidden />
+                    </button>
+                  </div>
+                </div>
+                {(c.avis === 'commented' || c.avis === 'rejected' || !!c.commentaire) && (
+                  <textarea rows={2} className={CHAMP_DOE} disabled={occupe} placeholder={t('doe_comment_placeholder')} aria-label={`${t('projectdetail_visa_observations')} : ${c.designation}`}
+                    value={c.commentaire ?? ''} onChange={e => modifierComposante(c.id, { commentaire: e.target.value }, false)}
+                    onBlur={() => enregistrerComposition(composition)} />
+                )}
+              </li>
+            ))}
+          </ul>
+          <button type="button" disabled={occupe} className="btn btn-sm inline-flex items-center gap-1"
+            onClick={() => setComposition(suite => [...suite, { id: crypto.randomUUID(), type: 'fiche', designation: '', reference: '', pages: '', avis: 'pending', commentaire: null }])}>
+            <IconPlus size={14} aria-hidden />{t('doe_composition_add')}
+          </button>
+        </div>
+      )}
 
       {demandeCommentaire && (
         <textarea rows={2} className={CHAMP_DOE} placeholder={t('doe_comment_placeholder')} aria-label={`${t('projectdetail_visa_observations')} : ${doc.name}`}
