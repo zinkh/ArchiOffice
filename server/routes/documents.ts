@@ -212,12 +212,12 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       await supabaseAdmin.from('document_versions').insert({ id: crypto.randomUUID(), tenant_id: tenantId, document_id: id, version: 1, file_url, storage_backend: stored.storageBackend, uploaded_by, uploaded_at, description, size_bytes: stored.sizeBytes });
       // Partage automatique (si le cabinet l'a demandé pour ce type de document) : en
       // arrière-plan et sans jamais retarder ni faire échouer le dépôt.
-      void enqueueAutoContribution(supabaseAdmin, tenantId, {
+      if (resourceType !== RESOURCE_TYPE_STAGIAIRES) void enqueueAutoContribution(supabaseAdmin, tenantId, {
         id, name, file_url, size_bytes: stored.sizeBytes, mime_type: file.mimetype, doc_type: doc_type || null,
       });
       // Explicit per-upload opt-in. Analyse actual uploaded bytes, not a
       // guessed summary from the file name. A failure must not undo storage.
-      if (String(req.body.analyze_with_agents || '') === 'true' &&
+      if (resourceType !== RESOURCE_TYPE_STAGIAIRES && String(req.body.analyze_with_agents || '') === 'true' &&
           await isAgentMissionEnabled(supabaseAdmin, tenantId)) {
         try {
           const agentId = String(req.body.mission_agent_id || '');

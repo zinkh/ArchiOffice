@@ -188,6 +188,26 @@ export function registerStagiairesRoutes(app: Express, { supabaseAdmin, getTenan
     return { contact };
   }
 
+  // Présence pour le calendrier de l'agence : nom et période seulement, ouverte à tous les membres du
+  // cabinet (savoir qui est présent n'a rien de réservé). Ni naissance, ni école, ni gratification, ni
+  // pièces : ces données restent derrière `guard`. Déclarée avant `/:id`.
+  app.get('/api/stagiaires/presence', async (req: any, res: any) => {
+    try {
+      const tenantId = await tenantOf(req);
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'stagiaires').select('id, prenom, nom, date_debut, date_fin, interrompu, date_interruption').order('date_debut', { ascending: true });
+      if (error) {
+        if (isMissingTable(error)) return res.json([]);
+        throw error;
+      }
+      res.json(((data || []) as any[]).map(r => ({
+        id: r.id,
+        nom: `${r.prenom || ''} ${r.nom}`.trim(),
+        date_debut: r.date_debut,
+        date_fin: r.interrompu && r.date_interruption ? r.date_interruption : r.date_fin,
+      })));
+    } catch (e: any) { fail(res, e, 'Lecture de la présence des stagiaires impossible.'); }
+  });
+
   app.get('/api/stagiaires', guard, async (req: any, res: any) => {
     try {
       const tenantId = await tenantOf(req);

@@ -169,6 +169,19 @@ describe('/api/stagiaires', () => {
     expect((await request(app).delete(`/api/documents/${docId}`).set(authHeader(administratif.token))).status).toBe(200);
   });
 
+  it('donne la présence (nom et période) à tout membre du cabinet, sans rien d\'autre', async () => {
+    const { tenantId, admin, contactId } = seed();
+    const user = makeUser(tenantId, 'user');
+    await request(app).post('/api/stagiaires').set(authHeader(admin.token)).send(stage(contactId, { ecole: 'ENSAN', date_naissance: '2004-01-01', gratification_mensuelle: 600 }));
+    const res = await request(app).get('/api/stagiaires/presence').set(authHeader(user.token));
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(Object.keys(res.body[0]).sort()).toEqual(['date_debut', 'date_fin', 'id', 'nom']);
+    expect(res.body[0].nom).toBe('Léa Martin');
+    const autre = seed();
+    expect((await request(app).get('/api/stagiaires/presence').set(authHeader(autre.admin.token))).body).toEqual([]);
+  });
+
   it('isole les cabinets : lecture, modification et suppression d\'une fiche étrangère donnent 404', async () => {
     const a = seed();
     const b = seed();

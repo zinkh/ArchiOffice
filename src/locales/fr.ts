@@ -3536,6 +3536,8 @@ export default {
       "calendar_filter_all_projects": "Tous les projets",
       "calendar_filter_milestones": "Jalons",
       "calendar_filter_tasks": "Tâches",
+      "calendar_filter_stagiaires": "Stagiaires",
+      "calendar_stagiaire": "Stagiaire en présence",
       "calendar_new_event": "Nouvel évènement",
       "calendar_edit_milestone": "Modifier le jalon",
       "calendar_edit_task": "Modifier la tâche",

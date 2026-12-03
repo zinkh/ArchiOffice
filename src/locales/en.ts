@@ -3386,6 +3386,8 @@ export default {
       "calendar_filter_all_projects": "All projects",
       "calendar_filter_milestones": "Milestones",
       "calendar_filter_tasks": "Tasks",
+      "calendar_filter_stagiaires": "Interns",
+      "calendar_stagiaire": "Intern on site",
       "calendar_new_event": "New event",
       "calendar_edit_milestone": "Edit milestone",
       "calendar_edit_task": "Edit task",

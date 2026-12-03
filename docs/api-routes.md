@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-908 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+909 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -739,11 +739,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/situations/:situationId/etat-acompte-pdf` | [server/routes/marchesEntreprises.ts:404](../server/routes/marchesEntreprises.ts#L404) |
 | DELETE | `/api/sous-traitants/:id` | [server/routes/marcheSousTraitants.ts:81](../server/routes/marcheSousTraitants.ts#L81) |
 | PUT | `/api/sous-traitants/:id` | [server/routes/marcheSousTraitants.ts:64](../server/routes/marcheSousTraitants.ts#L64) |
-| GET | `/api/stagiaires` | [server/routes/stagiaires.ts:191](../server/routes/stagiaires.ts#L191) |
-| POST | `/api/stagiaires` | [server/routes/stagiaires.ts:216](../server/routes/stagiaires.ts#L216) |
-| DELETE | `/api/stagiaires/:id` | [server/routes/stagiaires.ts:274](../server/routes/stagiaires.ts#L274) |
-| GET | `/api/stagiaires/:id` | [server/routes/stagiaires.ts:205](../server/routes/stagiaires.ts#L205) |
-| PUT | `/api/stagiaires/:id` | [server/routes/stagiaires.ts:244](../server/routes/stagiaires.ts#L244) |
+| GET | `/api/stagiaires` | [server/routes/stagiaires.ts:211](../server/routes/stagiaires.ts#L211) |
+| POST | `/api/stagiaires` | [server/routes/stagiaires.ts:236](../server/routes/stagiaires.ts#L236) |
+| DELETE | `/api/stagiaires/:id` | [server/routes/stagiaires.ts:294](../server/routes/stagiaires.ts#L294) |
+| GET | `/api/stagiaires/:id` | [server/routes/stagiaires.ts:225](../server/routes/stagiaires.ts#L225) |
+| PUT | `/api/stagiaires/:id` | [server/routes/stagiaires.ts:264](../server/routes/stagiaires.ts#L264) |
+| GET | `/api/stagiaires/presence` | [server/routes/stagiaires.ts:194](../server/routes/stagiaires.ts#L194) |
 | GET | `/api/storage/external/:ticket` | [server/routes/storageAccess.ts:104](../server/routes/storageAccess.ts#L104) |
 | GET | `/api/storage/local-file` | [server/routes/desktopStorage.ts:75](../server/routes/desktopStorage.ts#L75) |
 | GET | `/api/storage/signed-url` | [server/routes/storageAccess.ts:36](../server/routes/storageAccess.ts#L36) |
