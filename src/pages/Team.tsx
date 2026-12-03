@@ -21,6 +21,7 @@ import { ROLE_RANK } from '../components/team/teamShared';
 
 const Leave = lazy(() => import('./Leave'));
 const TimeTracking = lazy(() => import('./TimeTracking'));
+const Stagiaires = lazy(() => import('../components/team/Stagiaires'));
 
 function sortMembers(list: UserProfile[], sort: TeamSort): UserProfile[] {
   const byName = (a: UserProfile, b: UserProfile) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
@@ -66,6 +67,7 @@ export default function Team() {
   };
 
   const isAdmin = currentUser?.system_role === 'admin';
+  const canSeeStagiaires = isAdmin || currentUser?.system_role === 'manager';
 
   const loadTeam = useCallback(() => {
     setLoading(true);
@@ -244,7 +246,7 @@ export default function Team() {
         onAdd={() => setIsModalOpen(true)}
       />
 
-      <TeamTabs tab={tab} onTab={changeTab} pendingLeave={pendingLeave} />
+      <TeamTabs tab={tab} onTab={changeTab} pendingLeave={pendingLeave} canSeeStagiaires={canSeeStagiaires} />
 
       {tab === 'team' && (
         <>
@@ -268,9 +270,9 @@ export default function Team() {
         </>
       )}
 
-      {tab !== 'team' && (
+      {tab !== 'team' && (tab !== 'stagiaires' || canSeeStagiaires) && (
         <Suspense fallback={<TeamSkeleton />}>
-          {tab === 'leave' ? <Leave embedded /> : <TimeTracking embedded />}
+          {tab === 'leave' ? <Leave embedded /> : tab === 'stagiaires' ? <Stagiaires team={team} /> : <TimeTracking embedded />}
         </Suspense>
       )}
 
