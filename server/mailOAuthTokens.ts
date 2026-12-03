@@ -56,8 +56,20 @@ export async function getGoogleCalendarAccessToken(connection: any): Promise<str
       grant_type: 'refresh_token',
     }).toString(),
   });
-  const data: any = await resp.json();
-  if (!resp.ok || !data.access_token) throw new Error(data.error_description || data.error || 'Échec du rafraîchissement du token Google');
+  const data: any = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.access_token) {
+    // Google répond « invalid_grant » avec le libellé trompeur « Bad Request »
+    // quand le jeton de rafraîchissement est expiré ou révoqué (mot de passe
+    // changé, accès retiré, application OAuth en mode test : 7 jours) : seule
+    // une reconnexion du compte y remédie.
+    if (data.error === 'invalid_grant') {
+      calendarAccessTokenCache.delete(connection.id);
+      const err: any = new Error('La connexion à Google Calendar a expiré ou a été révoquée. Déconnectez le compte puis reconnectez-le.');
+      err.code = 'GOOGLE_REAUTH_REQUIRED';
+      throw err;
+    }
+    throw new Error(data.error_description || data.error || 'Échec du rafraîchissement du token Google');
+  }
   calendarAccessTokenCache.set(connection.id, { token: data.access_token, expiresAt: now + (data.expires_in || 3600) * 1000 });
   return data.access_token;
 }
