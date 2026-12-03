@@ -237,6 +237,25 @@ export function avisSuggere(documents: DoeDocument[], requises: DoePieceKey[]): 
   return 'favorable';
 }
 
+// ── Indexation dans la base de connaissances ─────────────────────────────────
+
+/**
+ * Un document du DOE n'entre dans la base de connaissances (RAG) qu'une fois son dossier visé :
+ * le dernier visa de l'entreprise est favorable (avec ou sans observations), le document a reçu un avis
+ * favorable ou « avec observations », et il a été remis AVANT ce visa (un document déposé ensuite rouvre
+ * l'analyse, donc attend un nouveau visa). La base ne contient ainsi que des pièces contrôlées.
+ */
+export function documentIndexable(
+  doc: { validation_status?: string | null; uploaded_at?: string | null },
+  dernierVisa: { avis: string; issued_at: string } | null | undefined,
+): boolean {
+  if (!dernierVisa || dernierVisa.avis === 'defavorable') return false;
+  const avis = avisDocument(doc.validation_status);
+  if (avis !== 'approved' && avis !== 'commented') return false;
+  if (doc.uploaded_at && new Date(doc.uploaded_at).getTime() > new Date(dernierVisa.issued_at).getTime()) return false;
+  return true;
+}
+
 // ── Relances automatiques ────────────────────────────────────────────────────
 
 export interface ReglagesRelance {

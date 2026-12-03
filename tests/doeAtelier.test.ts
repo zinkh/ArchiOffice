@@ -18,6 +18,7 @@ import {
 } from './testServer';
 import { memoryDrive } from '../server/externalStorage/memoryProvider';
 import { executerRelances } from '../server/doe/relances';
+import { synchroniserIndexDoe } from '../server/doe/ragIndex';
 import { faussePdf } from './fixtures/zipBuilder';
 
 // Les limiteurs du portail sont réglés pour traverser tout le scénario.
@@ -505,5 +506,36 @@ describe('pièce non requise pour une entreprise (dérogation)', () => {
     await dispenser(c, { entreprise_key: c.contactA, piece: 'garanties', dispense: true });
     const portail = await request(app).get(`/api/public/doe/${jeton}`);
     expect(portail.body.pieces.find((p: any) => p.key === 'garanties').requise).toBe(false);
+  });
+});
+
+describe('indexation dans la base de connaissances', () => {
+  const ragDe = (docId: string) => fakeSupabaseAdmin.getTable('rag_documents').find((r: any) => r.document_id === docId);
+
+  it('met en file les documents recevables au visa et retire ceux qui ne le sont plus', async () => {
+    const c = cabinet();
+    await request(app).put(`/api/projects/${c.projectId}/doe/settings`).set(authHeader(c.token)).send({ required_pieces: ['notices'] });
+    const { jeton } = await lien(c, c.contactA);
+    await deposer(jeton, 'Notice entretien.pdf', faussePdf());
+    const [doc] = documentsDoe(c.projectId);
+    // Le déclencheur SQL n'existe pas dans la base de test : la ligne d'index est posée à la main.
+    fakeSupabaseAdmin.seed('rag_documents', [{ id: uid('rag'), tenant_id: c.tenantId, document_id: doc.id, status: 'waiting', attempts: 0 }]);
+    fakeSupabaseAdmin.seed('rag_chunks', []);
+    await request(app).put(`/api/doe/documents/${doc.id}`).set(authHeader(c.token)).send({ validation_status: 'approved' });
+    expect(ragDe(doc.id).status).toBe('waiting');
+    const visa = await request(app).post(`/api/projects/${c.projectId}/doe/visas`).set(authHeader(c.token))
+      .send({ entreprise_key: c.contactA, avis: 'favorable' });
+    expect(visa.status).toBe(201);
+    expect(ragDe(doc.id).status).toBe('queued');
+    // Un avis repassé en rejeté après le visa sort le document de l'index.
+    fakeSupabaseAdmin.getTable('rag_documents').find((r: any) => r.document_id === doc.id).status = 'indexed';
+    await request(app).put(`/api/doe/documents/${doc.id}`).set(authHeader(c.token)).send({ validation_status: 'rejected' });
+    expect(ragDe(doc.id).status).toBe('waiting');
+  });
+
+  it("ne touche pas aux documents d'une autre entreprise", async () => {
+    const c = cabinet();
+    const res = await synchroniserIndexDoe(fakeSupabaseAdmin, c.tenantId, c.projectId, 'inconnue');
+    expect(res).toEqual({ misEnFile: 0, retires: 0 });
   });
 });

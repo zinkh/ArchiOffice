@@ -30,6 +30,7 @@ import { envoyerMailCabinet, nomCabinet } from '../doe/mail';
 import { construireVisaPdf } from '../doe/pdf';
 import { emettreDemande, type ModeDemande } from '../doe/relances';
 import { dossierDoe, enregistrerDocumentDoe, lireFichierStocke } from '../doe/storage';
+import { synchroniserIndexDoe } from '../doe/ragIndex';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -332,6 +333,11 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
       const { data, error } = await supabaseAdmin.from('documents').update(maj)
         .eq('id', req.params.id).eq('tenant_id', tenantId).select().single();
       if (error) throw error;
+      // Un avis changé après un visa change l'indexabilité du document.
+      if (maj.validation_status !== undefined || maj.contact_id !== undefined) {
+        const cle = String((data as any).contact_id || (data as any).contact_name || '').trim();
+        if (cle) await synchroniserIndexDoe(supabaseAdmin, tenantId, (data as any).project_id, cle);
+      }
       res.json(docPublic(data));
     } catch (e: any) {
       console.error('[PUT doe/documents/:id]', e?.message);
@@ -498,6 +504,10 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
         await annulerVisa();
         throw e;
       }
+
+      // Base de connaissances : le dossier est visé, ses documents recevables entrent dans l'index
+      // (un visa défavorable retire au contraire ceux qui y étaient).
+      await synchroniserIndexDoe(supabaseAdmin, tenantId, projet.id, entreprise.key);
 
       // Envoi à l'entreprise, à la demande. Un visa défavorable porte un lien de
       // dépôt pour qu'elle corrige : la demande est renouvelée sans compter une relance.

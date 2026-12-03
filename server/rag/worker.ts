@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { extractDocumentSource, MAX_SOURCE_BYTES } from '../knowledge/documentSource';
+import { indexableDoe } from '../doe/ragIndex';
 import { chunkRagText } from './chunks';
 import { embedTexts, tenantAllowsRemoteEmbeddings, vectorLiteral } from './embeddings';
 
@@ -34,12 +35,17 @@ export async function indexRagDocument(db: any, candidate: any): Promise<boolean
   if (!row) return false;
   try {
     const {data:doc,error} = await db.from('documents')
-      .select('id,name,file_url,mime_type,size_bytes,version')
+      .select('id,name,file_url,mime_type,size_bytes,version,doc_type,project_id,contact_id,contact_name,uploaded_at,validation_status')
       .eq('tenant_id',row.tenant_id).eq('id',row.document_id).maybeSingle();
     if(error) throw error;
     if(!doc || Number(doc.version || 1)!==row.source_version) {
       // A concurrent edit has already queued the new version, or deleted it.
       return false;
+    }
+    // Un DOE n'est lu qu'une fois son dossier visé : jusque-là il attend, sans extraction ni embedding.
+    if (!(await indexableDoe(db,row.tenant_id,doc))) {
+      await db.from('rag_chunks').delete().eq('rag_document_id',row.id).eq('tenant_id',row.tenant_id);
+      return await transition(db,row,{ status:'waiting', last_error:null });
     }
     if (!doc.file_url || Number(doc.size_bytes || 0)>MAX_SOURCE_BYTES) {
       throw new Error('Document absent ou supérieur à 15 Mo.');

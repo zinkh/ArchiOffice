@@ -275,3 +275,10 @@ PDF de plusieurs dizaines de Mo pour rien.
 - **Une seule barre, pas de doublon** (`AorLayout.tsx`) : Réserves, DOE, Réception, Plans. Sous 1024 px c'est un jeu d'onglets (un seul bloc affiché, le dernier consulté mémorisé sous `aor:tab`) ; au bureau tous les blocs restent affichés et la barre mène au bloc voulu. Les anciens titres repliables par bloc (`aor:section:<id>`) n'existent plus.
 - **Échelle de texte des cartes** : titre de carte 16 px (`text-base`), contrôles et texte courant 14 px (`text-sm`, comme `.btn` et les champs), informations secondaires 12 px (`text-xs`), pastilles et étiquettes en capitales 11 px (`text-[0.6875rem]`, jamais en dessous). Un contrôle n'est pas une information secondaire : bouton, champ, sélecteur et filtre restent à 14 px, cibles de 44 px au doigt (`pointer-coarse:min-h-11`).
 - **Les fenêtres (`ModalShell`) sont montées à la racine de la page** (portail) : un parent transformé ou filtré devient le repère d'un élément `fixed` et la fenêtre prenait sa taille au lieu de celle de l'écran.
+
+## Indexation des DOE dans la base de connaissances (RAG)
+
+- **Après le visa seulement.** Le déclencheur SQL met tout document en file ; pour un DOE, l'indexeur (`server/rag/worker.ts`) vérifie `indexableDoe` (`server/doe/ragIndex.ts`) et, si le dossier n'est pas visé, passe la ligne `rag_documents` à `waiting` (statut ajouté par `supabase/migrate_doe_rag_waiting.sql`) sans extraction ni embedding.
+- **Règle** (`documentIndexable`, `src/lib/doeAtelier.ts`) : dernier visa de l'entreprise favorable ou avec observations, document à l'avis favorable ou avec observations, déposé AVANT ce visa. Un document déposé ensuite attend un nouveau visa.
+- **Synchronisation** (`synchroniserIndexDoe`) : appelée après un visa et après un changement d'avis ; remet en file les documents devenus recevables, retire de l'index (passages supprimés, statut `waiting`) ceux qui ne le sont plus. Au meilleur effort, jamais bloquante.
+- **Scans** : lus par le Tesseract local déjà branché dans `extractKnowledgeDocText` (`AGENT_OCR_MAX_PAGES`, 5 par défaut, 20 au plus ; `AGENT_OCR_LANG`). Nomic n'est pas utilisé.

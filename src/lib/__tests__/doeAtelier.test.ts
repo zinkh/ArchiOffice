@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyserDocument, archivePrete, avisSuggere, cheminsArchive, classerPiece, construireRelance,
-  construireSollicitation, couvertureDossier, expirationLienDoe, nomSur, numeroVisa, piecesRequises,
+  construireSollicitation, couvertureDossier, documentIndexable, expirationLienDoe, nomSur, numeroVisa, piecesRequises,
   prochaineRelance, relanceDue, statutEntreprise, syntheseOperation,
   type DoeDocument, type DoePieceKey,
 } from '../doeAtelier';
@@ -178,5 +178,20 @@ describe('messages', () => {
     expect(m.subject).toContain('relance 2');
     expect(m.html).toContain('Garanties');
     expect(m.html).not.toContain('Notices de fonctionnement');
+  });
+});
+
+describe('indexation après visa', () => {
+  const visa = { avis: 'favorable', issued_at: '2026-10-10T10:00:00Z' };
+  it('exige un visa non défavorable', () => {
+    expect(documentIndexable({ validation_status: 'approved', uploaded_at: '2026-10-01T10:00:00Z' }, null)).toBe(false);
+    expect(documentIndexable({ validation_status: 'approved', uploaded_at: '2026-10-01T10:00:00Z' }, { ...visa, avis: 'defavorable' })).toBe(false);
+    expect(documentIndexable({ validation_status: 'approved', uploaded_at: '2026-10-01T10:00:00Z' }, visa)).toBe(true);
+    expect(documentIndexable({ validation_status: 'commented', uploaded_at: '2026-10-01T10:00:00Z' }, { ...visa, avis: 'avec_observations' })).toBe(true);
+  });
+  it('refuse un document non validé ou déposé après le visa', () => {
+    expect(documentIndexable({ validation_status: 'pending', uploaded_at: '2026-10-01T10:00:00Z' }, visa)).toBe(false);
+    expect(documentIndexable({ validation_status: 'rejected', uploaded_at: '2026-10-01T10:00:00Z' }, visa)).toBe(false);
+    expect(documentIndexable({ validation_status: 'approved', uploaded_at: '2026-10-11T10:00:00Z' }, visa)).toBe(false);
   });
 });
