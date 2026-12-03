@@ -8,6 +8,7 @@ import { streamTenantExport } from '../tenantExport';
 import { createTenantBackupInBackground } from '../tenantBackup';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { buildMailInboxAlias, isMailInboxConfigured, normalizeMailInboxDomain } from '../agentMailInbox';
+import { normaliserTheme } from '../../src/lib/documentTheme';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -62,6 +63,7 @@ const toSnake: Record<string, string> = {
   mailInboxDomain: 'mail_inbox_domain',
   crMailSubjectTemplate: 'cr_mail_subject_template',
   crMailBodyTemplate: 'cr_mail_body_template',
+  documentTheme: 'document_theme',
 };
 const toCamel: Record<string, string> = Object.fromEntries(Object.entries(toSnake).map(([k, v]) => [v, k]));
 
@@ -133,6 +135,7 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
         'google_contacts_sync_categories', 'carddav_sync_categories',
         'mail_triage_agent_id', 'mail_inbox_domain',
         'cr_mail_subject_template', 'cr_mail_body_template',
+        'document_theme',
       ]);
       const numericCols = new Set(['maf_taux_contrat_permil', 'maf_declaration_year', 'default_leave_days_conges_payes', 'default_leave_days_rtt', 'num_affaire_digits', 'invoice_payment_terms_days', 'archive_retention_years']);
       const filteredData: any = Object.fromEntries(
@@ -147,6 +150,14 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
       );
 
       if (Object.keys(filteredData).length === 0) { res.json({ success: true }); return; }
+
+      // Thème des documents générés : jamais enregistré tel que reçu. Les champs
+      // invalides retombent sur le défaut et les valeurs sont bornées (couleur
+      // « #RRGGBB », police et style en vocabulaire fermé, pied de page sans
+      // caractère de contrôle). Un thème vide ou null rétablit la charte sobre.
+      if ('document_theme' in filteredData) {
+        filteredData.document_theme = filteredData.document_theme == null ? null : normaliserTheme(filteredData.document_theme);
+      }
 
       // Domaine de l'alias de courrier entrant : saisi par le cabinet, donc
       // normalisé et validé avant d'être affiché comme adresse de réception.
