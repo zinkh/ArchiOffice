@@ -110,7 +110,7 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
         archive_prete: dossier.archive_prete,
         entreprises: dossier.entreprises.map(e => ({
           key: e.key, nom: e.nom, contact_id: e.contact_id, email: e.email, lots: e.lots,
-          request: demandePublique(e.request), statut: e.statut, couverture: e.couverture,
+          request: demandePublique(e.request), requises: e.requises, dispenses: e.dispenses, statut: e.statut, couverture: e.couverture,
           avis_suggere: e.avis_suggere, prochaine_relance: e.prochaine_relance,
           documents: e.documents.map(docPublic),
           visa: e.visa ? visaPublic(e.visa, documentsVisas) : null,
@@ -167,6 +167,45 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
     } catch (e: any) {
       console.error('[PUT doe/settings]', e?.message);
       res.status(500).json({ error: "Les réglages n'ont pas pu être enregistrés." });
+    }
+  });
+
+  // ── Dérogation : pièce non requise pour une entreprise ─────────────────────
+  // `dispense: true` déclare la pièce non requise pour cette seule entreprise (les
+  // réglages de l'opération et les autres entreprises ne changent pas) ; `false`
+  // rétablit l'exigence. Le statut se recalcule à la lecture suivante.
+  app.put('/api/projects/:projectId/doe/dispenses', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const projet = await operation(req, res, tenantId);
+      if (!projet) return;
+      const b = req.body || {};
+      if (!pieceConnue(b.piece)) return res.status(400).json({ error: 'Pièce inconnue.' });
+      if (typeof b.dispense !== 'boolean') return res.status(400).json({ error: 'Indiquez si la pièce est non requise.' });
+      const dossier = await chargerDossier(supabaseAdmin, tenantId, projet.id);
+      if (!exigerDisponible(dossier, res)) return;
+      const entreprise = trouverEntreprise(dossier, b.entreprise_key);
+      if (!entreprise) return res.status(404).json({ error: 'Entreprise introuvable pour cette opération.' });
+
+      const retirer = await supabaseAdmin.from('doe_piece_dispenses').delete()
+        .eq('tenant_id', tenantId).eq('project_id', projet.id)
+        .eq('entreprise_key', entreprise.key).eq('piece', b.piece);
+      if (retirer.error) {
+        if (tableAbsente(retirer.error)) return res.status(503).json({ error: MIGRATION_ABSENTE, code: 'doe_indisponible' });
+        throw retirer.error;
+      }
+      if (b.dispense) {
+        const motif = typeof b.motif === 'string' && b.motif.trim() ? b.motif.trim().slice(0, MAX_COMMENTAIRE) : null;
+        const { error } = await supabaseAdmin.from('doe_piece_dispenses').insert({
+          id: crypto.randomUUID(), tenant_id: tenantId, project_id: projet.id,
+          entreprise_key: entreprise.key, piece: b.piece, motif, created_by: req.user.id,
+        });
+        if (error) throw error;
+      }
+      res.json({ ok: true, piece: b.piece, dispense: b.dispense });
+    } catch (e: any) {
+      console.error('[PUT doe/dispenses]', e?.message);
+      res.status(500).json({ error: "La dérogation n'a pas pu être enregistrée." });
     }
   });
 
@@ -382,10 +421,10 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
       const maintenant = new Date();
 
       // Photographie du dossier au moment du visa.
-      const pieces: PieceVisee[] = piecesConcernees(entreprise, dossier.requises).map(k => {
+      const pieces: PieceVisee[] = piecesConcernees(entreprise, entreprise.requises).map(k => {
         const docs = entreprise.documents.filter(d => d.doe_piece === k);
         return {
-          piece: k, label: DOE_PIECE_LABELS[k], requise: dossier.requises.includes(k),
+          piece: k, label: DOE_PIECE_LABELS[k], requise: entreprise.requises.includes(k),
           statut: entreprise.couverture.validees.includes(k) ? 'validee' as const
             : entreprise.couverture.enAttente.includes(k) ? 'en_attente' as const : 'manquante' as const,
           documents: docs.map(d => ({

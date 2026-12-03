@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-909 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+910 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -199,7 +199,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PATCH | `/api/documents/:id/statut` | [server/routes/documents.ts:476](../server/routes/documents.ts#L476) |
 | GET | `/api/documents/:id/versions` | [server/routes/documents.ts:465](../server/routes/documents.ts#L465) |
 | POST | `/api/documents/link` | [server/routes/documents.ts:254](../server/routes/documents.ts#L254) |
-| PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:264](../server/routes/doeAtelier.ts#L264) |
+| PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:303](../server/routes/doeAtelier.ts#L303) |
 | POST | `/api/dpgf` | [server/routes/dpgf.ts:451](../server/routes/dpgf.ts#L451) |
 | DELETE | `/api/dpgf/:id` | [server/routes/dpgf.ts:490](../server/routes/dpgf.ts#L490) |
 | PUT | `/api/dpgf/:id` | [server/routes/dpgf.ts:474](../server/routes/dpgf.ts#L474) |
@@ -245,13 +245,13 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gmail/send` | [server/routes/gmailSync.ts:398](../server/routes/gmailSync.ts#L398) |
 | GET | `/api/google-calendar/auth` | [server/routes/googleCalendarSync.ts:109](../server/routes/googleCalendarSync.ts#L109) |
 | GET | `/api/google-calendar/callback` | [server/routes/googleCalendarSync.ts:132](../server/routes/googleCalendarSync.ts#L132) |
-| DELETE | `/api/google-calendar/disconnect` | [server/routes/googleCalendarSync.ts:223](../server/routes/googleCalendarSync.ts#L223) |
-| GET | `/api/google-calendar/events` | [server/routes/googleCalendarSync.ts:245](../server/routes/googleCalendarSync.ts#L245) |
-| POST | `/api/google-calendar/events` | [server/routes/googleCalendarSync.ts:313](../server/routes/googleCalendarSync.ts#L313) |
-| DELETE | `/api/google-calendar/events/:id` | [server/routes/googleCalendarSync.ts:364](../server/routes/googleCalendarSync.ts#L364) |
-| PATCH | `/api/google-calendar/events/:id` | [server/routes/googleCalendarSync.ts:355](../server/routes/googleCalendarSync.ts#L355) |
+| DELETE | `/api/google-calendar/disconnect` | [server/routes/googleCalendarSync.ts:225](../server/routes/googleCalendarSync.ts#L225) |
+| GET | `/api/google-calendar/events` | [server/routes/googleCalendarSync.ts:247](../server/routes/googleCalendarSync.ts#L247) |
+| POST | `/api/google-calendar/events` | [server/routes/googleCalendarSync.ts:315](../server/routes/googleCalendarSync.ts#L315) |
+| DELETE | `/api/google-calendar/events/:id` | [server/routes/googleCalendarSync.ts:366](../server/routes/googleCalendarSync.ts#L366) |
+| PATCH | `/api/google-calendar/events/:id` | [server/routes/googleCalendarSync.ts:357](../server/routes/googleCalendarSync.ts#L357) |
 | GET | `/api/google-calendar/status` | [server/routes/googleCalendarSync.ts:92](../server/routes/googleCalendarSync.ts#L92) |
-| POST | `/api/google-calendar/sync` | [server/routes/googleCalendarSync.ts:377](../server/routes/googleCalendarSync.ts#L377) |
+| POST | `/api/google-calendar/sync` | [server/routes/googleCalendarSync.ts:379](../server/routes/googleCalendarSync.ts#L379) |
 | GET | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:19](../server/routes/gpaReserves.ts#L19) |
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
@@ -555,14 +555,15 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/projects/:projectId/devis-travaux-modificatifs` | [server/routes/travauxModificatifs.ts:255](../server/routes/travauxModificatifs.ts#L255) |
 | POST | `/api/projects/:projectId/devis-travaux-modificatifs` | [server/routes/travauxModificatifs.ts:308](../server/routes/travauxModificatifs.ts#L308) |
 | GET | `/api/projects/:projectId/doe` | [server/routes/doeAtelier.ts:89](../server/routes/doeAtelier.ts#L89) |
-| POST | `/api/projects/:projectId/doe/analyser` | [server/routes/doeAtelier.ts:335](../server/routes/doeAtelier.ts#L335) |
-| POST | `/api/projects/:projectId/doe/archive` | [server/routes/doeAtelier.ts:505](../server/routes/doeAtelier.ts#L505) |
-| POST | `/api/projects/:projectId/doe/documents` | [server/routes/doeAtelier.ts:237](../server/routes/doeAtelier.ts#L237) |
-| POST | `/api/projects/:projectId/doe/requests` | [server/routes/doeAtelier.ts:174](../server/routes/doeAtelier.ts#L174) |
-| DELETE | `/api/projects/:projectId/doe/requests/:id` | [server/routes/doeAtelier.ts:221](../server/routes/doeAtelier.ts#L221) |
-| POST | `/api/projects/:projectId/doe/requests/tout-solliciter` | [server/routes/doeAtelier.ts:197](../server/routes/doeAtelier.ts#L197) |
+| POST | `/api/projects/:projectId/doe/analyser` | [server/routes/doeAtelier.ts:374](../server/routes/doeAtelier.ts#L374) |
+| POST | `/api/projects/:projectId/doe/archive` | [server/routes/doeAtelier.ts:544](../server/routes/doeAtelier.ts#L544) |
+| PUT | `/api/projects/:projectId/doe/dispenses` | [server/routes/doeAtelier.ts:177](../server/routes/doeAtelier.ts#L177) |
+| POST | `/api/projects/:projectId/doe/documents` | [server/routes/doeAtelier.ts:276](../server/routes/doeAtelier.ts#L276) |
+| POST | `/api/projects/:projectId/doe/requests` | [server/routes/doeAtelier.ts:213](../server/routes/doeAtelier.ts#L213) |
+| DELETE | `/api/projects/:projectId/doe/requests/:id` | [server/routes/doeAtelier.ts:260](../server/routes/doeAtelier.ts#L260) |
+| POST | `/api/projects/:projectId/doe/requests/tout-solliciter` | [server/routes/doeAtelier.ts:236](../server/routes/doeAtelier.ts#L236) |
 | PUT | `/api/projects/:projectId/doe/settings` | [server/routes/doeAtelier.ts:132](../server/routes/doeAtelier.ts#L132) |
-| POST | `/api/projects/:projectId/doe/visas` | [server/routes/doeAtelier.ts:352](../server/routes/doeAtelier.ts#L352) |
+| POST | `/api/projects/:projectId/doe/visas` | [server/routes/doeAtelier.ts:391](../server/routes/doeAtelier.ts#L391) |
 | GET | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:77](../server/routes/dpgf.ts#L77) |
 | POST | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:97](../server/routes/dpgf.ts#L97) |
 | POST | `/api/projects/:projectId/dpgf/lignes` | [server/routes/dpgf.ts:153](../server/routes/dpgf.ts#L153) |
