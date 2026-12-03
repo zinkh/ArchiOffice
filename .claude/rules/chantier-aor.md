@@ -294,3 +294,12 @@ PDF de plusieurs dizaines de Mo pour rien.
 ## Lecture OCR à l'indexation
 
 La limite de 5 pages (20 au plus, `AGENT_OCR_MAX_PAGES`) est celle du chat, où chaque message attend la lecture. L'indexation tourne en tâche de fond (bail de 20 min) : `ragOcrMaxPages()` (`server/knowledge/documentSource.ts`, `RAG_OCR_MAX_PAGES`, 100 par défaut, 300 au plus) la relève, et `ocrDocument` lit les PDF longs par lots de 10 pages (`ocrPdfByBatches`) pour ne jamais garder toutes les images en mémoire.
+
+## Propositions de l'IA sur les DOE : composition et ouvrages exécutés
+
+Deux propositions relues par une personne, jamais enregistrées d'office (`server/routes/doeIA.ts`, `server/doe/lectureIA.ts`, logique pure `src/lib/doeOuvrages.ts`). Le modèle est celui du cabinet (`getTenantAiConfig`), réserve, appel et règlement des crédits comme le CCTP, type d'usage `doe_ai`. La lecture des pages prend la couche texte du PDF (`pagesPdf`), sinon le Tesseract local (jamais Nomic).
+
+- **Composition** : `POST /api/doe/documents/:id/composition/proposer` rend des pièces (type, désignation, référence, pages) toutes « à analyser ». L'écran les affiche avec « Enregistrer la proposition » / « Annuler » ; seul l'enregistrement écrit `doe_composition`.
+- **Ouvrages exécutés** (`supabase/migrate_doe_ouvrages.sql`, table `doe_ouvrages`, statut `propose` / `valide` / `rejete`) : `POST .../doe/ouvrages/extraire` n'accepte qu'un document de dossier VISÉ (`indexableDoe`, sinon 409 `dossier_non_vise`) et remplace les propositions non traitées du même document (80 au plus, rien n'est inventé : unité, quantité, marque, garantie restent vides si absentes). Relecture : `GET .../doe/ouvrages` (avec les articles proches de la bibliothèque, `rapprocherArticles`), `PUT /api/doe/ouvrages/:id`, `POST .../valider` (`seul`, `lier` à un article du cabinet, `creer` un article `articles_type` d'origine `import`, source `doe:<affaire>`, prix 0) et `POST .../rejeter`.
+- **Rien n'entre dans la bibliothèque sans validation.** Panneau « Ouvrages exécutés à intégrer à la base » (`DoeOuvragesPanel`) dans l'atelier ; bouton d'extraction sur chaque document à l'avis favorable.
+- Tests : `tests/doeIA.test.ts`, `src/lib/__tests__/doeOuvrages.test.ts`.

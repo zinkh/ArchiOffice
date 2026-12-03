@@ -126,6 +126,7 @@ import { registerVisaRoutes } from "./server/routes/visas";
 import { registerVisaSuiviRoutes } from "./server/routes/visaSuivi";
 import { registerReceptionRoutes } from "./server/routes/receptions";
 import { registerDoeAtelierRoutes } from "./server/routes/doeAtelier";
+import { registerDoeIARoutes } from "./server/routes/doeIA";
 import { registerDoeAtelierPublicRoutes } from "./server/routes/doeAtelierPublic";
 import { startDoeReminders } from "./server/doe/relances";
 import { startProposalCallbacks } from "./server/proposalCallbacks";
@@ -633,7 +634,7 @@ export async function createApp() {
   async function settleAiCredit(params: {
     tenantId: string; userId: string;
     agentId: string | null; conversationId: string | null;
-    endpointType: 'agent' | 'suggest_articles' | 'transcription' | 'speech' | 'tender_ai' | 'cctp_generation' | 'proposal_ai' | 'planning_generation';
+    endpointType: 'agent' | 'suggest_articles' | 'transcription' | 'speech' | 'tender_ai' | 'cctp_generation' | 'proposal_ai' | 'planning_generation' | 'doe_ai';
     provider: string; model: string;
     reservedCents: number;
     inputTokens: number; outputTokens: number;
@@ -1275,6 +1276,7 @@ export async function createApp() {
   registerVisaSuiviRoutes(app, { supabaseAdmin, getTenantId });
   registerReceptionRoutes(app, { supabaseAdmin, getTenantId });
   registerDoeAtelierRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
+  registerDoeIARoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerDoeAtelierPublicRoutes(app, { supabaseAdmin, checkQuota, storeBusinessFile, removeBusinessFile });
   registerReserveRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, deleteFromStorage });
   registerGpaReserveRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, deleteFromStorage });

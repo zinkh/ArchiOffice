@@ -17,6 +17,8 @@ import { Card, CardHeader } from '../ui/Card';
 import { Toast } from '../ui/Toast';
 import { useToastWithUndo } from '../../hooks/useToastWithUndo';
 import { useDoeAtelier } from '../../hooks/useDoeAtelier';
+import { useDoeOuvrages } from '../../hooks/useDoeOuvrages';
+import { DoeOuvragesPanel } from './DoeOuvragesPanel';
 import { openSignedUrl } from '../../lib/signedStorageUrl';
 import { DoeApercuVolet, type DocumentApercu } from './DoeApercuVolet';
 import { formatOctets } from '../../lib/consultationDepot';
@@ -31,6 +33,7 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
   const { t } = useTranslation();
   const labelPiece = usePieceLabel();
   const api = useDoeAtelier(projectId);
+  const ouvrages = useDoeOuvrages(projectId);
   const { etat, chargement, erreur } = api;
   // Nombre de dossiers qui attendent le cabinet, repris dans la barre de l'onglet AOR.
   const aTraiter = etat?.disponible ? etat.synthese.aSolliciter + etat.synthese.aAnalyser + etat.synthese.aCorriger : null;
@@ -191,6 +194,8 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
             </div>
           )}
 
+          <DoeOuvragesPanel api={ouvrages} notify={notify} />
+
           {/* Rappel des pièces attendues */}
           <p className="px-4 sm:px-6 py-3 text-xs border-t border-[var(--tblr-border)] text-[var(--tblr-muted)]">
             {t('doe_required_recap', { pieces: etat.requises.map(labelPiece).join(', ') })}
@@ -204,7 +209,7 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
             onClose={() => setReglages(false)} onSave={r => api.enregistrerReglages(r)} />
         )}
         {entrepriseOuverte && !entrepriseVisa && (
-          <DoeEntrepriseModal key="doe-entreprise" entreprise={entrepriseOuverte} api={api} notify={notify} onApercu={setApercu}
+          <DoeEntrepriseModal key="doe-entreprise" entreprise={entrepriseOuverte} api={api} ouvrages={ouvrages} notify={notify} onApercu={setApercu}
             onClose={() => setOuvert(null)} onVisa={() => setVisaPour(entrepriseOuverte.key)} />
         )}
         {entrepriseVisa && (

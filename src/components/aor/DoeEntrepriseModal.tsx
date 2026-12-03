@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   IconCheck, IconEye, IconFileOff, IconFilePlus, IconLink, IconMessageDots, IconRubberStamp, IconScanEye, IconSend,
-  IconListDetails, IconPlus, IconTrash, IconX,
+  IconDatabaseImport, IconListDetails, IconPlus, IconTrash, IconWand, IconX,
 } from '@tabler/icons-react';
 import { ModalShell } from '../ui/ModalShell';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
@@ -19,6 +19,7 @@ import {
   DOE_ANOMALIE_LABELS, DOE_COMPOSANTE_TYPES, DOE_PIECES, piecesRequises, pieceConnue,
   type ComposanteDoe, type DoeAvisDocument, type DoePieceKey, type DoeStatut,
 } from '../../lib/doeAtelier';
+import { proposerComposition, type DoeOuvragesApi } from '../../hooks/useDoeOuvrages';
 import type { DoeAtelierApi, DoeDocumentVue, DoeEntrepriseVue, ResultatAnalyseDoc } from '../../hooks/useDoeAtelier';
 import { CHAMP_DOE, usePieceLabel } from './DoeDialogs';
 import { TOUCH_TARGET } from '../chantier/fields';
@@ -55,6 +56,7 @@ const dateFr = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(
 interface Props {
   entreprise: DoeEntrepriseVue;
   api: DoeAtelierApi;
+  ouvrages: DoeOuvragesApi;
   onClose: () => void;
   onVisa: () => void;
   /** Ouvre un document dans le volet d'aperçu à droite. */
@@ -62,7 +64,7 @@ interface Props {
   notify: (message: string, type?: 'success' | 'error') => void;
 }
 
-export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, onApercu, notify }: Props) {
+export function DoeEntrepriseModal({ entreprise, api, ouvrages, onClose, onVisa, onApercu, notify }: Props) {
   const { t } = useTranslation();
   const labelPiece = usePieceLabel();
   const { confirm, dialog } = useConfirmDialog();
@@ -268,9 +270,16 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, onApercu,
             {entreprise.documents.map(d => (
               <LigneDocument
                 key={`${d.id}-${d.validation_status}-${d.doe_piece}-${d.validation_comments ?? ''}`}
-                doc={d} onApercu={onApercu} analyse={analyses.get(d.id)} occupe={occupe === `doc-${d.id}` || occupe === `del-${d.id}`}
+                doc={d} onApercu={onApercu} analyse={analyses.get(d.id)} occupe={occupe === `doc-${d.id}` || occupe === `del-${d.id}` || occupe === `ext-${d.id}`}
                 onModifier={(maj) => agir(`doc-${d.id}`, () => api.modifierDocument(d.id, maj))}
                 onSupprimer={() => supprimer(d)}
+                onExtraire={async () => {
+                  setOccupe(`ext-${d.id}`);
+                  try {
+                    const r = await ouvrages.extraire(d.id);
+                    notify(t('doe_ouvrages_extracted', { count: r.propose }));
+                  } catch (e: any) { notify(e?.message || t('doe_error_generic'), 'error'); } finally { setOccupe(null); }
+                }}
               />
             ))}
           </ul>
@@ -310,13 +319,14 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, onApercu,
 
 // ── Un document reçu ─────────────────────────────────────────────────────────
 
-function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer }: {
+function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer, onExtraire }: {
   doc: DoeDocumentVue;
   analyse?: ResultatAnalyseDoc;
   occupe: boolean;
   onApercu: (document: { name: string; file_url: string }) => void;
   onModifier: (maj: { doe_piece?: DoePieceKey | null; validation_status?: DoeAvisDocument; validation_comments?: string | null; composition?: ComposanteDoe[] }) => void;
   onSupprimer: () => void;
+  onExtraire: () => void;
 }) {
   const { t } = useTranslation();
   const labelPiece = usePieceLabel();
@@ -325,6 +335,16 @@ function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer
   const [composition, setComposition] = useState<ComposanteDoe[]>(doc.composition ?? []);
   const [compositionOuverte, setCompositionOuverte] = useState((doc.composition ?? []).length > 0);
   useEffect(() => { setComposition(doc.composition ?? []); }, [doc.composition]);
+  const [proposition, setProposition] = useState(false);
+  const [proposant, setProposant] = useState(false);
+  const [erreurProposition, setErreurProposition] = useState<string | null>(null);
+  const proposer = async () => {
+    setProposant(true); setErreurProposition(null);
+    try {
+      const r = await proposerComposition(doc.id);
+      setComposition(r.composition); setCompositionOuverte(true); setProposition(r.composition.length > 0);
+    } catch (e: any) { setErreurProposition(e?.message || t('doe_error_generic')); } finally { setProposant(false); }
+  };
   const compose = (doc.composition ?? []).length > 0;
   const enregistrerComposition = (suite: ComposanteDoe[]) => { setComposition(suite); onModifier({ composition: suite }); };
   const modifierComposante = (id: string, maj: Partial<ComposanteDoe>, enregistrer: boolean) => {
@@ -373,6 +393,12 @@ function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer
               compose ? 'border-[var(--tblr-primary)] text-[var(--tblr-text)]' : 'border-[var(--tblr-border)] text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)]')}>
             <IconListDetails size={16} aria-hidden />{compose && <span>{doc.composition.length}</span>}
           </button>
+          {(avis === 'approved' || avis === 'commented') && (
+            <button type="button" disabled={occupe} title={t('doe_ouvrages_extract')} aria-label={`${t('doe_ouvrages_extract')} : ${doc.name}`} onClick={onExtraire}
+              className="p-2 rounded-lg border border-[var(--tblr-border)] text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)] min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 flex items-center justify-center">
+              <IconDatabaseImport size={16} aria-hidden />
+            </button>
+          )}
           <button type="button" disabled={occupe} title={t('projectdetail_doe_delete')} aria-label={t('projectdetail_doe_delete_named', { name: doc.name })}
             onClick={onSupprimer} className="p-2 rounded-lg text-[var(--tblr-muted)] hover:text-red-600 hover:bg-[var(--tblr-surface-2)] min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 flex items-center justify-center">
             <IconTrash size={15} aria-hidden />
@@ -383,6 +409,14 @@ function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer
       {compositionOuverte && (
         <div className="rounded-lg border border-[var(--tblr-border)] p-2 space-y-2" role="group" aria-label={`${t('doe_composition_title')} : ${doc.name}`}>
           <p className="text-xs text-[var(--tblr-muted)]">{t('doe_composition_hint')}</p>
+          {proposition && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 bg-[var(--tblr-surface-2)] text-xs" role="status">
+              <span className="flex-1 basis-56">{t('doe_composition_proposed')}</span>
+              <button type="button" className="btn btn-sm" disabled={occupe} onClick={() => { setProposition(false); enregistrerComposition(composition); }}>{t('doe_composition_proposal_save')}</button>
+              <button type="button" className="btn btn-sm" disabled={occupe} onClick={() => { setProposition(false); setComposition(doc.composition ?? []); }}>{t('doe_composition_proposal_cancel')}</button>
+            </div>
+          )}
+          {erreurProposition && <p className="text-xs text-red-600" role="alert">{erreurProposition}</p>}
           <ul className="space-y-2">
             {composition.map(c => (
               <li key={c.id} className="space-y-1.5 border-b border-[var(--tblr-border)] pb-2 last:border-b-0 last:pb-0">
@@ -427,6 +461,9 @@ function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer
           <button type="button" disabled={occupe} className="btn btn-sm inline-flex items-center gap-1"
             onClick={() => setComposition(suite => [...suite, { id: crypto.randomUUID(), type: 'fiche', designation: '', reference: '', pages: '', avis: 'pending', commentaire: null }])}>
             <IconPlus size={14} aria-hidden />{t('doe_composition_add')}
+          </button>
+          <button type="button" disabled={occupe || proposant} className="btn btn-sm inline-flex items-center gap-1 ml-2" onClick={() => void proposer()}>
+            <IconWand size={14} aria-hidden />{proposant ? t('doe_analyzing') : t('doe_composition_propose')}
           </button>
         </div>
       )}
