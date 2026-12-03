@@ -85,9 +85,15 @@ CREATE INDEX IF NOT EXISTS idx_stagiaires_tenant_debut   ON stagiaires(tenant_id
 CREATE INDEX IF NOT EXISTS idx_stagiaires_tenant_contact ON stagiaires(tenant_id, contact_id);
 CREATE INDEX IF NOT EXISTS idx_stagiaires_tenant_tuteur  ON stagiaires(tenant_id, tuteur_id);
 
-DROP TRIGGER IF EXISTS trg_touch_updated_at ON stagiaires;
-CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON stagiaires
-  FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+-- Création conditionnelle : le rejeu à froid (electron/applySchema.cjs) repasse sur les
+-- instructions échouées, et touch_updated_at() est définie par une migration plus tardive.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_touch_updated_at' AND tgrelid = 'stagiaires'::regclass) THEN
+    CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON stagiaires
+      FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+  END IF;
+END $$;
 
 ALTER TABLE stagiaires ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON stagiaires;
