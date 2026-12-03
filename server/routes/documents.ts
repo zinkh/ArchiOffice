@@ -47,7 +47,7 @@ import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from
 // colonne tenant_id qu'il compare par ailleurs.
 export const ATTACHABLE_RESOURCE_TYPES: string[] = [
   'projects', 'contacts', 'proposals', 'tenders', 'permits', 'meetings',
-  'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas',
+  'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas', 'visa_documents',
   'notes_honoraires', 'marches_entreprises', 'tasks', 'milestones', 'agents',
   'agency_library', 'custom_references', 'ftm', 'devis_travaux_modificatifs', 'kb_pages',
 ];

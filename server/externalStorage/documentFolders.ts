@@ -16,7 +16,7 @@ import { buildDocumentFolderPath, type FolderProject } from './businessFolderPat
 export const RESOURCE_FOLDER_LABELS: Record<string, string> = {
   contacts: 'Contacts', proposals: 'Devis', tenders: "Appels d'offres",
   permits: 'Permis', meetings: 'Réunions', receptions: 'Réceptions', reserves: 'Réserves',
-  contrats_moe: 'Contrats MOE', ordres_de_service: 'Ordres de service', visas: 'VISA',
+  contrats_moe: 'Contrats MOE', ordres_de_service: 'Ordres de service', visas: 'VISA', visa_documents: 'VISA',
   notes_honoraires: "Notes d'honoraires", marches_entreprises: 'Marchés entreprises',
   tasks: 'Tâches', milestones: 'Jalons', agents: 'Bibliothèque de connaissances',
   agency_library: 'Bibliothèque notes méthodologiques',

@@ -25,7 +25,7 @@ export interface ResourceAttachment {
 // Doit rester aligné sur ATTACHABLE_RESOURCE_TYPES (server/routes/documents.ts).
 export type AttachableResourceType =
   | 'projects' | 'contacts' | 'proposals' | 'tenders' | 'permits' | 'meetings'
-  | 'receptions' | 'reserves' | 'contrats_moe' | 'ordres_de_service' | 'visas'
+  | 'receptions' | 'reserves' | 'contrats_moe' | 'ordres_de_service' | 'visas' | 'visa_documents'
   | 'notes_honoraires' | 'marches_entreprises' | 'tasks' | 'milestones' | 'agents'
   | 'agency_library' | 'ftm' | 'devis_travaux_modificatifs' | 'kb_pages';
 
