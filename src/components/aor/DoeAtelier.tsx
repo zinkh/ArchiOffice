@@ -18,6 +18,7 @@ import { Toast } from '../ui/Toast';
 import { useToastWithUndo } from '../../hooks/useToastWithUndo';
 import { useDoeAtelier } from '../../hooks/useDoeAtelier';
 import { openSignedUrl } from '../../lib/signedStorageUrl';
+import { DoeApercuVolet, type DocumentApercu } from './DoeApercuVolet';
 import { formatOctets } from '../../lib/consultationDepot';
 import { DoeArchiveDialog, DoeSettingsDialog, DoeVisaDialog, CHAMP_DOE, usePieceLabel } from './DoeDialogs';
 import { DoeEntrepriseModal, StatutDoe } from './DoeEntrepriseModal';
@@ -40,6 +41,7 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
   const [reglages, setReglages] = useState(false);
   const [archive, setArchive] = useState(false);
   const [occupe, setOccupe] = useState(false);
+  const [apercu, setApercu] = useState<DocumentApercu | null>(null);
 
   const notify = (message: string, type: 'success' | 'error' = 'success') =>
     showToast(message, type, type === 'error' ? { duration: 6000 } : undefined);
@@ -160,7 +162,7 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
               <ul className="space-y-2">
                 {etat.non_affectes.map(d => (
                   <li key={d.id} className="flex flex-wrap items-center gap-2 text-sm">
-                    <button type="button" className="flex-1 basis-56 min-w-0 text-left hover:underline break-words" onClick={() => void openSignedUrl(d.file_url)}>{d.name}</button>
+                    <button type="button" className="flex-1 basis-56 min-w-0 text-left hover:underline break-words" onClick={() => setApercu({ name: d.name, file_url: d.file_url })}>{d.name}</button>
                     <select aria-label={t('projectdetail_doe_company')} className={cn(CHAMP_DOE, 'sm:!w-auto', TOUCH_TARGET)} value=""
                       onChange={ev => { if (ev.target.value) void api.modifierDocument(d.id, { entreprise_key: ev.target.value }).catch((er: any) => notify(er?.message, 'error')); }}>
                       <option value="">{t('doe_assign_company')}</option>
@@ -202,7 +204,7 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
             onClose={() => setReglages(false)} onSave={r => api.enregistrerReglages(r)} />
         )}
         {entrepriseOuverte && !entrepriseVisa && (
-          <DoeEntrepriseModal key="doe-entreprise" entreprise={entrepriseOuverte} api={api} notify={notify}
+          <DoeEntrepriseModal key="doe-entreprise" entreprise={entrepriseOuverte} api={api} notify={notify} onApercu={setApercu}
             onClose={() => setOuvert(null)} onVisa={() => setVisaPour(entrepriseOuverte.key)} />
         )}
         {entrepriseVisa && (
@@ -216,6 +218,7 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
           <DoeArchiveDialog key="doe-archive" etat={etat} onClose={() => setArchive(false)} onSubmit={o => api.archiver(o)} />
         )}
       </AnimatePresence>
+      <DoeApercuVolet document={apercu} onClose={() => setApercu(null)} />
       <Toast toast={toast} />
     </Card>
   );

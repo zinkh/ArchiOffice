@@ -109,7 +109,7 @@ export function ModalShell({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center bg-black/50 sm:p-4"
+      className="modal-voile fixed inset-0 z-50 flex items-stretch sm:items-center justify-center bg-black/50 sm:p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) requestCloseRef.current(); }}
     >
       <motion.div

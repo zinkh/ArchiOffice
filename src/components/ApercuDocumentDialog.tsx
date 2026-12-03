@@ -45,16 +45,20 @@ export interface ApercuDocumentProps {
   actions?: ReactNode;
   /** Pièce précédente / suivante : flèches du clavier comprises. */
   navigation?: { position: string; precedent?: () => void; suivant?: () => void };
+  /** `volet` : panneau fixé à droite, sans voile, qui laisse l'écran utilisable à côté. */
+  variante?: 'fenetre' | 'volet';
 }
 
 const BOUTON = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-40';
 
-export default function ApercuDocumentDialog({ nom, mime, titre, sousTitre, charger, onClose, onOuvrir, actions, navigation }: ApercuDocumentProps) {
+export default function ApercuDocumentDialog({ nom, mime, titre, sousTitre, charger, onClose, onOuvrir, actions, navigation, variante = 'fenetre' }: ApercuDocumentProps) {
+  const volet = variante === 'volet';
   const [etat, setEtat] = useState<Etat>({ phase: 'chargement' });
   const [feuilleActive, setFeuilleActive] = useState(0);
   const chargerRef = useRef(charger);
   chargerRef.current = charger;
-  useEscapeKey(true, onClose);
+  // Un volet ne réagit pas à Échap : la fenêtre ouverte à côté l'attend pour se fermer.
+  useEscapeKey(!volet, onClose);
 
   useEffect(() => {
     let annule = false;
@@ -104,10 +108,10 @@ export default function ApercuDocumentDialog({ nom, mime, titre, sousTitre, char
   const feuille = contenu?.type === 'tableur' ? contenu.feuilles[Math.min(feuilleActive, contenu.feuilles.length - 1)] : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 sm:p-4" onClick={onClose}>
+    <div className={volet ? 'fixed inset-y-0 right-0 z-[55] flex w-full lg:w-[min(50rem,46vw)]' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 sm:p-4'} onClick={volet ? undefined : onClose}>
       <div
-        role="dialog" aria-modal="true" aria-label={`Aperçu de ${titre || nom}`}
-        className="rounded-lg w-full max-w-5xl h-[92dvh] flex flex-col overflow-hidden"
+        role={volet ? 'complementary' : 'dialog'} aria-modal={volet ? undefined : true} aria-label={`Aperçu de ${titre || nom}`}
+        className={volet ? 'w-full h-full flex flex-col overflow-hidden' : 'rounded-lg w-full max-w-5xl h-[92dvh] flex flex-col overflow-hidden'}
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
         onClick={e => e.stopPropagation()}
       >
@@ -181,7 +185,7 @@ export default function ApercuDocumentDialog({ nom, mime, titre, sousTitre, char
         <div className="px-4 py-3 flex flex-wrap items-center justify-end gap-2" style={{ borderTop: '1px solid var(--tblr-border)' }}>
           {actions}
           {onOuvrir && <button type="button" className={BOUTON} onClick={onOuvrir}><IconExternalLink size={13} /> Ouvrir</button>}
-          <button type="button" className={BOUTON} onClick={onClose}>Fermer</button>
+          {!volet && <button type="button" className={BOUTON} onClick={onClose}>Fermer</button>}
         </div>
       </div>
     </div>

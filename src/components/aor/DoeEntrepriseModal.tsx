@@ -9,12 +9,11 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  IconCheck, IconExternalLink, IconFileOff, IconFilePlus, IconLink, IconMessageDots, IconRubberStamp, IconScanEye, IconSend,
+  IconCheck, IconEye, IconFileOff, IconFilePlus, IconLink, IconMessageDots, IconRubberStamp, IconScanEye, IconSend,
   IconTrash, IconX,
 } from '@tabler/icons-react';
 import { ModalShell } from '../ui/ModalShell';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
-import { openSignedUrl } from '../../lib/signedStorageUrl';
 import { formatOctets } from '../../lib/consultationDepot';
 import {
   DOE_ANOMALIE_LABELS, DOE_PIECES, piecesRequises, pieceConnue,
@@ -58,10 +57,12 @@ interface Props {
   api: DoeAtelierApi;
   onClose: () => void;
   onVisa: () => void;
+  /** Ouvre un document dans le volet d'aperçu à droite. */
+  onApercu: (document: { name: string; file_url: string }) => void;
   notify: (message: string, type?: 'success' | 'error') => void;
 }
 
-export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }: Props) {
+export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, onApercu, notify }: Props) {
   const { t } = useTranslation();
   const labelPiece = usePieceLabel();
   const { confirm, dialog } = useConfirmDialog();
@@ -267,7 +268,7 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
             {entreprise.documents.map(d => (
               <LigneDocument
                 key={`${d.id}-${d.validation_status}-${d.doe_piece}-${d.validation_comments ?? ''}`}
-                doc={d} analyse={analyses.get(d.id)} occupe={occupe === `doc-${d.id}` || occupe === `del-${d.id}`}
+                doc={d} onApercu={onApercu} analyse={analyses.get(d.id)} occupe={occupe === `doc-${d.id}` || occupe === `del-${d.id}`}
                 onModifier={(maj) => agir(`doc-${d.id}`, () => api.modifierDocument(d.id, maj))}
                 onSupprimer={() => supprimer(d)}
               />
@@ -295,7 +296,7 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
                 <span className="text-xs text-[var(--tblr-muted)]">{dateFr(v.issued_at)}{v.issued_by_name ? ` · ${v.issued_by_name}` : ''}{v.sent_at ? ` · ${t('doe_visa_sent_badge')}` : ''}</span>
                 {v.file_url && (
                   <button type="button" className="ml-auto p-2 rounded-md hover:bg-[var(--tblr-surface-2)]" aria-label={t('doe_visa_open_pdf', { numero: v.numero })}
-                    onClick={() => void openSignedUrl(v.file_url!)}><IconExternalLink size={15} aria-hidden /></button>
+                    onClick={() => onApercu({ name: v.numero, file_url: v.file_url! })}><IconEye size={15} aria-hidden /></button>
                 )}
               </li>
             ))}
@@ -309,10 +310,11 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
 
 // ── Un document reçu ─────────────────────────────────────────────────────────
 
-function LigneDocument({ doc, analyse, occupe, onModifier, onSupprimer }: {
+function LigneDocument({ doc, analyse, occupe, onApercu, onModifier, onSupprimer }: {
   doc: DoeDocumentVue;
   analyse?: ResultatAnalyseDoc;
   occupe: boolean;
+  onApercu: (document: { name: string; file_url: string }) => void;
   onModifier: (maj: { doe_piece?: DoePieceKey | null; validation_status?: DoeAvisDocument; validation_comments?: string | null }) => void;
   onSupprimer: () => void;
 }) {
@@ -337,8 +339,8 @@ function LigneDocument({ doc, analyse, occupe, onModifier, onSupprimer }: {
     <li className="rounded-lg border border-[var(--tblr-border)] p-3 space-y-2" aria-busy={occupe}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex-1 basis-60 min-w-0">
-          <button type="button" className="font-medium text-sm text-left break-words hover:underline" onClick={() => void openSignedUrl(doc.file_url)}>
-            {doc.name} <IconExternalLink size={12} className="inline align-baseline" aria-hidden />
+          <button type="button" className="font-medium text-sm text-left break-words hover:underline" onClick={() => onApercu({ name: doc.name, file_url: doc.file_url })}>
+            {doc.name} <IconEye size={12} className="inline align-baseline" aria-hidden />
           </button>
           <p className="text-xs text-[var(--tblr-muted)]">
             {dateFr(doc.uploaded_at)} · {doc.doe_source === 'entreprise' ? t('doe_source_company') : t('doe_source_office')}

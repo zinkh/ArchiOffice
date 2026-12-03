@@ -24,6 +24,8 @@ paths:
 
 Le DOE a son **propre onglet** `DOE` (`?tab=DOE`), juste après AOR dans la famille Chantier (`projectTabs.ts`, mission `aor` du contrat MOE comme l'AOR et le GPA) : l'ancien bloc de l'onglet AOR, que la barre d'ancres n'atteignait pas, a été retiré de `AorLayout` (Réserves, Réception, Plans). Dans la fenêtre d'une entreprise, les documents se déposent **en masse** (sélecteur multiple ou glisser-déposer, `deposerDocuments`, envoi un par un, un échec n'arrête pas les suivants, un seul rechargement) ; la dérogation est une icône discrète (feuille barrée, « pièce facultative »).
 
+**Aperçu en volet** : cliquer un document (liste de l'entreprise, documents non affectés, PDF d'un visa) l'ouvre dans un volet fixé à droite (`DoeApercuVolet.tsx`, qui réutilise `ApercuDocumentDialog` en `variante="volet"` : PDF, image, tableur, Word ; « Ouvrir » reste proposé pour le fichier complet ou un format illisible). Monté en portail à la racine par `DoeAtelier`, sans voile ni Échap ; sur ordinateur, la variable `--volet-droit` décale les fenêtres (`.modal-voile`, `index.css`). Les archives ZIP gardent le téléchargement. Pas vérifié dans un navigateur.
+
 L'ancienne carte « Dossier des ouvrages exécutés » (un tableau de documents, un avis à la main) est remplacée par
 `src/components/aor/DoeAtelier.tsx` : le cabinet **sollicite** les entreprises, **relance** automatiquement, **analyse et
 valide** les documents reçus, **vise** chaque dossier et **transmet une archive** au maître d'ouvrage. Migration

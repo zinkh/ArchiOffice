@@ -809,3 +809,8 @@ button, [role="button"], [role="tab"], .btn {
 @media (pointer: coarse), (max-width: 639px) {
   .planning-link-handle { opacity: 1; }
 }
+
+/* Volet d'aperçu à droite (DoeApercuVolet) : les fenêtres se décalent pour rester visibles à côté. */
+@media (min-width: 1024px) {
+  .modal-voile { padding-right: calc(1rem + var(--volet-droit, 0px)); }
+}
