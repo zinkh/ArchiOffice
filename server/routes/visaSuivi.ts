@@ -11,6 +11,8 @@ import {
   statutFiche, recapitulatif, type VisaEtat, type VisaDocType, type VisaLigne,
 } from '../../src/lib/visaSuivi';
 
+import { registerVisaSuiviImportRoutes } from './visaSuiviImport';
+
 export interface RouteDeps {
   supabaseAdmin: any;
   getTenantId: (userId: string) => Promise<string>;
@@ -23,7 +25,7 @@ const ESSAIS_NUMERO = 6;
 const FICHE_COLONNES = 'id, project_id, title, date, status, comments, lot_id, entreprise_nom, entreprise_key, contact_id, numero_envoi, date_reception, date_visa, document_url';
 const LIGNE_COLONNES = 'id, visa_id, project_id, type, designation, emetteur, indice, date_document, date_reception, nb_exemplaires, etat, observations, document_id, suite_key, position, created_at';
 
-class Refus extends Error {
+export class Refus extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
@@ -131,16 +133,18 @@ export function registerVisaSuiviRoutes(app: Express, { supabaseAdmin, getTenant
     return lignes.reduce((max, l) => Math.max(max, Number(l.position ?? 0)), -1) + 1;
   }
 
-  async function insererLignes(fiche: Row, entrees: Row[], tenantId: string): Promise<Row[]> {
+  /** `cles` (import Excel seulement) : empreinte de chaque ligne, dans le même ordre que `entrees`. */
+  async function insererLignes(fiche: Row, entrees: Row[], tenantId: string, cles?: (string | null)[]): Promise<Row[]> {
     if (entrees.length === 0) return [];
     if (entrees.length > MAX_LIGNES_PAR_APPEL) throw new Refus(400, `${MAX_LIGNES_PAR_APPEL} lignes au plus par appel.`);
     const valides = entrees.map(e => lireLigne(e ?? {}));
     let position = await prochainePosition(fiche.id, tenantId);
-    const rows = valides.map(v => ({
+    const rows = valides.map((v, i) => ({
       id: crypto.randomUUID(), tenant_id: tenantId, project_id: fiche.project_id, visa_id: fiche.id,
       ...v,
       suite_key: suiteKey({ lotId: fiche.lot_id, entrepriseKey: fiche.entreprise_key, type: v.type, designation: v.designation, emetteur: v.emetteur }),
       position: position++,
+      ...(cles?.[i] ? { import_key: cles[i] } : {}),
     }));
     const { data, error } = await supabaseAdmin.from('visa_documents').insert(rows).select(LIGNE_COLONNES);
     if (error) throw error;
@@ -165,6 +169,7 @@ export function registerVisaSuiviRoutes(app: Express, { supabaseAdmin, getTenant
         status: 'pending', comments: texte(corps.comments, 4000), document_url: null,
         lot_id: lot.id, ...ent, numero_envoi: numero,
         date_reception: dateReception, date_visa: dateVisa,
+        ...(corps.import_key ? { import_key: String(corps.import_key) } : {}),
       };
       const { data, error } = await supabaseAdmin.from('visas').insert(row).select(FICHE_COLONNES).single();
       if (!error) return data ?? row;
@@ -178,6 +183,12 @@ export function registerVisaSuiviRoutes(app: Express, { supabaseAdmin, getTenant
     console.error(e);
     return res.status(500).json({ error: defaut });
   };
+
+  // L'import Excel (server/routes/visaSuiviImport.ts) écrit par les mêmes fonctions que l'écran :
+  // mêmes validations, même numérotation des envois, même calcul du statut.
+  registerVisaSuiviImportRoutes(app, { supabaseAdmin, getTenantId }, {
+    chargerAffaire, creerFiche, insererLignes, recalculerStatut, lireLigne, gerer, Refus,
+  });
 
   // Liste : fiches (avec leurs lignes) et documents à fournir, pour l'écran.
   app.get(base, async (req: any, res: any) => {
