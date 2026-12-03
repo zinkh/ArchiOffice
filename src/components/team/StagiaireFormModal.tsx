@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { IconAlertTriangle, IconInfoCircle, IconLoader2, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconFileText, IconInfoCircle, IconLoader2, IconX } from '@tabler/icons-react';
 import { launchOriginRef } from '../../lib/launchOrigin';
 import { ContactAutocomplete } from '../ContactAutocomplete';
 import { ContactModal } from '../ContactModal';
@@ -11,6 +11,7 @@ import { calculerStage, estDateValide, type AlerteStage } from '../../lib/stagia
 import { nomComplet, stagiairesApi, type Stagiaire, type StagiaireEntree } from '../../lib/stagiairesApi';
 import type { Contact } from '../../types';
 import type { UserProfile } from '../../services/userService';
+import { useSettings } from '../../hooks/useSettings';
 import { MONO_LABEL } from './teamShared';
 
 interface StagiaireFormModalProps {
@@ -49,6 +50,7 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
   const uid = useId();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const isEdit = !!initial;
+  const { settings } = useSettings();
 
   const [contactId, setContactId] = useState(initial?.contact_id || '');
   const [tuteurId, setTuteurId] = useState(initial?.tuteur_id || '');
@@ -113,6 +115,17 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
     } catch (err: any) {
       setError(err?.message || (t('stagiaires_err_save') as string));
       setBusy(null);
+    }
+  }
+
+  async function handleAttestation() {
+    if (!initial) return;
+    setError(null);
+    try {
+      const { exportAttestationStagePdf } = await import('../../lib/hrExport');
+      await exportAttestationStagePdf(initial, settings ?? {});
+    } catch {
+      setError(t('stagiaires_export_failed') as string);
     }
   }
 
@@ -284,7 +297,13 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
           </div>
 
           <div className="flex items-center justify-between gap-3 border-t border-[var(--tblr-border)] px-5 py-3">
-            <div>
+            <div className="flex gap-2">
+              {isEdit && (
+                <button type="button" onClick={handleAttestation} disabled={busy !== null} className="btn-secondary inline-flex items-center gap-2 rounded-[var(--tblr-radius)] px-3 py-1.5 text-sm">
+                  <IconFileText size={16} aria-hidden="true" />
+                  {t('stagiaires_attestation')}
+                </button>
+              )}
               {isEdit && (
                 <button type="button" onClick={handleDelete} disabled={busy !== null} className="btn-secondary rounded-[var(--tblr-radius)] px-3 py-1.5 text-sm text-[var(--tblr-danger)]">
                   {busy === 'delete' ? <IconLoader2 size={16} className="animate-spin" /> : t('btn_delete')}

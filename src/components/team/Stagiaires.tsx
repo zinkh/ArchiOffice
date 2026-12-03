@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { IconAlertTriangle, IconLoader2, IconPlus, IconSearch } from '@tabler/icons-react';
+import { IconAlertTriangle, IconFileSpreadsheet, IconFileText, IconLoader2, IconPlus, IconSearch } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
 import { nomComplet, stagiairesApi, type Stagiaire } from '../../lib/stagiairesApi';
 import type { Contact } from '../../types';
 import type { UserProfile } from '../../services/userService';
 import StagiaireFormModal from './StagiaireFormModal';
+import { useSettings } from '../../hooks/useSettings';
 import { MONO_LABEL, PANEL } from './teamShared';
 
 interface StagiairesProps {
@@ -26,6 +27,7 @@ const STATUT_TONE: Record<Stagiaire['statut'], string> = {
 
 export default function Stagiaires({ team }: StagiairesProps) {
   const { t } = useTranslation();
+  const { settings } = useSettings();
   const [items, setItems] = useState<Stagiaire[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,6 +59,16 @@ export default function Stagiaires({ team }: StagiairesProps) {
     return items.filter(s => [nomComplet(s), s.ecole, s.formation, s.mission].some(v => (v || '').toLowerCase().includes(q)));
   }, [items, query]);
 
+  const exporter = async (format: 'pdf' | 'xlsx') => {
+    try {
+      const hr = await import('../../lib/hrExport');
+      if (format === 'pdf') await hr.exportRegistreStagiairesPdf(visibles, settings ?? {});
+      else await hr.exportRegistreStagiairesExcel(visibles, settings ?? {});
+    } catch {
+      setError(true);
+    }
+  };
+
   const upsert = (s: Stagiaire) => setItems(prev => (prev.some(p => p.id === s.id) ? prev.map(p => (p.id === s.id ? s : p)) : [s, ...prev]));
 
   return (
@@ -73,10 +85,24 @@ export default function Stagiaires({ team }: StagiairesProps) {
             onChange={e => setQuery(e.target.value)}
           />
         </div>
+        <div className="flex flex-wrap gap-2">
+        {items.length > 0 && (
+          <>
+            <button type="button" className="btn-secondary inline-flex items-center gap-2 rounded-[var(--tblr-radius)] px-3 py-1.5 text-sm" onClick={() => void exporter('pdf')}>
+              <IconFileText size={16} aria-hidden="true" />
+              {t('stagiaires_registre_pdf')}
+            </button>
+            <button type="button" className="btn-secondary inline-flex items-center gap-2 rounded-[var(--tblr-radius)] px-3 py-1.5 text-sm" onClick={() => void exporter('xlsx')}>
+              <IconFileSpreadsheet size={16} aria-hidden="true" />
+              {t('stagiaires_registre_xlsx')}
+            </button>
+          </>
+        )}
         <button type="button" className="btn-primary inline-flex items-center gap-2 rounded-[var(--tblr-radius)] px-3 py-1.5 text-sm" onClick={() => setEditing(null)}>
           <IconPlus size={16} aria-hidden="true" />
           {t('stagiaires_new')}
         </button>
+        </div>
       </div>
 
       {loading ? (
