@@ -8,7 +8,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1477](../server.ts#L1477) |
+| GET | `*` | [server.ts:1479](../server.ts#L1479) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -256,7 +256,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1045](../server.ts#L1045) |
+| GET | `/api/health` | [server.ts:1046](../server.ts#L1046) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -894,7 +894,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1454](../server.ts#L1454) |
+| GET | `/manifest.webmanifest` | [server.ts:1456](../server.ts#L1456) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:69](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L69) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:68](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L68) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:30](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L30) |
@@ -958,3 +958,19 @@ Ces expressions ne sont pas transformées en endpoints supposés.
 | GET | \`/api/shared/projects/:id/${set.path}/plans/:planId/file\` | [server/routes/projectShareChantier.ts:555](../server/routes/projectShareChantier.ts#L555) |
 | GET | \`/api/shared/projects/:id/${mode}\` | [server/routes/projectShareDocuments.ts:97](../server/routes/projectShareDocuments.ts#L97) |
 | POST | \`/api/tender-rss-sources/${connector}/preview\` | [server/routes/tenderRss.ts:158](../server/routes/tenderRss.ts#L158) |
+| GET | base | [server/routes/visaSuivi.ts:194](../server/routes/visaSuivi.ts#L194) |
+| POST | \`${base}/fiches\` | [server/routes/visaSuivi.ts:215](../server/routes/visaSuivi.ts#L215) |
+| GET | \`${base}/fiches/:id\` | [server/routes/visaSuivi.ts:236](../server/routes/visaSuivi.ts#L236) |
+| PUT | \`${base}/fiches/:id\` | [server/routes/visaSuivi.ts:245](../server/routes/visaSuivi.ts#L245) |
+| DELETE | \`${base}/fiches/:id\` | [server/routes/visaSuivi.ts:271](../server/routes/visaSuivi.ts#L271) |
+| POST | \`${base}/fiches/:id/lignes\` | [server/routes/visaSuivi.ts:285](../server/routes/visaSuivi.ts#L285) |
+| POST | \`${base}/lignes/:ligneId/indice\` | [server/routes/visaSuivi.ts:298](../server/routes/visaSuivi.ts#L298) |
+| PUT | \`${base}/lignes/:ligneId\` | [server/routes/visaSuivi.ts:317](../server/routes/visaSuivi.ts#L317) |
+| DELETE | \`${base}/lignes/:ligneId\` | [server/routes/visaSuivi.ts:344](../server/routes/visaSuivi.ts#L344) |
+| POST | \`${base}/fiches/:id/etat\` | [server/routes/visaSuivi.ts:358](../server/routes/visaSuivi.ts#L358) |
+| GET | \`${base}/recap\` | [server/routes/visaSuivi.ts:378](../server/routes/visaSuivi.ts#L378) |
+| POST | \`${base}/a-fournir\` | [server/routes/visaSuivi.ts:418](../server/routes/visaSuivi.ts#L418) |
+| PUT | \`${base}/a-fournir/:id\` | [server/routes/visaSuivi.ts:443](../server/routes/visaSuivi.ts#L443) |
+| DELETE | \`${base}/a-fournir/:id\` | [server/routes/visaSuivi.ts:475](../server/routes/visaSuivi.ts#L475) |
+| POST | \`${base}/preview\` | [server/routes/visaSuiviImport.ts:237](../server/routes/visaSuiviImport.ts#L237) |
+| POST | \`${base}/commit\` | [server/routes/visaSuiviImport.ts:276](../server/routes/visaSuiviImport.ts#L276) |

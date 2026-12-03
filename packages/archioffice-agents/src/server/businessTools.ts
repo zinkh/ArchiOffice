@@ -4,6 +4,7 @@
 //   manage_situations         situations de travaux et certificats de paiement (scope marches_entreprises)
 //   manage_project_notices    notices d'études et réglementaires (scope projects)
 //   manage_consultation       entreprises consultées du module ACT (scope projects)
+//   manage_visas              suivi VISA : fiches par lot et entreprise, documents, indices, récapitulatif (scope projects)
 //   create_invoice_from_note  facture brouillon d'une note d'honoraires (scope invoices)
 //   manage_accord_cadre       accords-cadres, marchés subséquents et remises en concurrence (scope marches_entreprises)
 //   manage_calendar           agenda : réunions, jalons, tâches et événements Google (scope meetings)
@@ -20,6 +21,7 @@ import type { InternalAuth } from './internalApi.js';
 import { buildRecordUrl } from './recordLinks.js';
 import { createContactResolver, failure, makeRequest, norm, plural, text, type Json, type ToolRequest } from './toolRequest.js';
 import { manageOffresPostes } from './consultationPostes.js';
+import { VISA_SUIVI_TOOL, manageVisas } from './visaSuiviTool.js';
 
 type Result = { response: Json; summary?: string };
 
@@ -42,6 +44,7 @@ export const BUSINESS_TOOL_SCOPES: Record<string, string> = {
   manage_accord_cadre: 'marches_entreprises',
   manage_project_notices: 'projects',
   manage_consultation: 'projects',
+  manage_visas: 'projects',
   create_invoice_from_note: 'invoices',
   manage_calendar: 'meetings',
 };
@@ -54,6 +57,7 @@ export function buildBusinessTools(actionScopes: string[]): FunctionDeclarationL
 const projectId = { type: 'string', description: "Identifiant de l'opération (search_records sur projects)" };
 
 const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
+  VISA_SUIVI_TOOL as FunctionDeclarationLike,
   {
     name: 'manage_situations',
     description:
@@ -931,6 +935,7 @@ export async function executeBusinessTool(baseUrl: string, auth: InternalAuth, n
       case 'manage_accord_cadre': return await manageAccordCadre(request, pid, args);
       case 'manage_project_notices': return await manageNotices(request, pid, args);
       case 'manage_consultation': return await manageConsultation(request, pid, args);
+      case 'manage_visas': return await manageVisas(request, pid, args);
       default: return failure(`Fonction inconnue : ${name}`);
     }
   } catch (e: any) {

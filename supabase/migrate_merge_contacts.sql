@@ -116,6 +116,7 @@ DECLARE
     ['project_lots','contact_id'],
     ['project_shares','confrere_contact_id'],
     ['project_stakeholders','contact_id'],
+    ['visas','contact_id'],
     ['projects','client_id'],
     ['proposal_specialties','contact_id'],
     ['proposals','client_id'],
