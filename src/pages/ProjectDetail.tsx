@@ -482,7 +482,6 @@ export default function ProjectDetail() {
   const [planImportFiles, setPlanImportFiles] = useState<File[] | null>(null);
   const planBulkInputRef = useRef<HTMLInputElement>(null);
   const planInputRef = useRef<HTMLInputElement>(null);
-  const [doeATraiter, setDoeATraiter] = useState<number | null>(null);
   const plansEnCartes = useMediaQuery('(max-width: 767px)');
   // Ordre manuel des plans AOR : aperçu pendant le geste, enregistrement au relâché (échec : retour à l'ordre précédent).
   const aorPlansTries = trierPlans(plans.filter(p => p.category === 'AOR' || !p.category));
@@ -766,7 +765,7 @@ export default function ProjectDetail() {
   // savoir si la mission est prévue : on garde le repli historique (gate sur
   // is_chantier seul). RDT n'a pas de mission MOP dédiée et suit DET.
   const CHANTIER_TAB_MISSION_ID: Partial<Record<string, string>> = {
-    ACT: 'act', VISA: 'visa', DET: 'det', RDT: 'det', AOR: 'aor', GPA: 'aor',
+    ACT: 'act', VISA: 'visa', DET: 'det', RDT: 'det', AOR: 'aor', DOE: 'aor', GPA: 'aor',
   };
   const chantierTabState = useMemo(() => {
     const missionsList = contratHonoraires?.missions_list;
@@ -776,6 +775,7 @@ export default function ProjectDetail() {
       DET: ordresDeService.length > 0 || marchesTravaux.length > 0,
       RDT: ordresDeService.length > 0 || marchesTravaux.length > 0,
       AOR: receptions.length > 0 || reserves.length > 0,
+      DOE: receptions.length > 0 || reserves.length > 0,
       GPA: gpaReserves.length > 0,
     };
     const result: Record<string, { visible: boolean; horsMission: boolean }> = {};
@@ -2089,7 +2089,7 @@ export default function ProjectDetail() {
           />
         ) : (
           <div className={`lg:h-full overflow-visible ${activeTab === 'PRO' ? 'lg:overflow-hidden' : 'lg:overflow-y-auto'} ${(activeTab === 'PRO' || activeTab === 'INSPIRATION') ? 'p-0' : 'p-4 sm:p-6'}`}>
-            <div className={activeTab === 'PRO' ? 'w-full lg:h-full' : activeTab === 'INSPIRATION' || activeTab === 'DOCS' || activeTab === 'DET' || activeTab === 'AOR' || activeTab === 'GPA' || activeTab === 'ACT' ? 'w-full space-y-8 pb-20' : 'max-w-6xl mx-auto space-y-8 pb-20'}>
+            <div className={activeTab === 'PRO' ? 'w-full lg:h-full' : activeTab === 'INSPIRATION' || activeTab === 'DOCS' || activeTab === 'DET' || activeTab === 'AOR' || activeTab === 'DOE' || activeTab === 'GPA' || activeTab === 'ACT' ? 'w-full space-y-8 pb-20' : 'max-w-6xl mx-auto space-y-8 pb-20'}>
             {activeTab === 'INFOS' && showFullEditor && (
               <div className="flex items-center justify-between -mt-2 mb-2">
                 <button
@@ -5198,6 +5198,11 @@ export default function ProjectDetail() {
                 <CorrespondenceTab localType="project" localId={id!} contactEmail={project?.client_email} relatedKeywords={[project?.name, project?.project_code, project?.reference].filter(Boolean) as string[]} />
               </div>
             )}
+            {activeTab === 'DOE' && id && (
+              <div className="space-y-8">
+                <DoeAtelier key={id} projectId={id} />
+              </div>
+            )}
             {activeTab === 'AOR' && (
               <AorLayout sections={[
                 { id: 'reserves', label: t('projectdetail_reserves_title'), count: reservesOuvertes, total: reserves.length, alert: true, children: (<>
@@ -5217,9 +5222,6 @@ export default function ProjectDetail() {
                   onConvertedToGpa={gpa => setGpaReserves(prev => prev.some(r => r.id === gpa.id) ? prev : [...prev, gpa as GpaReserve])}
                 />
                 </>) },
-                { id: 'doe', label: t('aor_section_doe'), count: doeATraiter, alert: true, children: (
-                  <DoeAtelier projectId={id || ''} onSummary={setDoeATraiter} />
-                ) },
                 { id: 'pv', label: t('aor_section_pv'), count: receptions.length, children: (<>
                 <OprPvSection
                   projectId={id || ''}

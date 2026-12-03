@@ -190,6 +190,31 @@ export function useDoeAtelier(projectId: string) {
         return corps;
       }),
 
+    /** Dépose plusieurs fichiers, un par un (un échec n'arrête pas les suivants), puis relit l'état une seule fois. */
+    deposerDocuments: (key: string, fichiers: File[], piece: DoePieceKey | '', lotId: string,
+      onProgress?: (faits: number, total: number) => void) =>
+      geste(async () => {
+        const echecs: Array<{ nom: string; raison: string }> = [];
+        let reussis = 0;
+        for (const [i, fichier] of fichiers.entries()) {
+          try {
+            const form = new FormData();
+            form.append('file', fichier);
+            form.append('entreprise_key', key);
+            if (piece) form.append('doe_piece', piece);
+            if (lotId) form.append('lot_id', lotId);
+            const res = await fetch(`${base}/documents`, { method: 'POST', body: form });
+            const corps = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(corps?.error || res.statusText);
+            reussis += 1;
+          } catch (e: any) {
+            echecs.push({ nom: fichier.name, raison: e?.message || 'Dépôt impossible.' });
+          }
+          onProgress?.(i + 1, fichiers.length);
+        }
+        return { reussis, echecs };
+      }),
+
     analyser: (key: string) =>
       geste(() => apiFetch<{ resultats: ResultatAnalyseDoc[] }>(`${base}/analyser`, json({ entreprise_key: key }))),
 

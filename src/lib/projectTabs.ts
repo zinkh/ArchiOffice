@@ -7,7 +7,7 @@
 
 export type ProjectTabId =
   | 'INFOS' | 'TACHES' | 'HONOS' | 'INSPIRATION' | 'DIAG' | 'CT' | 'CSPS' | 'PRO' | 'NOTICES' | 'ACT'
-  | 'VISA' | 'DET' | 'RDT' | 'AOR' | 'GPA' | 'DOCS' | 'CORRESPONDANCE';
+  | 'VISA' | 'DET' | 'RDT' | 'AOR' | 'DOE' | 'GPA' | 'DOCS' | 'CORRESPONDANCE';
 
 export type ProjectTabGroupId =
   | 'INFOS' | 'TACHES' | 'HONOS' | 'ETUDES' | 'CONSULTATION' | 'CHANTIER' | 'DOCUMENTS' | 'CORRESPONDANCE';
@@ -24,14 +24,14 @@ export const PROJECT_TAB_GROUPS: readonly ProjectTabGroup[] = [
   { id: 'HONOS', tabs: ['HONOS'] },
   { id: 'ETUDES', tabs: ['INSPIRATION', 'DIAG', 'CT', 'CSPS', 'PRO', 'NOTICES'] },
   { id: 'CONSULTATION', tabs: ['ACT'] },
-  { id: 'CHANTIER', tabs: ['VISA', 'DET', 'RDT', 'AOR', 'GPA'] },
+  { id: 'CHANTIER', tabs: ['VISA', 'DET', 'RDT', 'AOR', 'DOE', 'GPA'] },
   // Les documents de l'affaire (vue simple par phase) : la vue GED générale vit sur /documents.
   { id: 'DOCUMENTS', tabs: ['DOCS'] },
   { id: 'CORRESPONDANCE', tabs: ['CORRESPONDANCE'] },
 ];
 
 /** Onglets qui n'existent qu'en mission chantier (`project.is_chantier`). */
-export const CHANTIER_ONLY_TABS: readonly ProjectTabId[] = ['ACT', 'VISA', 'DET', 'RDT', 'AOR', 'GPA'];
+export const CHANTIER_ONLY_TABS: readonly ProjectTabId[] = ['ACT', 'VISA', 'DET', 'RDT', 'AOR', 'DOE', 'GPA'];
 
 export const DEFAULT_PROJECT_TAB: ProjectTabId = 'INFOS';
 

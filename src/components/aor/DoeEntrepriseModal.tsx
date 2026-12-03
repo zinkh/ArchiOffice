@@ -9,7 +9,7 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  IconCheck, IconExternalLink, IconFilePlus, IconLink, IconMessageDots, IconRubberStamp, IconScanEye, IconSend,
+  IconCheck, IconExternalLink, IconFileOff, IconFilePlus, IconLink, IconMessageDots, IconRubberStamp, IconScanEye, IconSend,
   IconTrash, IconX,
 } from '@tabler/icons-react';
 import { ModalShell } from '../ui/ModalShell';
@@ -69,6 +69,8 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
   const [pieceDepot, setPieceDepot] = useState<DoePieceKey | ''>('');
   const [lotDepot, setLotDepot] = useState('');
   const [occupe, setOccupe] = useState<string | null>(null);
+  const [progression, setProgression] = useState<{ faits: number; total: number } | null>(null);
+  const [survol, setSurvol] = useState(false);
   const [analyses, setAnalyses] = useState<Map<string, ResultatAnalyseDoc>>(new Map());
 
   // Pièces exigées de CETTE entreprise : l'exigence de l'opération moins les dérogations.
@@ -112,11 +114,21 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
     notify(t('doe_analysis_done', { count: r.resultats.length }));
   });
 
-  const deposer = (fichiers: FileList | null) => {
-    const f = fichiers?.[0];
-    if (!f) return;
-    void agir('depot', () => api.deposerDocument(entreprise.key, f, pieceDepot, lotDepot), t('doe_document_added'))
-      .finally(() => { if (champFichier.current) champFichier.current.value = ''; });
+  // Dépôt en masse : sélecteur multiple ou glisser-déposer, fichiers envoyés un par un.
+  const deposer = (fichiers: FileList | File[] | null) => {
+    const liste = Array.from(fichiers ?? []);
+    if (!liste.length) return;
+    setProgression({ faits: 0, total: liste.length });
+    void agir('depot', async () => {
+      const r = await api.deposerDocuments(entreprise.key, liste, pieceDepot, lotDepot, (faits, total) => setProgression({ faits, total }));
+      if (r.reussis) notify(t('doe_documents_added', { count: r.reussis }));
+      if (r.echecs.length) {
+        notify(t('doe_documents_failed', { count: r.echecs.length, details: r.echecs.map(e => `${e.nom} (${e.raison})`).join(' ; ') }), 'error');
+      }
+    }).finally(() => {
+      setProgression(null);
+      if (champFichier.current) champFichier.current.value = '';
+    });
   };
 
   const supprimer = async (d: DoeDocumentVue) => {
@@ -204,9 +216,13 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
                   {t(`doe_piece_state_${e}`)}
                 </span>
                 {(requises.includes(k) || dispensees.has(k)) && (
-                  <button type="button" className="btn btn-ghost btn-sm pointer-coarse:min-h-11" disabled={occupe !== null}
-                    onClick={() => void basculerDispense(k)}>
-                    {dispensees.has(k) ? t('doe_piece_require_again') : t('doe_piece_waive')}
+                  <button type="button" disabled={occupe !== null} aria-pressed={dispensees.has(k)}
+                    title={dispensees.has(k) ? t('doe_piece_require_again') : t('doe_piece_waive')}
+                    aria-label={`${dispensees.has(k) ? t('doe_piece_require_again') : t('doe_piece_waive')} : ${labelPiece(k)}`}
+                    onClick={() => void basculerDispense(k)}
+                    className={cn('p-1.5 rounded-md hover:bg-[var(--tblr-surface-2)] disabled:opacity-50 min-h-9 min-w-9 pointer-coarse:min-h-11 pointer-coarse:min-w-11 flex items-center justify-center',
+                      dispensees.has(k) ? 'text-[var(--tblr-text)]' : 'text-[var(--tblr-muted)]')}>
+                    <IconFileOff size={16} aria-hidden />
                   </button>
                 )}
               </li>
@@ -216,7 +232,10 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
       </section>
 
       {/* Documents reçus */}
-      <section aria-label={t('doe_documents_section')} className="space-y-3">
+      <section aria-label={t('doe_documents_section')} className={cn('space-y-3 rounded-lg', survol && 'outline-2 outline-dashed outline-[var(--tblr-primary)] outline-offset-4')}
+        onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setSurvol(true); } }}
+        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSurvol(false); }}
+        onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setSurvol(false); if (occupe === null) deposer(e.dataTransfer.files); }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold uppercase tracking-wider">{t('doe_documents_section')}</h3>
           <div className="grid grid-cols-1 gap-2 w-full sm:flex sm:w-auto sm:flex-wrap sm:items-center [&>.btn]:justify-center [&>.btn]:pointer-coarse:min-h-11">
@@ -230,16 +249,16 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
                 {entreprise.lots.map(l => <option key={l.id} value={l.id}>Lot {l.lot_number} {l.lot_title}</option>)}
               </select>
             )}
-            <input ref={champFichier} type="file" className="sr-only" aria-label={t('doe_add_document')} onChange={e => deposer(e.target.files)} />
+            <input ref={champFichier} type="file" multiple className="sr-only" aria-label={t('doe_add_document')} onChange={e => deposer(e.target.files)} />
             <button type="button" className="btn btn-secondary" disabled={occupe !== null} onClick={() => champFichier.current?.click()}>
-              <IconFilePlus size={15} aria-hidden /> {occupe === 'depot' ? t('projectdetail_doe_uploading') : t('doe_add_document')}
+              <IconFilePlus size={15} aria-hidden /> {occupe === 'depot' && progression ? t('doe_uploading_progress', { done: progression.faits, total: progression.total }) : t('doe_add_documents')}
             </button>
             <button type="button" className="btn btn-secondary" disabled={occupe !== null || !entreprise.documents.length} onClick={analyser}>
               <IconScanEye size={15} aria-hidden /> {occupe === 'analyse' ? t('doe_analyzing') : t('doe_analyze')}
             </button>
           </div>
         </div>
-        <p className="text-xs text-[var(--tblr-muted)]">{t('doe_analyze_hint')}</p>
+        <p className="text-xs text-[var(--tblr-muted)]">{t('doe_analyze_hint')} {t('doe_drop_hint')}</p>
 
         {entreprise.documents.length === 0 ? (
           <p className="text-sm italic text-[var(--tblr-muted)]">{t('doe_documents_empty')}</p>

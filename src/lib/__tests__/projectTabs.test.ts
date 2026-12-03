@@ -5,10 +5,10 @@ import {
 } from '../projectTabs';
 
 describe('navigation de la fiche affaire', () => {
-  it('range chacun des dix-sept onglets dans une seule famille', () => {
+  it('range chacun des dix-huit onglets dans une seule famille', () => {
     const all = PROJECT_TAB_GROUPS.flatMap(g => g.tabs);
-    expect(all).toHaveLength(17);
-    expect(new Set(all).size).toBe(17);
+    expect(all).toHaveLength(18);
+    expect(new Set(all).size).toBe(18);
   });
 
   it('accepte les identifiants des liens existants (?tab=) et refuse le reste', () => {
@@ -41,19 +41,21 @@ describe('navigation de la fiche affaire', () => {
     expect(ids.indexOf('DOCUMENTS')).toBe(ids.indexOf('CORRESPONDANCE') - 1);
   });
 
-  it('en mission chantier, ramène dix-sept onglets à huit entrées', () => {
+  it('en mission chantier, ramène dix-huit onglets à huit entrées', () => {
     expect(visibleTabGroups(() => true)).toHaveLength(8);
   });
 
   it("retire d'une famille les onglets masqués sans la vider", () => {
     const hidden: ProjectTabId[] = ['VISA', 'RDT'];
     const chantier = visibleTabGroups(tab => !hidden.includes(tab)).find(g => g.id === 'CHANTIER');
-    expect(chantier?.tabs).toEqual(['DET', 'AOR', 'GPA']);
+    expect(chantier?.tabs).toEqual(['DET', 'AOR', 'DOE', 'GPA']);
   });
 
   it("place l'onglet GPA juste après l'AOR, dans la famille chantier", () => {
     const chantier = PROJECT_TAB_GROUPS.find(g => g.id === 'CHANTIER')!;
-    expect(chantier.tabs.indexOf('GPA')).toBe(chantier.tabs.indexOf('AOR') + 1);
+    expect(chantier.tabs.indexOf('DOE')).toBe(chantier.tabs.indexOf('AOR') + 1);
+    expect(chantier.tabs.indexOf('GPA')).toBe(chantier.tabs.indexOf('DOE') + 1);
+    expect(CHANTIER_ONLY_TABS).toContain('DOE');
     expect(CHANTIER_ONLY_TABS).toContain('GPA');
   });
 

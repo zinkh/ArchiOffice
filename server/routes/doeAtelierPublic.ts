@@ -229,7 +229,7 @@ export function registerDoeAtelierPublicRoutes(app: Express, deps: RouteDeps) {
       await notifyUsers(supabaseAdmin, demande.tenant_id, await destinatairesAffaire(supabaseAdmin, demande.tenant_id, demande.project_id), {
         title: 'DOE déposé',
         body: `${demande.entreprise_nom} a remis ${n} document${n > 1 ? 's' : ''} pour ${projet.name || "l'opération"}.`,
-        url: `/projects/${demande.project_id}?tab=AOR`,
+        url: `/projects/${demande.project_id}?tab=DOE`,
         category: 'Projets',
         tag: `doe-${demande.project_id}`,
       });
