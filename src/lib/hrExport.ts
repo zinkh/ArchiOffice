@@ -8,7 +8,7 @@ import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl, tableauGris } fro
 import {
   ajouterFeuille, chargerLogo, enregistrerClasseur, nouveauClasseur, FORMAT_EURO, FORMAT_NOMBRE,
 } from './xlsxLetterhead';
-import { nomComplet, type Stagiaire } from './stagiairesApi';
+import type { Stagiaire } from './stagiairesApi';
 import type { TimeEntry, TimeAdminMatrix, TimeMonthlySummaryEntry, LeaveBalanceAllEntry } from '../types';
 
 export type AgencySettings = BaseAgencySettings;
@@ -184,6 +184,7 @@ export async function exportLeaveBalanceFichePdf(entry: LeaveBalanceAllEntry, ag
 
 // ── Stagiaires : attestation de stage (PDF) et registre pour la comptabilité ──
 
+const nomComplet = (s: Pick<Stagiaire, 'prenom' | 'nom'>): string => [s.prenom, s.nom].filter(Boolean).join(' ');
 const dateLongue = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const eurosTexte = (n: number) => `${n.toFixed(2).replace('.', ',')} euros`;
 const moisLibelle = (aaaaMm: string) => new Date(`${aaaaMm}-01T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
@@ -215,15 +216,16 @@ export async function exportAttestationStagePdf(s: Stagiaire, agencySettings: Ag
   paragraphe(`${agence} atteste que :`);
   paragraphe(nomComplet(s).toUpperCase(), true);
   const cursus = [s.formation, s.niveau].filter(Boolean).join(', ');
-  paragraphe(`${s.ecole ? `étudiant(e) à ${s.ecole}${cursus ? ` (${cursus})` : ''}, ` : ''}a effectué un stage au sein de notre structure ${periode}.`);
+  const termine = s.statut === 'termine' || s.statut === 'interrompu';
+  paragraphe(`${s.ecole ? `étudiant(e) à ${s.ecole}${cursus ? ` (${cursus})` : ''}, ` : ''}${termine ? 'a effectué' : 'effectue'} un stage au sein de notre structure ${periode}.`);
   if (s.mission) paragraphe(`Missions confiées : ${s.mission}`);
-  paragraphe(`Durée effective de présence : ${s.calcul.joursPresence} jours, soit ${s.calcul.heures} heures, sur la base de ${s.heures_par_semaine} heures par semaine${s.jours_absence ? `, hors ${s.jours_absence} jour(s) d'absence` : ''}.`);
+  paragraphe(`${termine ? 'Durée effective de présence' : 'Durée de présence prévue'} : ${s.calcul.joursPresence} jours, soit ${s.calcul.heures} heures, sur la base de ${s.heures_par_semaine} heures par semaine${s.jours_absence ? `, hors ${s.jours_absence} jour(s) d'absence` : ''}.`);
   if (s.interrompu) paragraphe('Le stage a été interrompu avant la date de fin prévue par la convention.');
   paragraphe(s.gratification_mensuelle != null
-    ? `Gratification mensuelle versée : ${eurosTexte(s.gratification_mensuelle)}.`
+    ? `Gratification mensuelle prévue à la convention : ${eurosTexte(s.gratification_mensuelle)}.`
     : s.calcul.gratificationDue
       ? 'Une gratification est due au titre de la durée du stage (article L124-6 du code de l\'éducation).'
-      : 'La durée de présence n\'ouvre pas droit à gratification (moins de 44 jours).');
+      : 'La durée de présence n\'ouvre pas droit à gratification (au plus 44 jours, soit 308 heures).');
   paragraphe('Cette attestation est délivrée pour servir et valoir ce que de droit.');
 
   y += 6;
@@ -259,7 +261,7 @@ export async function exportRegistreStagiairesPdf(rows: Stagiaire[], agencySetti
   doc.save('Registre_stagiaires.pdf');
 }
 
-/** Registre Excel pour la comptabilité : une feuille par stagiaire et une feuille de la gratification due mois par mois. */
+/** Registre Excel pour la comptabilité : un registre et une feuille de la gratification due mois par mois. */
 export async function exportRegistreStagiairesExcel(rows: Stagiaire[], agencySettings: AgencySettings = {}): Promise<void> {
   const [wb, logo] = await Promise.all([nouveauClasseur(), chargerLogo(agencySettings)]);
 

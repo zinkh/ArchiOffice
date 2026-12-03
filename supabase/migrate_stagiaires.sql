@@ -92,3 +92,9 @@ CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON stagiaires
 ALTER TABLE stagiaires ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON stagiaires;
 CREATE POLICY tenant_isolation ON stagiaires USING (tenant_id = my_tenant_id());
+
+-- Table servie par le seul backend (clé de service, qui contourne RLS) : les fiches portent des
+-- données personnelles (dates de naissance, conventions) réservées aux administrateurs, managers et
+-- au profil administratif, contrôle que RLS ne sait pas faire (la politique ne voit pas le rôle).
+-- Aucun accès direct depuis le navigateur avec le jeton d'un membre du cabinet.
+REVOKE ALL ON stagiaires FROM anon, authenticated;

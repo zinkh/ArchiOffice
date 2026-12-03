@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { IconAlertTriangle, IconFileText, IconInfoCircle, IconLoader2, IconX } from '@tabler/icons-react';
@@ -50,6 +50,8 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
   const uid = useId();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const isEdit = !!initial;
+  const confirmOpenRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const { settings } = useSettings();
 
   const [contactId, setContactId] = useState(initial?.contact_id || '');
@@ -76,10 +78,30 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
 
   const id = (name: string) => `${uid}-${name}`;
 
+  // Montant saisi à la française (« 1 200,50 ») : espaces, espaces insécables et virgule acceptés.
+  const parseMontant = (raw: string): number | null => {
+    const v = raw.replace(/[\s\u00A0\u202F]/g, '').replace(',', '.');
+    if (v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : NaN;
+  };
+
+  useEffect(() => {
+    const first = dialogRef.current?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea');
+    first?.focus();
+  }, []);
+
+  // Échap ferme la fenêtre.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !confirmOpenRef.current) onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   // Aperçu en direct : le même calcul que le serveur (src/lib/stagiaireGratification.ts).
   const apercu = useMemo(() => {
     if (!estDateValide(debut) || !estDateValide(fin) || fin < debut) return null;
-    const montant = gratification.trim() === '' ? null : Number(gratification.replace(',', '.'));
+    const montant = parseMontant(gratification);
     return calculerStage({
       debut,
       fin: interrompu && estDateValide(dateInterruption) && dateInterruption >= debut && dateInterruption <= fin ? dateInterruption : fin,
@@ -94,7 +116,8 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
     e.preventDefault();
     setError(null);
     if (!contactId) { setError(t('stagiaires_err_contact') as string); return; }
-    const montant = gratification.trim() === '' ? null : Number(gratification.replace(',', '.'));
+    const montant = parseMontant(gratification);
+    if (montant !== null && (Number.isNaN(montant) || montant < 0)) { setError(t('stagiaires_err_gratification') as string); return; }
     const corps: StagiaireEntree = {
       contact_id: contactId,
       tuteur_id: tuteurId || null,
@@ -103,7 +126,7 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
       date_debut: debut, date_fin: fin,
       heures_par_semaine: Number(heures),
       jours_absence: Number(absence) || 0,
-      gratification_mensuelle: montant !== null && Number.isFinite(montant) ? montant : null,
+      gratification_mensuelle: montant,
       interrompu,
       date_interruption: interrompu && dateInterruption ? dateInterruption : null,
       notes: blankToNull(notes),
@@ -131,6 +154,7 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
 
   async function handleDelete() {
     if (!initial) return;
+    confirmOpenRef.current = true;
     const ok = await confirm({
       title: t('stagiaires_confirm_delete_title', { name: nomComplet(initial) }) as string,
       message: t('stagiaires_confirm_delete_text') as string,
@@ -138,6 +162,7 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
       cancelLabel: t('btn_cancel') as string,
       tone: 'danger',
     });
+    confirmOpenRef.current = false;
     if (!ok) return;
     setBusy('delete');
     try {
@@ -157,7 +182,7 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)' }}>
       <motion.div
-        ref={launchOriginRef}
+        ref={(node: HTMLDivElement | null) => { dialogRef.current = node; launchOriginRef(node); }}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id('title')}
@@ -179,7 +204,7 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
             <div>
-              <span className={`${MONO_LABEL} mb-1 block`}>{t('stagiaires_f_contact')}</span>
+              <span id={id('contact')} className={`${MONO_LABEL} mb-1 block`}>{t('stagiaires_f_contact')}</span>
               <ContactAutocomplete
                 contacts={allContacts}
                 value={contactId}
@@ -199,7 +224,7 @@ export default function StagiaireFormModal({ initial, contacts, team, onClose, o
               <Field label={t('stagiaires_f_tutor') as string}>
                 <select className="tblr-input w-full" value={tuteurId} onChange={e => setTuteurId(e.target.value)}>
                   <option value="">{t('stagiaires_f_tutor_none')}</option>
-                  {team.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  {team.filter(m => (m.system_role as string) !== 'guest').map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
               </Field>
             </div>

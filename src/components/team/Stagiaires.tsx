@@ -32,6 +32,7 @@ export default function Stagiaires({ team }: StagiairesProps) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [exportError, setExportError] = useState(false);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<Stagiaire | null | undefined>(undefined);
 
@@ -39,9 +40,11 @@ export default function Stagiaires({ team }: StagiairesProps) {
     setLoading(true);
     setError(false);
     try {
-      const [liste, carnet] = await Promise.all([stagiairesApi.lister(), apiFetch<Contact[]>('/api/contacts')]);
-      setItems(liste);
-      setContacts(Array.isArray(carnet) ? carnet : []);
+      // Les contacts ne servent qu'à la saisie : leur échec ne masque pas la liste.
+      const [liste, carnet] = await Promise.allSettled([stagiairesApi.lister(), apiFetch<Contact[]>('/api/contacts')]);
+      if (liste.status === 'rejected') throw liste.reason;
+      setItems(liste.value);
+      setContacts(carnet.status === 'fulfilled' && Array.isArray(carnet.value) ? carnet.value : []);
     } catch {
       setError(true);
     } finally {
@@ -60,12 +63,14 @@ export default function Stagiaires({ team }: StagiairesProps) {
   }, [items, query]);
 
   const exporter = async (format: 'pdf' | 'xlsx') => {
+    setExportError(false);
     try {
+      // Registre complet : le filtre de recherche ne s'applique pas à un document comptable.
       const hr = await import('../../lib/hrExport');
-      if (format === 'pdf') await hr.exportRegistreStagiairesPdf(visibles, settings ?? {});
-      else await hr.exportRegistreStagiairesExcel(visibles, settings ?? {});
+      if (format === 'pdf') await hr.exportRegistreStagiairesPdf(items, settings ?? {});
+      else await hr.exportRegistreStagiairesExcel(items, settings ?? {});
     } catch {
-      setError(true);
+      setExportError(true);
     }
   };
 
@@ -104,6 +109,8 @@ export default function Stagiaires({ team }: StagiairesProps) {
         </button>
         </div>
       </div>
+
+      {exportError && <p role="alert" className="text-sm font-medium text-[var(--tblr-danger)]">{t('stagiaires_export_failed')}</p>}
 
       {loading ? (
         <div className={`${PANEL} flex items-center justify-center gap-2 p-10 text-sm text-[var(--tblr-muted)]`}>
@@ -151,7 +158,7 @@ export default function Stagiaires({ team }: StagiairesProps) {
                     <td className="px-4 py-3 text-[var(--tblr-muted)]">{(s.tuteur_id && tuteurs.get(s.tuteur_id)) || '-'}</td>
                     <td className="px-4 py-3">
                       <span className="tblr-badge" style={{ color: STATUT_TONE[s.statut] }}>{t(`stagiaires_statut_${s.statut}`)}</span>
-                      {nbAlertes > 0 && <IconAlertTriangle size={14} className="ml-2 inline text-[var(--tblr-warning)]" aria-label={String(nbAlertes)} />}
+                      {nbAlertes > 0 && <IconAlertTriangle size={14} role="img" className="ml-2 inline text-[var(--tblr-warning)]" aria-label={t('stagiaires_alerts_count', { count: nbAlertes }) as string} />}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {s.calcul.gratificationDue ? euros.format(s.calcul.minimumTotal) : <span className="text-[var(--tblr-muted)]">{t('stagiaires_not_due')}</span>}

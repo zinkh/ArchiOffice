@@ -18,6 +18,7 @@ import TeamNotice, { type TeamNoticeData } from '../components/team/TeamNotice';
 import AddMemberModal from '../components/team/AddMemberModal';
 import { EmptyTeam, LoadError, NoResults, TeamSkeleton } from '../components/team/TeamStates';
 import { ROLE_RANK } from '../components/team/teamShared';
+import { peutGererStagiaires } from '../lib/stagiairesAccess';
 
 const Leave = lazy(() => import('./Leave'));
 const TimeTracking = lazy(() => import('./TimeTracking'));
@@ -56,7 +57,10 @@ export default function Team() {
 
   const [pendingLeave, setPendingLeave] = useState(0);
   // Un lien vers un membre (`?member=`) ouvre toujours l'onglet Équipe.
-  const tab: TeamTab = highlightId ? 'team' : tabFromParam(searchParams.get('tab'));
+  const canSeeStagiaires = peutGererStagiaires(currentUser?.system_role);
+  const requestedTab = tabFromParam(searchParams.get('tab'));
+  // Un lien vers l'onglet Stagiaires ouvre l'équipe pour un rôle sans droit (une fois le profil chargé).
+  const tab: TeamTab = highlightId || (requestedTab === 'stagiaires' && currentUser && !canSeeStagiaires) ? 'team' : requestedTab;
 
   const changeTab = (next: TeamTab) => {
     const params = new URLSearchParams(searchParams);
@@ -67,7 +71,6 @@ export default function Team() {
   };
 
   const isAdmin = currentUser?.system_role === 'admin';
-  const canSeeStagiaires = isAdmin || currentUser?.system_role === 'manager';
 
   const loadTeam = useCallback(() => {
     setLoading(true);

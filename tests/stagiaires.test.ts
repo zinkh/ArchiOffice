@@ -31,6 +31,17 @@ describe('/api/stagiaires', () => {
     expect((await request(app).post('/api/stagiaires').set(authHeader(pm.token)).send(stage(contactId))).status).toBe(403);
   });
 
+  it('ouvre les stagiaires au profil administratif et au manager, pas au chef de projet ni au collaborateur', async () => {
+    const { tenantId, contactId } = seed();
+    const administratif = makeUser(tenantId, 'administratif');
+    const manager = makeUser(tenantId, 'manager');
+    const user = makeUser(tenantId, 'user');
+    expect((await request(app).post('/api/stagiaires').set(authHeader(administratif.token)).send(stage(contactId))).status).toBe(201);
+    expect((await request(app).post('/api/stagiaires').set(authHeader(manager.token)).send(stage(contactId))).status).toBe(201);
+    expect((await request(app).get('/api/stagiaires').set(authHeader(administratif.token))).status).toBe(200);
+    expect((await request(app).get('/api/stagiaires').set(authHeader(user.token))).status).toBe(403);
+  });
+
   it('crée une fiche : coordonnées relues du contact, minimum légal calculé', async () => {
     const { admin, contactId } = seed();
     const res = await request(app).post('/api/stagiaires').set(authHeader(admin.token)).send(stage(contactId, { nom: 'Pirate', email: 'x@y.z', gratification_mensuelle: 600 }));
@@ -124,6 +135,38 @@ describe('/api/stagiaires', () => {
     expect(res.status).toBe(200);
     expect(res.body.contact_supprime).toBe(true);
     expect(res.body.nom).toBe('Martin');
+  });
+
+  it('retire les pièces jointes avec la fiche', async () => {
+    const { tenantId, admin, contactId } = seed();
+    const { body: created } = await request(app).post('/api/stagiaires').set(authHeader(admin.token)).send(stage(contactId));
+    fakeSupabaseAdmin.seed('documents', [
+      { id: `${tenantId}-conv`, tenant_id: tenantId, resource_type: 'stagiaires', resource_id: created.id, name: 'Convention', file_url: 'x', category: 'Stage' },
+      { id: `${tenantId}-autre`, tenant_id: tenantId, resource_type: 'contacts', resource_id: contactId, name: 'Autre', file_url: 'y', category: 'Autre' },
+    ]);
+    expect((await request(app).delete(`/api/stagiaires/${created.id}`).set(authHeader(admin.token))).status).toBe(200);
+    const restants = fakeSupabaseAdmin.getTable('documents').filter((d: any) => d.tenant_id === tenantId).map((d: any) => d.id);
+    expect(restants).toEqual([`${tenantId}-autre`]);
+  });
+
+  it('cache les pièces des stagiaires aux autres rôles dans /api/documents', async () => {
+    const { tenantId, admin, contactId } = seed();
+    const administratif = makeUser(tenantId, 'administratif');
+    const pm = makeUser(tenantId, 'pm');
+    const { body: created } = await request(app).post('/api/stagiaires').set(authHeader(admin.token)).send(stage(contactId));
+    const docId = `${tenantId}-conv`;
+    fakeSupabaseAdmin.seed('documents', [
+      { id: docId, tenant_id: tenantId, resource_type: 'stagiaires', resource_id: created.id, name: 'Convention', file_url: 'x', category: 'Stage' },
+    ]);
+    const ids = async (token: string, query = '') => (await request(app).get(`/api/documents${query}`).set(authHeader(token))).body.map((d: any) => d.id);
+    expect(await ids(pm.token)).not.toContain(docId);
+    expect(await ids(pm.token, '?resource_type=stagiaires')).toEqual([]);
+    expect(await ids(administratif.token)).toContain(docId);
+    expect(await ids(admin.token)).toContain(docId);
+    expect((await request(app).get(`/api/documents/${docId}/versions`).set(authHeader(pm.token))).status).toBe(404);
+    expect((await request(app).delete(`/api/documents/${docId}`).set(authHeader(pm.token))).status).toBe(404);
+    expect((await request(app).post('/api/documents/link').set(authHeader(pm.token)).send({ resource_type: 'stagiaires', resource_id: created.id, url: 'https://exemple.fr' })).status).toBe(403);
+    expect((await request(app).delete(`/api/documents/${docId}`).set(authHeader(administratif.token))).status).toBe(200);
   });
 
   it('isole les cabinets : lecture, modification et suppression d\'une fiche étrangère donnent 404', async () => {

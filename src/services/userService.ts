@@ -2,7 +2,7 @@ export interface UserProfile {
   id: string;
   name: string;
   email: string;
-  system_role: 'admin' | 'manager' | 'pm' | 'user';
+  system_role: 'admin' | 'manager' | 'administratif' | 'pm' | 'user';
   manager_id?: string | null;
   role?: string;
   avatar?: string;
@@ -14,7 +14,7 @@ export const getAllUsers = async (): Promise<UserProfile[]> => {
   return res.json();
 };
 
-export const updateUserRole = async (id: string, role: 'admin' | 'manager' | 'pm' | 'user'): Promise<void> => {
+export const updateUserRole = async (id: string, role: 'admin' | 'manager' | 'administratif' | 'pm' | 'user'): Promise<void> => {
   const res = await fetch(`/api/team/${id}/role`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

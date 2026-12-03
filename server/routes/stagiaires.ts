@@ -16,6 +16,9 @@
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { findMembership } from '../tenantMemberships';
+import { isOwnStorageRef } from '../externalStorage/externalRef';
+import type { RemoveBusinessFile } from '../externalStorage/storeBusinessFile';
+import { ROLES_STAGIAIRES, RESOURCE_TYPE_STAGIAIRES } from '../../src/lib/stagiairesAccess';
 import { calculerStage, estDateValide, joursAvantFin, statutStage } from '../../src/lib/stagiaireGratification';
 
 export interface RouteDeps {
@@ -24,6 +27,8 @@ export interface RouteDeps {
   getUserName: (tenantId: string, userId: string, email?: string) => Promise<string>;
   logActivity: (tenantId: string, userId: string, userName: string, action: string, target: string, targetId: string, targetType: string, category: string) => void;
   requireRole: (...roles: string[]) => (req: any, res: any, next: any) => Promise<void>;
+  /** Facultatif : sans lui, les pièces jointes sont retirées de la base mais pas du stockage. */
+  removeBusinessFile?: RemoveBusinessFile;
 }
 
 const MIGRATION_MISSING = 'Le suivi des stagiaires n’est pas encore disponible sur cette instance (migration stagiaires à appliquer).';
@@ -137,8 +142,28 @@ function present(row: any, contact: any | null) {
   };
 }
 
-export function registerStagiairesRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, requireRole }: RouteDeps) {
-  const guard = requireRole('admin', 'manager');
+/** Réponse d'erreur : le détail d'une erreur de base ne part jamais au client, seul un refus métier (4xx) garde son message. */
+function fail(res: any, e: any, fallback: string) {
+  console.error(e);
+  const status = Number.isInteger(e?.status) && e.status >= 400 && e.status < 500 ? e.status : 500;
+  res.status(status).json({ error: status < 500 && typeof e?.message === 'string' && e.message ? e.message : fallback });
+}
+
+export function registerStagiairesRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, requireRole, removeBusinessFile }: RouteDeps) {
+  const guard = requireRole(...ROLES_STAGIAIRES);
+
+  /** Pièces jointes de la fiche (convention, attestation...) : retirées avec elle, base puis stockage. */
+  async function purgeAttachments(tenantId: string, stagiaireId: string) {
+    const { data: docs } = await supabaseAdmin.from('documents').select('id').eq('tenant_id', tenantId).eq('resource_type', RESOURCE_TYPE_STAGIAIRES).eq('resource_id', stagiaireId);
+    for (const doc of docs || []) {
+      const { data: versions } = await supabaseAdmin.from('document_versions').select('file_url').eq('document_id', doc.id).eq('tenant_id', tenantId);
+      await supabaseAdmin.from('document_versions').delete().eq('document_id', doc.id).eq('tenant_id', tenantId);
+      await supabaseAdmin.from('documents').delete().eq('id', doc.id).eq('tenant_id', tenantId);
+      for (const v of versions || []) {
+        if (removeBusinessFile && isOwnStorageRef(v.file_url, 'documents')) removeBusinessFile(tenantId, 'documents', v.file_url).catch(() => {});
+      }
+    }
+  }
   const tenantOf = async (req: any): Promise<string> => req.tenantId || await getTenantId(req.user.id);
 
   async function loadContacts(tenantId: string, ids: string[]): Promise<Map<string, any>> {
@@ -174,7 +199,7 @@ export function registerStagiairesRoutes(app: Express, { supabaseAdmin, getTenan
       const rows = (data || []) as any[];
       const contacts = await loadContacts(tenantId, rows.map(r => r.contact_id));
       res.json(rows.map(r => present(r, contacts.get(r.contact_id) || null)));
-    } catch (e: any) { console.error(e); res.status(e.status || 500).json({ error: e.message || 'Lecture des stagiaires impossible.' }); }
+    } catch (e: any) { fail(res, e, 'Lecture des stagiaires impossible.'); }
   });
 
   app.get('/api/stagiaires/:id', guard, async (req: any, res: any) => {
@@ -185,7 +210,7 @@ export function registerStagiairesRoutes(app: Express, { supabaseAdmin, getTenan
       if (!row) return res.status(404).json({ error: 'Stagiaire introuvable pour ce cabinet.' });
       const contacts = await loadContacts(tenantId, [row.contact_id]);
       res.json(present(row, contacts.get(row.contact_id) || null));
-    } catch (e: any) { console.error(e); res.status(e.status || 500).json({ error: e.message || 'Lecture du stagiaire impossible.' }); }
+    } catch (e: any) { fail(res, e, 'Lecture du stagiaire impossible.'); }
   });
 
   app.post('/api/stagiaires', guard, async (req: any, res: any) => {
@@ -213,7 +238,7 @@ export function registerStagiairesRoutes(app: Express, { supabaseAdmin, getTenan
       logActivity(tenantId, req.user.id, userName, 'Stagiaire ajouté', `${row.prenom} ${row.nom}`.trim(), id, 'stagiaire', 'Ressources humaines');
       const { data: created } = await tenantScopedFrom(supabaseAdmin, tenantId, 'stagiaires').select('*').eq('id', id).maybeSingle();
       res.status(201).json(present(created || { ...row, tenant_id: tenantId }, relations.contact));
-    } catch (e: any) { console.error(e); res.status(e.status || 500).json({ error: e.message || 'Création du stagiaire impossible.' }); }
+    } catch (e: any) { fail(res, e, 'Création du stagiaire impossible.'); }
   });
 
   app.put('/api/stagiaires/:id', guard, async (req: any, res: any) => {
@@ -243,7 +268,7 @@ export function registerStagiairesRoutes(app: Express, { supabaseAdmin, getTenan
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
       logActivity(tenantId, req.user.id, userName, 'Stagiaire modifié', `${row.prenom || ''} ${row.nom}`.trim(), existing.id, 'stagiaire', 'Ressources humaines');
       res.json(present(row, contact));
-    } catch (e: any) { console.error(e); res.status(e.status || 500).json({ error: e.message || 'Modification du stagiaire impossible.' }); }
+    } catch (e: any) { fail(res, e, 'Modification du stagiaire impossible.'); }
   });
 
   app.delete('/api/stagiaires/:id', guard, async (req: any, res: any) => {
@@ -254,9 +279,10 @@ export function registerStagiairesRoutes(app: Express, { supabaseAdmin, getTenan
       if (!existing) return res.status(404).json({ error: 'Stagiaire introuvable pour ce cabinet.' });
       const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'stagiaires').delete().eq('id', existing.id);
       if (error) throw error;
+      await purgeAttachments(tenantId, existing.id);
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
       logActivity(tenantId, req.user.id, userName, 'Stagiaire supprimé', `${existing.prenom || ''} ${existing.nom}`.trim(), existing.id, 'stagiaire', 'Ressources humaines');
       res.json({ success: true });
-    } catch (e: any) { console.error(e); res.status(e.status || 500).json({ error: e.message || 'Suppression du stagiaire impossible.' }); }
+    } catch (e: any) { fail(res, e, 'Suppression du stagiaire impossible.'); }
   });
 }
