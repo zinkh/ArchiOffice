@@ -177,16 +177,17 @@ export function registerGoogleCalendarSyncRoutes(app: Express, { supabaseAdmin, 
       let connectionId: string;
       if (existing) {
         connectionId = existing.id;
-        await tenantScopedFrom(supabaseAdmin, tenantId, 'calendar_connections').update({
+        const { error: updateError } = await tenantScopedFrom(supabaseAdmin, tenantId, 'calendar_connections').update({
           refresh_token: encryptSecret(tokenData.refresh_token),
           access_token: tokenData.access_token,
           expires_at: new Date(Date.now() + (tokenData.expires_in || 3600) * 1000).toISOString(),
           external_account_email: email,
           scopes: GOOGLE_CALENDAR_SCOPE,
         }).eq('id', existing.id);
+        if (updateError) throw new Error(updateError.message);
       } else {
         connectionId = crypto.randomUUID();
-        await tenantScopedFrom(supabaseAdmin, tenantId, 'calendar_connections').insert({
+        const { error: insertError } = await tenantScopedFrom(supabaseAdmin, tenantId, 'calendar_connections').insert({
           id: connectionId,
           user_id: userId,
           provider: 'google',
@@ -197,6 +198,7 @@ export function registerGoogleCalendarSyncRoutes(app: Express, { supabaseAdmin, 
           external_calendar_id: 'primary',
           scopes: GOOGLE_CALENDAR_SCOPE,
         });
+        if (insertError) throw new Error(insertError.message);
       }
       // Découverte automatique des calendriers de ce compte — best-effort :
       // un échec ici (réseau, scope) ne doit pas faire échouer la connexion
