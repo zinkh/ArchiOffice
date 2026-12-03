@@ -45,6 +45,25 @@ l'envoi du document entier. L'outil n'est qu'un client de `POST /api/projects/:i
   de toute façon le document entier : une colonne `updated_at` (ou une fonction SQL atomique) serait
   la vraie réponse, à décider séparément.
 
+### Suivi VISA (agents et MCP : `manage_visas`)
+
+`manage_visas` (`visaSuiviTool.ts`, scope `projects`, branché dans `businessTools.ts`, donc exposé au MCP par
+`buildAgentTools(MCP_CAPS)`) est un simple client de `/api/projects/:id/visa-suivi/**`
+(`server/routes/visaSuivi.ts`) : même jeton, même cabinet, mêmes validations que l'écran. Voir
+`.claude/rules/chantier-visa.md` pour le modèle de données.
+
+- **Actions** : `list` (fiches et documents à fournir, filtres lot, entreprise, état), `recap` (tous les
+  documents, filtres lot, entreprise, état, période, `historique`), `create_fiche` (lot par id, numéro ou
+  titre, entreprise par nom ou `contact_id`, lignes), `add_lignes`, `update_ligne`, `set_etat` (état de
+  plusieurs lignes d'une fiche), `new_indice` (nouvelle ligne de la même suite, l'ancienne est conservée),
+  `update_fiche`, `remove_ligne` et `remove_fiche`.
+- **Le statut d'une fiche n'est jamais écrit** : le serveur le calcule d'après l'état des lignes
+  (`statutFiche`). L'outil change l'état des lignes, pas la fiche.
+- **Numéro d'envoi attribué par le serveur** (max + 1 par affaire, lot et entreprise, nouvel essai sur
+  `23505`) : un agent ne l'invente ni ne le fixe.
+- **Suppressions** : `remove_ligne` et `remove_fiche` passent par `needs_confirmation` puis `confirm: true`.
+- Test : `tests/agentVisaTool.test.ts`.
+
 ### Intervenants d'une affaire (agents et MCP)
 
 Les intervenants (`project_stakeholders`, liste « Intervenants » de la fiche) ne sont pas une
