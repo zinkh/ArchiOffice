@@ -510,7 +510,7 @@ describe('pièce non requise pour une entreprise (dérogation)', () => {
 });
 
 describe('indexation dans la base de connaissances', () => {
-  const ragDe = (docId: string) => fakeSupabaseAdmin.getTable('rag_documents').find((r: any) => r.document_id === docId);
+  const ragDe = (docId: string) => fakeSupabaseAdmin.getTable('rag_documents').find((r: any) => r.document_id === docId)!;
 
   it('met en file les documents recevables au visa et retire ceux qui ne le sont plus', async () => {
     const c = cabinet();
@@ -528,7 +528,7 @@ describe('indexation dans la base de connaissances', () => {
     expect(visa.status).toBe(201);
     expect(ragDe(doc.id).status).toBe('queued');
     // Un avis repassé en rejeté après le visa sort le document de l'index.
-    fakeSupabaseAdmin.getTable('rag_documents').find((r: any) => r.document_id === doc.id).status = 'indexed';
+    ragDe(doc.id).status = 'indexed';
     await request(app).put(`/api/doe/documents/${doc.id}`).set(authHeader(c.token)).send({ validation_status: 'rejected' });
     expect(ragDe(doc.id).status).toBe('waiting');
   });
