@@ -809,3 +809,24 @@ button, [role="button"], [role="tab"], .btn {
 @media (pointer: coarse), (max-width: 639px) {
   .planning-link-handle { opacity: 1; }
 }
+
+/* ──────────────────────────────────────────────────
+   Diffusion d'un compte-rendu : barre d'avancement animée
+   (DiffusionProgressCard). Gris sobre ; vert ou rouge seulement pour l'état final.
+────────────────────────────────────────────────── */
+.diffusion-track { position: relative; height: 6px; border-radius: 4px; overflow: hidden; background: var(--tblr-surface-2); border: 1px solid var(--tblr-border); }
+.diffusion-fill { height: 100%; border-radius: 4px; background: var(--tblr-text); transition: width 400ms ease; }
+.diffusion-fill-active {
+  background-image: linear-gradient(45deg, rgba(255,255,255,0.28) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0.28) 75%, transparent 75%);
+  background-size: 14px 14px;
+  animation: diffusion-stripes 900ms linear infinite;
+}
+.diffusion-fill-indeterminate { width: 40%; animation: diffusion-slide 1.3s ease-in-out infinite; }
+.diffusion-plane { animation: diffusion-fly 1.6s ease-in-out infinite; }
+@keyframes diffusion-stripes { from { background-position: 0 0; } to { background-position: 14px 0; } }
+@keyframes diffusion-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@keyframes diffusion-fly { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(3px, -3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .diffusion-fill-active, .diffusion-plane { animation: none; }
+  .diffusion-fill-indeterminate { animation: none; width: 100%; opacity: 0.45; }
+}

@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-910 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+911 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -680,7 +680,8 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/references/dossier/sheet/:source/:id` | [server/routes/referencesDossier.ts:73](../server/routes/referencesDossier.ts#L73) |
 | GET | `/api/referentiels` | [server/routes/referentiels.ts:64](../server/routes/referentiels.ts#L64) |
 | PUT | `/api/reports/:reportId` | [server/routes/siteReports.ts:154](../server/routes/siteReports.ts#L154) |
-| POST | `/api/reports/:reportId/diffuse` | [server/routes/siteReportDiffusion.ts:72](../server/routes/siteReportDiffusion.ts#L72) |
+| POST | `/api/reports/:reportId/diffuse` | [server/routes/siteReportDiffusion.ts:122](../server/routes/siteReportDiffusion.ts#L122) |
+| GET | `/api/reports/:reportId/diffuse/progress` | [server/routes/siteReportDiffusion.ts:105](../server/routes/siteReportDiffusion.ts#L105) |
 | GET | `/api/reports/:reportId/notes` | [server/routes/siteReports.ts:117](../server/routes/siteReports.ts#L117) |
 | POST | `/api/reports/:reportId/notes` | [server/routes/siteReports.ts:130](../server/routes/siteReports.ts#L130) |
 | GET | `/api/reports/:reportId/observations` | [server/routes/observations.ts:360](../server/routes/observations.ts#L360) |
