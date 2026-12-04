@@ -38,6 +38,7 @@ import { registerProjectPhaseHistoryRoutes } from "./server/routes/projectPhaseH
 import { registerProjectPhaseNotesRoutes } from "./server/routes/projectPhaseNotes";
 import { registerProjectArchiveRoutes } from "./server/routes/projectArchive";
 import { archivedProjectGuard } from "./server/archivedProjectGuard";
+import { taskSyncTrigger } from "./server/taskSync";
 import { registerChantierDecoupageRoutes } from "./server/routes/chantierDecoupage";
 import { registerProjectNoticeRoutes } from "./server/routes/projectNotices";
 import { registerDiagReportRoutes } from "./server/routes/diagReports";
@@ -1043,6 +1044,8 @@ export async function createApp() {
   // seul /api/shared lui est ouvert (server/guestAccessGuard.ts). Avant toute route.
   app.use("/api", guestAccessGuard({ supabaseAdmin, getTenantId }));
   app.use("/api", archivedProjectGuard({ supabaseAdmin, getTenantId }));
+  // Tâches automatiques d'une affaire : resynchronisées après l'écriture d'une source (server/taskSync.ts).
+  app.use("/api", taskSyncTrigger({ supabaseAdmin, getTenantId }));
 
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
