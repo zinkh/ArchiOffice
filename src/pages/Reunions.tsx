@@ -31,6 +31,7 @@ import { apiFetch } from '../lib/api';
 import { CollapsiblePanel, PanelCollapseButton, useListPanel, useExpandLabel } from '../components/CollapsiblePanel';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useProjectGroupement } from '../hooks/useActiveGroupement';
+import { useActiveAffaire } from '../hooks/useActiveAffaire';
 import { queuedJsonRequest, queuedMultipartRequest, listPendingWrites, OFFLINE_WRITE_SYNCED_EVENT } from '../lib/offlineQueue';
 import { cachedListFirst } from '../lib/offlineReadCache';
 import { attendeesUrl, toAttendeeContact, loadContactsForAttendees, loadMeetingAttendees } from '../lib/meetingAttendeesOffline';
@@ -469,6 +470,7 @@ export default function Reunions() {
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   // Les logos des cotraitants de l'affaire figurent sur les comptes rendus exportés.
   useProjectGroupement(activeKind === 'project' ? selectedProject?.id : null);
+  useActiveAffaire(activeKind === 'project' ? selectedProject : null);
   const [selectedProposal, setSelectedProposal] = useState<Proposal | null>(null);
   const [selectedTender, setSelectedTender] = useState<Tender | null>(null);
 

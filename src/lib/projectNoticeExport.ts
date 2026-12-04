@@ -1,4 +1,5 @@
 import type { Project } from '../types';
+import { wordAvecProprietes } from './documentProperties';
 import type { AgencySettings } from './proposalExport';
 import type { ProjectNotice } from './projectNotices';
 import { STYLES_WORD_ARIAL, docxSectionChrome } from './docxRunningHeader';
@@ -200,7 +201,7 @@ export async function exportProjectNoticeDocx(
       children: body,
     }],
   });
-  const blob = await Packer.toBlob(doc);
+  const blob = await wordAvecProprietes(await Packer.toBlob(doc), { titre: title, settings });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = fileName(project, notice, 'docx');

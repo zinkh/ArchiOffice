@@ -5,6 +5,7 @@
 //
 // SheetJS (xlsx) ne sait ni styler une cellule ni placer une image : ces
 // exports passent donc par ExcelJS, chargé à la demande comme jsPDF.
+import { appliquerProprietesClasseur, proprietesDocument } from './documentProperties';
 import { saveAs } from 'file-saver';
 import type { Sortie } from './exportSortie';
 import type { Workbook, Worksheet, Alignment, Fill } from 'exceljs';
@@ -125,8 +126,15 @@ function colDepuisPx(largeurs: number[], px: number): number {
   return largeurs.length - 1;
 }
 
+/** Classeurs dont les propriétés (auteur, société, affaire...) sont déjà posées, par la première feuille. */
+const classeursRenseignes = new WeakSet<Workbook>();
+
 export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
   const { settings, colonnes } = opts;
+  if (!classeursRenseignes.has(wb)) {
+    classeursRenseignes.add(wb);
+    appliquerProprietesClasseur(wb, proprietesDocument({ titre: opts.title, settings }));
+  }
   // Apparence choisie par le cabinet (documentTheme.ts) ; le thème par défaut redonne la charte grise d'origine.
   const theme = themeDe(settings);
   const police = policeExcel(theme);

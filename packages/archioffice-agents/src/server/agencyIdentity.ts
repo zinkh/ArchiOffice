@@ -25,6 +25,9 @@ export interface AgencyIdentity {
   vatNumber: string;
   ape: string;
   logo: AgencyLogo | null;
+  /** Architecte et numéro d'inscription à l'ordre : métadonnées des fichiers produits (artifacts.ts). */
+  architectName?: string;
+  oaNumber?: string;
   /** Apparence des documents choisie par le cabinet (settings.document_theme) ; absente = charte sobre. */
   theme?: DocumentTheme;
 }
@@ -32,6 +35,44 @@ export interface AgencyIdentity {
 export const EMPTY_AGENCY: AgencyIdentity = {
   name: '', address: '', phone: '', email: '', siret: '', vatNumber: '', ape: '', logo: null,
 };
+
+/**
+ * Métadonnées d'un fichier produit par un agent (auteur, société, sujet, mots-clés,
+ * commentaires) : même contenu que `src/lib/documentProperties.ts` côté interface.
+ */
+export interface FileProperties {
+  title: string;
+  subject: string;
+  author: string;
+  company: string;
+  manager: string;
+  keywords: string;
+  description: string;
+}
+
+export function fileProperties(agency: AgencyIdentity, title: string): FileProperties {
+  const clean = (v: string | undefined) => (v ?? '').replace(/\u2014/g, '-').replace(/\s+/g, ' ').trim();
+  const name = clean(agency.name);
+  const architect = clean(agency.architectName);
+  const oa = clean(agency.oaNumber);
+  const identity = [
+    name,
+    clean(agency.address),
+    clean(agency.siret) && `SIRET ${clean(agency.siret)}`,
+    oa && `Ordre des architectes ${oa}`,
+    clean(agency.vatNumber) && `TVA ${clean(agency.vatNumber)}`,
+  ].filter(Boolean).join(', ');
+  const t = clean(title) || 'Document';
+  return {
+    title: t,
+    subject: t,
+    author: name || architect || 'ArchiOffice',
+    company: name,
+    manager: architect || name,
+    keywords: [name, oa && `OA ${oa}`].filter(Boolean).join(', '),
+    description: identity ? `Document établi par ${identity}` : '',
+  };
+}
 
 /** Ligne de pied de page : tout ce qui est renseigné, séparé par des points médians. */
 export function agencyFooterLine(agency: AgencyIdentity): string {
@@ -116,7 +157,7 @@ export async function loadAgencyIdentity(supabaseAdmin: any, tenantId: string): 
   try {
     let { data, error } = await supabaseAdmin
       .from('settings')
-      .select('agency_name, address, phone, email, siret, vat_number, ape, logo_url, document_theme')
+      .select('agency_name, address, phone, email, siret, vat_number, ape, logo_url, document_theme, architect_name, oa_number')
       .eq('tenant_id', tenantId)
       .maybeSingle();
     // Instance dont la migration du thème n'est pas passée : on relit sans la colonne
@@ -138,6 +179,8 @@ export async function loadAgencyIdentity(supabaseAdmin: any, tenantId: string): 
       siret: row.siret || '',
       vatNumber: row.vat_number || '',
       ape: row.ape || '',
+      architectName: row.architect_name || '',
+      oaNumber: row.oa_number || '',
       logo: await loadLogo(supabaseAdmin, row.logo_url || ''),
       theme: normaliserTheme(row.document_theme),
     };
