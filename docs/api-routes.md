@@ -8,7 +8,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1481](../server.ts#L1481) |
+| GET | `*` | [server.ts:1483](../server.ts#L1483) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -902,10 +902,10 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1458](../server.ts#L1458) |
-| DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:69](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L69) |
-| GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:68](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L68) |
-| POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:30](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L30) |
+| GET | `/manifest.webmanifest` | [server.ts:1460](../server.ts#L1460) |
+| DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
+| GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
+| POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |
 | PUT | `/mcp-upload/:ticket` | [server/routes/mcpUpload.ts:22](../server/routes/mcpUpload.ts#L22) |
 | POST | `/now` | [server/cloudSyncRoutes.ts:11](../server/cloudSyncRoutes.ts#L11) |
 | GET | `/oauth/mcp/authorize` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:89](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L89) |

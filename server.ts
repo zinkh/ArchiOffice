@@ -1395,7 +1395,9 @@ export async function createApp() {
   const mcpBaseUrl = process.env.APP_URL || `http://127.0.0.1:${PORT}`;
   setMcpAgencyDirectory(createMcpAgencyDirectory(supabaseAdmin));
   registerMcpOAuthRoutes(app, supabaseAdmin, getTenantId, mcpBaseUrl);
-  registerMcpEndpoint(app, supabaseAdmin, `http://127.0.0.1:${PORT}`);
+  // Boucle locale pour les appels internes des outils, adresse publique (APP_URL)
+  // pour l'en-tête WWW-Authenticate que le client MCP suit pour s'autoriser.
+  registerMcpEndpoint(app, supabaseAdmin, `http://127.0.0.1:${PORT}`, mcpBaseUrl);
   // create_upload_url : l'URL signée pointe sur le domaine public (APP_URL),
   // jamais sur la boucle locale que le client MCP ne peut pas joindre.
   setMcpUploadUrlIssuer(async (request) => {
