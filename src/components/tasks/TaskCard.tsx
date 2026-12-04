@@ -4,6 +4,7 @@ import { IconCalendar, IconAlignLeft } from '@tabler/icons-react';
 import { format, parseISO, isPast } from 'date-fns';
 import { cn } from '../../lib/utils';
 import { PRIORITY_COLORS, initialsOf, taskDeadline } from './taskDisplay';
+import { TaskSourceBadge } from './TaskSourceBadge';
 import type { Task } from '../../types';
 
 export interface TaskCardProps {
@@ -13,6 +14,8 @@ export interface TaskCardProps {
   isDragging: boolean;
   isDone: boolean;
   onClick: () => void;
+  /** Onglet Tâches d'une affaire : le nom du projet est inutile sur chaque carte. */
+  hideProject?: boolean;
   /** Poignée de glisser-déposer au pointeur (useDragToZone). */
   dragProps?: {
     'data-drag-id': string;
@@ -20,7 +23,7 @@ export interface TaskCardProps {
   };
 }
 
-export function TaskCard({ task, projectName, assigneeName, isDragging, isDone, onClick, dragProps }: TaskCardProps) {
+export function TaskCard({ task, projectName, assigneeName, isDragging, isDone, onClick, hideProject, dragProps }: TaskCardProps) {
   const { t } = useTranslation();
   const deadline = taskDeadline(task);
   const isOverdue = !!deadline && isPast(parseISO(deadline)) && !isDone;
@@ -47,13 +50,16 @@ export function TaskCard({ task, projectName, assigneeName, isDragging, isDone, 
       }}
     >
       <p className="text-sm font-medium leading-snug" style={{ color: 'var(--tblr-text)' }}>{task.title}</p>
+      {task.source_type && <div className="mt-1"><TaskSourceBadge task={task} /></div>}
 
-      <div className="flex items-center gap-2 mt-1">
-        <p className="text-xs truncate flex-1" style={{ color: task.project_id ? 'var(--tblr-primary)' : 'var(--tblr-muted)' }}>
-          {task.project_id ? projectName : t('task_no_project')}
-        </p>
-        {task.description && <IconAlignLeft size={12} style={{ color: 'var(--tblr-muted)' }} />}
-      </div>
+      {!hideProject && (
+        <div className="flex items-center gap-2 mt-1">
+          <p className="text-xs truncate flex-1" style={{ color: task.project_id ? 'var(--tblr-primary)' : 'var(--tblr-muted)' }}>
+            {task.project_id ? projectName : t('task_no_project')}
+          </p>
+          {task.description && <IconAlignLeft size={12} style={{ color: 'var(--tblr-muted)' }} />}
+        </div>
+      )}
 
       <div className="flex items-center justify-between mt-2 gap-2">
         {deadline && (

@@ -4,6 +4,7 @@ import { IconChevronUp, IconChevronDown, IconSelector } from '@tabler/icons-reac
 import { format, parseISO, isPast } from 'date-fns';
 import { TASK_STATUSES } from '../../schemas/task.schema';
 import { PRIORITY_COLORS, getTaskStatus, taskDeadline } from './taskDisplay';
+import { TaskSourceBadge } from './TaskSourceBadge';
 import type { Task, Project, TeamMember, TaskStatus } from '../../types';
 
 type SortKey = 'title' | 'project' | 'status' | 'priority' | 'deadline' | 'assignee' | 'progress';
@@ -15,6 +16,8 @@ export interface TaskListViewProps {
   onOpen: (task: Task) => void;
   onStatusChange: (task: Task, status: TaskStatus) => void;
   emptyLabel?: string;
+  /** Masque la colonne Projet (onglet Tâches d'une affaire : toutes les lignes sont du même projet). */
+  hideProject?: boolean;
 }
 
 const PRIORITY_ORDER: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
@@ -25,7 +28,7 @@ const STATUS_ORDER: Record<string, number> = { todo: 0, in_progress: 1, review: 
  * d'œil quand il y en a trop pour un tableau de colonnes. Partagée avec
  * l'onglet Tâches d'un projet.
  */
-export function TaskListView({ tasks, projects, team, onOpen, onStatusChange, emptyLabel }: TaskListViewProps) {
+export function TaskListView({ tasks, projects, team, onOpen, onStatusChange, emptyLabel, hideProject }: TaskListViewProps) {
   const { t } = useTranslation();
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'deadline', dir: 'asc' });
 
@@ -58,7 +61,7 @@ export function TaskListView({ tasks, projects, team, onOpen, onStatusChange, em
 
   const columns: { key: SortKey; label: string }[] = [
     { key: 'title', label: t('task_list_col_title') },
-    { key: 'project', label: t('task_list_col_project') },
+    ...(hideProject ? [] : [{ key: 'project' as SortKey, label: t('task_list_col_project') }]),
     { key: 'status', label: t('task_list_col_status') },
     { key: 'priority', label: t('task_list_col_priority') },
     { key: 'deadline', label: t('task_list_col_due') },
@@ -108,10 +111,15 @@ export function TaskListView({ tasks, projects, team, onOpen, onStatusChange, em
                 onMouseOver={e => (e.currentTarget.style.background = 'var(--tblr-surface-2)')}
                 onMouseOut={e => (e.currentTarget.style.background = '')}
               >
-                <td className="px-3 py-2" style={{ color: 'var(--tblr-text)' }}>{task.title}</td>
-                <td className="px-3 py-2 text-xs" style={{ color: task.project_id ? 'var(--tblr-primary)' : 'var(--tblr-muted)' }}>
-                  {task.project_id ? (projectNameById.get(task.project_id) || '—') : t('task_no_project')}
+                <td className="px-3 py-2" style={{ color: 'var(--tblr-text)' }}>
+                  <span className="block">{task.title}</span>
+                  {task.source_type && <span className="mt-0.5 block"><TaskSourceBadge task={task} /></span>}
                 </td>
+                {!hideProject && (
+                  <td className="px-3 py-2 text-xs" style={{ color: task.project_id ? 'var(--tblr-primary)' : 'var(--tblr-muted)' }}>
+                    {task.project_id ? (projectNameById.get(task.project_id) || '—') : t('task_no_project')}
+                  </td>
+                )}
                 <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
                   <select
                     value={status}
