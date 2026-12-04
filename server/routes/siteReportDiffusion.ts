@@ -45,6 +45,40 @@ const MIN_RESPONSE_WINDOW_MS = 2_000;
 /** Un compte-rendu avec ses photos reste sous ce poids ; au-delà, la plupart des boîtes refuseraient le message. */
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
+/** Envois simultanés en mode arrière-plan : assez pour aller vite, peu pour ne pas saturer le SMTP ni la mémoire (le PDF est en mémoire). */
+const BACKGROUND_SEND_CONCURRENCY = 3;
+/** Un envoi « en cours » plus ancien que cela est considéré comme perdu (redémarrage du serveur) : un nouvel envoi est permis. */
+const JOB_STALE_MS = 15 * 60 * 1000;
+/** Un envoi terminé reste consultable ce temps, puis est oublié. */
+const JOB_KEEP_MS = 30 * 60 * 1000;
+
+/** Avancement d'un envoi en arrière-plan, en mémoire : au pire perdu au redémarrage, le client relit alors le statut du compte-rendu. */
+interface DiffusionJob {
+  total: number;
+  done: number;
+  sent: { contact_id: string; name: string; email: string; observations: number }[];
+  failed: { contact_id: string; name: string; email: string; error: string }[];
+  skipped: { contact_id: string; name: string }[];
+  finished: boolean;
+  statut: string;
+  error?: string;
+  startedAt: number;
+  updatedAt: number;
+}
+const diffusionJobs = new Map<string, DiffusionJob>();
+
+/** Exécute `worker` sur chaque élément, `limit` à la fois. Le worker ne doit jamais lever (les envois rapportent leurs échecs). */
+async function runPool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const lanes = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await worker(item);
+    }
+  });
+  await Promise.all(lanes);
+}
+
 const parseContactIds = (raw: unknown): string[] => {
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -66,6 +100,22 @@ const safeFilename = (name: unknown, fallback: string): string => {
 };
 
 export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity }: RouteDeps) {
+  // Avancement d'un envoi lancé avec `background=1` : le client l'interroge pour animer la progression.
+  // Les listes détaillées ne sont rendues qu'à la fin.
+  app.get("/api/reports/:reportId/diffuse/progress", async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const job = diffusionJobs.get(`${tenantId}:${req.params.reportId}`);
+      if (!job) return res.json({ found: false });
+      const base = { found: true, total: job.total, done: job.done, finished: job.finished, statut: job.statut, age_ms: Date.now() - job.startedAt };
+      if (!job.finished) return res.json({ ...base, sent: job.sent.length, failed: job.failed.length });
+      return res.json({ ...base, sent: job.sent, failed: job.failed, skipped: job.skipped, error: job.error });
+    } catch (error: any) {
+      console.error('[GET /api/reports/:reportId/diffuse/progress]', error);
+      res.status(500).json({ error: 'Avancement indisponible.' });
+    }
+  });
+
   // `startedAt` est pris AVANT le téléversement du PDF : sur une connexion lente il peut durer plusieurs dizaines
   // de secondes, et la passerelle compte son délai depuis le début de la requête, pas depuis la fin de l'envoi du fichier.
   const markStart = (req: any, _res: any, next: any) => { req.diffusionStartedAt = Date.now(); next(); };
@@ -88,6 +138,16 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
       const { data: report } = await tenantScopedFrom(supabaseAdmin, tenantId, 'site_reports').select('*').eq('id', reportId).maybeSingle();
       if (!report) return res.status(404).json({ error: 'Compte-rendu introuvable.' });
       const projectId = (report as any).project_id;
+      const background = ['1', 'true'].includes(String(req.body?.background));
+      const jobKey = `${tenantId}:${reportId}`;
+      if (background) {
+        // Oublie les anciens envois, puis refuse un second lancement tant que le premier tourne : sinon un double clic enverrait en double.
+        for (const [key, job] of diffusionJobs) if (job.finished && Date.now() - job.updatedAt > JOB_KEEP_MS) diffusionJobs.delete(key);
+        const running = diffusionJobs.get(jobKey);
+        if (running && !running.finished && Date.now() - running.updatedAt < JOB_STALE_MS) {
+          return res.status(409).json({ error: 'Un envoi de ce compte-rendu est déjà en cours.', code: 'DIFFUSION_RUNNING' });
+        }
+      }
 
       const [projectRes, lotsRes, stakeholdersRes, linksRes, settingsRes, profileRes] = await Promise.all([
         tenantScopedFrom(supabaseAdmin, tenantId, 'projects').select('name, project_code, address').eq('id', projectId).maybeSingle(),
@@ -220,6 +280,26 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
       };
 
       const skipped = withoutEmail.map(r => ({ contact_id: r.contactId, name: r.name }));
+      if (background) {
+        // Réponse immédiate : les envois se poursuivent sur le serveur, le client suit l'avancement
+        // (GET .../diffuse/progress) et la personne continue de travailler pendant ce temps.
+        const now = Date.now();
+        const job: DiffusionJob = { total: addressable.length, done: 0, sent, failed, skipped, finished: false, statut: (report as any).statut, startedAt: now, updatedAt: now };
+        diffusionJobs.set(jobKey, job);
+        void runPool(addressable, BACKGROUND_SEND_CONCURRENCY, async (r) => {
+          await send(r);
+          job.done += 1;
+          job.updatedAt = Date.now();
+        })
+          .then(finalize)
+          .then(statut => { job.statut = statut; })
+          .catch(err => {
+            console.error('[POST /api/reports/:reportId/diffuse] finalisation', err);
+            job.error = 'Le statut du compte-rendu n\'a pas pu être mis à jour.';
+          })
+          .finally(() => { job.finished = true; job.updatedAt = Date.now(); });
+        return res.status(202).json({ pending: true, background: true, total: addressable.length, skipped });
+      }
       const allDone = Promise.all(addressable.map(send)).then(finalize);
       // Au-delà de DIFFUSION_RESPONSE_DEADLINE_MS, on répond « en cours » avant que la passerelle
       // ne coupe (504 sans corps) : les envois se poursuivent et le statut passe à « diffusé » à

@@ -17,6 +17,7 @@ import { GlobalSearch } from './components/GlobalSearch';
 import { BrandLogo } from './components/ArchiOfficeLogo';
 import { PendingWritesIndicator } from './components/PendingWritesIndicator';
 import { OfflineQueueToast } from './components/OfflineQueueToast';
+import { DiffusionProgressCard } from './components/chantier/DiffusionProgressCard';
 import { UpdateBanner } from './components/UpdateBanner';
 import { LocalPhotoCopyBanner } from './components/LocalPhotoCopyBanner';
 import { TenantSuspendedGate } from './components/TenantSuspendedGate';
@@ -323,6 +324,7 @@ function Header() {
           <div className="flex mr-2">
             <PendingWritesIndicator />
             <OfflineQueueToast />
+            <DiffusionProgressCard />
           </div>
 
           {/* Search: state is scoped to the selected practice and user. */}

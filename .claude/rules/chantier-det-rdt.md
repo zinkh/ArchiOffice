@@ -328,6 +328,15 @@ multipart à `POST /api/reports/:reportId/diffuse` (`server/routes/siteReportDif
   suivi des destinataires n'est stocké (pas de migration) : la trace est le journal d'activité.
 - Hors ligne ou saisie en attente de synchronisation : la diffusion est refusée, le message
   partirait sans elle.
+- **Envoi en arrière-plan** : le client poste avec `background=1`. Le serveur valide, répond 202
+  `{ pending, total }` aussitôt, puis envoie 3 messages à la fois (`runPool`) ; l'avancement est tenu en mémoire
+  (`diffusionJobs`) et lu par `GET /api/reports/:reportId/diffuse/progress` (`found`, `done`, `total`, `finished`,
+  puis `sent` / `failed` / `skipped` à la fin ; `age_ms` sert à ne pas confondre un ancien envoi avec le sien après
+  une coupure). Un second lancement du même compte-rendu tant que le premier tourne répond 409
+  `DIFFUSION_RUNNING` (jamais de doublon). La fenêtre se ferme au clic ; l'avancement vit dans
+  `src/lib/diffusionJobs.ts` et s'affiche dans `DiffusionProgressCard` (monté dans l'en-tête, visible sur tous
+  les écrans, barre animée, `prefers-reduced-motion` respecté). Un échec avant l'envoi rouvre la fenêtre avec
+  l'objet et la remarque saisis (`draft`). Sans `background`, la route garde son ancien comportement synchrone.
 
 ### RDT : récapitulatif par lot, date de paiement, entreprise issue de l'ACT
 
