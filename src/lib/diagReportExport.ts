@@ -5,6 +5,7 @@
 //
 // Le contenu vient de l'éditeur de texte riche (HTML) : `htmlToBlocks` le
 // ramène à quelques blocs, rendus ici avec leur gras et leur italique.
+import { wordAvecProprietes } from './documentProperties';
 import type { Project } from '../types';
 import type { AgencySettings } from './proposalExport';
 import { STYLES_WORD_ARIAL, docxSectionChrome } from './docxRunningHeader';
@@ -267,7 +268,7 @@ export async function exportDiagReportDocx(
       children: body,
     }],
   });
-  const blob = await Packer.toBlob(doc);
+  const blob = await wordAvecProprietes(await Packer.toBlob(doc), { titre: DOC_TITLE, settings });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = fileName(project, report, 'docx');

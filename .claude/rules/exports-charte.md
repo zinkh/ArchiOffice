@@ -148,3 +148,19 @@ reste bleue : ses couleurs passent par les jetons `--tblr-*` (`--tblr-primary`,
 `--tblr-primary-lt`, `--tblr-surface`...), jamais par des `bg-blue-*` / `text-blue-*`
 figés qui ignorent le thème sombre. Les couleurs de statut (vert, ambre, rouge) sont des
 données et restent.
+
+### Métadonnées des fichiers générés
+
+Tout PDF, Word ou Excel produit par ArchiOffice porte dans ses propriétés le cabinet et l'affaire
+(`src/lib/documentProperties.ts`, testé dans `documentProperties.test.ts`) : titre, sujet (« Affaire 24-012 Nom,
+phase DCE (...) »), auteur et société (le cabinet), responsable (l'architecte), mots-clés (affaire, numéro, phase,
+maître d'ouvrage, cabinet, OA) et commentaires (nom, adresse, SIRET, ordre des architectes, TVA). Aucune migration :
+les colonnes `architect_name` et `oa_number` de `settings` existaient.
+
+- **Branchements** : PDF par `drawAgencyFooters` (complète sans écraser ce que le générateur a posé, comme les
+  mots-clés de l'acte d'engagement), Excel par la première `ajouterFeuille` du classeur, Word en enveloppant
+  `Packer.toBlob` dans `wordAvecProprietes` (la bibliothèque `docx` n'écrit ni `Company` ni `Manager` : on réécrit
+  `docProps`). Tout nouvel export Word passe par lui. Facture, proposition, certificat de paiement : appel explicite.
+- **Cabinet et affaire actifs** : `setActiveAgencySettings` (`useSettings`, `fetchAgencySettings`) et
+  `useActiveAffaire` (fiche affaire avec sa phase en cours, page Réunions), retirée au démontage.
+- **Agents** : `fileProperties` (`agencyIdentity.ts`) pour les DOCX, PDF et Excel de `artifacts.ts`.

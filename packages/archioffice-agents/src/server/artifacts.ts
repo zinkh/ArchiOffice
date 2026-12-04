@@ -11,7 +11,7 @@
 // obtenir un document réellement présentable, et par jsPDF pour le PDF, comme
 // les exports de l'interface.
 import type { AgentArtifact } from '../types.js';
-import { agencyFooterLine, EMPTY_AGENCY, type AgencyIdentity } from './agencyIdentity.js';
+import { agencyFooterLine, EMPTY_AGENCY, fileProperties, type AgencyIdentity } from './agencyIdentity.js';
 import {
   THEME_PAR_DEFAUT, hexSansDiese, hexVersArgb, hexVersRgb, policeExcel, policePdf, policeWord,
 } from './documentTheme.js';
@@ -236,9 +236,14 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
     }
   }
 
+  const meta = fileProperties(agency, title);
   const doc = new Document({
-    creator: agency.name || 'ArchiOffice',
-    title,
+    creator: meta.author,
+    lastModifiedBy: meta.manager,
+    title: meta.title,
+    subject: meta.subject,
+    keywords: meta.keywords,
+    description: meta.description,
     // Police du thème du cabinet pour tout le document. Le thème par défaut ne fixait aucune police
     // avant le thème : on n'en pose une que si le cabinet en a choisi une autre, pour ne rien changer d'office.
     ...(theme.police !== 'sans' ? { styles: { default: { document: { run: { font: policeWord(theme) } } } } } : {}),
@@ -264,6 +269,10 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
 async function buildPdf(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Buffer> {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF('p', 'mm', 'a4');
+  {
+    const meta = fileProperties(agency, spec.title || baseName(spec.filename));
+    pdf.setProperties({ title: meta.title, subject: meta.subject, author: meta.author, keywords: meta.keywords, creator: 'ArchiOffice' });
+  }
   const pageW = 210;
   const pageH = 297;
   const margin = 18;
@@ -408,10 +417,18 @@ const echapperEntetePied = (t: string) => t.replace(/&/g, '&&');
 async function buildExcel(spec: ArtifactSpec, agency: AgencyIdentity): Promise<string> {
   const { Workbook } = await import('exceljs');
   const wb = new Workbook();
-  wb.creator = agency.name || 'ArchiOffice';
   wb.created = new Date();
   const sheets = spec.sheets ?? [{ name: 'Données', rows: spec.rows ?? [] }];
   const title = spec.title || baseName(spec.filename);
+  const meta = fileProperties(agency, title);
+  wb.creator = meta.author;
+  wb.lastModifiedBy = meta.manager;
+  wb.title = meta.title;
+  wb.subject = meta.subject;
+  wb.keywords = meta.keywords;
+  wb.description = meta.description;
+  wb.company = meta.company;
+  wb.manager = meta.manager;
 
   // Pied : tenir en 255 caractères, en retirant des mentions entières.
   const theme = agency.theme ?? THEME_PAR_DEFAUT;

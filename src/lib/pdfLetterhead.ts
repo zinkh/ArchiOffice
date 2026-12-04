@@ -6,6 +6,7 @@
 //
 // Extrait de templateExport.ts, qui dessinait la même chose en dur et le fait
 // désormais par ici.
+import { appliquerProprietesPdf, proprietesDocument, setActiveAgencySettings } from './documentProperties';
 import type { AgencySettings } from './proposalExport';
 import { accentOu, eclaircir, fondEnteteTableau, getActiveDocumentTheme, policePdf, setActiveDocumentTheme, themeDe } from './documentTheme';
 
@@ -565,6 +566,8 @@ export function drawAgencyFooters(pdf: any, settings: AgencySettings, opts: Lett
     pdf.setTextColor(...GRIS_TEXTE);
     pdf.text(`P${p}|${total}`, pageW - margin, pageH - 7, { align: 'right' });
   }
+  // Métadonnées du fichier : cabinet (auteur, coordonnées légales) et affaire active (sujet, mots-clés).
+  appliquerProprietesPdf(pdf, proprietesDocument({ titre: opts.title, settings }));
 }
 
 // ── Tableaux : nuances de gris, comme le reste de la charte ───────────────────
@@ -618,6 +621,7 @@ export async function fetchAgencySettings(): Promise<AgencySettings> {
     const reglages: AgencySettings = r.ok ? ((await r.json()) ?? {}) : {};
     // Les générateurs qui passent par ici n'ont pas les réglages sous la main : ils lisent le thème actif.
     setActiveDocumentTheme(reglages.documentTheme);
+    setActiveAgencySettings(reglages);
     return reglages;
   } catch {
     return {};

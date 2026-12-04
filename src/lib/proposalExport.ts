@@ -9,6 +9,7 @@
 //
 // This file is intentionally React-free — JSX section rendering lives in
 // src/components/ProposalExportModal.tsx, which is the only place that needs it.
+import { appliquerProprietesPdf, proprietesDocument } from './documentProperties';
 import { scopeShare } from './proposalFees';
 import { parsePlanning, type PlanningOverride, type ProposalPlanning } from './proposalPlanning';
 import { listeTranches, tranchesActives, trancheDeMission, totauxParTranche } from './tranches';
@@ -784,6 +785,11 @@ export async function exportProposalPdf(
 
     const clientLabel = (data.entreprise ? data.nomSociete : data.clientNom) || 'Client';
     const filename = `Proposition_${data.reference.replace(/\s+/g, '_')}_${clientLabel.replace(/\s+/g, '_')}.pdf`;
+    appliquerProprietesPdf(pdf, proprietesDocument({
+      titre: `Proposition d'honoraires ${data.reference}`.trim(),
+      categorie: "Proposition d'honoraires",
+      affaire: { nom: data.titre, numero: data.reference, client: clientLabel },
+    }));
     if (download) pdf.save(filename);
     const blob = pdf.output('blob');
     await autoSaveDocument({
