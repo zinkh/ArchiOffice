@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   IconStar, IconStarFilled, IconSearch, IconUpload, IconFolder, IconFolderOpen, IconClock, IconInbox,
   IconLayoutList, IconLayoutGrid, IconTable, IconExternalLink, IconChevronRight, IconChevronDown, IconX, IconFile,
-  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconEye, IconMail,
+  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconArrowsMaximize, IconMail,
 } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 import { useDragToZone } from '../hooks/useDragToZone';
@@ -21,7 +21,7 @@ import { DriveDocumentActions } from '../components/DriveDocumentActions';
 import { useDriveDocumentStatuses } from '../hooks/useDriveDocumentStatuses';
 import { DiffusionDialog } from '../components/documents/DiffusionDialog';
 import { SendDocumentsMail } from '../components/documents/SendDocumentsMail';
-import ApercuDocumentDialog, { octetsDepuisUrl } from '../components/ApercuDocumentDialog';
+import ApercuDocumentDialog, { ApercuDocumentCorps, octetsDepuisUrl } from '../components/ApercuDocumentDialog';
 import { typeApercu } from '../lib/apercuDocument';
 import { ContactRecipientPicker } from '../components/ContactRecipientPicker';
 import type { Document, DocumentVersion, Project } from '../types';
@@ -209,7 +209,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   const [view, setView] = useState<View>('list');
   const [sort, setSort] = useState<GedSort>({ key: 'date', dir: 'desc' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'props' | 'versions' | 'activity'>('props');
+  const [tab, setTab] = useState<'props' | 'versions' | 'activity' | 'apercu'>('props');
   const [favs, setFavs] = useState<Set<string>>(readFavs);
   const [expanded, setExpanded] = useState<Set<string>>(new Set(projectId ? [projectId] : []));
   const [versions, setVersions] = useState<DocumentVersion[] | null>(null);
@@ -941,7 +941,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                   transfer={driveTransfers.statuses[`doc:${selected.id}`]} unavailable={driveTransfers.unavailable} onActivity={driveTransfers.refresh} />}
               </div>
               <div role="tablist" aria-label="Détail" className="flex gap-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-                {([['props', 'Propriétés'], ['versions', 'Versions'], ['activity', 'Activité']] as const).map(([k, label]) => (
+                {([['props', 'Propriétés'], ['versions', 'Versions'], ['activity', 'Activité'], ['apercu', 'Aperçu']] as const).map(([k, label]) => (
                   <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)} className="py-2 text-sm"
                     style={tab === k ? { color: 'var(--tblr-primary)', fontWeight: 600, borderBottom: '2px solid var(--tblr-primary)' } : { color: 'var(--tblr-muted)', borderBottom: '2px solid transparent' }}>{label}</button>
                 ))}
@@ -990,13 +990,23 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                   {selected.validation_status && <li>Validation : {selected.validation_status}</li>}
                 </ul>
               )}
+              {tab === 'apercu' && (
+                <div className="space-y-2">
+                  {/* Aperçu dans le volet, rechargé à chaque document ; « Agrandir » ouvre la fenêtre plein écran. */}
+                  <ApercuDocumentCorps key={`${selected.id}:${selected.file_url}`} nom={selected.name}
+                    charger={async () => octetsDepuisUrl(await resolveSignedUrl(selected.file_url))}
+                    onOuvrir={() => void openSignedUrl(selected.file_url)}
+                    className="h-[65dvh] rounded-lg" />
+                  {typeApercu(selected.name) !== 'inconnu' && (
+                    <button type="button" className="inline-flex items-center gap-1.5 text-xs underline" style={muted}
+                      onClick={() => setApercu({ nom: selected.name, fileUrl: selected.file_url, docId: selected.id })}>
+                      <IconArrowsMaximize size={14} aria-hidden="true" />Agrandir
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-col gap-2 pt-1">
-                {typeApercu(selected.name) !== 'inconnu' && (
-                  <button type="button" onClick={() => setApercu({ nom: selected.name, fileUrl: selected.file_url, docId: selected.id })} className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold min-h-9" style={{ ...controlStyle }}>
-                    <IconEye size={16} aria-hidden="true" />Aperçu
-                  </button>
-                )}
                 <button type="button" onClick={() => void openSignedUrl(selected.file_url)} className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold min-h-9" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
                   <IconExternalLink size={16} aria-hidden="true" />Ouvrir le document
                 </button>
