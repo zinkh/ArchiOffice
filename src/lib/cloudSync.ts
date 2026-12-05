@@ -34,17 +34,50 @@ export async function checkCloudLinkStatus(): Promise<{ linked: boolean; importC
  * d'un poste déjà lié — voir server/cloudLinkRoutes.ts. Ne demande que le
  * mot de passe : l'email est déjà fixé par le lien existant.
  */
-export async function reconnectCloud(password: string, captchaToken?: string): Promise<{ ok: true }> {
-  return apiFetch('/api/auth/cloud-link-reconnect', { method: 'POST', body: JSON.stringify({ password, captchaToken }) });
+export async function reconnectCloud(password: string, captchaToken?: string, mfa?: CloudMfaAnswer): Promise<{ ok: true } | CloudMfaChallenge> {
+  return apiFetch('/api/auth/cloud-link-reconnect', {
+    method: 'POST',
+    body: JSON.stringify(mfa ? { mfaTicket: mfa.ticket, mfaCode: mfa.code } : { password, captchaToken }),
+  });
 }
 
-export async function cloudLink(email: string, password: string, localPassword: string, captchaToken?: string): Promise<LocalSession & { importJobId: string }> {
+/**
+ * Second facteur (TOTP) des connexions au cloud : le serveur répond d'abord
+ * `{ mfa_required, mfa_ticket }` (202) quand le compte est protégé, puis la même
+ * route reçoit le jeton et le code (server/cloudMfa.ts). Le mot de passe et le
+ * jeton Turnstile ne sont PAS renvoyés à la seconde étape : le jeton de défi les remplace.
+ */
+export interface CloudMfaChallenge {
+  mfa_required: true;
+  mfa_ticket: string;
+}
+
+export interface CloudMfaAnswer {
+  ticket: string;
+  code: string;
+}
+
+export function isCloudMfaChallenge(result: unknown): result is CloudMfaChallenge {
+  return !!result && typeof result === 'object' && (result as CloudMfaChallenge).mfa_required === true
+    && typeof (result as CloudMfaChallenge).mfa_ticket === 'string';
+}
+
+export async function cloudLink(
+  email: string,
+  password: string,
+  localPassword: string,
+  captchaToken?: string,
+  mfa?: CloudMfaAnswer,
+): Promise<(LocalSession & { importJobId: string }) | CloudMfaChallenge> {
   const res = await fetch('/api/auth/cloud-link', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, localPassword, captchaToken }),
+    body: JSON.stringify(mfa
+      ? { email, localPassword, mfaTicket: mfa.ticket, mfaCode: mfa.code }
+      : { email, password, localPassword, captchaToken }),
   });
   const result = await parseJsonOrThrow(res);
+  if (isCloudMfaChallenge(result)) return result;
   storeLocalSession({ access_token: result.access_token, user: result.user });
   return result;
 }
@@ -108,11 +141,17 @@ export async function triggerSyncNow(): Promise<void> {
  * server/localCloudUpgrade.ts. Requires an active local session (unlike
  * cloudLink() above, which runs before any session exists).
  */
-export async function upgradeToCloud(email: string, password: string, captchaToken?: string): Promise<LocalSession & { exportJobId: string; importJobId: string }> {
-  const result = await apiFetch<LocalSession & { exportJobId: string; importJobId: string }>('/api/auth/cloud-link-upgrade', {
+export async function upgradeToCloud(
+  email: string,
+  password: string,
+  captchaToken?: string,
+  mfa?: CloudMfaAnswer,
+): Promise<(LocalSession & { exportJobId: string; importJobId: string }) | CloudMfaChallenge> {
+  const result = await apiFetch<(LocalSession & { exportJobId: string; importJobId: string }) | CloudMfaChallenge>('/api/auth/cloud-link-upgrade', {
     method: 'POST',
-    body: JSON.stringify({ email, password, captchaToken }),
+    body: JSON.stringify(mfa ? { email, mfaTicket: mfa.ticket, mfaCode: mfa.code } : { email, password, captchaToken }),
   });
+  if (isCloudMfaChallenge(result)) return result;
   storeLocalSession({ access_token: result.access_token, user: result.user });
   return result;
 }
