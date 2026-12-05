@@ -193,6 +193,7 @@ import { registerAgentAlertRoutes } from "./server/routes/agentAlerts";
 import { startTenantPurge } from "./server/tenantPurge";
 import { startTenantBackups } from "./server/tenantBackup";
 import { startNotificationArchiver } from "./server/notificationArchiver";
+import { startSyncLogRetention } from "./server/syncLogRetention";
 import { startLifecycleEmails } from "./server/lifecycleEmails";
 import { startPlanChanges } from "./server/planChanges";
 import { startDunning } from "./server/dunning";
@@ -1541,6 +1542,9 @@ async function startServer() {
     // Auto-archivage du flux d'activité selon la durée de rétention réglée
     // par catégorie (server/notificationArchiver.ts).
     startNotificationArchiver(supabaseAdmin);
+    // Rétention de sync_log (30 jours par défaut, server/syncLogRetention.ts) : le déclencheur y recopie la
+    // ligne entière à chaque écriture. Cloud ET Postgres local d'Electron (même remède, voir le module).
+    startSyncLogRetention(supabaseAdmin);
     // Emails de cycle de vie — essai bientôt/déjà expiré, cabinets inactifs
     // (server/lifecycleEmails.ts).
     startLifecycleEmails(supabaseAdmin);
