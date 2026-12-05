@@ -61,6 +61,45 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  // Missions qui attendent la validation de la personne : alimente le badge des agents,
+  // le bandeau du tableau de bord et le toast. Même périmètre que la liste (cabinet ET
+  // demandeur), lecture seule, volontairement légère pour être relue toutes les minutes.
+  const PENDING_LIMIT = 50;
+  app.get('/api/agent-missions/pending', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data, error } = await db.from('agent_missions')
+        .select('id,coordinator_agent_id,project_id,instruction,task_proposal,created_at')
+        .eq('tenant_id', tenantId).eq('created_by', req.user.id).eq('status', 'review')
+        .order('created_at', { ascending: false }).limit(PENDING_LIMIT);
+      if (error) throw error;
+      const rows: any[] = data || [];
+      const agentIds = [...new Set(rows.map(r => r.coordinator_agent_id).filter(Boolean))];
+      const names = new Map<string, string>();
+      if (agentIds.length) {
+        const { data: agents, error: agentsError } = await db.from('agents')
+          .select('id,name').eq('tenant_id', tenantId).in('id', agentIds);
+        if (agentsError) throw agentsError;
+        for (const a of agents || []) names.set(a.id, a.name);
+      }
+      res.json({
+        review_count: rows.length,
+        truncated: rows.length >= PENDING_LIMIT,
+        items: rows.map(r => ({
+          id: r.id,
+          agent_id: r.coordinator_agent_id,
+          agent_name: names.get(r.coordinator_agent_id) || null,
+          project_id: r.project_id || null,
+          instruction: r.instruction,
+          task_title: r.task_proposal?.title || null,
+          task_priority: r.task_proposal?.priority || null,
+          task_due_date: r.task_proposal?.due_date || null,
+          created_at: r.created_at,
+        })),
+      });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   app.get('/api/agent-missions/:id', async (req: any, res: any) => {
     try {
       const { tenantId, mission } = await owned(req);

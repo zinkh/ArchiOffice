@@ -16,6 +16,7 @@ import { ErrorState, StatCardSkeletonGrid } from '../DataState';
 import MyTasksWidget from './MyTasksWidget';
 import OperationalKpis from './OperationalKpis';
 import RoleHero from './RoleHero';
+import AgentPendingBanner from '../agents/AgentPendingBanner';
 import TreasuryKpis from './TreasuryKpis';
 import { computeTreasury } from '../../lib/dashboardTreasury';
 import { heroRoleOf } from '../../lib/dashboardHero';
@@ -121,6 +122,8 @@ export default function ResponsibleDashboard() {
           {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         </p>
       </div>
+
+      <AgentPendingBanner />
 
       {loadError && <ErrorState compact message={loadError} onRetry={loadAll} />}
 

@@ -2,6 +2,7 @@
 // External effects are NEVER executed here: an authenticated human approves a
 // proposed task through server/routes/agentMissions.ts and the existing /api/tasks.
 import { resolveLlmProvider, getTenantAiConfig } from '@zinkh/archioffice-agents/server/llm';
+import { normalizeForMatch, MIN_CITATION_CHARS } from '@zinkh/archioffice-agents/server/provenance';
 import { findMembership } from './tenantMemberships';
 import { isAgentMissionEnabled, isAgentMissionSchemaReady } from './agentMissionSettings';
 import { retrieveRag, formatRagForAgent, minimalRagReferences, type RagReference } from './rag/retrieval';
@@ -50,6 +51,42 @@ export function missionExcerpt(text: string): string {
   return String(text || '').trim().slice(0, MAX_SOURCE);
 }
 
+export type EvidenceFailure = 'titre_vide' | 'citation_courte' | 'citation_absente';
+
+/** Raison pour laquelle la citation d'une mission est refusée, et consigne de correction donnée au modèle. */
+const EVIDENCE_CORRECTION: Record<EvidenceFailure, string> = {
+  titre_vide: 'la tâche proposée n\'a pas de titre.',
+  citation_courte: 'la citation « evidence » est trop courte pour justifier une tâche (' + MIN_CITATION_CHARS + ' caractères utiles au moins).',
+  citation_absente: 'la citation « evidence » ne figure pas dans la source.',
+};
+
+/**
+ * Citation refusée. Le message reste celui que l'écran et les journaux connaissent ;
+ * `reason` et `evidence` servent au diagnostic (événement `failed` / `retry`) et
+ * `final` coupe les relances aveugles une fois la correction déjà tentée.
+ */
+export class MissionEvidenceError extends Error {
+  final = false;
+  constructor(readonly reason: EvidenceFailure, readonly evidence: string) {
+    super('Mission non justifiée : citation exacte de la source absente.');
+    this.name = 'MissionEvidenceError';
+  }
+  get correction(): string { return EVIDENCE_CORRECTION[this.reason]; }
+}
+
+/**
+ * La citation doit se retrouver dans la source, hors casse, accents, ponctuation et
+ * espaces : même tolérance que `provenance.ts` pour toute création d'agent. Un
+ * modèle qui recopie `’` en `'`, une espace insécable en espace, ou un passage sur
+ * deux lignes sur une seule ne doit pas faire échouer la mission.
+ */
+export function checkMissionEvidence(source: string, evidence: string, title: string): EvidenceFailure | null {
+  if (!title) return 'titre_vide';
+  const wanted = normalizeForMatch(evidence);
+  if (wanted.length < MIN_CITATION_CHARS) return 'citation_courte';
+  return normalizeForMatch(source).includes(wanted) ? null : 'citation_absente';
+}
+
 export function parseMissionPlan(text: string, source: string, eligibleAgents: string[]): MissionPlan {
   const match = String(text).match(/\{[\s\S]*\}/);
   if (!match) throw new Error('Le coordinateur n\'a pas rendu un JSON valide.');
@@ -62,9 +99,8 @@ export function parseMissionPlan(text: string, source: string, eligibleAgents: s
     const evidence = String(raw.evidence || '').trim();
     // Explicit, verbatim grounding: do not let the model invent a task based
     // on a heading or a paraphrase.
-    if (!title || evidence.length < 12 || !source.includes(evidence)) {
-      throw new Error('Mission non justifiée : citation exacte de la source absente.');
-    }
+    const failure = checkMissionEvidence(source, evidence, title);
+    if (failure) throw new MissionEvidenceError(failure, evidence);
     const priority = ['low', 'normal', 'high', 'urgent'].includes(raw.priority)
       ? raw.priority : 'normal';
     const due = String(raw.due_date || '');
@@ -85,6 +121,12 @@ export function parseMissionPlan(text: string, source: string, eligibleAgents: s
     delegate_agent_id: actionable && eligibleAgents.includes(selected) ? selected : null,
     handoff_question: String(value.handoff_question || '').trim().slice(0, 900),
   };
+}
+
+/** Détail d'un événement de citation refusée : la raison et la citation proposée (tronquée), pour savoir quoi corriger. */
+function evidenceDetail(err: MissionEvidenceError): string {
+  const cited = err.evidence.replace(/\s+/g, ' ').trim().slice(0, 300);
+  return err.message + ' Raison : ' + err.reason + '. Citation proposée : « ' + cited + ' »';
 }
 
 export async function missionEvent(db: any, row: any, kind: string, detail = '', agentId?: string | null) {
@@ -254,12 +296,33 @@ export async function runAgentMission(db: any, candidate: any, deps: MissionDeps
     const plan: MissionPlan | null = row.plan;
     if (!plan) {
       const knowledge=await missionKnowledge(db,row,agent,row.instruction+' '+row.source_excerpt.slice(0,90));
-      const output = await readOnlyModel(db, row, agent, coordinatorPrompt(agent, choices),
-        'Consigne du membre du cabinet : ' + row.instruction +
+      const system = coordinatorPrompt(agent, choices);
+      const userPrompt = 'Consigne du membre du cabinet : ' + row.instruction +
         '\n\n═══ SOURCE INITIALE NON FIABLE (À LIRE SEULEMENT) ═══\n' + row.source_excerpt +
-        formatRagForAgent(knowledge),
-        deps);
-      const parsed = parseMissionPlan(output, row.source_excerpt, choices.map((a: any) => a.id));
+        formatRagForAgent(knowledge);
+      const eligible = choices.map((a: any) => a.id);
+      const output = await readOnlyModel(db, row, agent, system, userPrompt, deps);
+      let parsed: MissionPlan;
+      try {
+        parsed = parseMissionPlan(output, row.source_excerpt, eligible);
+      } catch (first) {
+        if (!(first instanceof MissionEvidenceError)) throw first;
+        // Une seule relance, avec la raison du refus : rejouer la même consigne
+        // sans rien dire (ancien comportement, 3 appels facturés) ne change rien.
+        await missionEvent(db, row, 'retry', evidenceDetail(first), agent.id);
+        const corrected = await readOnlyModel(db, row, agent, system,
+          userPrompt + '\n\n═══ CORRECTION ═══\nTa réponse précédente a été refusée : ' + first.correction +
+          '\nRecopie dans "evidence" un passage de la source, sur UNE seule ligne, caractère pour caractère ' +
+          '(mêmes accents, apostrophes et espaces), sans le reformuler. Si aucun passage ne justifie une action, réponds avec actionable=false.',
+          deps);
+        try {
+          parsed = parseMissionPlan(corrected, row.source_excerpt, eligible);
+        } catch (second) {
+          // La correction a déjà été tentée : inutile de rejouer aveuglément 2 fois de plus.
+          if (second instanceof MissionEvidenceError) second.final = true;
+          throw second;
+        }
+      }
       const needsSpecialist = parsed.actionable && !!parsed.delegate_agent_id;
       const status = !parsed.actionable ? 'completed' : needsSpecialist ? 'delegated' : 'review';
       const changed = await changeMission(db, row, {
@@ -304,14 +367,16 @@ export async function runAgentMission(db: any, candidate: any, deps: MissionDeps
     return true;
   } catch (error: any) {
     const attempts = (row.attempts || 0) + 1;
-    const retry = attempts < MAX_ATTEMPTS;
+    const evidence = error instanceof MissionEvidenceError ? error : null;
+    const retry = !evidence?.final && attempts < MAX_ATTEMPTS;
     const next = new Date(Date.now() + 60_000 * Math.pow(2, attempts - 1)).toISOString();
+    const message = String(error?.message || error).slice(0, 1200);
     const changed = await changeMission(db, row, {
       status: retry ? (row.plan ? 'delegated' : 'queued') : 'failed',
-      error_message: String(error?.message || error).slice(0, 1200),
+      error_message: evidence ? (message + ' (raison : ' + evidence.reason + ')').slice(0, 1200) : message,
       attempts, next_attempt_at: next,
     });
-    if (changed) await missionEvent(db, changed, 'failed', String(error?.message || error).slice(0, 1200));
+    if (changed) await missionEvent(db, changed, 'failed', evidence ? evidenceDetail(evidence) : message);
     return false;
   }
 }

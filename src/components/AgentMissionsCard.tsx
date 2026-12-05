@@ -1,6 +1,7 @@
 // Mission queue, handoff trace, and explicit human approval of task proposals.
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../lib/api';
+import { refreshPending } from '../lib/agentPendingStore';
 
 interface Agent { id: string; name: string; is_active: boolean }
 interface MissionPreferences { enabled: boolean; capture_mail: boolean; capture_mail_review: boolean }
@@ -29,7 +30,7 @@ const STATUS: Record<string, string> = {
   completed: 'Terminée', failed: 'Échec', cancelled: 'Annulée',
 };
 
-export function AgentMissionsCard() {
+export function AgentMissionsCard({ initialMissionId }: { initialMissionId?: string } = {}) {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentId, setAgentId] = useState('');
   const [instruction, setInstruction] = useState('');
@@ -47,7 +48,8 @@ export function AgentMissionsCard() {
     const [agentsList, list, settings] = await Promise.all([
       apiFetch<Agent[]>('/api/agents'),
       apiFetch<{ missions: Mission[]; processing_enabled: boolean }>('/api/agent-missions'),
-      apiFetch<MissionPreferences>('/api/agent-missions/settings'),
+      // Réservé aux administrateurs : un refus ne doit pas empêcher les autres de voir leurs missions.
+      apiFetch<MissionPreferences>('/api/agent-missions/settings').catch(() => null),
     ]);
     const active = agentsList.filter(a => a.is_active);
     setAgents(active);
@@ -56,7 +58,12 @@ export function AgentMissionsCard() {
     setEnabled(list.processing_enabled);
     setPreferences(settings);
   }
-  useEffect(() => { void refresh().catch(e => setError(e.message || 'Lecture impossible')); }, []);
+  useEffect(() => {
+    void refresh()
+      .then(() => { if (initialMissionId) return choose(initialMissionId); })
+      .catch(e => setError(e.message || 'Lecture impossible'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule ouverture au montage
+  }, []);
 
   async function togglePreference(key: keyof MissionPreferences, value: boolean) {
     setBusy(true); setError(''); setNotice('');
@@ -107,6 +114,7 @@ export function AgentMissionsCard() {
       setNotice(kind === 'approve-task' ? 'Tâche créée après votre validation.' : kind === 'cancel' ? 'Mission annulée.' : 'Mission relancée.');
       const id = detail.id;
       await refresh(); await choose(id);
+      void refreshPending();
     } catch (e: any) { setError(e.message || 'Action impossible'); }
     finally { setBusy(false); }
   }
