@@ -5301,7 +5301,7 @@ export default {
       "messages_confirm_leave_group": "Quitter ce groupe ?",
       "maf_declaration_confirm_delete": "Supprimer cette entrée ?",
       "contrats_confirm_delete": "Supprimer ce contrat ?",
-      "billing_confirm_cancel_trial": "Résilier votre abonnement ArchiOffice ?\n\nVous conserverez l'accès à votre plan actuel jusqu'à la fin de la période déjà payée, puis votre cabinet repassera automatiquement en formule d'essai (limites réduites).",
+      "billing_confirm_cancel_trial": "Résilier votre abonnement ArchiOffice ?\n\nVous conserverez l'accès à votre plan actuel jusqu'à la fin de la période déjà payée. Passé cette date, les limites de votre cabinet tomberont à zéro (plus aucune création possible) tant que vous n'aurez pas souscrit un nouvel abonnement. Vos données ne sont pas supprimées.",
       "billing_confirm_downgrade": "Passer au plan {{planName}} ?\n\nVous conserverez l’accès à votre plan actuel jusqu’à la fin de la période déjà payée, puis vous passerez automatiquement au plan {{planName}}.",
       "admin_support_send_failed": "Erreur lors de l'envoi",
       "signed_storage_url_unavailable": "Impossible d'accéder à ce fichier pour le moment.",
