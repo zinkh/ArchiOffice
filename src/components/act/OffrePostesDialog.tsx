@@ -5,10 +5,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { IconPlus, IconTrash, IconX, IconLoader2 } from '@tabler/icons-react';
 import type { Lot, PosteAjoute } from '../../types/dpgf';
-import { chapitresDuLot, ecartPct, estHorsBase, niveauEcart, eur0, eur2, pctFr as pct, type PrixSaisi } from '../../lib/comparatifPrix';
+import { chapitresDuLot, ecartPct, estHorsBase, niveauEcart, euros2, eur2, pctFr as pct, type PrixSaisi } from '../../lib/comparatifPrix';
 import { montantPoste } from '../../lib/postesAjoutes';
 import { quantitesDifferent, quantitesUtiles } from '../../lib/quantitesEntreprise';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { cn } from '../../lib/utils';
 
 interface Props {
   lot: Lot;
@@ -18,7 +19,9 @@ interface Props {
   /** Quantités déjà remises par l'entreprise (seulement celles qui diffèrent du document) et articles acceptés. */
   quantitesInitiales?: Record<string, number>;
   accepteesInitiales?: ReadonlySet<string>;
-  onSave: (prix: Record<string, PrixSaisi>, ajouts: PosteAjoute[], quantites: Record<string, number>, acceptees: ReadonlySet<string>) => Promise<void>;
+  /** Totaux de ligne que l'entreprise a écrits dans son devis (article -> total), pour repérer ses erreurs de calcul. */
+  totauxInitiaux?: Record<string, number>;
+  onSave: (prix: Record<string, PrixSaisi>, ajouts: PosteAjoute[], quantites: Record<string, number>, acceptees: ReadonlySet<string>, totaux: Record<string, number | undefined>) => Promise<void>;
   onClose: () => void;
 }
 
@@ -40,7 +43,7 @@ const CHAMP = 'w-full text-right px-2 py-1 text-sm border border-[var(--tblr-bor
 const BOUTON = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50';
 const BOUTON_PRIMAIRE = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--tblr-primary)] text-white hover:opacity-90 disabled:opacity-50';
 
-export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajoutsInitiaux, quantitesInitiales = {}, accepteesInitiales, onSave, onClose }: Props) {
+export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajoutsInitiaux, quantitesInitiales = {}, accepteesInitiales, totauxInitiaux = {}, onSave, onClose }: Props) {
   const chapitres = useMemo(() => chapitresDuLot(lot), [lot]);
   const lignes = useMemo(() => chapitres.flatMap(c => c.lignes), [chapitres]);
 
@@ -54,6 +57,12 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
     const q: Record<string, string> = {};
     for (const l of lignes) { const v = quantitesInitiales[l.id]; if (typeof v === 'number') q[l.id] = String(v).replace('.', ','); }
     return q;
+  });
+  // Total de ligne écrit par l'entreprise : il ne sert qu'à contrôler son calcul (P.U. x quantité), jamais au total du lot.
+  const [totaux, setTotaux] = useState<Record<string, string>>(() => {
+    const t: Record<string, string> = {};
+    for (const l of lignes) { const v = totauxInitiaux[l.id]; if (typeof v === 'number') t[l.id] = String(v).replace('.', ','); }
+    return t;
   });
   const [retenues, setRetenues] = useState<Record<string, boolean>>(() => {
     const r: Record<string, boolean> = {};
@@ -94,6 +103,34 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
     return t;
   }, [lignes, valeurs, pm, ajouts, qtes, retenues]);
 
+  // Le total saisi se calcule comme le total de ligne (P.U. x quantité de l'entreprise) tant qu'on n'y touche pas ;
+  // une valeur tapée à la main l'emporte (c'est elle qui révèle une erreur de calcul de l'entreprise).
+  const totalCalcule = (l: (typeof lignes)[number]): number | null => {
+    const pu = lireNombre(valeurs[l.id] ?? '');
+    if (pu == null || pm[l.id]) return null;
+    return pu * (lireNombre(qtes[l.id] ?? '') ?? l.quantite);
+  };
+  const totalSaisiEntreprise = useMemo(() => {
+    let t = 0; let nb = 0;
+    for (const l of lignes) {
+      if (estHorsBase(l)) continue;
+      const v = lireNombre(totaux[l.id] ?? '') ?? totalCalcule(l);
+      if (v != null) { t += v; nb += 1; }
+    }
+    return nb > 0 ? t : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lignes, totaux, valeurs, pm, qtes]);
+
+  const saisirTotal = (id: string, texte: string, calcule: number | null) => {
+    setTotaux(t => {
+      const { [id]: _ancien, ...reste } = t;
+      // Une valeur égale au calcul n'est pas une saisie : le champ redevient automatique.
+      const n = lireNombre(texte);
+      if (texte.trim() === '' || (n != null && calcule != null && Math.abs(n - calcule) < 0.005)) return reste;
+      return { ...reste, [id]: texte };
+    });
+    setModifie(true);
+  };
   const saisir = (id: string, texte: string) => { setValeurs(v => ({ ...v, [id]: texte })); setModifie(true); };
   const saisirQuantite = (id: string, texte: string) => { setQtes(q => ({ ...q, [id]: texte })); setModifie(true); };
   const basculerPm = (id: string, actif: boolean) => {
@@ -153,7 +190,8 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
         new Map(lignes.map(l => [l.id, l.quantite || 0])),
       );
       const acceptees = new Set(Object.keys(quantites).filter(id => retenues[id]));
-      await onSave(prix, postes, quantites, acceptees);
+      const totauxLignes: Record<string, number | undefined> = Object.fromEntries(lignes.map(l => [l.id, lireNombre(totaux[l.id] ?? '') ?? undefined]));
+      await onSave(prix, postes, quantites, acceptees, totauxLignes);
       onClose();
     } catch (e: any) {
       setErreur(e?.message || 'L’offre n’a pas pu être enregistrée.');
@@ -195,13 +233,14 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
                 <th className="px-3 py-2 text-right w-36">P.U. HT remis</th>
                 <th className="px-3 py-2 text-center" title="Pour mémoire : compris dans un autre poste, non compté">P.m.</th>
                 <th className="px-3 py-2 text-right">Total ligne</th>
+                <th className="px-3 py-2 text-right w-36" title="Total de la ligne tel que l'entreprise l'a écrit dans son devis : l'écart avec P.U. x quantité signale une erreur de calcul">Total saisi par l'entreprise</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--tblr-border)]">
               {chapitres.map(c => (
                 <React.Fragment key={c.id}>
                   <tr className="bg-[var(--tblr-surface-2)]">
-                    <td className="px-3 py-1.5 text-xs font-bold" colSpan={9}>{c.numero} {c.titre}</td>
+                    <td className="px-3 py-1.5 text-xs font-bold" colSpan={10}>{c.numero} {c.titre}</td>
                   </tr>
                   {c.lignes.map(l => {
                     index += 1;
@@ -210,6 +249,9 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
                     const pu = lireNombre(texte);
                     const ec = pu != null ? ecartPct(pu, l.prixUnitaire) : null;
                     const niveau = niveauEcart(ec);
+                    // Quantité qui compte pour cette ligne : celle de l'entreprise quand l'architecte la retient (même règle que le total du lot).
+                    const qeLigne = lireNombre(qtes[l.id] ?? '');
+                    const qLigne = retenues[l.id] && qeLigne != null && l.quantite > 0 ? qeLigne : l.quantite;
                     return (
                       <tr key={l.id}>
                         <td className="px-3 py-1.5 text-xs text-[var(--tblr-muted)]">{l.numero}</td>
@@ -258,17 +300,41 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
                         <td className="px-3 py-1.5 text-center">
                           <input type="checkbox" checked={!!pm[l.id]} onChange={e => basculerPm(l.id, e.target.checked)} aria-label={`Pour mémoire : ${l.designation}`} />
                         </td>
-                        <td className="px-3 py-1.5 text-right tabular-nums">{pu != null && !pm[l.id] ? eur0(pu * l.quantite) : <span className="text-[var(--tblr-muted)]">·</span>}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{pu != null && !pm[l.id] ? euros2(pu * qLigne) : <span className="text-[var(--tblr-muted)]">·</span>}</td>
+                        <td className="px-3 py-1.5">
+                          {(() => {
+                            // Le devis de l'entreprise est calculé sur SA quantité (celle du document si elle n'en a pas remis d'autre).
+                            const attendu = totalCalcule(l);
+                            const manuel = totaux[l.id];
+                            const affiche = manuel ?? (attendu != null ? attendu.toFixed(2).replace('.', ',') : '');
+                            const saisi = lireNombre(affiche);
+                            const ecart = saisi != null && attendu != null ? saisi - attendu : null;
+                            const erreurCalcul = ecart != null && Math.abs(ecart) >= 0.005;
+                            return (
+                              <>
+                                <input inputMode="decimal" className={cn(CHAMP, manuel === undefined && 'text-[var(--tblr-muted)]')} value={affiche}
+                                  title={manuel === undefined ? 'Calculé d’après P.U. x quantité : tapez le total du devis de l’entreprise pour contrôler son calcul' : 'Saisi à la main : effacez le champ pour revenir au calcul'}
+                                  aria-label={`Total saisi par l'entreprise : ${l.designation}`}
+                                  onChange={e => saisirTotal(l.id, e.target.value, attendu)} />
+                                {erreurCalcul && (
+                                  <span role="alert" className="block text-right text-[0.6875rem] tabular-nums font-bold text-red-600 dark:text-red-400" title={`P.U. x quantité = ${euros2(attendu!)}`}>
+                                    Écart {ecart! > 0 ? '+' : ''}{eur2(ecart!)} €
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
+                        </td>
                       </tr>
                     );
                   })}
                 </React.Fragment>
               ))}
               {lignes.length === 0 && (
-                <tr><td colSpan={9} className="px-4 py-6 text-center italic text-[var(--tblr-muted)]">Ce lot ne contient aucun article chiffrable dans le document de référence.</td></tr>
+                <tr><td colSpan={10} className="px-4 py-6 text-center italic text-[var(--tblr-muted)]">Ce lot ne contient aucun article chiffrable dans le document de référence.</td></tr>
               )}
               {ajouts.length > 0 && (
-                <tr className="bg-violet-50 dark:bg-violet-900/20"><td className="px-3 py-1.5 text-xs font-bold text-violet-800 dark:text-violet-200" colSpan={9}>Postes ajoutés par l’entreprise</td></tr>
+                <tr className="bg-violet-50 dark:bg-violet-900/20"><td className="px-3 py-1.5 text-xs font-bold text-violet-800 dark:text-violet-200" colSpan={10}>Postes ajoutés par l’entreprise</td></tr>
               )}
               {ajouts.map(a => (
                 <tr key={a.id} className="bg-violet-50/60 dark:bg-violet-900/10">
@@ -292,9 +358,10 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
                   </td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
                     {lireNombre(a.prixUnitaire) != null
-                      ? eur0(montantPoste({ id: a.id, numero: '', designation: '', unite: '', quantite: lireNombre(a.quantite), prixUnitaire: lireNombre(a.prixUnitaire) }))
+                      ? euros2(montantPoste({ id: a.id, numero: '', designation: '', unite: '', quantite: lireNombre(a.quantite), prixUnitaire: lireNombre(a.prixUnitaire) }))
                       : <span className="text-[var(--tblr-muted)]">·</span>}
                   </td>
+                  <td className="px-3 py-1.5 text-right text-[var(--tblr-muted)]">·</td>
                 </tr>
               ))}
             </tbody>
@@ -317,7 +384,15 @@ export default function OffrePostesDialog({ lot, entreprise, prixInitial, ajouts
           </button>
           <div className="flex flex-wrap items-center gap-3">
             {erreur && <span role="alert" className="text-xs text-red-600 dark:text-red-400">{erreur}</span>}
-            <span className="text-sm">Total du lot HT : <b className="tabular-nums">{eur0(total)}</b></span>
+            {totalSaisiEntreprise != null && (
+              <span className="text-sm" title="Somme des totaux de ligne écrits par l'entreprise dans son devis">
+                Total saisi par l'entreprise : <b className="tabular-nums">{euros2(totalSaisiEntreprise)}</b>
+                {Math.abs(totalSaisiEntreprise - total) >= 0.005 && (
+                  <span className="ml-1 font-bold text-red-600 dark:text-red-400">(écart {totalSaisiEntreprise - total > 0 ? '+' : ''}{eur2(totalSaisiEntreprise - total)} €)</span>
+                )}
+              </span>
+            )}
+            <span className="text-sm">Total du lot HT : <b className="tabular-nums">{euros2(total)}</b></span>
             <button type="button" className={BOUTON} onClick={tenterFermer} disabled={enCours}>Annuler</button>
             <button type="button" className={BOUTON_PRIMAIRE} onClick={enregistrer} disabled={enCours || !modifie}>
               {enCours && <IconLoader2 size={13} className="animate-spin" />} Enregistrer

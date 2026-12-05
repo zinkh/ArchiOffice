@@ -114,6 +114,7 @@ import { registerChorusProRoutes } from "./server/routes/chorusPro";
 import { registerRegistrationRoutes } from "./server/routes/registration";
 import { registerAgencySetupRoutes } from "./server/routes/agencySetup";
 import { registerTeamRoutes } from "./server/routes/team";
+import { registerStagiairesRoutes } from "./server/routes/stagiaires";
 import { registerTenantMembershipRoutes } from "./server/routes/tenantMemberships";
 import { runWithTenantContext, activeTenantFor, TENANT_HEADER } from "./server/tenantContext";
 import { suspensionFor, TENANT_SUSPENDED_CODE, TENANT_SUSPENDED_MESSAGE } from "./server/tenantSuspension";
@@ -123,6 +124,7 @@ import { registerInvoiceRoutes } from "./server/routes/invoices";
 import { registerOrdresDeServiceRoutes } from "./server/routes/ordresDeService";
 import { registerAvenantsMoeRoutes } from "./server/routes/avenantsMoe";
 import { registerVisaRoutes } from "./server/routes/visas";
+import { registerVisaSuiviRoutes } from "./server/routes/visaSuivi";
 import { registerReceptionRoutes } from "./server/routes/receptions";
 import { registerDoeAtelierRoutes } from "./server/routes/doeAtelier";
 import { registerDoeAtelierPublicRoutes } from "./server/routes/doeAtelierPublic";
@@ -1262,6 +1264,7 @@ export async function createApp() {
   registerRegistrationRoutes(app, { supabaseAdmin });
   registerAgencySetupRoutes(app, { supabaseAdmin });
   registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota });
+  registerStagiairesRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireRole, removeBusinessFile });
   registerTenantMembershipRoutes(app, { supabaseAdmin, getTenantId });
   registerProposalFollowUpRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerSignatureRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin });
@@ -1271,6 +1274,7 @@ export async function createApp() {
   registerOrdresDeServiceRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerAvenantsMoeRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerVisaRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile });
+  registerVisaSuiviRoutes(app, { supabaseAdmin, getTenantId });
   registerReceptionRoutes(app, { supabaseAdmin, getTenantId });
   registerDoeAtelierRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
   registerDoeAtelierPublicRoutes(app, { supabaseAdmin, checkQuota, storeBusinessFile, removeBusinessFile });
@@ -1281,7 +1285,7 @@ export async function createApp() {
   registerRfiRoutes(app, { supabaseAdmin, getTenantId });
   registerProjectRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, captureWithContext, requireRole });
   registerPlanRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
-  registerDocumentRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole });
+  registerDocumentRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole, getSystemRole });
   registerDocumentFolderRoutes(app, { supabaseAdmin, getTenantId });
   registerKnowledgeBaseRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   // Synchronisation desktop (Explorateur Windows, Finder macOS) : /api/desktop/v1.
@@ -1391,7 +1395,9 @@ export async function createApp() {
   const mcpBaseUrl = process.env.APP_URL || `http://127.0.0.1:${PORT}`;
   setMcpAgencyDirectory(createMcpAgencyDirectory(supabaseAdmin));
   registerMcpOAuthRoutes(app, supabaseAdmin, getTenantId, mcpBaseUrl);
-  registerMcpEndpoint(app, supabaseAdmin, `http://127.0.0.1:${PORT}`);
+  // Boucle locale pour les appels internes des outils, adresse publique (APP_URL)
+  // pour l'en-tête WWW-Authenticate que le client MCP suit pour s'autoriser.
+  registerMcpEndpoint(app, supabaseAdmin, `http://127.0.0.1:${PORT}`, mcpBaseUrl);
   // create_upload_url : l'URL signée pointe sur le domaine public (APP_URL),
   // jamais sur la boucle locale que le client MCP ne peut pas joindre.
   setMcpUploadUrlIssuer(async (request) => {

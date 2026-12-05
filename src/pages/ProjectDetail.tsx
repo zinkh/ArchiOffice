@@ -56,7 +56,9 @@ import { formatCurrency, cn, isFlagTrue } from '../lib/utils';
 import { apiFetch } from '../lib/api';
 import { loadProjectDetail, type ProjectLoadState } from '../lib/projectDetailLoad';
 import { mutateVisa } from '../lib/visaMutation';
+import { VisaSuivi } from '../components/visa/VisaSuivi';
 import { useActiveGroupement } from '../hooks/useActiveGroupement';
+import { useActiveAffaire } from '../hooks/useActiveAffaire';
 import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl, fetchAgencySettings } from '../lib/pdfLetterhead';
 import { openSignedUrl } from '../lib/signedStorageUrl';
 import { cachedListFirst } from '../lib/offlineReadCache';
@@ -407,6 +409,9 @@ export default function ProjectDetail() {
   const [visaFile, setVisaFile] = useState<File | null>(null);
   const [visaSaving, setVisaSaving] = useState(false);
   const [visaExpandedGroups, setVisaExpandedGroups] = useState<Record<string, boolean>>({});
+  // Fiches gérées par le suivi VISA (src/components/visa) : l'écran historique ne les répète pas.
+  const [visaSuiviIds, setVisaSuiviIds] = useState<Set<string>>(new Set());
+  const visasHistoriques = visas.filter(v => !visaSuiviIds.has(v.id));
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [generatingInvoiceNoteId, setGeneratingInvoiceNoteId] = useState<string | null>(null);
@@ -707,6 +712,8 @@ export default function ProjectDetail() {
   );
   // Les cotraitants du contrat figurent (logos) sur tous les documents exportés depuis la fiche.
   useActiveGroupement(contratHonoraires?.cotraitants);
+  // Nom, numéro et phase de l'affaire dans les métadonnées des documents exportés depuis la fiche.
+  useActiveAffaire(project, actualCurrentPhase);
 
   // Mission complète et mission de chantier se déduisent du type de mission MAF.
   const mafMissionFlags = missionFlagsFromMaf(project?.maf_intercalaire, project?.taux_mission);
@@ -4854,6 +4861,17 @@ export default function ProjectDetail() {
 
             {activeTab === 'VISA' && (
               <div className="space-y-8">
+                {id && (
+                  <VisaSuivi
+                    projectId={id}
+                    projectName={project.name}
+                    lots={project.lots_list || []}
+                    contacts={contacts}
+                    settings={settings}
+                    notifier={(message, type) => showToast(message, type)}
+                    onFichesChargees={ids => setVisaSuiviIds(new Set(ids))}
+                  />
+                )}
                 {/* VISA Modal */}
                 {isVisaModalOpen && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setIsVisaModalOpen(false)}>
@@ -5000,13 +5018,13 @@ export default function ProjectDetail() {
                   </div>
                 )}
 
-                <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
+                <div className={`rounded-lg overflow-hidden${visasHistoriques.length === 0 ? ' hidden' : ''}`} style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
                   <CardHeader
                     icon={IconRubberStamp}
                     title={
                       <span className="flex items-center gap-2">
                         {t('projectdetail_visas_title')}
-                        <span className="text-xs font-medium bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] px-2 py-0.5 rounded-full">{visas.length}</span>
+                        <span className="text-xs font-medium bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] px-2 py-0.5 rounded-full">{visasHistoriques.length}</span>
                       </span>
                     }
                     action={
@@ -5037,7 +5055,7 @@ export default function ProjectDetail() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--tblr-border)]">
-                        {Object.entries(visas.reduce((acc, v) => {
+                        {Object.entries(visasHistoriques.reduce((acc, v) => {
                           const lot = (project.lots_list || []).find(l => l.id === v.lot_id);
                           const key = lot ? `${lot.lot_title}${lot.contact_name ? ` · ${lot.contact_name}` : ''}` : t('projectdetail_visa_no_lot');
                           if (!acc[key]) acc[key] = [];

@@ -210,6 +210,7 @@ Le détail des conventions de chaque domaine a été déplacé hors de ce fichie
 | Facturation, honoraires et connecteurs comptables | `.claude/rules/facturation.md` | automatique, selon les fichiers lus |
 | Chantier : AOR, DOE, OPR, réserves, plans | `.claude/rules/chantier-aor.md` | automatique, selon les fichiers lus |
 | Chantier : DET, RDT, comptes-rendus, planning, observations | `.claude/rules/chantier-det-rdt.md` | automatique, selon les fichiers lus |
+| Chantier : suivi VISA des documents d'exécution | `.claude/rules/chantier-visa.md` | automatique, selon les fichiers lus |
 | ACT, consultation, offres, marchés, qualifications | `.claude/rules/act-marches.md` | automatique, selon les fichiers lus |
 | Onglet PRO : CCTP, DPGF, bibliothèque d'ouvrages, lots, modèles | `.claude/rules/pro-cctp-dpgf.md` | automatique, selon les fichiers lus |
 | Propositions, appels d'offres, faisabilité | `.claude/rules/propositions-ao.md` | automatique, selon les fichiers lus |

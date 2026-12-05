@@ -44,7 +44,16 @@ export default function NegociationPanel({ lots, consultation, projectName, sett
   return (
     <div className="space-y-5">
       {lots.map(lot => {
-        const entreprisesLot = consultation.entreprises.filter(e => (e.lots_ids ?? []).includes(lot.id));
+        const attributionLot = consultation.attributions.find(a => a.lot_id === lot.id);
+        // Seules les entreprises ayant remis une offre se négocient : celles qui ne répondent pas
+        // ou n'ont rien chiffré n'apparaissent pas (sauf négociation déjà ouverte ou lot attribué).
+        const entreprisesLot = consultation.entreprises.filter(e => {
+          if (!(e.lots_ids ?? []).includes(lot.id)) return false;
+          if (attributionLot?.entreprise_id === e.id || trouverNegociation(negs, lot.id, e.id)) return true;
+          if (e.ne_repond_pas) return false;
+          const o = consultation.offres.find(x => x.lot_id === lot.id && x.entreprise_id === e.id);
+          return !!o && o.montant_base > 0;
+        });
         const repere = reperesLot(consultation.offres, negs, lot.id, 'courant');
         const repereOuverture = reperesLot(consultation.offres, negs, lot.id, 'ouverture');
         const attribution = consultation.attributions.find(a => a.lot_id === lot.id);
@@ -62,7 +71,7 @@ export default function NegociationPanel({ lots, consultation, projectName, sett
               </dl>
             </div>
             {entreprisesLot.length === 0 && (
-              <p className="px-4 py-6 text-center text-sm italic text-[var(--tblr-muted)]">Aucune entreprise affectée à ce lot (phase 1).</p>
+              <p className="px-4 py-6 text-center text-sm italic text-[var(--tblr-muted)]">Aucune entreprise n'a remis d'offre pour ce lot.</p>
             )}
             <ul className="divide-y divide-[var(--tblr-border)]">
               {entreprisesLot.map(ent => {

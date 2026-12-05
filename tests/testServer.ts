@@ -63,7 +63,7 @@ export function makeTenant(overrides: Record<string, any> = {}) {
  * works. Seed a profile without a membership — as tests/tenantMemberships.test.ts
  * does on purpose — to exercise the compatibility fallback instead.
  */
-export function makeUser(tenantId: string, systemRole: 'admin' | 'manager' | 'pm' | 'user' = 'user') {
+export function makeUser(tenantId: string, systemRole: 'admin' | 'manager' | 'administratif' | 'pm' | 'user' = 'user') {
   const userId = uniqueId('user');
   const email = `${userId}@example.test`;
   const token = uniqueId('token');
@@ -79,7 +79,7 @@ export function makeUser(tenantId: string, systemRole: 'admin' | 'manager' | 'pm
 /** Rattache un utilisateur déjà créé à un cabinet DE PLUS (jamais son défaut). */
 export function addMembership(
   userId: string, tenantId: string,
-  systemRole: 'admin' | 'manager' | 'pm' | 'user' = 'user',
+  systemRole: 'admin' | 'manager' | 'administratif' | 'pm' | 'user' = 'user',
   overrides: Record<string, any> = {},
 ) {
   fakeSupabaseAdmin.seed('tenant_memberships', [{

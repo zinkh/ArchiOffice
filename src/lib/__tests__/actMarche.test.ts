@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POINTILLES, construireCCAP, construireRC, type ContexteMarche, type DocModele } from '../actMarche';
+import { POINTILLES, construireCCAP, construireRC, objetDuMarche, type ContexteMarche, type DocModele } from '../actMarche';
 
 const ctx: ContexteMarche = {
   operation: { nom: 'Villa Martin', code: '26014', adresse: '1 rue des Lilas, Nancy' },
@@ -43,5 +43,13 @@ describe('documents du marché', () => {
     expect(t).toContain('Prix : 60 %');
     expect(t).toContain('Extrait Kbis');
     expect(t).toContain('Lot 01 : Gros œuvre');
+  });
+});
+
+describe("objet du marché", () => {
+  it('prend le texte saisi, sinon le déduit de la nature des travaux, sinon du nom', () => {
+    expect(objetDuMarche({ objet: '  Construction d\'une école  ' }, 'Ecole')).toBe("Construction d'une école");
+    expect(objetDuMarche({ nature_travaux: 'la réhabilitation d\'une mairie', lieu_construction: '2 rue A' }, 'Mairie')).toBe("Consultation des entreprises pour la réhabilitation d'une mairie, situés 2 rue A.");
+    expect(objetDuMarche(undefined, 'Ecole')).toBe("Consultation des entreprises pour l'opération « Ecole ».");
   });
 });

@@ -18,6 +18,7 @@ import { buildDocumentReadTools, executeDocumentReadTool, DOCUMENT_READ_TOOL_NAM
 import { buildDocxFillTools, executeDocxFillTool, FILL_DOCX_TOOL_NAME } from './docxFillTool.js';
 import { buildPdfFillTools, executePdfFillTool, FILL_PDF_TOOL_NAME } from './pdfFillTool.js';
 import { MANAGE_PROJECT_STAKEHOLDERS_TOOL, MANAGE_PROJECT_STAKEHOLDERS_TOOL_NAME, manageProjectStakeholders } from './projectStakeholdersTool.js';
+import { MANAGE_PROPOSAL_FEASIBILITY_TOOL, MANAGE_PROPOSAL_FEASIBILITY_TOOL_NAME, manageProposalFeasibility } from './proposalFeasibilityTool.js';
 
 export type { FunctionDeclarationLike };
 
@@ -77,6 +78,7 @@ export function buildAgentTools(caps: AgentCapabilities): FunctionDeclarationLik
     tools.push(...PROJECT_WORK_TOOLS);
   }
 
+  if (actionScopes.includes('proposals')) tools.push(MANAGE_PROPOSAL_FEASIBILITY_TOOL);
   if (actionScopes.includes('meetings')) tools.push(...MEETING_WORK_TOOLS);
   tools.push(...buildBusinessTools(actionScopes));
 
@@ -409,12 +411,26 @@ function getRecordIdentity(resourceKey: string, resource: AgentResourceDef, reco
   return field && record[field] ? String(record[field]).trim() : '';
 }
 
-async function fetchResourceList(baseUrl: string, auth: InternalAuth, resource: AgentResourceDef, parentId?: string): Promise<Record<string, unknown>[]> {
+async function fetchResourceList(
+  baseUrl: string, auth: InternalAuth, resource: AgentResourceDef, parentId?: string,
+  lookup?: { search?: string; id?: string },
+): Promise<Record<string, unknown>[]> {
   if (!resource.list) return [];
   // Une liste lue par parent (pièces d'un AO...) n'existe que pour un parent donné.
   if (resource.listParam && !parentId) return [];
   try {
-    const query = resource.listParam ? `?${resource.listParam}=${encodeURIComponent(String(parentId))}` : '';
+    const params = new URLSearchParams();
+    if (resource.listParam) params.set(resource.listParam, String(parentId));
+    // Route paginée côté serveur : sans ces paramètres, seule la première page (50 fiches triées
+    // par usage) est lue et une fiche récente n'est ni cherchée ni relue.
+    const ll = resource.listLookup;
+    if (ll) {
+      if (ll.limit) params.set('limit', String(ll.limit));
+      if (lookup?.id && ll.ids) params.set(ll.ids, lookup.id);
+      else if (lookup?.search && ll.search) params.set(ll.search, lookup.search);
+    }
+    const qs = params.toString();
+    const query = qs ? `?${qs}` : '';
     const res = await fetch(baseUrl + resource.basePath + query, { headers: internalHeaders(auth) });
     if (!res.ok) return [];
     const json = await res.json().catch(() => []);
@@ -533,6 +549,12 @@ export async function executeAgentAction(
     if (!actionScopes.includes('meetings')) return { response: { error: "L'accès aux réunions n'est pas activé pour cet agent." } };
     if (!auth) return { response: { error: 'Session non authentifiée — action impossible.' } };
     return executeProjectWorkTool(baseUrl, auth, name, args);
+  }
+
+  if (name === MANAGE_PROPOSAL_FEASIBILITY_TOOL_NAME) {
+    if (!actionScopes.includes('proposals')) return { response: { error: "L'accès aux devis n'est pas activé pour cet agent." } };
+    if (!auth) return { response: { error: 'Session non authentifiée — action impossible.' } };
+    return manageProposalFeasibility(baseUrl, auth, args);
   }
 
   if (name === MANAGE_PROJECT_STAKEHOLDERS_TOOL_NAME) {
@@ -744,7 +766,7 @@ export async function executeAgentAction(
     if (!q) return { response: { error: 'query est requis.' } };
     const parentId = String(args.parent_id || '').trim();
     if (resource.listParam && !parentId) return { response: { error: `parent_id est requis pour « ${resource.label} » : l'identifiant du parent (${resource.listParam}).` } };
-    const list = await fetchResourceList(baseUrl, auth, resource, parentId);
+    const list = await fetchResourceList(baseUrl, auth, resource, parentId, { search: q });
     const wanted = parseFieldList(args.fields);
     if (resourceKey === 'meetings') {
       // Titre, date OU fiche rattachée (affaire, devis, appel d'offres : nom et adresse) ;
@@ -782,7 +804,7 @@ export async function executeAgentAction(
     if (!id) return { response: { error: 'id est requis.' } };
     const parentId = String(args.parent_id || '').trim();
     if (resource.listParam && !parentId) return { response: { error: `parent_id est requis pour « ${resource.label} » : l'identifiant du parent (${resource.listParam}).` } };
-    const list = await fetchResourceList(baseUrl, auth, resource, parentId);
+    const list = await fetchResourceList(baseUrl, auth, resource, parentId, { id });
     const record = list.find(r => String((r as any).id) === id);
     if (!record) return { response: { error: `Aucun enregistrement "${id}" dans « ${resource.label} ».` } };
     if (resourceKey === 'meetings') {
@@ -816,7 +838,7 @@ export async function executeAgentAction(
     const hasIdentity = resourceKey === 'contacts' || !!resource.identityField;
     const identity = getRecordIdentity(resourceKey, resource, body);
     if (resource.list && hasIdentity && identity && args.confirm !== true) {
-      const list = await fetchResourceList(baseUrl, auth, resource, resource.listParam ? String(body[resource.listParam] || '') : undefined);
+      const list = await fetchResourceList(baseUrl, auth, resource, resource.listParam ? String(body[resource.listParam] || '') : undefined, { search: identity });
       const duplicates = list
         .map(r => ({ id: String((r as any).id), identity: getRecordIdentity(resourceKey, resource, r) }))
         .filter(r => r.identity && r.identity.toLowerCase() === identity.toLowerCase())
@@ -932,7 +954,7 @@ export async function executeAgentAction(
       // just what it asked to save.
       const recordId = name === 'update_record' ? String(args.id) : String(json?.id || '');
       if (recordId) {
-        const list = await fetchResourceList(baseUrl, auth, resource, String(args.parent_id || (resource.listParam ? (body as any)?.[resource.listParam] : '') || ''));
+        const list = await fetchResourceList(baseUrl, auth, resource, String(args.parent_id || (resource.listParam ? (body as any)?.[resource.listParam] : '') || ''), { id: recordId });
         savedRecord = list.find(r => String((r as any).id) === recordId);
       }
       dateWarning = checkSuspiciousDate(resourceKey, savedRecord || body || {});

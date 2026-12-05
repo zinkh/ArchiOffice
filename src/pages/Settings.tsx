@@ -2,6 +2,7 @@ import { ZohoSignConnection, SignatureProviderSettings } from '../components/pro
 import { DriveAccessPanel } from '../components/DriveAccessPanel';
 import { KnowledgeSharingSettings } from '../components/KnowledgeSharingSettings';
 import { DeleteProjectCard } from '../components/settings/DeleteProjectCard';
+import { DocumentThemeCard } from '../components/settings/DocumentThemeCard';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../db';
@@ -341,6 +342,7 @@ export default function Settings() {
   const navigate = useNavigate();
   const [settings, setSettings] = useState({
     id: 'general',
+    documentTheme: null as unknown,
     agencyName: '',
     address: '',
     phone: '',
@@ -2521,6 +2523,9 @@ export default function Settings() {
               logoUrl: settings.logoUrl,
             }))}
           </div>
+
+          {/* ── Apparence des documents générés (PDF, Excel, Word) ── */}
+          <DocumentThemeCard key={JSON.stringify(settings.documentTheme ?? null)} value={settings.documentTheme}agencyName={settings.agencyName} logoUrl={settings.logoUrl} />
         </>
       )}
 

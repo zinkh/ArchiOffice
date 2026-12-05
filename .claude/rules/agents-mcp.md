@@ -45,6 +45,25 @@ l'envoi du document entier. L'outil n'est qu'un client de `POST /api/projects/:i
   de toute façon le document entier : une colonne `updated_at` (ou une fonction SQL atomique) serait
   la vraie réponse, à décider séparément.
 
+### Suivi VISA (agents et MCP : `manage_visas`)
+
+`manage_visas` (`visaSuiviTool.ts`, scope `projects`, branché dans `businessTools.ts`, donc exposé au MCP par
+`buildAgentTools(MCP_CAPS)`) est un simple client de `/api/projects/:id/visa-suivi/**`
+(`server/routes/visaSuivi.ts`) : même jeton, même cabinet, mêmes validations que l'écran. Voir
+`.claude/rules/chantier-visa.md` pour le modèle de données.
+
+- **Actions** : `list` (fiches et documents à fournir, filtres lot, entreprise, état), `recap` (tous les
+  documents, filtres lot, entreprise, état, période, `historique`), `create_fiche` (lot par id, numéro ou
+  titre, entreprise par nom ou `contact_id`, lignes), `add_lignes`, `update_ligne`, `set_etat` (état de
+  plusieurs lignes d'une fiche), `new_indice` (nouvelle ligne de la même suite, l'ancienne est conservée),
+  `update_fiche`, `remove_ligne` et `remove_fiche`.
+- **Le statut d'une fiche n'est jamais écrit** : le serveur le calcule d'après l'état des lignes
+  (`statutFiche`). L'outil change l'état des lignes, pas la fiche.
+- **Numéro d'envoi attribué par le serveur** (max + 1 par affaire, lot et entreprise, nouvel essai sur
+  `23505`) : un agent ne l'invente ni ne le fixe.
+- **Suppressions** : `remove_ligne` et `remove_fiche` passent par `needs_confirmation` puis `confirm: true`.
+- Test : `tests/agentVisaTool.test.ts`.
+
 ### Intervenants d'une affaire (agents et MCP)
 
 Les intervenants (`project_stakeholders`, liste « Intervenants » de la fiche) ne sont pas une
@@ -57,6 +76,22 @@ renvoie l'ensemble. Une ligne existante garde son identifiant (les présences de
 rattachent), un doublon (même contact, même rôle) est ignoré, un contact se désigne par
 `contact_id` ou par son nom exact (plusieurs fiches homonymes : refus et liste des candidats),
 un rôle est obligatoire. `remove` passe par la confirmation en deux temps de `delete_record`.
+
+### Faisabilité d'une proposition (agents et MCP)
+
+`manage_proposal_feasibility` (`proposalFeasibilityTool.ts`, scope `proposals`, exposé au MCP par `buildAgentTools(MCP_CAPS)`)
+lit et écrit l'étude de faisabilité d'une proposition (`proposal_feasibility_sections`, indice et date de diffusion). Simple client
+des routes `/api/proposals/:id/feasibility` (`server/routes/proposalFeasibility.ts`) : même jeton, mêmes plafonds, même cabinet que l'écran.
+
+- **Actions** : `list` (indice, date, rubriques avec état et longueur), `read` (texte complet, par `section_id` ou titre exact),
+  `add` (titre obligatoire, un titre déjà présent est refusé sans tenir compte de la casse), `update` (`new_title`, `content`,
+  `instructions`), `remove`, `reorder` (les rubriques non citées suivent, dans leur ordre) et `set_meta` (indice de 4 caractères au plus,
+  date `YYYY-MM-DD`, une valeur non fournie est conservée, une valeur vide efface).
+- **Jamais de perte silencieuse** : remplacer un texte déjà rédigé et `remove` passent par `needs_confirmation` puis `confirm: true` ;
+  compléter une rubrique vide n'en demande pas. Les extraits de cartes (`illustrations`) ne sont jamais touchés.
+- **Hors périmètre** : la rédaction assistée du serveur (plan Enterprise, crédits), les données publiques du terrain et les exports
+  restent sur l'écran. Une information absente s'écrit « à vérifier », jamais inventée (consigne de l'outil et du prompt).
+- Test : `tests/agentProposalFeasibility.test.ts`.
 
 ### Fiche d'un nouveau contact entreprise (agents)
 
@@ -104,6 +139,13 @@ ajouter quand la saisie est refusée ; `remove_offre` ne retire jamais l'entrepr
 (`offre_recue_le` de la ligne) ; une date déjà enregistrée n'est jamais écrasée d'office, et une entreprise
 marquée « ne répond pas » garde ce statut (avertissement dans la réponse). Un devis qui ne couvre qu'une partie
 du lot (spécialiste en chape) se marque `partielle: true` avec `perimetre` : voir `.claude/rules/act-marches.md`.
+`set_offre` accepte aussi `notes_criteres` (points par critère hors prix et valeur technique, 0 au barème du critère,
+clé = identifiant ou nom ; le prix est calculé, la valeur technique reste `note_technique` sur 100) et les commentaires
+`analyse_financiere`, `analyse_technique`, `conclusion`, `pistes_economie` ; `list_offres` rend les notes calculées
+(prix, critères, total, rang) par `consultationNotation.ts`, copie de `src/lib/actNotation.ts` (le paquet n'importe rien
+de `src/`, parité vérifiée par `tests/agentConsultationNotation.test.ts`). `set_analyse_lot` écrit
+`consultation.analyses_lots` (négociations, proposition de la maîtrise d'œuvre, décision de la commission) et `set_objet`
+écrit `consultation.marche.objet` ; `list` rend l'objet et la grille de critères.
 `set_postes` (`consultationPostes.ts`, testé dans `tests/agentConsultationPostes.test.ts`) saisit le DÉTAIL d'un devis dans
 le DPGF de référence : `offres: [{lot, entreprise, postes: [{numero | id, prix_unitaire | pour_memoire: true}],
 postes_ajoutes?: [{numero?, designation, unite?, quantite?, prix_unitaire | pour_memoire}]}]`. Il écrit ce que l'écran écrit
@@ -587,6 +629,9 @@ tourner ses agents sur Mistral plutôt que sur Gemini ou Claude.
 ```` ```artifact ```` (docx, pdf, xlsx, csv). Tous portent la charte du cabinet
 lue dans `settings` par `server/agencyIdentity.ts` : logo et coordonnées en
 en-tête, adresse et SIRET en pied de page, pagination « P1|2 » en bas à droite.
+Ils suivent aussi le thème des documents du cabinet (`settings.document_theme` : police, accent, logo, tableaux,
+texte du pied) par `AgencyIdentity.theme` ; voir `.claude/rules/exports-charte.md`. La copie du module de thème
+du paquet (`server/documentTheme.ts`) doit rester identique à `src/lib/documentTheme.ts` (test de parité).
 
 ### Remplir un modèle Word (`fill_docx_template`) et affaire ouverte à l'écran
 

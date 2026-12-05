@@ -22,6 +22,7 @@ import {
   loadStoredTemplate, saveStoredTemplate, applyPreset,
   exportProposalPdf, compressProposalLogo, formatCurrency, formatPercent, proposalStatusLabel,
 } from '../lib/proposalExport';
+import { libelleJour, reperePeriode } from '../lib/proposalPlanning';
 
 // ─── PDF primitives ─────────────────────────────────────────────────────────
 // Every box-model property here (padding/margin/border) MUST be inline, not a
@@ -187,9 +188,14 @@ function GanttChart({ data }: { data: ProposalPdfData }) {
     let color = '#3b82f6';
     if (missionData?.categorie === 'execution') color = '#22c55e';
     if (missionData?.categorie === 'complementaire') color = '#f59e0b';
+    // Tâches et jalons hors honoraires : gris (charte sobre), un jalon est un repère plein et étroit.
+    if (m.personnalise) color = m.jalon ? '#111827' : '#6b7280';
     const conditionnelle = data.tranches.find(tr => tr.id === m.trancheId)?.type === 'conditionnelle';
-    return { name: conditionnelle ? `${m.mission} (cond.)` : m.mission, x: toX(m.debutJours), width: Math.max(toX(m.dureeJours) - labelWidth, 3), color };
+    const largeur = m.jalon ? 3 : Math.max(toX(m.dureeJours) - labelWidth, 3);
+    return { name: conditionnelle ? `${m.mission} (cond.)` : m.mission, x: toX(m.debutJours) - (m.jalon ? 1.5 : 0), width: largeur, color };
   });
+  // Repères de l'axe : « M1, M2... » ou mois réels à partir de la date de démarrage du planning.
+  const axe = { affichage: data.calendrierAffichage, dateDebut: data.calendrierDateDebut || undefined, showDependencies: true, items: {}, custom: [] };
 
   return (
     <div style={{ position: 'relative', width: '100%', paddingTop: '6mm', overflow: 'hidden' }}>
@@ -198,7 +204,7 @@ function GanttChart({ data }: { data: ProposalPdfData }) {
         return (
           <React.Fragment key={i}>
             <div style={{ position: 'absolute', top: 0, bottom: 0, left: percent(x), width: '0.2mm', background: '#e5e7eb' }} />
-            {i < months && <div style={{ position: 'absolute', top: '1mm', left: percent(x + 2), fontSize: '5.5pt', color: '#999' }}>M{i + 1}</div>}
+            {i < months && <div style={{ position: 'absolute', top: '1mm', left: percent(x + 2), fontSize: '5.5pt', color: '#999', whiteSpace: 'nowrap' }}>{reperePeriode(axe, i)}</div>}
           </React.Fragment>
         );
       })}
@@ -775,13 +781,17 @@ const renderCalendrier: SectionRenderer = (d, t, ctx, newPage) => (
       <tbody>
         {d.calendrier.map(c => {
           const nom = (id: string) => d.calendrier.find(ms => ms.id === id)?.mission ?? '';
-          const precedent = c.avec.length > 0
-            ? `En parallèle de ${c.avec.map(nom).join(' et ')}`
-            : c.apres ? nom(c.apres) : 'Début';
+          const axe = { affichage: d.calendrierAffichage, dateDebut: d.calendrierDateDebut || undefined, showDependencies: true, items: {}, custom: [] };
+          // Une tâche ou un jalon hors honoraires n'a pas de précédent : on donne sa date de début.
+          const precedent = c.personnalise
+            ? `Hors honoraires, ${c.jalon ? 'le' : 'début le'} ${libelleJour(axe, c.debutJours)}`
+            : c.avec.length > 0
+              ? `En parallèle de ${c.avec.map(nom).join(' et ')}`
+              : c.apres ? nom(c.apres) : 'Début';
           return (
             <tr key={c.id}>
               <Td>{c.mission}</Td>
-              <Td>{c.dureeJours} jours</Td>
+              <Td>{c.jalon ? 'Jalon' : `${c.dureeJours} jours`}</Td>
               <Td>{precedent}</Td>
             </tr>
           );

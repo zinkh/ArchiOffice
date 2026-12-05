@@ -83,8 +83,12 @@ interface MailComposeModalProps {
   initialFiles?: File[];
   title?: string;
   onClose: () => void;
-  onSent?: () => void;
+  /** Appelé une fois le message parti, avec ses destinataires et son objet (ex. pour consigner une diffusion). */
+  onSent?: (envoi: MailSentInfo) => void;
 }
+
+/** Ce qui a été envoyé, transmis à `onSent`. */
+export interface MailSentInfo { to: string; cc: string; subject: string }
 
 interface ContactOption { id: string; label: string; email: string }
 
@@ -431,7 +435,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
       label: subject.trim(),
       step: t('mail_bg_step_prepare_start') as string,
       run,
-      onSent,
+      onSent: onSent ? () => onSent({ to, cc, subject }) : undefined,
       describeError: (err: any) => (err?.code === 'INSUFFICIENT_SCOPE' ? t('mail_reconnect_banner') as string : err?.message || t('mail_action_error') as string),
     });
     onClose();

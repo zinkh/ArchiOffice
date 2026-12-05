@@ -6,6 +6,7 @@
 //   - un CCTP par bâtiment : seuls ses articles (`cctpPourBatiment`).
 // Charte du cabinet : en-tête avec logo, pied de page avec adresse et mentions,
 // pagination « P1|2 », nuances de gris. jsPDF et docx sont chargés à la demande.
+import { wordAvecProprietes } from './documentProperties';
 import type { Batiment, DPGF, ImageArticle, Ligne } from '../types/dpgf';
 import { imagesDeLigne } from './cctpImages';
 import { estPhoto } from './fichePhoto';
@@ -13,7 +14,7 @@ import { enregistrerPdf, type Sortie } from './exportSortie';
 import type { AgencySettings } from './proposalExport';
 import { partnerLogosParagraph } from './docxPartnerLogos';
 import { docxSectionChrome } from './docxRunningHeader';
-import { drawAgencyFooters, piedDePageMandataire, ENTETE_REDUIT_BAS, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
+import { drawAgencyFooters, piedDePageDocument, piedDePageMandataire, ENTETE_REDUIT_BAS, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
 import { chargerPhotoCouverture, donneesPageDeGarde, drawPageDeGardePdf, pageDeGardeDocx, type CouvertureOptions } from './pageDeGarde';
 import { batimentsDeLigne, batimentsDuNoeud, batimentsParOrdre, cctpPourBatiment } from './batimentsArticles';
 import { libellesLots, resoudreVariables, type ContexteCctp, type NoeudCctp } from './cctpVariables';
@@ -190,7 +191,7 @@ export async function exportCctpPdf(doc: DPGF, opts: CctpExportOptions): Promise
   const letterhead = {
     title: cctpTitre(opts), subtitle: opts.projectName, reference: `v${doc.version}`, margin, logo,
     // Page de garde : ni nom ni adresse en pied (elle porte son bloc de dates). Pages suivantes : le mandataire.
-    piedDePage: (page: number) => (page === 1 ? '' : piedDePageMandataire(opts.settings)),
+    piedDePage: piedDePageDocument(opts.settings, { pageDeGarde: true }),
   };
   // Page de garde, puis le texte à la page suivante sous l'en-tête réduit (agence | document).
   drawPageDeGardePdf(pdf, opts.settings, logo, garde, margin);
@@ -422,7 +423,7 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
       children: body,
     }],
   });
-  const blob = await Packer.toBlob(document_);
+  const blob = await wordAvecProprietes(await Packer.toBlob(document_), { titre: cctpTitre(opts), settings, categorie: 'CCTP' });
   if (opts.sortie) { await opts.sortie(cctpNomFichier(opts, 'docx'), blob); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

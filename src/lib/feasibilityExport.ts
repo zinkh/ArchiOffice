@@ -3,6 +3,7 @@
 // les mentions légales, pagination « P1|2 » en bas à droite, nuances de gris
 // (voir « Exports PDF et Excel : une seule charte » dans CLAUDE.md).
 // jsPDF et docx ne sont chargés qu'au moment de l'export.
+import { wordAvecProprietes } from './documentProperties';
 import type { Proposal } from '../types';
 
 type ProposalForExport = Partial<Proposal>;
@@ -341,7 +342,7 @@ export async function exportFeasibilityDocx(p: ProposalForExport, sections: Feas
       children: body,
     }],
   });
-  const blob = await Packer.toBlob(doc);
+  const blob = await wordAvecProprietes(await Packer.toBlob(doc), { titre: DOC_TITLE, settings });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = feasibilityFilename(p, 'docx');

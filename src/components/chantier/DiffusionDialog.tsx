@@ -25,6 +25,8 @@ interface Props {
   onIncludePreviousChange: (value: boolean) => void;
   /** Objet tel que le modèle du cabinet le produit (les variables propres à chaque destinataire y sont remplacées à l'envoi). */
   defaultSubject: string;
+  /** Objet et remarque d'une diffusion qui n'a pas pu partir : repris à la réouverture au lieu d'être perdus. */
+  draft?: { subject: string; note: string } | null;
   /** `subject` vide = objet du modèle du cabinet ; `note` = remarque particulière ajoutée à chaque message. */
   onSend: (contactIds: string[], custom: { subject: string; note: string }) => void;
   onClose: () => void;
@@ -36,7 +38,7 @@ interface Props {
  * le nombre d'observations qui lui sont adressées. Ceux sans adresse sont
  * signalés et ne peuvent pas être cochés.
  */
-export function DiffusionDialog({ open, reportNumber, alreadyDiffused, recipients, busy, result, error, includePrevious, previousCount, onIncludePreviousChange, defaultSubject, onSend, onClose }: Props) {
+export function DiffusionDialog({ open, reportNumber, alreadyDiffused, recipients, busy, result, error, includePrevious, previousCount, onIncludePreviousChange, defaultSubject, draft, onSend, onClose }: Props) {
   const titleId = useId();
   const descId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -52,7 +54,7 @@ export function DiffusionDialog({ open, reportNumber, alreadyDiffused, recipient
 
   // À l'ouverture : objet du modèle du cabinet, sans remarque. La personne peut les adapter pour CETTE diffusion.
   useEffect(() => {
-    if (open) { setSubject(defaultSubject); setNote(''); }
+    if (open) { setSubject(draft?.subject || defaultSubject); setNote(draft?.note || ''); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
