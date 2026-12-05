@@ -895,6 +895,22 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   réinitialisation de son PROPRE compte (un administrateur unique qui perd son application doit passer par le support),
   codes de récupération, MFA obligatoire pour les administrateurs.
 
+- **À faire lors d'une prochaine session (double authentification)** :
+  1. *Réinitialisation de son propre compte* : un administrateur unique qui perd son application doit passer par le support.
+     Prévoir un parcours de récupération (codes de secours générés à l'activation, ou réinitialisation par e-mail vérifié).
+  2. *Compte partagé entre cabinets* : `reset-mfa` répond 409 `MFA_RESET_SHARED_ACCOUNT`. Définir qui peut décider (support,
+     ou accord d'un administrateur de chaque cabinet).
+  3. *MFA obligatoire pour les administrateurs* d'un cabinet (réglage du cabinet, relance à la connexion, délai de grâce).
+  4. *Lecture publique de `uploads`* : la politique « Anyone can read uploads » (rôle `public`) et les URL publiques d'un bucket
+     public ne passent pas par `aal2_required`. Décider s'il faut passer le bucket en privé avec URL signées.
+  5. *Nouvelles tables* : `aal2_required` n'est pas ajoutée automatiquement. Rejouer le bloc `do $$` de
+     `supabase/migrate_rls_aal2.sql` après toute migration qui crée une table avec RLS, ou ajouter un test qui échoue si une table
+     de `public` avec politiques n'a pas `aal2_required`.
+  6. *Suppression d'un facteur vérifié et sessions* : la fermeture des sessions ouvertes est lue dans la documentation de
+     `auth-js`, jamais vérifiée sur une instance réelle ; la tester avec un compte de test.
+  7. *Aucun compte n'a aujourd'hui de facteur vérifié* : les contrôles `aal2` (serveur et RLS) ont été vérifiés par simulation,
+     pas encore avec une vraie double authentification de bout en bout.
+
 **Erreur « Database error saving new user »** : GoTrue insère dans `auth.users` avec `supabase_auth_admin`, dont le
 `search_path` n'a pas `public`. `handle_new_user()` écrivait `INSERT INTO profiles` sans schéma et faisait échouer la
 création du compte. `supabase/migrate_fix_handle_new_user_search_path.sql` qualifie `public.profiles`, fixe
