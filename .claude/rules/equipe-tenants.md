@@ -879,7 +879,7 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   fois par fenêtre de 30 s (`src/lib/mfaRequired.ts`) pour revenir à la saisie du code. **RLS** (`supabase/migrate_rls_aal2.sql`) : chaque
   table de `public` qui a des politiques porte une politique RESTRICTIVE `aal2_required` pour `authenticated` (session `aal2` OU
   compte sans facteur vérifié, par `private.aal2_ok()`). Toute NOUVELLE table avec RLS doit recevoir la même politique (rejouer
-  le bloc `do $$` de la migration, idempotent). Hors périmètre : `storage.objects`.
+  le bloc `do $$` de la migration, idempotent). `storage.objects` porte la même politique.
 - **Client de bureau** : les trois connexions au cloud par mot de passe (`/cloud-link`, `/cloud-link-reconnect`,
   `/cloud-link-upgrade`) passent par `signInCloudWithMfa` (`server/cloudMfa.ts`) : réponse 202 `{ mfa_required, mfa_ticket }`,
   puis la même route reçoit `mfaTicket` + `mfaCode`. Défi en mémoire, 5 minutes, 5 essais, usage unique, lié à la route et à

@@ -59,3 +59,10 @@ $$;
 --       execute format('drop policy aal2_required on public.%I', t.tablename);
 --     end loop; end $$;
 --   drop function private.aal2_ok();
+
+-- Stockage : même politique sur storage.objects (tous les buckets, rôle authenticated). Le serveur passe
+-- par la clé de service et n'est pas concerné ; les URL publiques d'un bucket public ne passent pas par la RLS.
+drop policy if exists aal2_required on storage.objects;
+create policy aal2_required on storage.objects as restrictive for all to authenticated
+  using ((select private.aal2_ok())) with check ((select private.aal2_ok()));
+-- Retour arrière : drop policy aal2_required on storage.objects;
