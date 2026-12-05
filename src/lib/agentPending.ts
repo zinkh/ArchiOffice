@@ -31,10 +31,32 @@ export const MAX_INDIVIDUAL_TOASTS = 3;
 /** Rappel de synthèse à l'ouverture de l'application : au plus une fois par période. */
 export const SUMMARY_COOLDOWN_MS = 8 * 60 * 60 * 1000;
 
-export type ToastPlan =
+/** Modification faite par un agent dans le CCTP ou le DPGF, à valider ou à annuler. */
+export interface AgentChange {
+  id: string;
+  project_id: string;
+  project_name: string;
+  resource: 'cctp' | 'dpgf';
+  action: string;
+  summary: string;
+  created_at: string;
+  /** Faux quand l'état d'avant n'a pas été conservé : on peut valider, pas annuler. */
+  revertible: boolean;
+}
+
+export interface ChangesSnapshot {
+  count: number;
+  truncated: boolean;
+  items: AgentChange[];
+  loaded: boolean;
+}
+
+export const EMPTY_CHANGES: ChangesSnapshot = { count: 0, truncated: false, items: [], loaded: false };
+
+export type ToastPlan<T extends { id: string } = PendingMission> =
   | { kind: 'none' }
   | { kind: 'summary'; count: number }
-  | { kind: 'items'; items: PendingMission[] }
+  | { kind: 'items'; items: T[] }
   | { kind: 'group'; count: number };
 
 /**
@@ -46,13 +68,13 @@ export type ToastPlan =
  * - Lectures suivantes : un toast par mission arrivée depuis la lecture précédente,
  *   regroupées au-delà de `MAX_INDIVIDUAL_TOASTS`.
  */
-export function planToasts(args: {
+export function planToasts<T extends { id: string } = PendingMission>(args: {
   previousIds: ReadonlySet<string> | null;
-  items: readonly PendingMission[];
+  items: readonly T[];
   count: number;
   lastSummaryAt: number | null;
   now: number;
-}): ToastPlan {
+}): ToastPlan<T> {
   const { previousIds, items, count, lastSummaryAt, now } = args;
   if (count <= 0) return { kind: 'none' };
 

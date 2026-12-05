@@ -75,16 +75,16 @@ export function subscribePending(listener: Listener): () => void {
   };
 }
 
-export function readLastSummaryAt(): number | null {
+export function readLastSummaryAt(key: string = SUMMARY_KEY): number | null {
   try {
-    const raw = window.localStorage.getItem(SUMMARY_KEY);
+    const raw = window.localStorage.getItem(key);
     const value = raw ? Number(raw) : NaN;
     return Number.isFinite(value) ? value : null;
   } catch { return null; }
 }
 
-export function writeLastSummaryAt(at: number): void {
-  try { window.localStorage.setItem(SUMMARY_KEY, String(at)); } catch { /* stockage indisponible : confort seulement */ }
+export function writeLastSummaryAt(at: number, key: string = SUMMARY_KEY): void {
+  try { window.localStorage.setItem(key, String(at)); } catch { /* stockage indisponible : confort seulement */ }
 }
 
 /** Pour les tests uniquement. */

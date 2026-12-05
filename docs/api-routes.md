@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-913 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+916 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1491](../server.ts#L1491) |
+| GET | `*` | [server.ts:1493](../server.ts#L1493) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -65,6 +65,9 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/agent-alerts` | [server/routes/agentAlerts.ts:75](../server/routes/agentAlerts.ts#L75) |
 | POST | `/api/agent-alerts/:id/status` | [server/routes/agentAlerts.ts:92](../server/routes/agentAlerts.ts#L92) |
 | POST | `/api/agent-alerts/refresh` | [server/routes/agentAlerts.ts:111](../server/routes/agentAlerts.ts#L111) |
+| POST | `/api/agent-changes/:id/revert` | [server/routes/agentChanges.ts:73](../server/routes/agentChanges.ts#L73) |
+| POST | `/api/agent-changes/:id/validate` | [server/routes/agentChanges.ts:57](../server/routes/agentChanges.ts#L57) |
+| GET | `/api/agent-changes/pending` | [server/routes/agentChanges.ts:23](../server/routes/agentChanges.ts#L23) |
 | GET | `/api/agent-learning-suggestions` | [packages/archioffice-agents/src/server/routes.ts:295](../packages/archioffice-agents/src/server/routes.ts#L295) |
 | POST | `/api/agent-learning-suggestions` | [packages/archioffice-agents/src/server/routes.ts:317](../packages/archioffice-agents/src/server/routes.ts#L317) |
 | PUT | `/api/agent-learning-suggestions/:id` | [packages/archioffice-agents/src/server/routes.ts:348](../packages/archioffice-agents/src/server/routes.ts#L348) |
@@ -201,13 +204,13 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/documents/:id/versions` | [server/routes/documents.ts:465](../server/routes/documents.ts#L465) |
 | POST | `/api/documents/link` | [server/routes/documents.ts:254](../server/routes/documents.ts#L254) |
 | PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:303](../server/routes/doeAtelier.ts#L303) |
-| POST | `/api/dpgf` | [server/routes/dpgf.ts:451](../server/routes/dpgf.ts#L451) |
-| DELETE | `/api/dpgf/:id` | [server/routes/dpgf.ts:490](../server/routes/dpgf.ts#L490) |
-| PUT | `/api/dpgf/:id` | [server/routes/dpgf.ts:474](../server/routes/dpgf.ts#L474) |
-| GET | `/api/dpgf/:projectId` | [server/routes/dpgf.ts:441](../server/routes/dpgf.ts#L441) |
-| POST | `/api/dpgfs` | [server/routes/dpgf.ts:503](../server/routes/dpgf.ts#L503) |
-| DELETE | `/api/dpgfs/:id` | [server/routes/dpgf.ts:533](../server/routes/dpgf.ts#L533) |
-| PUT | `/api/dpgfs/:id` | [server/routes/dpgf.ts:520](../server/routes/dpgf.ts#L520) |
+| POST | `/api/dpgf` | [server/routes/dpgf.ts:466](../server/routes/dpgf.ts#L466) |
+| DELETE | `/api/dpgf/:id` | [server/routes/dpgf.ts:505](../server/routes/dpgf.ts#L505) |
+| PUT | `/api/dpgf/:id` | [server/routes/dpgf.ts:489](../server/routes/dpgf.ts#L489) |
+| GET | `/api/dpgf/:projectId` | [server/routes/dpgf.ts:456](../server/routes/dpgf.ts#L456) |
+| POST | `/api/dpgfs` | [server/routes/dpgf.ts:518](../server/routes/dpgf.ts#L518) |
+| DELETE | `/api/dpgfs/:id` | [server/routes/dpgf.ts:548](../server/routes/dpgf.ts#L548) |
+| PUT | `/api/dpgfs/:id` | [server/routes/dpgf.ts:535](../server/routes/dpgf.ts#L535) |
 | GET | `/api/email_templates` | [server/routes/emailTemplates.ts:16](../server/routes/emailTemplates.ts#L16) |
 | PUT | `/api/email_templates/:id` | [server/routes/emailTemplates.ts:41](../server/routes/emailTemplates.ts#L41) |
 | POST | `/api/email_templates/:id/reset` | [server/routes/emailTemplates.ts:59](../server/routes/emailTemplates.ts#L59) |
@@ -257,7 +260,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1055](../server.ts#L1055) |
+| GET | `/api/health` | [server.ts:1056](../server.ts#L1056) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -538,7 +541,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/projects/:projectId/cctp/generate-lot` | [server/routes/cctpGeneration.ts:531](../server/routes/cctpGeneration.ts#L531) |
 | POST | `/api/projects/:projectId/cctp/plan` | [server/routes/cctpGeneration.ts:512](../server/routes/cctpGeneration.ts#L512) |
 | POST | `/api/projects/:projectId/cctp/read-piece` | [server/routes/cctpGeneration.ts:498](../server/routes/cctpGeneration.ts#L498) |
-| POST | `/api/projects/:projectId/cctp/textes` | [server/routes/dpgf.ts:194](../server/routes/dpgf.ts#L194) |
+| POST | `/api/projects/:projectId/cctp/textes` | [server/routes/dpgf.ts:208](../server/routes/dpgf.ts#L208) |
 | GET | `/api/projects/:projectId/chantier-decoupage` | [server/routes/chantierDecoupage.ts:19](../server/routes/chantierDecoupage.ts#L19) |
 | PUT | `/api/projects/:projectId/chantier-decoupage` | [server/routes/chantierDecoupage.ts:34](../server/routes/chantierDecoupage.ts#L34) |
 | POST | `/api/projects/:projectId/depot/additifs/:revisionId/liens` | [server/routes/consultationDepots.ts:265](../server/routes/consultationDepots.ts#L265) |
@@ -565,16 +568,16 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/projects/:projectId/doe/requests/tout-solliciter` | [server/routes/doeAtelier.ts:236](../server/routes/doeAtelier.ts#L236) |
 | PUT | `/api/projects/:projectId/doe/settings` | [server/routes/doeAtelier.ts:132](../server/routes/doeAtelier.ts#L132) |
 | POST | `/api/projects/:projectId/doe/visas` | [server/routes/doeAtelier.ts:391](../server/routes/doeAtelier.ts#L391) |
-| GET | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:77](../server/routes/dpgf.ts#L77) |
-| POST | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:97](../server/routes/dpgf.ts#L97) |
-| POST | `/api/projects/:projectId/dpgf/lignes` | [server/routes/dpgf.ts:153](../server/routes/dpgf.ts#L153) |
-| GET | `/api/projects/:projectId/dpgf/offres` | [server/routes/dpgf.ts:331](../server/routes/dpgf.ts#L331) |
-| POST | `/api/projects/:projectId/dpgf/offres` | [server/routes/dpgf.ts:342](../server/routes/dpgf.ts#L342) |
-| DELETE | `/api/projects/:projectId/dpgf/offres/:offreId` | [server/routes/dpgf.ts:421](../server/routes/dpgf.ts#L421) |
-| PUT | `/api/projects/:projectId/dpgf/offres/:offreId` | [server/routes/dpgf.ts:382](../server/routes/dpgf.ts#L382) |
-| GET | `/api/projects/:projectId/dpgf/versions` | [server/routes/dpgf.ts:229](../server/routes/dpgf.ts#L229) |
-| POST | `/api/projects/:projectId/dpgf/versions` | [server/routes/dpgf.ts:243](../server/routes/dpgf.ts#L243) |
-| POST | `/api/projects/:projectId/dpgf/versions/:versionId/restore` | [server/routes/dpgf.ts:306](../server/routes/dpgf.ts#L306) |
+| GET | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:90](../server/routes/dpgf.ts#L90) |
+| POST | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:110](../server/routes/dpgf.ts#L110) |
+| POST | `/api/projects/:projectId/dpgf/lignes` | [server/routes/dpgf.ts:166](../server/routes/dpgf.ts#L166) |
+| GET | `/api/projects/:projectId/dpgf/offres` | [server/routes/dpgf.ts:346](../server/routes/dpgf.ts#L346) |
+| POST | `/api/projects/:projectId/dpgf/offres` | [server/routes/dpgf.ts:357](../server/routes/dpgf.ts#L357) |
+| DELETE | `/api/projects/:projectId/dpgf/offres/:offreId` | [server/routes/dpgf.ts:436](../server/routes/dpgf.ts#L436) |
+| PUT | `/api/projects/:projectId/dpgf/offres/:offreId` | [server/routes/dpgf.ts:397](../server/routes/dpgf.ts#L397) |
+| GET | `/api/projects/:projectId/dpgf/versions` | [server/routes/dpgf.ts:244](../server/routes/dpgf.ts#L244) |
+| POST | `/api/projects/:projectId/dpgf/versions` | [server/routes/dpgf.ts:258](../server/routes/dpgf.ts#L258) |
+| POST | `/api/projects/:projectId/dpgf/versions/:versionId/restore` | [server/routes/dpgf.ts:321](../server/routes/dpgf.ts#L321) |
 | GET | `/api/projects/:projectId/ftm` | [server/routes/travauxModificatifs.ts:97](../server/routes/travauxModificatifs.ts#L97) |
 | POST | `/api/projects/:projectId/ftm` | [server/routes/travauxModificatifs.ts:110](../server/routes/travauxModificatifs.ts#L110) |
 | GET | `/api/projects/:projectId/lot-intervenants` | [server/routes/lotIntervenants.ts:27](../server/routes/lotIntervenants.ts#L27) |
@@ -904,7 +907,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1468](../server.ts#L1468) |
+| GET | `/manifest.webmanifest` | [server.ts:1470](../server.ts#L1470) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |

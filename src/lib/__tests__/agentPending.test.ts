@@ -7,6 +7,9 @@ import {
   badgeLabel, MAX_INDIVIDUAL_TOASTS, planToasts, SUMMARY_COOLDOWN_MS, type PendingMission,
 } from '../agentPending';
 import {
+  getChangesSnapshot, refreshChanges, removeChange, resetChangesStoreForTests, revertChange, validateChange,
+} from '../agentChangesStore';
+import {
   getPendingSnapshot, refreshPending, removePending, resetPendingStoreForTests, subscribePending,
 } from '../agentPendingStore';
 
@@ -111,5 +114,50 @@ describe('magasin partagé des missions à valider', () => {
     removePending('inconnue');
     expect(getPendingSnapshot().count).toBe(1);
     unsubscribe();
+  });
+});
+
+describe('magasin des modifications faites par les agents', () => {
+  const change = (id: string) => ({
+    id, project_id: 'p1', project_name: 'Villa Martin', resource: 'cctp' as const, action: 'set_texte',
+    summary: 'CCTP : texte remplacé', created_at: '2026-12-01T08:00:00.000Z', revertible: true,
+  });
+  beforeEach(() => { apiFetch.mockReset(); resetChangesStoreForTests(); });
+  afterEach(() => resetChangesStoreForTests());
+
+  it('lit le serveur, puis garde l\'état précédent si la lecture échoue', async () => {
+    apiFetch.mockResolvedValueOnce({ change_count: 2, truncated: false, items: [change('a'), change('b')] });
+    await refreshChanges();
+    expect(apiFetch).toHaveBeenCalledWith('/api/agent-changes/pending');
+    expect(getChangesSnapshot()).toMatchObject({ loaded: true, count: 2 });
+    apiFetch.mockRejectedValueOnce(new Error('réseau'));
+    await refreshChanges();
+    expect(getChangesSnapshot().count).toBe(2);
+  });
+
+  it('valider et annuler appellent la bonne route puis retirent la modification', async () => {
+    apiFetch.mockResolvedValueOnce({ change_count: 2, items: [change('a'), change('b')] });
+    await refreshChanges();
+    apiFetch.mockResolvedValue({ success: true });
+    await validateChange('a');
+    expect(apiFetch).toHaveBeenLastCalledWith('/api/agent-changes/a/validate', { method: 'POST' });
+    await revertChange('b');
+    expect(apiFetch).toHaveBeenLastCalledWith('/api/agent-changes/b/revert', { method: 'POST' });
+    expect(getChangesSnapshot()).toMatchObject({ count: 0, items: [] });
+  });
+
+  it('garde la modification à l\'écran quand le serveur refuse l\'annulation', async () => {
+    apiFetch.mockResolvedValueOnce({ change_count: 1, items: [change('a')] });
+    await refreshChanges();
+    apiFetch.mockRejectedValueOnce(new Error('Le document a été modifié depuis'));
+    await expect(revertChange('a')).rejects.toThrow('modifié depuis');
+    expect(getChangesSnapshot().count).toBe(1);
+  });
+
+  it('ignore une modification inconnue', async () => {
+    apiFetch.mockResolvedValueOnce({ change_count: 1, items: [change('a')] });
+    await refreshChanges();
+    removeChange('zzz');
+    expect(getChangesSnapshot().count).toBe(1);
   });
 });

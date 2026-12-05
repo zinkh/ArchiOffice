@@ -13,6 +13,8 @@ import { useEscapeKey } from '@/src/hooks/useEscapeKey';
 import { formatCopilotSuggestion } from '@/src/lib/copilotSuggestions';
 import { useAgentPending } from '@/src/hooks/useAgentPending';
 import { badgeLabel } from '@/src/lib/agentPending';
+import { useAgentChanges } from '@/src/hooks/useAgentChanges';
+import { refreshChanges } from '@/src/lib/agentChangesStore';
 import { useDictation } from './useDictation.js';
 import { useSpeech } from './useSpeech.js';
 import { ChatMarkdown } from './ChatMarkdown.js';
@@ -586,6 +588,8 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   const [copilotSuggestions, setCopilotSuggestions] = useState<CopilotSuggestion[]>([]);
   // Propositions des agents à valider : compteur orange sur le badge, toasts dans AgentPendingToasts.
   const agentPending = useAgentPending();
+  const agentChanges = useAgentChanges();
+  const toReview = agentPending.count + agentChanges.count;
   // Les rappels restent repliés derrière une seule ligne d'alerte ; le choix
   // de les dérouler est mémorisé sur l'appareil.
   const [suggestionsOpen, setSuggestionsOpen] = useState(() => {
@@ -796,6 +800,8 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
       setMessages(prev => [...prev, assistantMsg]);
       if (res.remaining_balance !== undefined) setTokenBalance(res.remaining_balance);
       saveDraft(agentId, '');
+      // L'agent a peut-être écrit dans le CCTP ou le DPGF : le toast de validation doit arriver tout de suite.
+      void refreshChanges();
 
     } catch (e: any) {
       const errText: string = e?.message ?? t('agent_chat_error');
@@ -964,24 +970,24 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
           onClick={() => setIsOpen(o => !o)}
           className="hidden md:flex fixed bottom-6 right-6 z-40 items-center gap-2 px-4 py-2.5 rounded-full shadow-lg font-medium text-[13px] transition-transform hover:scale-105 active:scale-95"
           style={{ background: 'var(--tblr-primary)', color: 'white' }}
-          title={agentPending.count > 0
-            ? t('agent_pending_badge_title', { count: agentPending.count })
+          title={toReview > 0
+            ? t('agent_pending_badge_title', { count: toReview })
             : copilotSuggestions.length > 0 ? t('agent_chat_suggestions_badge', { count: copilotSuggestions.length }) : t('agents')}
         >
           <IconRobot size={18} />
           <span className="hidden sm:inline">{t('agents')}</span>
-          {agentPending.count > 0 && (
+          {toReview > 0 && (
             // Pastille orange à gauche (« à valider »), distincte du compteur rouge des suggestions à droite.
             // `key` sur le compteur : elle fait un petit rebond à chaque changement de valeur.
             <motion.span
-              key={agentPending.count}
+              key={toReview}
               initial={{ scale: 1.7 }}
               animate={{ scale: 1 }}
               className="absolute -top-1 -left-1 flex items-center justify-center rounded-full text-[0.6875rem] font-bold"
               style={{ background: 'var(--tblr-warning)', color: 'white', minWidth: 18, height: 18, padding: '0 4px' }}
-              aria-label={t('agent_pending_badge_title', { count: agentPending.count }) as string}
+              aria-label={t('agent_pending_badge_title', { count: toReview }) as string}
             >
-              {badgeLabel(agentPending.count, agentPending.truncated)}
+              {badgeLabel(toReview, agentPending.truncated || agentChanges.truncated)}
             </motion.span>
           )}
           {copilotSuggestions.length > 0 && (

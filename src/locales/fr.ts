@@ -3535,6 +3535,14 @@ export default {
       "agent_pending_due": "Échéance {{date}}",
       "agent_pending_page_title": "Propositions des agents",
       "agent_pending_page_empty": "Aucune proposition en attente.",
+      "agent_change_toast_title": "Un agent a modifié « {{project}} »",
+      "agent_change_toast_summary": "{{count}} modification(s) d'agent à valider",
+      "agent_change_toast_group": "{{count}} nouvelles modifications d'agent à valider",
+      "agent_change_keep": "Valider",
+      "agent_change_undo": "Annuler la modification",
+      "agent_change_validated": "Modification validée.",
+      "agent_change_reverted": "Modification annulée, le document est revenu à son état d'avant.",
+      "agent_change_unknown_project": "une affaire",
 
       // Agent feedback
       "agent_feedback_correction": "Correction",

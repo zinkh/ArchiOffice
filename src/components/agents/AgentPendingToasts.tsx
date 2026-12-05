@@ -5,19 +5,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
-import { IconRobot, IconX, IconCheck } from '@tabler/icons-react';
+import { IconRobot, IconX, IconCheck, IconPencil } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
 import { useAgentPending } from '../../hooks/useAgentPending';
-import { planToasts, type PendingMission } from '../../lib/agentPending';
+import { useAgentChanges } from '../../hooks/useAgentChanges';
+import { planToasts, type AgentChange, type PendingMission } from '../../lib/agentPending';
 import { readLastSummaryAt, removePending, writeLastSummaryAt, refreshPending } from '../../lib/agentPendingStore';
+import { refreshChanges, revertChange, validateChange } from '../../lib/agentChangesStore';
+
+const CHANGES_SUMMARY_KEY = 'archioffice:agentChanges:lastSummaryAt';
 
 type ToastItem =
   | { key: string; type: 'mission'; mission: PendingMission }
-  | { key: string; type: 'summary'; count: number }
-  | { key: string; type: 'group'; count: number }
+  | { key: string; type: 'change'; change: AgentChange }
+  | { key: string; type: 'summary'; count: number; scope: 'missions' | 'changes' }
+  | { key: string; type: 'group'; count: number; scope: 'missions' | 'changes' }
   | { key: string; type: 'result'; message: string; failed: boolean };
 
-const AUTO_DISMISS_MS: Record<ToastItem['type'], number> = { mission: 25_000, summary: 9_000, group: 9_000, result: 5_000 };
+const AUTO_DISMISS_MS: Record<ToastItem['type'], number> = { mission: 25_000, change: 25_000, summary: 9_000, group: 9_000, result: 5_000 };
 const MAX_STACK = 4;
 
 function formatDue(date: string | null): string | null {
@@ -31,7 +36,9 @@ export default function AgentPendingToasts() {
   const navigate = useNavigate();
   const pending = useAgentPending();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const changes = useAgentChanges();
   const previousIds = useRef<Set<string> | null>(null);
+  const previousChangeIds = useRef<Set<string> | null>(null);
 
   const push = useCallback((incoming: ToastItem[]) => {
     setToasts(current => [...incoming, ...current].slice(0, MAX_STACK));
@@ -49,10 +56,37 @@ export default function AgentPendingToasts() {
       lastSummaryAt: readLastSummaryAt(), now,
     });
     previousIds.current = new Set(pending.items.map(item => item.id));
-    if (plan.kind === 'summary') { writeLastSummaryAt(now); push([{ key: `summary-${now}`, type: 'summary', count: plan.count }]); }
-    else if (plan.kind === 'group') push([{ key: `group-${now}`, type: 'group', count: plan.count }]);
+    if (plan.kind === 'summary') { writeLastSummaryAt(now); push([{ key: `summary-${now}`, type: 'summary', count: plan.count, scope: 'missions' }]); }
+    else if (plan.kind === 'group') push([{ key: `group-${now}`, type: 'group', count: plan.count, scope: 'missions' }]);
     else if (plan.kind === 'items') push(plan.items.map(mission => ({ key: `mission-${mission.id}`, type: 'mission' as const, mission })));
   }, [pending, push]);
+
+  // Même règle pour les modifications faites par les agents dans le CCTP ou le DPGF.
+  useEffect(() => {
+    if (!changes.loaded) return;
+    const now = Date.now();
+    const plan = planToasts({
+      previousIds: previousChangeIds.current, items: changes.items, count: changes.count,
+      lastSummaryAt: readLastSummaryAt(CHANGES_SUMMARY_KEY), now,
+    });
+    previousChangeIds.current = new Set(changes.items.map(item => item.id));
+    if (plan.kind === 'summary') { writeLastSummaryAt(now, CHANGES_SUMMARY_KEY); push([{ key: `csummary-${now}`, type: 'summary', count: plan.count, scope: 'changes' }]); }
+    else if (plan.kind === 'group') push([{ key: `cgroup-${now}`, type: 'group', count: plan.count, scope: 'changes' }]);
+    else if (plan.kind === 'items') push(plan.items.map(change => ({ key: `change-${change.id}`, type: 'change' as const, change })));
+  }, [changes, push]);
+
+  const actChange = useCallback(async (change: AgentChange, kind: 'validate' | 'revert') => {
+    try {
+      await (kind === 'validate' ? validateChange(change.id) : revertChange(change.id));
+      setToasts(current => current.filter(toast => toast.key !== `change-${change.id}`));
+      push([{ key: `result-c-${change.id}`, type: 'result', failed: false,
+        message: t(kind === 'validate' ? 'agent_change_validated' : 'agent_change_reverted') as string }]);
+    } catch (error: any) {
+      push([{ key: `result-c-${change.id}-${Date.now()}`, type: 'result', failed: true,
+        message: t('agent_pending_error', { message: error?.message || '' }) as string }]);
+      void refreshChanges();
+    }
+  }, [push, t]);
 
   const act = useCallback(async (mission: PendingMission, kind: 'approve-task' | 'cancel') => {
     const key = `mission-${mission.id}`;
@@ -82,11 +116,14 @@ export default function AgentPendingToasts() {
             key={toast.key}
             toast={toast}
             onDismiss={() => dismiss(toast.key)}
-            onApprove={toast.type === 'mission' ? () => act(toast.mission, 'approve-task') : undefined}
-            onReject={toast.type === 'mission' ? () => act(toast.mission, 'cancel') : undefined}
+            onApprove={toast.type === 'mission' ? () => act(toast.mission, 'approve-task')
+              : toast.type === 'change' ? () => actChange(toast.change, 'validate') : undefined}
+            onReject={toast.type === 'mission' ? () => act(toast.mission, 'cancel')
+              : toast.type === 'change' && toast.change.revertible ? () => actChange(toast.change, 'revert') : undefined}
             onView={() => {
               dismiss(toast.key);
-              navigate(toast.type === 'mission' ? `/agents/missions?mission=${encodeURIComponent(toast.mission.id)}` : '/agents/missions');
+              if (toast.type === 'change') navigate(`/projects/${encodeURIComponent(toast.change.project_id)}?tab=PRO`);
+              else navigate(toast.type === 'mission' ? `/agents/missions?mission=${encodeURIComponent(toast.mission.id)}` : toast.type === 'summary' && toast.scope === 'changes' ? '/projects' : '/agents/missions');
             }}
           />
         ))}
@@ -124,14 +161,16 @@ function ToastCard({ toast, onDismiss, onApprove, onReject, onView }: {
       case 'mission': return toast.mission.agent_name
         ? t('agent_pending_toast_title_agent', { agent: toast.mission.agent_name })
         : t('agent_pending_toast_title');
-      case 'summary': return t('agent_pending_toast_summary', { count: toast.count });
-      case 'group': return t('agent_pending_toast_group', { count: toast.count });
+      case 'change': return t('agent_change_toast_title', { project: toast.change.project_name || (t('agent_change_unknown_project') as string) });
+      case 'summary': return t(toast.scope === 'changes' ? 'agent_change_toast_summary' : 'agent_pending_toast_summary', { count: toast.count });
+      case 'group': return t(toast.scope === 'changes' ? 'agent_change_toast_group' : 'agent_pending_toast_group', { count: toast.count });
       case 'result': return toast.message;
     }
   })();
 
   const mission = toast.type === 'mission' ? toast.mission : null;
   const due = mission ? formatDue(mission.task_due_date) : null;
+  const change = toast.type === 'change' ? toast.change : null;
 
   return (
     <motion.div
@@ -151,10 +190,13 @@ function ToastCard({ toast, onDismiss, onApprove, onReject, onView }: {
     >
       <div className="flex items-start gap-2">
         <span className="shrink-0 mt-0.5" style={{ color: toast.type === 'result' ? (toast.failed ? 'var(--tblr-danger)' : 'var(--tblr-success)') : 'var(--tblr-primary)' }} aria-hidden="true">
-          {toast.type === 'result' && !toast.failed ? <IconCheck size={16} /> : <IconRobot size={16} />}
+          {toast.type === 'result' && !toast.failed ? <IconCheck size={16} /> : toast.type === 'change' ? <IconPencil size={16} /> : <IconRobot size={16} />}
         </span>
         <div className="flex-1 min-w-0">
           <p className="text-[0.8125rem] font-semibold" style={{ color: 'var(--tblr-text)' }}>{title}</p>
+          {change && (
+            <p className="text-[0.8125rem] mt-0.5 break-words" style={{ color: 'var(--tblr-text)' }}>{change.summary}</p>
+          )}
           {mission && (
             <>
               <p className="text-[0.8125rem] mt-0.5 break-words" style={{ color: 'var(--tblr-text)' }}>
@@ -172,12 +214,12 @@ function ToastCard({ toast, onDismiss, onApprove, onReject, onView }: {
         <div className="flex flex-wrap items-center gap-2 mt-2.5">
           {onApprove && (
             <button type="button" className="btn btn-primary disabled:opacity-60" disabled={!!busy} onClick={() => void run('approve', onApprove)}>
-              {t('agent_pending_validate')}
+              {change ? t('agent_change_keep') : t('agent_pending_validate')}
             </button>
           )}
           {onReject && (
             <button type="button" className="btn btn-secondary disabled:opacity-60" disabled={!!busy} onClick={() => void run('reject', onReject)}>
-              {t('agent_pending_reject')}
+              {change ? t('agent_change_undo') : t('agent_pending_reject')}
             </button>
           )}
           <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={onView}>
