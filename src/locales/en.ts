@@ -5151,7 +5151,7 @@ export default {
       "messages_confirm_leave_group": "Leave this group?",
       "maf_declaration_confirm_delete": "Delete this entry?",
       "contrats_confirm_delete": "Delete this contract?",
-      "billing_confirm_cancel_trial": "Cancel your ArchiOffice subscription?\n\nYou will keep access to your current plan until the end of the period already paid for, then your firm will automatically switch back to the trial plan (reduced limits).",
+      "billing_confirm_cancel_trial": "Cancel your ArchiOffice subscription?\n\nYou will keep access to your current plan until the end of the period already paid for. After that date, your firm's limits will drop to zero (nothing new can be created) until you take out a new subscription. Your data is not deleted.",
       "billing_confirm_downgrade": "Switch to the {{planName}} plan?\n\nYou will keep access to your current plan until the end of the period already paid for, then you will automatically switch to the {{planName}} plan.",
       "admin_support_send_failed": "Failed to send",
       "signed_storage_url_unavailable": "Unable to access this file right now.",
