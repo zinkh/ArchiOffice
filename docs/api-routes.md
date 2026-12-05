@@ -893,12 +893,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/bucket/:id` | [server/offlineGateway.ts:171](../server/offlineGateway.ts#L171) |
 | PUT | `/bucket/:id` | [server/offlineGateway.ts:188](../server/offlineGateway.ts#L188) |
 | POST | `/cloud-link` | [server/cloudLinkRoutes.ts:78](../server/cloudLinkRoutes.ts#L78) |
-| GET | `/cloud-link-import/:jobId` | [server/cloudLinkRoutes.ts:203](../server/cloudLinkRoutes.ts#L203) |
-| POST | `/cloud-link-reconnect` | [server/cloudLinkRoutes.ts:219](../server/cloudLinkRoutes.ts#L219) |
-| POST | `/cloud-link-retry-import` | [server/cloudLinkRoutes.ts:282](../server/cloudLinkRoutes.ts#L282) |
+| GET | `/cloud-link-import/:jobId` | [server/cloudLinkRoutes.ts:202](../server/cloudLinkRoutes.ts#L202) |
+| POST | `/cloud-link-reconnect` | [server/cloudLinkRoutes.ts:218](../server/cloudLinkRoutes.ts#L218) |
+| POST | `/cloud-link-retry-import` | [server/cloudLinkRoutes.ts:279](../server/cloudLinkRoutes.ts#L279) |
 | GET | `/cloud-link-status` | [server/cloudLinkRoutes.ts:73](../server/cloudLinkRoutes.ts#L73) |
 | POST | `/cloud-link-upgrade` | [server/localCloudUpgrade.ts:57](../server/localCloudUpgrade.ts#L57) |
-| GET | `/cloud-link-upgrade-export/:jobId` | [server/localCloudUpgrade.ts:282](../server/localCloudUpgrade.ts#L282) |
+| GET | `/cloud-link-upgrade-export/:jobId` | [server/localCloudUpgrade.ts:281](../server/localCloudUpgrade.ts#L281) |
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
