@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SYNC_TABLES, JUNCTION_TABLES } from './syncTables';
+import { fetchSettingsForSync } from './settingsSecrets';
 import { storageDir } from './offlineAccount';
 
 const PAGE_SIZE = 500;
@@ -42,6 +43,8 @@ export function getImportJob(jobId: string): ImportJobStatus | null {
 }
 
 async function fetchAllRows(cloudClient: SupabaseClient, table: string, tenantId: string): Promise<any[]> {
+  // Les secrets de settings ne descendent pas sur le poste (voir server/settingsSecrets.ts).
+  if (table === 'settings') return fetchSettingsForSync(cloudClient, tenantId);
   const rows: any[] = [];
   let offset = 0;
   for (;;) {

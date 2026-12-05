@@ -7,6 +7,7 @@ import rateLimit from 'express-rate-limit';
 import { streamTenantExport } from '../tenantExport';
 import { createTenantBackupInBackground } from '../tenantBackup';
 import { assertTenantEntity } from '../assertTenantEntity';
+import { SETTINGS_SECRET_COLUMN_SET } from '../settingsSecrets';
 import { buildMailInboxAlias, isMailInboxConfigured, normalizeMailInboxDomain } from '../agentMailInbox';
 
 export interface RouteDeps {
@@ -18,11 +19,7 @@ export interface RouteDeps {
 // Never echo these back to the browser: GET /api/settings is reachable by any
 // tenant member, not just admins, and these columns hold live SMTP/OAuth/API
 // credentials in plaintext.
-const SECRET_COLS = new Set([
-  'smtp_pass', 'zoho_client_secret', 'zoho_refresh_token', 'zoho_books_refresh_token', 'zoho_sign_refresh_token', 'docuseal_api_key', 'firma_workspace_api_key', 'ragic_api_key',
-  'odoo_api_key', 'superpdp_client_secret', 'chorus_pro_piste_client_secret',
-  'chorus_pro_technical_password',
-]);
+const SECRET_COLS = SETTINGS_SECRET_COLUMN_SET;
 
 // SMTP test emails can be triggered by any tenant admin config change attempt;
 // cap it so the server can't be turned into an open mail relay probe.
