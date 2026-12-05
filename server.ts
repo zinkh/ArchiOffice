@@ -1271,7 +1271,7 @@ export async function createApp() {
   registerChorusProRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin });
   registerRegistrationRoutes(app, { supabaseAdmin });
   registerAgencySetupRoutes(app, { supabaseAdmin });
-  registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota });
+  registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota, logActivity, getUserName });
   registerStagiairesRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireRole, removeBusinessFile });
   registerTenantMembershipRoutes(app, { supabaseAdmin, getTenantId });
   registerProposalFollowUpRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });

@@ -869,6 +869,30 @@ rattacher le compte existant (un échec de déblocage n'empêche pas le rattache
 transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` / `emailError` seulement). Écran : actions
 « Réinitialiser le mot de passe » et « Révoquer l'accès » dans la liste de `/team` (`TeamMembers.tsx`, administrateurs).
 
+**Double authentification (TOTP) : contrôle serveur et réinitialisation par un administrateur.**
+
+- **Le serveur exige `aal2`** (`server/aalGuard.ts`, appelé par le middleware de `/api` dans `server.ts` après `auth.getUser`) :
+  si le compte a un second facteur à passer (`getAuthenticatorAssuranceLevel`, `nextLevel` à `aal2`) et que le JWT n'est
+  pas `aal2`, la requête répond 403 `MFA_REQUIRED` ; niveau illisible = 503 `MFA_CHECK_FAILED` (refus par défaut). Un JWT
+  `aal2` passe sans appel ; « pas de second facteur » est mis en cache 60 s par personne, jamais un refus. Un jeton sans
+  revendication `aal` (pas un JWT de session Supabase) n'est pas jugé ici. Côté client, `MFA_REQUIRED` recharge la page une
+  fois par fenêtre de 30 s (`src/lib/mfaRequired.ts`) pour revenir à la saisie du code. **Limite** : les politiques RLS de la
+  base n'exigent pas `aal2` ; un client qui parle directement à Supabase avec une session `aal1` n'est pas arrêté par ce contrôle.
+- **Client de bureau** : les trois connexions au cloud par mot de passe (`/cloud-link`, `/cloud-link-reconnect`,
+  `/cloud-link-upgrade`) passent par `signInCloudWithMfa` (`server/cloudMfa.ts`) : réponse 202 `{ mfa_required, mfa_ticket }`,
+  puis la même route reçoit `mfaTicket` + `mfaCode`. Défi en mémoire, 5 minutes, 5 essais, usage unique, lié à la route et à
+  l'adresse ; la session doit être `aal2` avant de rien stocker. Écran : `CloudMfaStep.tsx`.
+- **Réinitialisation** (`POST /api/team/:id/reset-mfa`, administrateurs, `tests/teamResetMfa.test.ts`) pour un membre qui a perdu son
+  application : supprime TOUS ses facteurs par l'API d'administration (`auth.admin.mfa.deleteFactor`, qui ferme aussi ses
+  sessions ouvertes quand un facteur vérifié est supprimé). À ne pas défaire : `confirm: true` exigé dans le corps ; **jamais sur
+  soi-même** (400 `MFA_RESET_SELF`) ; **jamais sur un compte qui exerce aussi dans un autre cabinet** (409
+  `MFA_RESET_SHARED_ACCOUNT`, la double authentification protège le COMPTE et un administrateur d'un cabinet ne doit pas
+  l'affaiblir pour les autres) ; un arrêt en cours de route rend 502 avec le nombre supprimé, jamais un succès partiel ; action
+  tracée dans le journal d'activité (« Réinitialisation de la double authentification de ... ») et la personne prévenue par
+  e-mail. Écran : action « Réinitialiser la double authentification » de `/team`, avec `useConfirmDialog`. **Pas encore fait** :
+  réinitialisation de son PROPRE compte (un administrateur unique qui perd son application doit passer par le support),
+  codes de récupération, MFA obligatoire pour les administrateurs.
+
 **Erreur « Database error saving new user »** : GoTrue insère dans `auth.users` avec `supabase_auth_admin`, dont le
 `search_path` n'a pas `public`. `handle_new_user()` écrivait `INSERT INTO profiles` sans schéma et faisait échouer la
 création du compte. `supabase/migrate_fix_handle_new_user_search_path.sql` qualifie `public.profiles`, fixe

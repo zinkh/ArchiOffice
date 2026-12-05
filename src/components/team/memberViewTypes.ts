@@ -15,4 +15,6 @@ export interface MemberViewProps {
   onManagerChange: (id: string, managerId: string) => void;
   onRevoke: (id: string) => void;
   onResetPassword: (id: string) => void;
+  /** Supprime les facteurs de double authentification (membre qui a perdu son application). */
+  onResetMfa: (id: string) => void;
 }

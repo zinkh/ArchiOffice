@@ -5,7 +5,8 @@ import { useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
 import { cn } from '../lib/utils';
 import { useTranslation } from 'react-i18next';
-import { getAllUsers, updateUserRole, updateUserManager, createUser, revokeUser, resetUserPassword, UserProfile, getJoinRequests, decideJoinRequest, JoinRequest } from '../services/userService';
+import { getAllUsers, updateUserRole, updateUserManager, createUser, revokeUser, resetUserPassword, resetUserMfa, UserProfile, getJoinRequests, decideJoinRequest, JoinRequest } from '../services/userService';
+import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { JOIN_REQUESTS_CHANGED } from '../components/Sidebar';
 import { useUser } from '../UserContext';
 import TeamHeader from '../components/team/TeamHeader';
@@ -213,6 +214,36 @@ export default function Team() {
     }
   };
 
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
+
+  // Membre qui a perdu son application d'authentification : on supprime ses
+  // facteurs, il se reconnecte avec son mot de passe et réactive le second
+  // facteur (POST /api/team/:id/reset-mfa, server/routes/team.ts). Une
+  // confirmation est exigée : retirer la protection d'un compte n'est pas anodin.
+  const handleResetMfa = async (id: string) => {
+    const target = team.find((m) => m.id === id);
+    if (!target) return;
+    const ok = await confirmDialog({
+      title: t('team_confirm_reset_mfa_title', 'Réinitialiser la double authentification ?'),
+      message: t('team_confirm_reset_mfa_message', {
+        name: target.name,
+        defaultValue: 'Les facteurs de {{name}} seront supprimés et ses sessions ouvertes seront fermées. Vérifiez son identité avant de continuer : le compte sera protégé par le seul mot de passe jusqu\'à ce que la personne réactive la double authentification.',
+      }),
+      confirmLabel: t('team_confirm_reset_mfa_action', 'Réinitialiser'),
+      cancelLabel: t('cancel', 'Annuler'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      const result = await resetUserMfa(id);
+      setNotice(result.removed === 0
+        ? { kind: 'info', text: t('team_reset_mfa_none', { name: target.name, defaultValue: '{{name}} n\'avait aucune double authentification à réinitialiser.' }) }
+        : { kind: 'success', text: t('team_reset_mfa_done', { name: target.name, defaultValue: 'Double authentification de {{name}} réinitialisée.' }) });
+    } catch (err: any) {
+      setNotice({ kind: 'error', text: err.message || t('team_reset_mfa_failed', 'La réinitialisation a échoué.') });
+    }
+  };
+
   const closeNotice = useCallback(() => setNotice(null), []);
   const closeModal = useCallback(() => setIsModalOpen(false), []);
   const resetFilters = () => { setQuery(''); setRoleFilter('all'); };
@@ -228,6 +259,7 @@ export default function Team() {
     onManagerChange: handleManagerChange,
     onRevoke: handleRevoke,
     onResetPassword: handleResetPassword,
+    onResetMfa: handleResetMfa,
   };
 
   let body: React.ReactNode;
@@ -286,6 +318,8 @@ export default function Team() {
       <AnimatePresence>
         {isModalOpen && <AddMemberModal isSubmitting={isSubmitting} onClose={closeModal} onSubmit={handleAddUser} />}
       </AnimatePresence>
+
+      {confirmDialogNode}
     </div>
   );
 }
