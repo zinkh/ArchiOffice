@@ -20,12 +20,16 @@
 -- secrète à `settings` doit finir par : GRANT SELECT (col), INSERT (col), UPDATE (col) ON settings TO authenticated;
 -- Une colonne de secret s'ajoute en revanche à server/settingsSecrets.ts et à cette liste. Idempotente.
 
+-- plpgsql et non sql : le corps n'est vérifié qu'à l'appel, donc la migration se rejoue aussi sur une base neuve
+-- où my_tenant_id() n'existe pas encore au moment où ce fichier passe.
 CREATE OR REPLACE FUNCTION get_settings_for_sync() RETURNS SETOF jsonb
-  LANGUAGE sql
+  LANGUAGE plpgsql
   STABLE
   SECURITY DEFINER
   SET search_path TO 'public'
 AS $$
+BEGIN
+  RETURN QUERY
   SELECT to_jsonb(s) - ARRAY[
     'smtp_pass', 'zoho_client_secret', 'zoho_refresh_token', 'zoho_books_refresh_token',
     'zoho_sign_refresh_token', 'docuseal_api_key', 'firma_workspace_api_key', 'ragic_api_key',
@@ -34,6 +38,7 @@ AS $$
   ]
   FROM settings s
   WHERE s.tenant_id = my_tenant_id();
+END;
 $$;
 
 DO $$
