@@ -699,12 +699,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/rnb-buildings` | [server/routes/geoProxy.ts:945](../server/routes/geoProxy.ts#L945) |
 | GET | `/api/search` | [server/routes/globalSearch.ts:15](../server/routes/globalSearch.ts#L15) |
 | POST | `/api/send-email` | [server/routes/sendEmail.ts:32](../server/routes/sendEmail.ts#L32) |
-| GET | `/api/settings` | [server/routes/settings.ts:71](../server/routes/settings.ts#L71) |
-| PUT | `/api/settings` | [server/routes/settings.ts:102](../server/routes/settings.ts#L102) |
-| DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:290](../server/routes/settings.ts#L290) |
-| GET | `/api/settings/tenant-deletion` | [server/routes/settings.ts:262](../server/routes/settings.ts#L262) |
-| POST | `/api/settings/tenant-deletion` | [server/routes/settings.ts:273](../server/routes/settings.ts#L273) |
-| GET | `/api/settings/tenant-export` | [server/routes/settings.ts:246](../server/routes/settings.ts#L246) |
+| GET | `/api/settings` | [server/routes/settings.ts:68](../server/routes/settings.ts#L68) |
+| PUT | `/api/settings` | [server/routes/settings.ts:99](../server/routes/settings.ts#L99) |
+| DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:287](../server/routes/settings.ts#L287) |
+| GET | `/api/settings/tenant-deletion` | [server/routes/settings.ts:259](../server/routes/settings.ts#L259) |
+| POST | `/api/settings/tenant-deletion` | [server/routes/settings.ts:270](../server/routes/settings.ts#L270) |
+| GET | `/api/settings/tenant-export` | [server/routes/settings.ts:243](../server/routes/settings.ts#L243) |
 | GET | `/api/shared/projects` | [server/routes/projectShares.ts:344](../server/routes/projectShares.ts#L344) |
 | GET | `/api/shared/projects/:id` | [server/routes/projectShares.ts:369](../server/routes/projectShares.ts#L369) |
 | GET | `/api/shared/projects/:id/act` | [server/routes/projectShareChantier.ts:354](../server/routes/projectShareChantier.ts#L354) |
@@ -841,7 +841,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:180](../server/routes/tenderAi.ts#L180) |
 | POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:249](../server/routes/tenderAi.ts#L249) |
 | POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:336](../server/routes/tenderAi.ts#L336) |
-| POST | `/api/test-smtp` | [server/routes/settings.ts:302](../server/routes/settings.ts#L302) |
+| POST | `/api/test-smtp` | [server/routes/settings.ts:299](../server/routes/settings.ts#L299) |
 | GET | `/api/time_entries` | [server/routes/timeTracking.ts:109](../server/routes/timeTracking.ts#L109) |
 | POST | `/api/time_entries` | [server/routes/timeTracking.ts:125](../server/routes/timeTracking.ts#L125) |
 | DELETE | `/api/time_entries/:id` | [server/routes/timeTracking.ts:174](../server/routes/timeTracking.ts#L174) |
