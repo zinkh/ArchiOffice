@@ -876,8 +876,10 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   pas `aal2`, la requête répond 403 `MFA_REQUIRED` ; niveau illisible = 503 `MFA_CHECK_FAILED` (refus par défaut). Un JWT
   `aal2` passe sans appel ; « pas de second facteur » est mis en cache 60 s par personne, jamais un refus. Un jeton sans
   revendication `aal` (pas un JWT de session Supabase) n'est pas jugé ici. Côté client, `MFA_REQUIRED` recharge la page une
-  fois par fenêtre de 30 s (`src/lib/mfaRequired.ts`) pour revenir à la saisie du code. **Limite** : les politiques RLS de la
-  base n'exigent pas `aal2` ; un client qui parle directement à Supabase avec une session `aal1` n'est pas arrêté par ce contrôle.
+  fois par fenêtre de 30 s (`src/lib/mfaRequired.ts`) pour revenir à la saisie du code. **RLS** (`supabase/migrate_rls_aal2.sql`) : chaque
+  table de `public` qui a des politiques porte une politique RESTRICTIVE `aal2_required` pour `authenticated` (session `aal2` OU
+  compte sans facteur vérifié, par `private.aal2_ok()`). Toute NOUVELLE table avec RLS doit recevoir la même politique (rejouer
+  le bloc `do $$` de la migration, idempotent). Hors périmètre : `storage.objects`.
 - **Client de bureau** : les trois connexions au cloud par mot de passe (`/cloud-link`, `/cloud-link-reconnect`,
   `/cloud-link-upgrade`) passent par `signInCloudWithMfa` (`server/cloudMfa.ts`) : réponse 202 `{ mfa_required, mfa_ticket }`,
   puis la même route reçoit `mfaTicket` + `mfaCode`. Défi en mémoire, 5 minutes, 5 essais, usage unique, lié à la route et à
