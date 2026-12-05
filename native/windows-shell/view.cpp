@@ -32,6 +32,9 @@ class View final:public IShellView,public IFolderView {
  HWND window=nullptr,tree=nullptr,list=nullptr,details=nullptr,heading=nullptr,note=nullptr,refresh=nullptr,open=nullptr,document=nullptr,properties=nullptr,search=nullptr,projectFilter=nullptr,phaseFilter=nullptr,typeFilter=nullptr,statusFilter=nullptr,reset=nullptr,defaults=nullptr,tabs=nullptr,preview=nullptr,history=nullptr,previousPage=nullptr,nextPage=nullptr,pageLabel=nullptr;
  HFONT font=nullptr,titleFont=nullptr;UINT dpi=96;int dividerTop=88,left=230,right=290,drag=0,splitLeft=230,splitRight=0;bool catalogLoaded=false,catalogFailed=false,busy=false,building=false,propertiesMode=false;std::set<std::wstring> collapsedProjects;std::wstring completion;std::wstring action=L"catalog",focusKey,scope;std::set<std::wstring> selectedKeys;bool selectionInitialized=false;Filter filter;Presentation presentation;std::set<ViewKind> collapsedRoots;wchar_t className[100]{};
  RECT emptyAction{};bool darkMode=false;COLORREF backgroundColor=0,textColor=0,lineColor=0;HBRUSH backgroundBrush=nullptr;HFONT iconFont=nullptr,bigIconFont=nullptr;
+ // Habillage « cartes » : fond de fenêtre légèrement teinté, tableaux sur des cartes arrondies, couleur d'accent de Windows.
+ // backgroundColor reste la couleur des cartes (arbre, liste, panneau) ; windowColor celle du fond de la fenêtre.
+ COLORREF windowColor=0,accentColor=0;HBRUSH windowBrush=nullptr;RECT cards[3]{};int cardCount=0;
  std::vector<std::wstring> projectOptions,phaseOptions,typeOptions,statusOptions;
  std::vector<Project> projects;std::vector<Filter> filters;std::vector<std::pair<int,int>> visible;std::shared_ptr<Async> async,detailAsync;
  bool detailBusy=false;int detailTab=0,previewPage=0,previewPages=0,previewWidth=0,previewHeight=0;
@@ -77,15 +80,21 @@ class View final:public IShellView,public IFolderView {
   dividerTop=top;int noteY=std::max(top+90,height-54),body=std::max(30,noteY-8-top),center=std::max(100,width-treeWidth-detailWidth-32);
   place(tree,12,top,treeWidth-12,body);
   bool alternate=!detailWidth&&propertiesMode;ShowWindow(list,alternate?SW_HIDE:SW_SHOW);bool pane=detailWidth||alternate;
-  int paneX=detailWidth?width-detailWidth+10:treeWidth+10,paneWidth=detailWidth?detailWidth-26:center;
-  ShowWindow(tabs,pane?SW_SHOW:SW_HIDE);place(tabs,paneX,top,paneWidth,30);
+  int paneX=detailWidth?width-detailWidth+10:treeWidth+16,paneWidth=detailWidth?detailWidth-26:center-12;
+  ShowWindow(tabs,pane?SW_SHOW:SW_HIDE);place(tabs,paneX,top+4,paneWidth,30);
   ShowWindow(details,pane&&detailTab==0?SW_SHOW:SW_HIDE);ShowWindow(history,pane&&detailTab==2?SW_SHOW:SW_HIDE);
   ShowWindow(preview,pane&&detailTab==1?SW_SHOW:SW_HIDE);
   ShowWindow(actionsPane,pane&&detailTab==3?SW_SHOW:SW_HIDE);place(actionsPane,paneX,top+36,paneWidth,std::max(30,body-36));layoutActions();
   for(auto child:{previousPage,nextPage,pageLabel})ShowWindow(child,pane&&detailTab==1?SW_SHOW:SW_HIDE);
   place(list,treeWidth+10,top,center,body);place(details,paneX,top+36,paneWidth,std::max(30,body-36));place(history,paneX,top+36,paneWidth,std::max(30,body-36));
   place(preview,paneX,top+36,paneWidth,std::max(30,body-78));place(previousPage,paneX,top+body-32,72,28);place(nextPage,paneX+paneWidth-72,top+body-32,72,28);place(pageLabel,paneX+76,top+body-30,std::max(1,paneWidth-152),26);
-  place(note,16,noteY,std::max(100,width-32),46);InvalidateRect(window,nullptr,TRUE);
+  place(note,16,noteY,std::max(100,width-32),46);
+  // Cartes arrondies derrière l'arbre, la liste et le panneau ; l'arbre et la liste sont aussi découpés aux mêmes angles.
+  cardCount=0;
+  auto addCard=[&](int x,int y,int w,int h){RECT card{px(x),px(y),px(x+w),px(y+h)};InflateRect(&card,1,1);cards[cardCount++]=card;};
+  addCard(12,top,treeWidth-12,body);if(!alternate)addCard(treeWidth+10,top,center,body);if(pane)addCard(paneX-6,top,paneWidth+12,body);
+  for(auto child:{tree,list}){RECT size{};GetClientRect(child,&size);SetWindowRgn(child,CreateRoundRectRgn(0,0,size.right+1,size.bottom+1,px(16),px(16)),TRUE);}
+  InvalidateRect(window,nullptr,TRUE);
  }
  void layoutActions(){if(!actionsPane)return;RECT pane{};GetClientRect(actionsPane,&pane);SCROLLINFO scroll{sizeof(scroll),SIF_RANGE|SIF_PAGE|SIF_POS};scroll.nMax=px(334)-1;scroll.nPage=std::max(1L,pane.bottom);scroll.nPos=actionScroll;SetScrollInfo(actionsPane,SB_VERT,&scroll,TRUE);scroll.fMask=SIF_POS;GetScrollInfo(actionsPane,SB_VERT,&scroll);actionScroll=scroll.nPos;
   auto position=[&](HWND child,int y,int height){MoveWindow(child,0,px(y)-actionScroll,std::max(1L,pane.right),px(height),TRUE);};position(actionsLabel,0,54);position(phaseEdit,56,28);position(typeEdit,92,28);int y=128;for(auto child:{saveClass,offline,preserve,restart,retry,recovery}){position(child,y,28);y+=34;}}
@@ -159,11 +168,23 @@ class View final:public IShellView,public IFolderView {
   return face;
  }
  static bool systemDark(){DWORD light=1,size=sizeof(light);RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);return light==0;}
+ // Couleur d'accent choisie dans Windows ; repli sur le bleu par défaut si elle est illisible sur le fond courant.
+ static COLORREF systemAccent(bool dark){
+  COLORREF fallback=dark?RGB(99,168,255):RGB(0,95,184);DWORD value=0,size=sizeof(value);
+  if(RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\DWM",L"AccentColor",RRF_RT_REG_DWORD,nullptr,&value,&size)!=ERROR_SUCCESS)return fallback;
+  COLORREF color=value&0x00FFFFFF;int luma=(GetRValue(color)*2126+GetGValue(color)*7152+GetBValue(color)*722)/10000;
+  return dark?(luma>=90?color:fallback):(luma<=140?color:fallback);
+ }
+ static COLORREF blend(COLORREF base,COLORREF over,int percent){
+  auto mix=[&](int a,int b){return (a*(100-percent)+b*percent)/100;};
+  return RGB(mix(GetRValue(base),GetRValue(over)),mix(GetGValue(base),GetGValue(over)),mix(GetBValue(base),GetBValue(over)));
+ }
  // Suit le thème clair ou sombre de Windows : couleurs, fond et thème visuel des contrôles communs.
  void applyTheme(){
   darkMode=systemDark();
-  backgroundColor=darkMode?RGB(32,32,32):GetSysColor(COLOR_WINDOW);textColor=darkMode?RGB(240,240,240):GetSysColor(COLOR_WINDOWTEXT);lineColor=darkMode?RGB(72,72,72):GetSysColor(COLOR_3DSHADOW);
+  backgroundColor=darkMode?RGB(43,43,43):RGB(255,255,255);windowColor=darkMode?RGB(32,32,32):RGB(243,243,243);textColor=darkMode?RGB(240,240,240):GetSysColor(COLOR_WINDOWTEXT);lineColor=darkMode?RGB(66,66,66):RGB(224,224,224);accentColor=systemAccent(darkMode);
   if(backgroundBrush)DeleteObject(backgroundBrush);backgroundBrush=CreateSolidBrush(backgroundColor);
+  if(windowBrush)DeleteObject(windowBrush);windowBrush=CreateSolidBrush(windowColor);
   auto explorer=darkMode?L"DarkMode_Explorer":L"Explorer";auto common=darkMode?L"DarkMode_CFD":nullptr;auto buttons=darkMode?L"DarkMode_Explorer":nullptr;
   SetWindowTheme(tree,explorer,nullptr);SetWindowTheme(list,explorer,nullptr);SetWindowTheme(ListView_GetHeader(list),darkMode?L"DarkMode_ItemsView":L"ItemsView",nullptr);SetWindowTheme(tabs,explorer,nullptr);
   for(auto child:{projectFilter,phaseFilter,typeFilter,statusFilter,search,phaseEdit,typeEdit,details,history})SetWindowTheme(child,common,nullptr);
@@ -175,10 +196,10 @@ class View final:public IShellView,public IFolderView {
  // Bouton à plat, texte d'accent et pictogramme, sans fond ni relief (barre d'actions et bouton Effacer).
  LRESULT drawButton(DRAWITEMSTRUCT* item){
   bool disabled=(item->itemState&ODS_DISABLED)!=0,pressed=(item->itemState&ODS_SELECTED)!=0;
-  FillRect(item->hDC,&item->rcItem,backgroundBrush);
+  FillRect(item->hDC,&item->rcItem,GetParent(item->hwndItem)==window?windowBrush:backgroundBrush);
   if(pressed){auto shade=CreateSolidBrush(darkMode?RGB(55,55,55):RGB(229,241,251));FillRect(item->hDC,&item->rcItem,shade);DeleteObject(shade);}
   wchar_t label[128]{};GetWindowTextW(item->hwndItem,label,128);
-  COLORREF accent=darkMode?RGB(99,168,255):RGB(0,95,184),muted=darkMode?RGB(120,120,120):RGB(140,140,140);
+  COLORREF accent=accentColor,muted=darkMode?RGB(120,120,120):RGB(140,140,140);
   SetBkMode(item->hDC,TRANSPARENT);SetTextColor(item->hDC,disabled?muted:accent);
   wchar_t const* glyph=nullptr;
   switch(item->CtlID){case 100:glyph=L"\xE72C";break;case 101:glyph=L"\xE8E5";break;case 102:glyph=L"\xE8A7";break;case 103:glyph=L"\xE946";break;case 216:glyph=L"\xE713";break;case 215:glyph=L"\xE711";break;}
@@ -205,14 +226,14 @@ class View final:public IShellView,public IFolderView {
   if(!filtered&&(catalogLoaded||catalogFailed)){
    std::wstring label=L"Actualiser";RECT labelSize{0,0,0,0};DrawTextW(dc,label.c_str(),-1,&labelSize,DT_CALCRECT|DT_SINGLELINE|DT_NOPREFIX);
    int total=px(22)+static_cast<int>(labelSize.right),x0=static_cast<int>(area.left+area.right-total)/2,y1=y+px(54)+static_cast<int>(measure.bottom-measure.top)+px(14);
-   COLORREF accent=darkMode?RGB(99,168,255):RGB(0,95,184);SetTextColor(dc,accent);
+   COLORREF accent=accentColor;SetTextColor(dc,accent);
    SelectObject(dc,iconFont);RECT glyph{x0,y1,x0+px(18),y1+px(22)};DrawTextW(dc,L"\xE72C",-1,&glyph,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX);
    SelectObject(dc,font);RECT words{x0+px(22),y1,x0+total,y1+px(22)};DrawTextW(dc,label.c_str(),-1,&words,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX);
    emptyAction={x0-px(8),y1-px(4),x0+total+px(8),y1+px(26)};
   }
   SelectObject(dc,previous);
  }
- COLORREF stripeColor(size_t row)const{return row%2==1?(darkMode?RGB(40,40,40):RGB(248,248,248)):backgroundColor;}
+ COLORREF stripeColor(size_t row)const{return row%2==1?(darkMode?RGB(49,49,49):RGB(249,249,249)):backgroundColor;}
  void stripe(NMLVCUSTOMDRAW* draw)const{if(draw->nmcd.dwItemSpec%2==1&&!(draw->nmcd.uItemState&CDIS_SELECTED))draw->clrTextBk=stripeColor(draw->nmcd.dwItemSpec);}
  // Colonne Synchronisation : pastille d'état colorée (Segoe MDL2 Assets) suivie du libellé, fond de sélection du thème conservé.
  LRESULT drawSync(NMLVCUSTOMDRAW* draw){
@@ -221,7 +242,7 @@ class View final:public IShellView,public IFolderView {
   HDC dc=draw->nmcd.hdc;RECT cell=draw->nmcd.rc;
   if(ListView_GetItemState(list,static_cast<int>(row),LVIS_SELECTED)){if(auto theme=OpenThemeData(list,L"ListView")){DrawThemeBackground(theme,dc,LVP_LISTITEM,GetFocus()==list?LISS_SELECTED:LISS_SELECTEDNOTFOCUS,&cell,nullptr);CloseThemeData(theme);}}
   else{auto shade=CreateSolidBrush(stripeColor(row));FillRect(dc,&cell,shade);DeleteObject(shade);}
-  COLORREF muted=darkMode?RGB(150,150,150):RGB(110,110,110),good=darkMode?RGB(108,203,95):RGB(16,124,16),warn=darkMode?RGB(252,225,0):RGB(157,93,0),bad=darkMode?RGB(255,153,164):RGB(196,43,28),accent=darkMode?RGB(99,168,255):RGB(0,95,184);
+  COLORREF muted=darkMode?RGB(150,150,150):RGB(110,110,110),good=darkMode?RGB(108,203,95):RGB(16,124,16),warn=darkMode?RGB(252,225,0):RGB(157,93,0),bad=darkMode?RGB(255,153,164):RGB(196,43,28),accent=accentColor;
   wchar_t const* glyph=L"\xE897";COLORREF color=muted;
   if(state==L"uploaded"||state==L"reconciled"){glyph=L"\xE73E";color=good;}
   else if(state==L"uploading"){glyph=L"\xE895";color=accent;}
@@ -231,6 +252,13 @@ class View final:public IShellView,public IFolderView {
   else if(state==L"conflict"){glyph=L"\xE7BA";color=bad;}
   else if(state==L"none"){glyph=L"\xE738";color=muted;}
   SetBkMode(dc,TRANSPARENT);
+  // Pastille arrondie teintée de la couleur de l'état, sauf pour les états neutres et la ligne sélectionnée.
+  if(color!=muted&&!ListView_GetItemState(list,static_cast<int>(row),LVIS_SELECTED)){
+   auto pillLabel=transferLabel(state);SIZE size{};auto oldFont=SelectObject(dc,font);GetTextExtentPoint32W(dc,pillLabel.c_str(),static_cast<int>(pillLabel.size()),&size);SelectObject(dc,oldFont);
+   int height=px(22);RECT pill{cell.left+px(3),(cell.top+cell.bottom-height)/2,std::min<LONG>(cell.right-px(2),cell.left+px(32)+size.cx+px(8)),(cell.top+cell.bottom+height)/2};
+   auto fill=CreateSolidBrush(blend(stripeColor(row),color,darkMode?24:14));auto oldBrush=SelectObject(dc,fill);auto oldPen=SelectObject(dc,GetStockObject(NULL_PEN));
+   RoundRect(dc,pill.left,pill.top,pill.right+1,pill.bottom+1,height,height);SelectObject(dc,oldPen);SelectObject(dc,oldBrush);DeleteObject(fill);
+  }
   RECT icon=cell;icon.left+=px(8);icon.right=icon.left+px(18);auto previous=SelectObject(dc,iconFont);SetTextColor(dc,color);DrawTextW(dc,glyph,-1,&icon,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX);
   RECT text=cell;text.left+=px(32);text.right-=px(4);SelectObject(dc,font);SetTextColor(dc,textColor);auto label=transferLabel(state);DrawTextW(dc,label.c_str(),-1,&text,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX|DT_END_ELLIPSIS);
   SelectObject(dc,previous);return CDRF_SKIPDEFAULT;
@@ -318,13 +346,22 @@ class View final:public IShellView,public IFolderView {
    name(phaseEdit,L"Phase du document");name(typeEdit,L"Type documentaire");
    details=control(L"EDIT",L"Sélectionnez un document pour afficher ses propriétés.",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,203);note=control(L"STATIC",L"",SS_LEFT);scale();name(previousPage,L"Page précédente");name(nextPage,L"Page suivante");name(tabs,L"Propriétés, aperçu, versions et actions");name(preview,L"Aperçu du document");name(history,L"Historique des versions, lecture seule");name(tree,L"Navigation documentaire");name(list,L"Documents du projet");name(details,L"Propriétés du document, lecture seule");name(search,L"Rechercher dans les documents montés");name(projectFilter,L"Filtrer par projet");name(phaseFilter,L"Filtrer par phase");name(typeFilter,L"Filtrer par type documentaire");name(statusFilter,L"Filtrer par statut");TreeView_SetExtendedStyle(tree,TVS_EX_DOUBLEBUFFER|TVS_EX_FADEINOUTEXPANDOS,TVS_EX_DOUBLEBUFFER|TVS_EX_FADEINOUTEXPANDOS);applyTheme();
    async=std::make_shared<Async>();async->window=window;async->serial=serial++;SetTimer(window,1,5000,nullptr);layout();rebuild();launch(L"catalog");return 0;}
-  case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:{if(!backgroundBrush)break;auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,catalogFailed&&reinterpret_cast<HWND>(l)==note?(darkMode?RGB(255,153,164):RGB(196,43,28)):textColor);SetBkColor(dc,backgroundColor);return reinterpret_cast<LRESULT>(backgroundBrush);}
-  case WM_ERASEBKGND:{if(!backgroundBrush)break;RECT area;GetClientRect(window,&area);FillRect(reinterpret_cast<HDC>(w),&area,backgroundBrush);return 1;}
+  case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:{if(!backgroundBrush||!windowBrush)break;auto dc=reinterpret_cast<HDC>(w);auto target=reinterpret_cast<HWND>(l);
+   // Les libellés posés directement sur la fenêtre prennent son fond ; champs et zones en lecture seule restent sur les cartes.
+   bool onCard=msg!=WM_CTLCOLORSTATIC||target==details||target==history;
+   SetTextColor(dc,catalogFailed&&target==note?(darkMode?RGB(255,153,164):RGB(196,43,28)):textColor);SetBkColor(dc,onCard?backgroundColor:windowColor);return reinterpret_cast<LRESULT>(onCard?backgroundBrush:windowBrush);}
+  case WM_ERASEBKGND:{if(!windowBrush)break;RECT area;GetClientRect(window,&area);FillRect(reinterpret_cast<HDC>(w),&area,windowBrush);return 1;}
   case WM_SETTINGCHANGE:case WM_THEMECHANGED:if(systemDark()!=darkMode)applyTheme();break;
   case WM_SIZE:layout();return 0;
   case WM_DPICHANGED:scale(HIWORD(w));layout();return 0;
   case WM_DPICHANGED_AFTERPARENT:scale();layout();return 0;
-  case WM_PAINT:{PAINTSTRUCT paint;HDC dc=BeginPaint(window,&paint);RECT r;GetClientRect(window,&r);auto pen=CreatePen(PS_SOLID,1,lineColor);auto old=SelectObject(dc,pen);for(int divider:{splitLeft,splitRight})if(divider){MoveToEx(dc,px(divider+4),px(dividerTop),nullptr);LineTo(dc,px(divider+4),r.bottom-px(42));}SelectObject(dc,old);DeleteObject(pen);EndPaint(window,&paint);return 0;}
+  case WM_PAINT:{PAINTSTRUCT paint;HDC dc=BeginPaint(window,&paint);
+   // Cartes arrondies (arbre, liste, panneau de droite) : l'écart entre deux cartes remplace les anciens traits de séparation,
+   // la poignée de glissement reste au même endroit (splitLeft, splitRight).
+   if(backgroundBrush&&windowBrush){auto pen=CreatePen(PS_SOLID,1,lineColor);auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,backgroundBrush);int round=px(16);
+    for(int i=0;i<cardCount;i++)RoundRect(dc,cards[i].left,cards[i].top,cards[i].right,cards[i].bottom,round,round);
+    SelectObject(dc,oldBrush);SelectObject(dc,oldPen);DeleteObject(pen);}
+   EndPaint(window,&paint);return 0;}
   case WM_SETCURSOR:if(LOWORD(l)==HTCLIENT){POINT point;GetCursorPos(&point);ScreenToClient(window,&point);int x=dip(point.x);if(abs(x-splitLeft-4)<6||(splitRight&&abs(x-splitRight-4)<6)){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}}break;
   case WM_COMMAND:
    if(LOWORD(w)>=232&&LOWORD(w)<=237){auto commandControl=GetDlgItem(actionsPane,LOWORD(w));if(!IsWindowEnabled(commandControl)||HIWORD(w)!=BN_CLICKED)return 0;
@@ -387,7 +424,7 @@ public:
   *out=CreateWindowExW(WS_EX_CONTROLPARENT,className,L"ArchiOffice Drive",WS_CHILD|WS_VISIBLE|WS_CLIPCHILDREN,rect->left,rect->top,rect->right-rect->left,rect->bottom-rect->top,parent,nullptr,moduleInstance,this);if(!*out){auto error=HRESULT_FROM_WIN32(GetLastError());DestroyViewWindow();return error;}return S_OK;}
  HRESULT STDMETHODCALLTYPE DestroyViewWindow()override{capturePresentation();if(window)DestroyWindow(window);UnregisterClassW(className,moduleInstance);
   busy=false;catalogLoaded=false;catalogFailed=false;projects.clear();visible.clear();filters.clear();filter={};selectedKeys.clear();focusKey.clear();selectionInitialized=false;scope.clear();async.reset();detailAsync.reset();detailBusy=false;detailTab=0;detailProject.clear();detailKey.clear();detailRevision.clear();requestedDetail.clear();completion.clear();actionWritable=false;classificationVersion=0;actionScroll=0;previewPixels.clear();previewPages=previewPage=0;
-  tree=list=details=heading=note=refresh=open=document=properties=search=projectFilter=phaseFilter=typeFilter=statusFilter=reset=defaults=nullptr,tabs=nullptr,preview=nullptr,history=nullptr,previousPage=nullptr,nextPage=nullptr,pageLabel=nullptr;if(font){DeleteObject(font);font=nullptr;}if(titleFont){DeleteObject(titleFont);titleFont=nullptr;}if(backgroundBrush){DeleteObject(backgroundBrush);backgroundBrush=nullptr;}if(iconFont){DeleteObject(iconFont);iconFont=nullptr;}if(bigIconFont){DeleteObject(bigIconFont);bigIconFont=nullptr;}if(browser){browser->Release();browser=nullptr;}return S_OK;}
+  tree=list=details=heading=note=refresh=open=document=properties=search=projectFilter=phaseFilter=typeFilter=statusFilter=reset=defaults=nullptr,tabs=nullptr,preview=nullptr,history=nullptr,previousPage=nullptr,nextPage=nullptr,pageLabel=nullptr;if(font){DeleteObject(font);font=nullptr;}if(titleFont){DeleteObject(titleFont);titleFont=nullptr;}if(backgroundBrush){DeleteObject(backgroundBrush);backgroundBrush=nullptr;}if(windowBrush){DeleteObject(windowBrush);windowBrush=nullptr;}if(iconFont){DeleteObject(iconFont);iconFont=nullptr;}if(bigIconFont){DeleteObject(bigIconFont);bigIconFont=nullptr;}if(browser){browser->Release();browser=nullptr;}return S_OK;}
  HRESULT STDMETHODCALLTYPE GetCurrentInfo(LPFOLDERSETTINGS info)override{if(!info)return E_POINTER;info->ViewMode=FVM_DETAILS;info->fFlags=FWF_AUTOARRANGE;return S_OK;}
  HRESULT STDMETHODCALLTYPE AddPropertySheetPages(DWORD,LPFNSVADDPROPSHEETPAGE,LPARAM)override{return S_OK;}
  HRESULT STDMETHODCALLTYPE SaveViewState()override{return S_OK;}
