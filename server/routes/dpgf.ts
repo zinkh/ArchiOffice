@@ -25,6 +25,7 @@ import { remonterPrixOffre } from '../articlePrices';
 import { appliquerOperation, DpgfLignesError, type Operation } from '../dpgfLignes';
 import { appliquerOperationCctp, type OperationCctp } from '../cctpTextes';
 import { PAR_AGENT } from '../../src/lib/marqueurRedaction';
+import { compactSyncLogRowQuietly } from '../syncLogRetention';
 import { LABEL_INSTANTANE_AUTO, estInstantaneAuto, instantaneTropRecent, instantanesAElaguer, MAX_INSTANTANES_AUTO } from '../../src/lib/instantanes';
 import { estamperModifications } from '../../src/lib/modifications';
 import { recordAgentChange, summarizeOperation, type AgentChangeResource } from '../agentChanges';
@@ -310,6 +311,11 @@ export function registerDpgfRoutes(app: Express, { supabaseAdmin, getTenantId, g
               .eq('project_id', req.params.projectId).eq('label', LABEL_INSTANTANE_AUTO).in('id', aSupprimer);
           }
         } catch (e) { console.error('[POST dpgf/versions] élagage des instantanés automatiques', e); }
+      } else {
+        // Version validée (nouvel indice) : le document est figé dans dpgf_versions, l'historique intermédiaire que
+        // le déclencheur a recopié dans sync_log (100 ko par enregistrement) n'a plus d'utilité. On ne garde que
+        // la dernière entrée de la ligne, en meilleur effort.
+        await compactSyncLogRowQuietly(supabaseAdmin, tenantId, 'dpgfs', row.id);
       }
       res.status(201).json(data);
     } catch (e: any) {

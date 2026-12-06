@@ -23,6 +23,7 @@ import {
   countPendingPush,
 } from './localPendingPush';
 import { SYNC_TABLES, JUNCTION_TABLES } from './syncTables';
+import { stripSettingsSecrets } from './settingsSecrets';
 import { pullTenantPlan, TENANT_PLAN_REFRESH_MS } from './cloudTenantPlan';
 
 const POLL_INTERVAL_MS = 30000;
@@ -107,7 +108,9 @@ export async function startCloudSync(supabaseAdmin: SupabaseClient, linkState: C
 
         const { data: cloudRow } = await cloudClient.from(entry.table_name).select('updated_at').eq('id', entry.row_id).maybeSingle();
         if (!cloudRow || !cloudRow.updated_at || new Date(localRow.updated_at) >= new Date(cloudRow.updated_at)) {
-          await cloudClient.from(entry.table_name).upsert(localRow);
+          // Les secrets de settings ne remontent jamais au cloud : le poste n'en détient pas de copie
+          // fiable, et un upsert avec des valeurs vides ou périmées écraserait ceux du cabinet.
+          await cloudClient.from(entry.table_name).upsert(stripSettingsSecrets(entry.table_name, localRow));
           markRecentlyPushed(entry.table_name, entry.row_id, localRow.updated_at);
           if (entry.table_name === 'projects') await syncJunctionRows('projects', entry.row_id);
           if (entry.table_name === 'observations') await syncJunctionRows('observations', entry.row_id);
@@ -139,7 +142,7 @@ export async function startCloudSync(supabaseAdmin: SupabaseClient, linkState: C
         } else if (SYNC_TABLES.includes(entry.table_name)) {
           const { data: localRow } = await supabaseAdmin.from(entry.table_name).select('updated_at').eq('id', entry.row_id).maybeSingle();
           if (!localRow || !localRow.updated_at || new Date(updatedAt) >= new Date(localRow.updated_at)) {
-            await supabaseAdmin.from(entry.table_name).upsert(entry.row_data);
+            await supabaseAdmin.from(entry.table_name).upsert(stripSettingsSecrets(entry.table_name, entry.row_data));
             if (entry.table_name === 'projects') await syncJunctionRows('projects', entry.row_id);
             if (entry.table_name === 'observations') await syncJunctionRows('observations', entry.row_id);
           }
