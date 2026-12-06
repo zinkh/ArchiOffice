@@ -19,8 +19,10 @@ export const TENANT_SUSPENDED_MESSAGE =
 // Les cabinets suspendus se comptent sur les doigts d'une main : on relit la
 // liste entière, brièvement mise en cache, plutôt qu'un cabinet par requête.
 // Quand aucun cabinet n'est suspendu (le cas courant), le coût d'une requête
-// se réduit à lire ce cache.
-const CACHE_TTL_MS = 10_000;
+// se réduit à lire ce cache. 60 s : la suspension et sa levée vident le cache de
+// l'instance qui les traite (invalidateSuspensionCache, superAdmin.ts), seules les
+// éventuelles autres instances du serveur attendent l'expiration.
+const CACHE_TTL_MS = 60_000;
 
 export interface TenantSuspension {
   tenantId: string;
