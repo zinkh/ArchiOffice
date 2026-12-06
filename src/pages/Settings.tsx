@@ -39,6 +39,7 @@ import { MailAccountsCard } from '../components/MailAccountsCard';
 import { LocalPhotoCopyCard } from '../components/LocalPhotoCopyCard';
 import { McpConnectionsCard } from '../components/McpConnectionsCard';
 import { TelegramConnectionsCard } from '../components/TelegramConnectionsCard';
+import { WhatsAppGroupsCard } from '../components/WhatsAppGroupsCard';
 import { AgentMailInboxCard } from '../components/AgentMailInboxCard';
 import { AgentMailReviewCard } from '../components/AgentMailReviewCard';
 import { AgentMissionsCard } from '../components/AgentMissionsCard';
@@ -2601,6 +2602,9 @@ export default function Settings() {
 
           {/* Bot Telegram : actions immédiates (générer un code, révoquer). */}
           <TelegramConnectionsCard />
+
+          {/* Groupes WhatsApp archivés dans les affaires (passerelle Evolution API) : réservé aux administrateurs. */}
+          {isAdmin && <WhatsAppGroupsCard />}
 
           {/* Courrier entrant : choisir l'agent de triage engage le cabinet. Le domaine de
               l'alias se règle ici, par cabinet (settings.mail_inbox_domain). */}

@@ -825,3 +825,22 @@ dans `agent_changes` (`supabase/migrate_agent_changes.sql`, `server/agentChanges
   pastille du badge = missions + modifications, magasin `src/lib/agentChangesStore.ts` (relecture toutes les 60 s et après
   chaque réponse d'un agent). Seul le DPGF/CCTP est couvert ; `create_record` et `update_record` ne sont pas journalisés.
 - Tests : `tests/agentChanges.test.ts`, `src/lib/__tests__/agentPending.test.ts`.
+
+## Groupes WhatsApp archivés dans une affaire (Evolution API)
+
+Un groupe WhatsApp se rattache à une affaire ; ses messages sont archivés et ses fichiers déposés dans les Documents
+(`supabase/migrate_whatsapp_groups.sql`, `server/whatsappIngest.ts`, `server/routes/whatsapp.ts`).
+
+- **Passerelle** : une instance Evolution API par cabinet (compte WhatsApp lié par QR code, donc non officiel : risque de
+  blocage du compte, confirmé par `accept_risk: true` à la création). Evolution appelle
+  `POST /api/whatsapp/webhook/:jeton` (événement `messages.upsert`), sans JWT : c'est le jeton du cabinet, dans l'adresse,
+  qui authentifie (`AUTH_EXEMPT`). Seule son empreinte sha256 est conservée (`whatsapp_connections`), rendue en clair une seule fois ;
+  le renouveler invalide l'ancienne adresse.
+- **Rattachement par l'identifiant du groupe** (`…@g.us`), jamais par son nom : `whatsapp_groups` (unique par cabinet), un groupe
+  non rattaché ou désactivé est ignoré. Les conversations privées sont toujours ignorées.
+- **Idempotence** : unicité `(group_id, wa_message_id)`, le même événement livré deux fois n'est ni réenregistré ni redéposé. La route répond
+  toujours 200 (pas de réessais en boucle) ; un fichier non repris est noté sur le message (`media_status` `failed` ou `skipped`).
+- **Fichiers** : `base64` de l'événement, sinon `EVOLUTION_API_URL` + `EVOLUTION_API_KEY` (`getBase64FromMediaMessage`). Plafond 50 Mo, mêmes
+  extensions interdites que le dépôt manuel, quota de documents respecté. Rangés dans `Général/WhatsApp`, auteur « Nom (WhatsApp) ».
+- **Reste à faire** : écran de réglages (activation, avertissement, QR code), fil visible dans la fiche affaire, création automatique de l'instance Evolution.
+- Tests : `tests/whatsapp.test.ts`.

@@ -113,6 +113,7 @@ import { changedMilestones, persistMilestones } from '../lib/milestoneSchedule';
 import CorrespondenceTab from '../components/CorrespondenceTab';
 import LinkedPhoneCalls from '../components/phoneCalls/LinkedPhoneCalls';
 import ProjectGed from './Ged';
+import { ProjectWhatsAppFeed } from '../components/ProjectWhatsAppFeed';
 import { ProTab } from '../components/pro/ProTab';
 import { SituationsTravaux } from '../components/projectDetail/situations/SituationsTravaux';
 import { MAF_INTERCALAIRE_OPTIONS, TAUX_MISSION_OPTIONS, computePartInteretFromContrat, missionFlagsFromMaf } from '../lib/mafUtils';
@@ -5195,6 +5196,7 @@ export default function ProjectDetail() {
               </div>
             )}
             {activeTab === 'DOCS' && id && <ProjectGed key={id} projectId={id} />}
+            {activeTab === 'DOCS' && id && <ProjectWhatsAppFeed key={`wa-${id}`} projectId={id} />}
             {activeTab === 'CORRESPONDANCE' && (
               <div className="space-y-8">
                 <LinkedPhoneCalls projectId={id!} />
