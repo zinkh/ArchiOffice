@@ -118,6 +118,7 @@ import { registerStagiairesRoutes } from "./server/routes/stagiaires";
 import { registerTenantMembershipRoutes } from "./server/routes/tenantMemberships";
 import { runWithTenantContext, activeTenantFor, TENANT_HEADER } from "./server/tenantContext";
 import { suspensionFor, TENANT_SUSPENDED_CODE, TENANT_SUSPENDED_MESSAGE } from "./server/tenantSuspension";
+import { checkSessionAal } from "./server/aalGuard";
 import { getMemberRole, listMemberships, listTenantMemberIds, resolveActiveTenantId, tenantMembershipsByUser } from "./server/tenantMemberships";
 import { registerProposalRoutes } from "./server/routes/proposals";
 import { registerInvoiceRoutes } from "./server/routes/invoices";
@@ -184,6 +185,7 @@ import { startAgentAlerts } from "./server/agentAlerts";
 import { startAgentMailInbox } from "./server/agentMailInbox";
 import { startAgentMailReview } from "./server/agentMailReview";
 import { registerAgentMissionRoutes } from "./server/routes/agentMissions";
+import { registerAgentChangeRoutes } from "./server/routes/agentChanges";
 import { startAgentMissions } from "./server/agentMissions";
 import { startRagIndexing } from "./server/rag/worker";
 import { registerRagRoutes } from "./server/routes/rag";
@@ -1014,6 +1016,13 @@ export async function createApp() {
       }
       return res.status(401).json({ error: "Token invalide" });
     }
+    // Second facteur : une session aal1 d'un compte protégé par TOTP n'ouvre
+    // rien, quel que soit le client (server/aalGuard.ts). Refus par défaut si le
+    // niveau est illisible. Ne concerne que les JWT de session : les jetons
+    // mcp_at_, tg_at_, ds_at_ ... sont résolus plus haut et ont leur propre
+    // révocation.
+    const aalVerdict = await checkSessionAal(supabaseAdmin, user.id, token);
+    if (!aalVerdict.ok) return res.status(aalVerdict.status).json(aalVerdict.body);
     req.user = user;
 
     // Cabinet actif de la requête. L'en-tête n'est jamais cru sur parole :
@@ -1264,7 +1273,7 @@ export async function createApp() {
   registerChorusProRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin });
   registerRegistrationRoutes(app, { supabaseAdmin });
   registerAgencySetupRoutes(app, { supabaseAdmin });
-  registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota });
+  registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota, logActivity, getUserName });
   registerStagiairesRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireRole, removeBusinessFile });
   registerTenantMembershipRoutes(app, { supabaseAdmin, getTenantId });
   registerProposalFollowUpRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
@@ -1364,6 +1373,7 @@ export async function createApp() {
   });
   registerAgentAlertRoutes(app, { supabaseAdmin, getTenantId });
   registerAgentMissionRoutes(app, { supabaseAdmin, getTenantId, requireRole, baseUrl: `http://127.0.0.1:${PORT}` });
+  registerAgentChangeRoutes(app, { supabaseAdmin, getTenantId });
   registerRagRoutes(app, { db: supabaseAdmin, getTenantId, requireRole });
   // Revue matinale des mails : la boucle locale est la même que celle du
   // relevé de messagerie entrante (voir startAgentBackgroundJobs).

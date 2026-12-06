@@ -97,6 +97,12 @@ function PlanBadge({ plan }: { plan: string }) {
 
 export default function Billing() {
   const { t } = useTranslation();
+  // Les libellés des formules vivent en français dans src/lib/billing.ts (repli) ;
+  // l'affichage les traduit par clé (billing_plan_name_<id>, billing_plan_<id>_f<n>).
+  const planLabel = (id: string): string =>
+    PLANS[id as PlanId] ? t(`billing_plan_name_${id}`, { defaultValue: PLANS[id as PlanId].name }) : id;
+  const planFeature = (id: PlanId, index: number, fallback: string): string =>
+    t(`billing_plan_${id}_f${index + 1}`, { defaultValue: fallback });
   const location = useLocation();
   const { currentUser } = useUser();
   const [status, setStatus] = useState<BillingStatus | null>(null);
@@ -284,7 +290,7 @@ export default function Billing() {
         <div className="flex items-center gap-3 p-4 rounded-xl border bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800/50 text-red-700 dark:text-red-400 text-sm">
           <IconAlertTriangle size={18} className="flex-shrink-0" />
           <span className="flex-1">
-            Le paiement de votre abonnement {status.failed_plan_id ? <strong>{PLANS[status.failed_plan_id as PlanId]?.name || status.failed_plan_id}</strong> : ''} a échoué.
+            Le paiement de votre abonnement {status.failed_plan_id ? <strong>{planLabel(status.failed_plan_id)}</strong> : ''} a échoué.
             Votre accès actuel n'est pas affecté, mais le changement de plan n'a pas eu lieu.
           </span>
           {status.failed_plan_id && (
@@ -303,7 +309,7 @@ export default function Billing() {
         <div className="flex items-center gap-3 p-4 rounded-xl border bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/50 text-amber-700 dark:text-amber-400 text-sm">
           <IconBan size={18} className="flex-shrink-0" />
           <span className="flex-1">
-            Changement de plan programmé : passage à <strong>{PLANS[status.pending_plan as PlanId]?.name || status.pending_plan}</strong>
+            Changement de plan programmé : passage à <strong>{planLabel(status.pending_plan)}</strong>
             {status.trial_ends_at && ` le ${new Date(status.trial_ends_at).toLocaleDateString('fr-FR')}`}.
             Vous conservez votre accès actuel jusqu'à cette date.
           </span>
@@ -434,7 +440,7 @@ export default function Billing() {
               if (isCurrent || checkingOut !== null || cancelling) return;
               if (isDowngrade) {
                 handleScheduleCancel(planId,
-                  t('billing_confirm_downgrade', { planName: plan.name })
+                  t('billing_confirm_downgrade', { planName: planLabel(planId) })
                 );
               } else {
                 handleCheckout(planId);
@@ -457,7 +463,7 @@ export default function Billing() {
                   </span>
                 )}
                 <div className="mb-4">
-                  <h3 className="font-semibold text-zinc-900 dark:text-white text-base">{plan.name}</h3>
+                  <h3 className="font-semibold text-zinc-900 dark:text-white text-base">{planLabel(planId)}</h3>
                   <div className="mt-1">
                     {plan.price_monthly > 0 ? (
                       <span>
@@ -475,10 +481,10 @@ export default function Billing() {
                 </div>
 
                 <ul className="space-y-2 flex-1 mb-6">
-                  {plan.features.map((f) => (
+                  {plan.features.map((f, i) => (
                     <li key={f} className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-300">
                       <IconCheck size={14} className="mt-0.5 flex-shrink-0 text-emerald-500" />
-                      {f}
+                      {planFeature(planId, i, f)}
                     </li>
                   ))}
                 </ul>
@@ -536,7 +542,7 @@ export default function Billing() {
                     <span className="font-medium text-zinc-900 dark:text-white capitalize">
                       {evt.event_type === 'credit_topup_created' || evt.event_type === 'credit_topup_paid'
                         ? 'Crédits IA'
-                        : PLANS[evt.plan_id as PlanId]?.name || evt.plan_id}
+                        : planLabel(evt.plan_id)}
                     </span>
                     <span className="text-zinc-400 ml-2">
                       {new Date(evt.created_at).toLocaleDateString('fr-FR')}

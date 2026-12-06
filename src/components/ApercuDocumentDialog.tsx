@@ -49,16 +49,16 @@ export interface ApercuDocumentProps {
 
 const BOUTON = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-40';
 
-export default function ApercuDocumentDialog({ nom, mime, titre, sousTitre, charger, onClose, onOuvrir, actions, navigation }: ApercuDocumentProps) {
+/** Charge et prépare le contenu de l'aperçu (fichier lu une fois, URL objet libérée au démontage). */
+function useApercuContenu(nom: string, mime: string | null | undefined, charger: () => Promise<ArrayBuffer>): Etat {
   const [etat, setEtat] = useState<Etat>({ phase: 'chargement' });
-  const [feuilleActive, setFeuilleActive] = useState(0);
   const chargerRef = useRef(charger);
   chargerRef.current = charger;
-  useEscapeKey(true, onClose);
 
   useEffect(() => {
     let annule = false;
     let urlObjet: string | null = null;
+    setEtat({ phase: 'chargement' });
     (async () => {
       try {
         const type = typeApercu(nom, mime);
@@ -86,22 +86,86 @@ export default function ApercuDocumentDialog({ nom, mime, titre, sousTitre, char
     return () => { annule = true; if (urlObjet) URL.revokeObjectURL(urlObjet); };
   }, [nom, mime]);
 
-  // Flèches gauche / droite : pièce précédente / suivante, sauf pendant une saisie.
-  useEffect(() => {
-    if (!navigation) return;
-    const onKey = (e: KeyboardEvent) => {
-      const cible = e.target as HTMLElement | null;
-      if (cible && /^(INPUT|TEXTAREA|SELECT)$/.test(cible.tagName)) return;
-      if (e.key === 'ArrowLeft' && navigation.precedent) { e.preventDefault(); navigation.precedent(); }
-      if (e.key === 'ArrowRight' && navigation.suivant) { e.preventDefault(); navigation.suivant(); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [navigation]);
+  return etat;
+}
 
+export interface ApercuDocumentCorpsProps {
+  nom: string;
+  mime?: string | null;
+  /** Les octets du fichier. L'appelant remonte le composant (`key`) quand le document change. */
+  charger: () => Promise<ArrayBuffer>;
+  /** Ouverture dans un nouvel onglet, mentionnée quand l'aperçu est impossible. */
+  onOuvrir?: () => void;
+  className?: string;
+}
+
+/**
+ * Contenu de l'aperçu seul, sans fenêtre : utilisé par la fenêtre d'aperçu et, dans la GED, par l'onglet
+ * « Aperçu » du volet de détail. Le conteneur fixe la hauteur (`className`).
+ */
+export function ApercuDocumentCorps({ nom, mime, charger, onOuvrir, className }: ApercuDocumentCorpsProps) {
+  const etat = useApercuContenu(nom, mime, charger);
+  const [feuilleActive, setFeuilleActive] = useState(0);
   const muted = { color: 'var(--tblr-muted)' } as const;
   const contenu = etat.phase === 'pret' ? etat.contenu : null;
   const feuille = contenu?.type === 'tableur' ? contenu.feuilles[Math.min(feuilleActive, contenu.feuilles.length - 1)] : null;
+
+  return (
+    <div className={cn('min-h-0 overflow-auto', className)} style={{ background: 'var(--tblr-surface-2, var(--tblr-surface))' }}>
+      {etat.phase === 'chargement' && (
+        <p className="h-full flex items-center justify-center gap-2 text-xs" style={muted}><IconLoader2 size={16} className="animate-spin" /> Préparation de l’aperçu…</p>
+      )}
+      {etat.phase === 'erreur' && <p role="alert" className="p-6 text-xs text-red-600 dark:text-red-400">{etat.message}</p>}
+      {contenu?.type === 'pdf' && <iframe src={contenu.url} title={`Aperçu de ${nom}`} className="w-full h-full border-0 bg-white" />}
+      {contenu?.type === 'image' && <img src={contenu.url} alt={nom} className="max-w-full mx-auto block p-3" />}
+      {contenu?.type === 'tableur' && (
+        <div className="p-3 space-y-2">
+          {contenu.feuilles.length === 0 ? <p className="text-xs" style={muted}>Ce classeur ne contient aucune donnée.</p> : (
+            <>
+              {contenu.feuilles.length > 1 && (
+                <div className="flex flex-wrap gap-1" role="tablist" aria-label="Feuilles du classeur">
+                  {contenu.feuilles.map((f, i) => (
+                    <button key={f.nom} type="button" role="tab" aria-selected={i === feuilleActive} onClick={() => setFeuilleActive(i)}
+                      className={cn('px-2 py-1 rounded-md text-[0.6875rem] font-bold', i === feuilleActive ? 'bg-[var(--tblr-primary)] text-white' : 'bg-zinc-100 dark:bg-zinc-800')}>
+                      {f.nom}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {feuille && (
+                <div className="overflow-auto rounded-lg" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+                  <table className="text-[0.6875rem] border-collapse">
+                    <tbody>
+                      {feuille.lignes.map((l, i) => (
+                        <tr key={i} className={i === 0 ? 'font-bold' : undefined}>
+                          {l.map((c, j) => <td key={j} className="px-2 py-1 align-top max-w-[22rem] break-words" style={{ borderBottom: '1px solid var(--tblr-border)', borderRight: '1px solid var(--tblr-border)' }}>{c}</td>)}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {feuille?.tronquee && <p className="text-[0.6875rem]" style={muted}>Aperçu limité aux {APERCU_MAX_LIGNES} premières lignes et {APERCU_MAX_COLONNES} premières colonnes : le fichier complet s’ouvre avec « Ouvrir ».</p>}
+            </>
+          )}
+        </div>
+      )}
+      {contenu?.type === 'texte' && (
+        <div className="p-4 max-w-3xl mx-auto space-y-2 text-sm" style={{ color: 'var(--tblr-text)' }}>
+          {contenu.paragraphes.length === 0 ? <p className="text-xs" style={muted}>Aucun texte lisible dans ce document.</p> : contenu.paragraphes.map((p, i) => <p key={i} className="break-words whitespace-pre-wrap">{p}</p>)}
+          {contenu.tronque && <p className="text-[0.6875rem]" style={muted}>Aperçu limité aux {APERCU_MAX_PARAGRAPHES} premiers paragraphes. Le texte est affiché sans mise en page : « Ouvrir » donne le document complet.</p>}
+        </div>
+      )}
+      {contenu?.type === 'inconnu' && (
+        <p className="p-6 text-xs" style={muted}>{contenu.raison || 'Ce format ne peut pas être affiché ici.'}{onOuvrir ? ' Utilisez « Ouvrir » pour le consulter.' : ''}</p>
+      )}
+    </div>
+  );
+}
+
+export default function ApercuDocumentDialog({ nom, mime, titre, sousTitre, charger, onClose, onOuvrir, actions, navigation }: ApercuDocumentProps) {
+  useEscapeKey(true, onClose);
+  const muted = { color: 'var(--tblr-muted)' } as const;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 sm:p-4" onClick={onClose}>
@@ -128,55 +192,7 @@ export default function ApercuDocumentDialog({ nom, mime, titre, sousTitre, char
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-auto" style={{ background: 'var(--tblr-surface-2, var(--tblr-surface))' }}>
-          {etat.phase === 'chargement' && (
-            <p className="h-full flex items-center justify-center gap-2 text-xs" style={muted}><IconLoader2 size={16} className="animate-spin" /> Préparation de l’aperçu…</p>
-          )}
-          {etat.phase === 'erreur' && <p role="alert" className="p-6 text-xs text-red-600 dark:text-red-400">{etat.message}</p>}
-          {contenu?.type === 'pdf' && <iframe src={contenu.url} title={`Aperçu de ${nom}`} className="w-full h-full border-0 bg-white" />}
-          {contenu?.type === 'image' && <img src={contenu.url} alt={nom} className="max-w-full mx-auto block p-3" />}
-          {contenu?.type === 'tableur' && (
-            <div className="p-3 space-y-2">
-              {contenu.feuilles.length === 0 ? <p className="text-xs" style={muted}>Ce classeur ne contient aucune donnée.</p> : (
-                <>
-                  {contenu.feuilles.length > 1 && (
-                    <div className="flex flex-wrap gap-1" role="tablist" aria-label="Feuilles du classeur">
-                      {contenu.feuilles.map((f, i) => (
-                        <button key={f.nom} type="button" role="tab" aria-selected={i === feuilleActive} onClick={() => setFeuilleActive(i)}
-                          className={cn('px-2 py-1 rounded-md text-[0.6875rem] font-bold', i === feuilleActive ? 'bg-[var(--tblr-primary)] text-white' : 'bg-zinc-100 dark:bg-zinc-800')}>
-                          {f.nom}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {feuille && (
-                    <div className="overflow-auto rounded-lg" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
-                      <table className="text-[0.6875rem] border-collapse">
-                        <tbody>
-                          {feuille.lignes.map((l, i) => (
-                            <tr key={i} className={i === 0 ? 'font-bold' : undefined}>
-                              {l.map((c, j) => <td key={j} className="px-2 py-1 align-top max-w-[22rem] break-words" style={{ borderBottom: '1px solid var(--tblr-border)', borderRight: '1px solid var(--tblr-border)' }}>{c}</td>)}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                  {feuille?.tronquee && <p className="text-[0.6875rem]" style={muted}>Aperçu limité aux {APERCU_MAX_LIGNES} premières lignes et {APERCU_MAX_COLONNES} premières colonnes : le fichier complet s’ouvre avec « Ouvrir ».</p>}
-                </>
-              )}
-            </div>
-          )}
-          {contenu?.type === 'texte' && (
-            <div className="p-4 max-w-3xl mx-auto space-y-2 text-sm" style={{ color: 'var(--tblr-text)' }}>
-              {contenu.paragraphes.length === 0 ? <p className="text-xs" style={muted}>Aucun texte lisible dans ce document.</p> : contenu.paragraphes.map((p, i) => <p key={i} className="break-words whitespace-pre-wrap">{p}</p>)}
-              {contenu.tronque && <p className="text-[0.6875rem]" style={muted}>Aperçu limité aux {APERCU_MAX_PARAGRAPHES} premiers paragraphes. Le texte est affiché sans mise en page : « Ouvrir » donne le document complet.</p>}
-            </div>
-          )}
-          {contenu?.type === 'inconnu' && (
-            <p className="p-6 text-xs" style={muted}>{contenu.raison || 'Ce format ne peut pas être affiché ici.'}{onOuvrir ? ' Utilisez « Ouvrir » pour le consulter.' : ''}</p>
-          )}
-        </div>
+        <ApercuDocumentCorps nom={nom} mime={mime} charger={charger} onOuvrir={onOuvrir} className="flex-1" />
 
         <div className="px-4 py-3 flex flex-wrap items-center justify-end gap-2" style={{ borderTop: '1px solid var(--tblr-border)' }}>
           {actions}

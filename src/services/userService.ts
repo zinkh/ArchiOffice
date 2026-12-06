@@ -76,6 +76,26 @@ export const revokeUser = async (id: string): Promise<{ accountBlocked: boolean 
   return { accountBlocked: !!body?.accountBlocked };
 };
 
+/**
+ * Supprime les facteurs de double authentification d'un membre qui a perdu son
+ * application (POST /api/team/:id/reset-mfa, administrateurs). `code` est le code
+ * stable du refus (ex. MFA_RESET_SHARED_ACCOUNT) pour que l'écran sache l'expliquer.
+ */
+export const resetUserMfa = async (id: string): Promise<{ removed: number; emailSent: boolean }> => {
+  const res = await fetch(`/api/team/${id}/reset-mfa`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err: any = new Error(body?.error || 'Failed to reset MFA');
+    err.code = body?.code;
+    throw err;
+  }
+  return { removed: Number(body?.removed) || 0, emailSent: !!body?.emailSent };
+};
+
 export const resetUserPassword = async (id: string): Promise<{ emailSent: boolean; emailError: string | null }> => {
   const res = await fetch(`/api/team/${id}/reset-password`, { method: 'POST' });
   const body = await res.json().catch(() => null);
