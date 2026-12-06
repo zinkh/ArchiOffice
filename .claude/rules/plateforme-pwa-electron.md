@@ -67,6 +67,27 @@ Android fige nom et icône à l'installation du WebAPK : un appareil déjà
 installé doit réinstaller l'application, ou attendre la mise à jour que Chrome
 déclenche seul.
 
+### Rétention de `sync_log` (cloud et Postgres local d'Electron)
+
+Le déclencheur `log_sync_change()` recopie la ligne ENTIÈRE dans `sync_log` à chaque écriture ; `dpgfs` pèse environ
+103 ko par version, d'où 645 Mo en production (issue #768). Le même déclencheur existe dans le Postgres local d'Electron,
+donc le même problème, et le même remède (`server/syncLogRetention.ts`, démarré par `server.ts` dans les deux modes) :
+
+- **Purge** des entrées de plus de `SYNC_LOG_RETENTION_DAYS` jours (30 par défaut), au démarrage puis toutes les
+  `SYNC_LOG_RETENTION_INTERVAL_HOURS` heures (24 par défaut).
+- **Compaction** de la ligne `dpgfs` quand une version est figée (`POST /api/projects/:id/dpgf/versions` hors instantané
+  automatique, donc nouvel indice) : seule la dernière entrée de la ligne est gardée, en meilleur effort (un échec ne fait
+  jamais perdre la version).
+- **Cloud** : fonctions `purge_sync_log` et `compact_sync_log_row` (`supabase/migrate_zz_sync_log_retention.sql`), appelées par
+  `supabaseAdmin.rpc`, exécutables par `service_role` seulement. **Poste Electron** : le même SQL est envoyé directement à
+  `OFFLINE_PG_URL` par `pg`, sans dépendre de la migration ; une base sans `sync_log` vaut 0 ligne.
+- **Pourquoi c'est sans risque en local** : la file d'envoi du poste est `_local_pending_push`, pas `sync_log` ; la
+  `sync_log` locale n'est jamais relue (le rattrapage entrant lit celle du CLOUD, `server/cloudSync.ts`).
+- **Limite assumée** : un poste lié qui reste hors ligne plus longtemps que la rétention a un filigrane (`sync_log.id`)
+  dont les entrées ont été purgées ; il doit refaire un import initial. Un DELETE ne rend pas l'espace à Supabase : il
+  faut un `VACUUM FULL sync_log` (verrou exclusif, hors heures de bureau) pour réduire la taille facturée.
+- Tests : `tests/syncLogRetention.test.ts`, `tests/syncLogRetention.pg.test.ts` (vrai Postgres, cloud et local).
+
 ### Écran de démarrage (client Electron)
 
 `electron/splash.html` (+ `electron/splashPreload.cjs`) remplace la fenêtre

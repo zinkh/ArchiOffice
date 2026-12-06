@@ -121,6 +121,22 @@ export class FakeSupabaseAdmin {
   }
 
   async rpc(fnName: string, params: Record<string, any>) {
+    // Rétention de sync_log (supabase/migrate_zz_sync_log_retention.sql).
+    if (fnName === 'purge_sync_log') {
+      const limit = Date.now() - Number(params.p_days) * 86_400_000;
+      const rows = this.tables.get('sync_log') ?? [];
+      const kept = rows.filter(r => new Date(r.logged_at).getTime() >= limit);
+      this.tables.set('sync_log', kept);
+      return { data: rows.length - kept.length, error: null };
+    }
+    if (fnName === 'compact_sync_log_row') {
+      const rows = this.tables.get('sync_log') ?? [];
+      const same = (r: any) => r.tenant_id === params.p_tenant_id && r.table_name === params.p_table_name && r.row_id === params.p_row_id;
+      const last = Math.max(-Infinity, ...rows.filter(same).map(r => Number(r.id)));
+      const kept = rows.filter(r => !same(r) || Number(r.id) === last);
+      this.tables.set('sync_log', kept);
+      return { data: rows.length - kept.length, error: null };
+    }
     if (fnName === 'commit_phase_transition') {
       const p = params;
       const project = this.getTable('projects').find(r => r.id === p.p_project_id && r.tenant_id === p.p_tenant_id);
