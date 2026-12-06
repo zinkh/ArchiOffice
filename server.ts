@@ -186,6 +186,7 @@ import { startAgentMailInbox } from "./server/agentMailInbox";
 import { startAgentMailReview } from "./server/agentMailReview";
 import { registerAgentMissionRoutes } from "./server/routes/agentMissions";
 import { registerAgentChangeRoutes } from "./server/routes/agentChanges";
+import { registerWhatsAppRoutes } from "./server/routes/whatsapp";
 import { startAgentMissions } from "./server/agentMissions";
 import { startRagIndexing } from "./server/rag/worker";
 import { registerRagRoutes } from "./server/routes/rag";
@@ -880,6 +881,9 @@ export async function createApp() {
     // le secret de webhook vérifié dans le handler (server/routes/telegram.ts),
     // sur le même principe que /api/ragic/webhook ci-dessus.
     "/api/telegram/webhook",
+    // Appelée par la passerelle Evolution API (pas de JWT) : le jeton secret du cabinet, dans
+    // l'adresse, est vérifié dans le handler (server/routes/whatsapp.ts).
+    "/api/whatsapp/webhook",
   ];
 
   app.use("/api", async (req: any, res: any, next: any) => {
@@ -1373,6 +1377,10 @@ export async function createApp() {
   registerAgentAlertRoutes(app, { supabaseAdmin, getTenantId });
   registerAgentMissionRoutes(app, { supabaseAdmin, getTenantId, requireRole, baseUrl: `http://127.0.0.1:${PORT}` });
   registerAgentChangeRoutes(app, { supabaseAdmin, getTenantId });
+  registerWhatsAppRoutes(app, {
+    supabaseAdmin, getTenantId, requireRole, storeBusinessFile, checkQuota,
+    baseUrl: process.env.APP_URL || `http://127.0.0.1:${PORT}`,
+  });
   registerRagRoutes(app, { db: supabaseAdmin, getTenantId, requireRole });
   // Revue matinale des mails : la boucle locale est la même que celle du
   // relevé de messagerie entrante (voir startAgentBackgroundJobs).
