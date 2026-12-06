@@ -187,7 +187,9 @@ class View final:public IShellView,public IFolderView {
   if(windowBrush)DeleteObject(windowBrush);windowBrush=CreateSolidBrush(windowColor);
   auto explorer=darkMode?L"DarkMode_Explorer":L"Explorer";auto common=darkMode?L"DarkMode_CFD":nullptr;auto buttons=darkMode?L"DarkMode_Explorer":nullptr;
   SetWindowTheme(tree,explorer,nullptr);SetWindowTheme(list,explorer,nullptr);SetWindowTheme(ListView_GetHeader(list),darkMode?L"DarkMode_ItemsView":L"ItemsView",nullptr);SetWindowTheme(tabs,explorer,nullptr);
-  for(auto child:{projectFilter,phaseFilter,typeFilter,statusFilter,search,phaseEdit,typeEdit,details,history})SetWindowTheme(child,common,nullptr);
+  for(auto child:{projectFilter,phaseFilter,typeFilter,statusFilter,search,phaseEdit,typeEdit})SetWindowTheme(child,common,nullptr);
+  // Zones de lecture à défilement : le thème Explorateur sombre donne aussi une barre de défilement sombre (CFD la laissait claire).
+  for(auto child:{details,history})SetWindowTheme(child,explorer,nullptr);
   for(auto child:{refresh,open,document,properties,reset,defaults,previousPage,nextPage,saveClass,offline,preserve,restart,retry,recovery})SetWindowTheme(child,buttons,nullptr);
   TreeView_SetBkColor(tree,backgroundColor);TreeView_SetTextColor(tree,textColor);TreeView_SetLineColor(tree,lineColor);
   ListView_SetBkColor(list,backgroundColor);ListView_SetTextBkColor(list,backgroundColor);ListView_SetTextColor(list,textColor);
@@ -262,6 +264,23 @@ class View final:public IShellView,public IFolderView {
   RECT icon=cell;icon.left+=px(8);icon.right=icon.left+px(18);auto previous=SelectObject(dc,iconFont);SetTextColor(dc,color);DrawTextW(dc,glyph,-1,&icon,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX);
   RECT text=cell;text.left+=px(32);text.right-=px(4);SelectObject(dc,font);SetTextColor(dc,textColor);auto label=transferLabel(state);DrawTextW(dc,label.c_str(),-1,&text,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX|DT_END_ELLIPSIS);
   SelectObject(dc,previous);return CDRF_SKIPDEFAULT;
+ }
+ // En-tête de colonnes en thème sombre, dessiné ici : le thème ItemsView sombre imposait un texte gris quasi invisible
+ // et laissait un bandeau noir après la dernière colonne. Fond légèrement relevé, texte clair, flèche de tri à l'accent.
+ LRESULT drawDarkHeader(NMCUSTOMDRAW* draw){
+  COLORREF face=blend(backgroundColor,textColor,5);
+  if(draw->dwDrawStage==CDDS_PREPAINT){auto brush=CreateSolidBrush(face);FillRect(draw->hdc,&draw->rc,brush);DeleteObject(brush);return CDRF_NOTIFYITEMDRAW;}
+  if(draw->dwDrawStage!=CDDS_ITEMPREPAINT)return CDRF_DODEFAULT;
+  HWND header=ListView_GetHeader(list);wchar_t text[128]{};HDITEMW item{};item.mask=HDI_TEXT|HDI_FORMAT;item.pszText=text;item.cchTextMax=128;
+  Header_GetItem(header,static_cast<int>(draw->dwItemSpec),&item);
+  RECT cell=draw->rc;auto brush=CreateSolidBrush(face);FillRect(draw->hdc,&cell,brush);DeleteObject(brush);
+  auto pen=CreatePen(PS_SOLID,1,lineColor);auto oldPen=SelectObject(draw->hdc,pen);
+  MoveToEx(draw->hdc,cell.right-1,cell.top+px(6),nullptr);LineTo(draw->hdc,cell.right-1,cell.bottom-px(6));SelectObject(draw->hdc,oldPen);DeleteObject(pen);
+  bool sorted=(item.fmt&(HDF_SORTUP|HDF_SORTDOWN))!=0;
+  SetBkMode(draw->hdc,TRANSPARENT);SetTextColor(draw->hdc,textColor);auto oldFont=SelectObject(draw->hdc,font);
+  RECT label=cell;label.left+=px(8);label.right-=px(sorted?22:6);DrawTextW(draw->hdc,text,-1,&label,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX|DT_END_ELLIPSIS);
+  if(sorted){SetTextColor(draw->hdc,accentColor);RECT arrow=cell;arrow.left=cell.right-px(22);DrawTextW(draw->hdc,(item.fmt&HDF_SORTUP)?L"\x25B2":L"\x25BC",-1,&arrow,DT_SINGLELINE|DT_VCENTER|DT_CENTER|DT_NOPREFIX);}
+  SelectObject(draw->hdc,oldFont);return CDRF_SKIPDEFAULT;
  }
  // Lignes alternées très discrètes et état vide ; la sélection reste celle du thème Explorateur.
  LRESULT listDraw(NMLVCUSTOMDRAW* draw){
@@ -385,7 +404,7 @@ class View final:public IShellView,public IFolderView {
   case PresentationMessage:capturePresentation();return 0;
   case WM_NOTIFY:{auto info=reinterpret_cast<NMHDR*>(l);
    // En-têtes de colonnes : texte clair en thème sombre (le thème ItemsView sombre laisse sinon un texte quasi invisible).
-   if(darkMode&&info->code==NM_CUSTOMDRAW&&info->hwndFrom==ListView_GetHeader(list)){auto draw=reinterpret_cast<NMCUSTOMDRAW*>(l);if(draw->dwDrawStage==CDDS_PREPAINT)return CDRF_NOTIFYITEMDRAW;if(draw->dwDrawStage==CDDS_ITEMPREPAINT)SetTextColor(draw->hdc,textColor);return CDRF_DODEFAULT;}
+   if(darkMode&&info->code==NM_CUSTOMDRAW&&info->hwndFrom==ListView_GetHeader(list))return drawDarkHeader(reinterpret_cast<NMCUSTOMDRAW*>(l));
    if(info->hwndFrom==list&&info->code==NM_CUSTOMDRAW)return listDraw(reinterpret_cast<NMLVCUSTOMDRAW*>(l));
    if(info->hwndFrom==tabs&&info->code==TCN_SELCHANGE){detailTab=TabCtrl_GetCurSel(tabs);queueDetail();layout();return 0;}
    if((info->hwndFrom==ListView_GetHeader(list)||info->hwndFrom==list)&&(info->code==HDN_ENDTRACKW||info->code==HDN_ENDDRAG))PostMessageW(window,PresentationMessage,0,0);
