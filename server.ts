@@ -370,6 +370,11 @@ export async function createApp() {
     if (!req.headers.authorization) return next();
     return emailBodyParser(req, res, next);
   });
+  // Même plafond pour un brouillon enregistré avec ses pièces jointes.
+  app.use('/api/mail/drafts', (req, res, next) => {
+    if (!req.headers.authorization) return next();
+    return emailBodyParser(req, res, next);
+  });
 
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ limit: '10mb', extended: true }));

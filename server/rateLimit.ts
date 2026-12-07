@@ -77,6 +77,17 @@ export const photoUrlLimiter = rateLimit({
 
 // Outbound mail relays a tenant's own SMTP credentials — still worth capping
 // so a compromised/misused account can't be turned into a spam cannon.
+// Brouillons enregistrés depuis la fenêtre de rédaction : plus fréquents qu'un envoi
+// (on enregistre plusieurs fois le même message), sans rien faire partir du cabinet.
+export const mailDraftLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: any) => req.user?.id || ipKeyGenerator(req.ip || ''),
+  message: { error: 'Trop de brouillons enregistrés. Veuillez réessayer plus tard.' },
+});
+
 export const sendEmailLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
