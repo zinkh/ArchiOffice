@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-925 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+926 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -338,7 +338,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/mail/accounts/:id` | [server/routes/mailAccounts.ts:88](../server/routes/mailAccounts.ts#L88) |
 | PUT | `/api/mail/accounts/:id` | [server/routes/mailAccounts.ts:37](../server/routes/mailAccounts.ts#L37) |
 | POST | `/api/mail/accounts/:id/default` | [server/routes/mailAccounts.ts:72](../server/routes/mailAccounts.ts#L72) |
-| POST | `/api/mail/ai/assist` | [server/routes/mailAi.ts:137](../server/routes/mailAi.ts#L137) |
+| POST | `/api/mail/ai/assist` | [server/routes/mailAi.ts:177](../server/routes/mailAi.ts#L177) |
 | GET | `/api/mail/drafts` | [server/routes/mailDrafts.ts:28](../server/routes/mailDrafts.ts#L28) |
 | POST | `/api/mail/drafts` | [server/routes/mailDrafts.ts:68](../server/routes/mailDrafts.ts#L68) |
 | GET | `/api/mail/drafts/:id` | [server/routes/mailDrafts.ts:39](../server/routes/mailDrafts.ts#L39) |
@@ -354,9 +354,10 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/mail/imap/messages/:folder/:uid/attachments/:attachmentId` | [server/routes/imapMailSync.ts:405](../server/routes/imapMailSync.ts#L405) |
 | POST | `/api/mail/imap/messages/:folder/:uid/move` | [server/routes/imapMailSync.ts:430](../server/routes/imapMailSync.ts#L430) |
 | GET | `/api/mail/imap/search` | [server/routes/imapMailSync.ts:223](../server/routes/imapMailSync.ts#L223) |
-| GET | `/api/mail/links` | [server/mailLinks.ts:100](../server/mailLinks.ts#L100) |
-| POST | `/api/mail/links` | [server/mailLinks.ts:20](../server/mailLinks.ts#L20) |
-| DELETE | `/api/mail/links/:id` | [server/mailLinks.ts:121](../server/mailLinks.ts#L121) |
+| GET | `/api/mail/links` | [server/mailLinks.ts:101](../server/mailLinks.ts#L101) |
+| POST | `/api/mail/links` | [server/mailLinks.ts:21](../server/mailLinks.ts#L21) |
+| DELETE | `/api/mail/links/:id` | [server/mailLinks.ts:145](../server/mailLinks.ts#L145) |
+| GET | `/api/mail/links/message` | [server/mailLinks.ts:124](../server/mailLinks.ts#L124) |
 | POST | `/api/marches-entreprises` | [server/routes/marchesEntreprises.ts:60](../server/routes/marchesEntreprises.ts#L60) |
 | DELETE | `/api/marches-entreprises/:id` | [server/routes/marchesEntreprises.ts:238](../server/routes/marchesEntreprises.ts#L238) |
 | PUT | `/api/marches-entreprises/:id` | [server/routes/marchesEntreprises.ts:76](../server/routes/marchesEntreprises.ts#L76) |

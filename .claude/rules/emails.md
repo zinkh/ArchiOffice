@@ -215,3 +215,20 @@ et plafonne à 60 caractères. Trois règles à ne pas défaire :
    (proposer de reconnecter, comme pour l'archivage).
 3. **Retirer le lien ne remet pas le message en place** : le classement dans la
    boîte est un geste de l'architecte, pas un état que l'application maintient.
+
+### Rattachements d'un message dans la modale de lecture et Proposition IA
+
+`MailMessageView` affiche sous les en-têtes les dossiers auxquels le message est rattaché
+(`MailLinksBar`, `GET /api/mail/links/message?connection_id=&external_message_id=&thread_id=`,
+`server/mailMessageLinks.ts::findMessageLinks`) et permet d'en ajouter (`MailLinkPicker`, partagé
+avec la liste de `/mailbox`) ou d'en retirer. Un message est retrouvé par son identifiant puis par
+sa conversation (lien `via: 'thread'`, non supprimable depuis ce message). Un lien sans
+`connection_id` vaut pour tout compte. Après un classement Outlook ou IMAP, la modale garde le
+NOUVEL identifiant rendu par `POST /api/mail/links` pour relire les rattachements.
+
+`POST /api/mail/ai/assist` reçoit `connection_id`, `external_message_id`, `thread_id` et relit
+lui-même les rattachements en base (jamais une liste d'identifiants venue du client). La fiche de
+chaque affaire, proposition ou appel d'offres rattaché (adresse, cadastre, PLU, objet, maître
+d'ouvrage, intervenants : `loadLinkedDossiers`) est donnée au modèle comme donnée, et
+`applyExistingLinks` (`src/lib/mailAssist.ts`) impose l'affaire rattachée au classement, même
+terminée. Une proposition devenue affaire (`projects.source_proposal_id`) apporte son affaire.
