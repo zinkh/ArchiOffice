@@ -98,3 +98,51 @@ export const apiFetch = async <T = any>(url: string, options?: RequestInit): Pro
   applyTenantHeader(headers);
   return baseFetchJson<T>(url, { ...options, headers });
 };
+
+// Téléchargement authentifié d'un fichier (pièce jointe, export) : un simple
+// lien <a href="/api/..."> part sans le jeton de session ni l'en-tête de
+// cabinet, et le serveur répond « Authentification requise ». On passe donc
+// par fetch, avec les mêmes en-têtes qu'apiFetch, et on rend le contenu brut.
+export const apiFetchBlob = async (url: string, options?: RequestInit): Promise<Blob> => {
+  const token = await getAccessToken();
+  const headers = new Headers(options?.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  applyTenantHeader(headers);
+  const fetchFn = (window as any)._originalFetch || window.fetch;
+  const res: Response = await fetchFn(url, { ...options, headers });
+  if (!res.ok) {
+    let message = `Failed to fetch ${url}: ${res.status} ${res.statusText}`;
+    let code: string | undefined;
+    try {
+      const body = await res.json();
+      if (body?.error) message = body.error;
+      else if (body?.message) message = body.message;
+      code = body?.code;
+    } catch {
+      if (SERVER_UNAVAILABLE_STATUSES.has(res.status)) {
+        message = i18n.t('server_unavailable_desc');
+        code = SERVER_UNAVAILABLE_CODE;
+      }
+    }
+    if (res.status === 403 && code === 'TENANT_NOT_MEMBER') handleTenantRejection();
+    if (res.status === 403 && code === TENANT_SUSPENDED_CODE) signalTenantSuspended(message);
+    if (res.status === 403 && code === MFA_REQUIRED_CODE) handleMfaRequired();
+    const err: any = new Error(message);
+    err.status = res.status;
+    err.code = code;
+    throw err;
+  }
+  return res.blob();
+};
+
+/** Propose au navigateur d'enregistrer un Blob sous le nom donné. */
+export function saveBlobAs(blob: Blob, filename: string): void {
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}

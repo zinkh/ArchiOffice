@@ -4926,6 +4926,8 @@ export default {
       "mail_show_images": "Afficher les images",
       "mail_empty_body": "(Aucun contenu)",
       "mail_attachments": "Pièces jointes",
+      "mail_attachment_download": "Télécharger la pièce jointe",
+      "mail_attachment_download_error": "Le téléchargement de la pièce jointe a échoué.",
       "mail_folders_empty": "Aucun dossier.",
       "mail_archive": "Archiver",
       "mail_delete": "Supprimer",

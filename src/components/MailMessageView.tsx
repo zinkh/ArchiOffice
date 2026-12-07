@@ -18,7 +18,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconX, IconPaperclip, IconPhoto, IconLoader2, IconDownload, IconArrowBackUp, IconArrowBackUpDouble, IconArrowForwardUp, IconChecklist, IconSparkles } from '@tabler/icons-react';
-import { apiFetch } from '../lib/api';
+import { apiFetch, apiFetchBlob, saveBlobAs } from '../lib/api';
 import MailComposeModal, { type MailReplyContext, type MailComposeInitial, type MailForwardAttachment } from './MailComposeModal';
 import MailTaskModal, { type MailRef, type MailTaskDraft } from './MailTaskModal';
 import MailAssistPanel from './MailAssistPanel';
@@ -103,6 +103,23 @@ export default function MailMessageView({ provider, accountId, messageId, folder
   const [composer, setComposer] = useState<ComposerState | null>(null);
   const [taskDraft, setTaskDraft] = useState<MailTaskDraft | null>(null);
   const [assistOpen, setAssistOpen] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  // Un lien direct partirait sans le jeton de session : on télécharge par
+  // fetch authentifié, puis on propose le fichier au navigateur.
+  const downloadAttachment = async (a: { id: string; filename: string; mimeType: string }) => {
+    setDownloadingId(a.id);
+    setDownloadError(null);
+    try {
+      const blob = await apiFetchBlob(attachmentUrl(provider, accountId, messageId, folder, a));
+      saveBlobAs(blob, a.filename || 'piece-jointe');
+    } catch (err: any) {
+      setDownloadError(err?.message || (t('mail_attachment_download_error') as string));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -280,20 +297,26 @@ export default function MailMessageView({ provider, accountId, messageId, folder
                 <div className="mt-4 space-y-1.5">
                   <h4 className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--tblr-muted)' }}>{t('mail_attachments')}</h4>
                   {message.attachments.map(a => (
-                    <a
+                    <button
                       key={a.id}
-                      href={attachmentUrl(provider, accountId, messageId, folder, a)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                      style={{ border: '1px solid var(--tblr-border)' }}
+                      type="button"
+                      onClick={() => downloadAttachment(a)}
+                      disabled={downloadingId === a.id}
+                      title={t('mail_attachment_download') as string}
+                      className="w-full text-left flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-60"
+                      style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                     >
                       <IconPaperclip size={14} className="shrink-0" />
                       <span className="truncate flex-1">{a.filename}</span>
                       <span className="text-xs shrink-0" style={{ color: 'var(--tblr-muted)' }}>{formatSize(a.size)}</span>
-                      <IconDownload size={14} className="shrink-0" />
-                    </a>
+                      {downloadingId === a.id
+                        ? <IconLoader2 size={14} className="shrink-0 animate-spin" />
+                        : <IconDownload size={14} className="shrink-0" />}
+                    </button>
                   ))}
+                  {downloadError && (
+                    <p role="alert" className="text-xs" style={{ color: 'var(--tblr-danger)' }}>{downloadError}</p>
+                  )}
                 </div>
               )}
             </>
