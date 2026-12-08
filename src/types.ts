@@ -709,7 +709,7 @@ export interface TeamMember {
   email: string;
   avatar?: string;
   // `guest` : confrère invité sur une affaire, sans cabinet à lui (server/guestAccessGuard.ts).
-  system_role: 'admin' | 'manager' | 'pm' | 'user' | 'guest';
+  system_role: 'admin' | 'manager' | 'administratif' | 'pm' | 'user' | 'guest';
   manager_id?: string | null;
   senderOption?: 'agency' | 'personal';
   defaultEmailTemplate?: string;
@@ -799,8 +799,6 @@ export interface Tender {
   title: string;
   client: string;
   submission_deadline: string;
-  /** Heure limite de remise, `HH:mm` (24 h), facultative : la date reste dans `submission_deadline`. */
-  submission_time?: string | null;
   status: 'Draft' | 'Submitted' | 'Won' | 'Lost';
   value: number;
   notes: string;

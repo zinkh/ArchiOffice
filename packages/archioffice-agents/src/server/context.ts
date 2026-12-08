@@ -377,7 +377,7 @@ export async function buildAgentContext(
   if (scopes.includes('documents')) {
     fetches.push(
       supabaseAdmin.from('documents').select('id, name, project_id, phase, uploaded_at, file_url')
-        .eq('tenant_id', tenantId).order('uploaded_at', { ascending: false }).limit(15)
+        .eq('tenant_id', tenantId).neq('resource_type', 'stagiaires').order('uploaded_at', { ascending: false }).limit(15)
         .then((r: any) => {
           if (r.error) console.warn('[agent context] documents fetch failed:', r.error.message);
           ctx.recentDocuments = r.data || [];
@@ -463,7 +463,7 @@ export async function buildAgentContext(
   if (attachedDocumentIds.length > 0) {
     fetches.push(
       supabaseAdmin.from('documents').select('id, name, project_id, phase, uploaded_at, file_url')
-        .eq('tenant_id', tenantId).in('id', attachedDocumentIds)
+        .eq('tenant_id', tenantId).neq('resource_type', 'stagiaires').in('id', attachedDocumentIds)
         .then((r: any) => { ctx.recentDocuments = r.data || []; })
     );
   }
@@ -476,6 +476,7 @@ export async function buildAgentContext(
       .from('documents')
       .select('id, name, file_url')
       .eq('tenant_id', tenantId)
+      .neq('resource_type', 'stagiaires')
       .in('id', attachedDocumentIds);
 
     // Un document joint dont le contenu n'a pas pu être lu ne doit JAMAIS

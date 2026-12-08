@@ -39,6 +39,12 @@ migrée lit un atelier vide (`disponible: false`) et refuse l'écriture en 503.
   Un visa **défavorable** laisse le dossier « à corriger » ; un document déposé **après** un visa rouvre l'analyse.
 - **Pièces attendues** (`DOE_PIECES` : plans conformes à l'exécution, notices, fiches techniques, PV d'essais, attestations,
   garanties) : exigées par défaut sauf attestations, réglables par opération (`doe_settings.required_pieces`).
+  **Dérogation par entreprise** : une pièce exigée peut être déclarée « non requise » pour UNE entreprise (bouton de la
+  ligne dans la fenêtre de l'entreprise, motif facultatif) sans toucher aux réglages ni aux autres entreprises. Table
+  `doe_piece_dispenses` (`supabase/migrate_doe_piece_dispenses.sql`), écrite par `PUT /api/projects/:id/doe/dispenses`
+  (`{ entreprise_key, piece, dispense, motif }`). `chargerDossier` calcule `entreprise.requises` (pièces de l'opération
+  moins dérogations) : statut, couverture, avis suggéré, visa favorable, relances, portail et PDF de visa lisent celle de
+  l'entreprise, jamais `dossier.requises`. Instance non migrée : la lecture ignore les dérogations, l'écriture répond 503.
 - **Sollicitation par lien personnel sans compte** (`/doe/:token`, `src/pages/DepotDoe.tsx`, route publique hors
   `ProtectedLayout`), sur le patron du dépôt des offres : jeton `doe_…` dont seul le SHA-256 est stocké, un seul lien actif par
   entreprise (index unique partiel), **renvoyer le lien en crée un nouveau et révoque l'ancien**. Contrairement au dépôt des

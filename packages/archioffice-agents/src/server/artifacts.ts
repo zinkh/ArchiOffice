@@ -11,7 +11,10 @@
 // obtenir un document réellement présentable, et par jsPDF pour le PDF, comme
 // les exports de l'interface.
 import type { AgentArtifact } from '../types.js';
-import { agencyFooterLine, EMPTY_AGENCY, type AgencyIdentity } from './agencyIdentity.js';
+import { agencyFooterLine, EMPTY_AGENCY, fileProperties, type AgencyIdentity } from './agencyIdentity.js';
+import {
+  THEME_PAR_DEFAUT, hexSansDiese, hexVersArgb, hexVersRgb, policeExcel, policePdf, policeWord,
+} from './documentTheme.js';
 
 export interface ArtifactSpec {
   type: 'excel' | 'csv' | 'docx' | 'pdf';
@@ -114,11 +117,17 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
   } = await import('docx');
 
   const title = spec.title || baseName(spec.filename);
+  // Apparence choisie par le cabinet ; sans réglage, la charte sobre d'origine (Arial, gris).
+  const theme = agency.theme ?? THEME_PAR_DEFAUT;
+  const accent = theme.couleurAccent ? hexSansDiese(theme.couleurAccent) : null;
+  const enteteTableau = theme.styleTableau === 'accent' && accent
+    ? { fill: accent, texte: 'FFFFFF' }
+    : theme.styleTableau === 'filets' ? { fill: 'FFFFFF', texte: '111111' } : { fill: 'F2F2F2', texte: undefined };
 
   const headerChildren: any[] = [];
   if (agency.logo) {
-    // Hauteur fixée, largeur déduite du rapport réel pour ne pas déformer.
-    const height = 40;
+    // Hauteur choisie par le cabinet (40 = 14 mm), largeur déduite du rapport réel pour ne pas déformer.
+    const height = Math.round(40 * theme.logoHauteurMm / 14);
     const width = Math.round((agency.logo.width / agency.logo.height) * height) || 40;
     headerChildren.push(
       new Paragraph({
@@ -133,7 +142,7 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
     );
   }
   if (agency.name) {
-    headerChildren.push(new Paragraph({ children: [new TextRun({ text: agency.name, bold: true, size: 22 })] }));
+    headerChildren.push(new Paragraph({ children: [new TextRun({ text: agency.name, bold: true, size: 22, ...(accent ? { color: accent } : {}) })] }));
   }
   const headerInfo = [agency.address, agency.phone ? `Tél : ${agency.phone}` : '', agency.email].filter(Boolean).join('  ·  ');
   if (headerInfo) {
@@ -141,7 +150,7 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
   }
   headerChildren.push(
     new Paragraph({
-      border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '333333' } },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: accent ?? '333333' } },
       spacing: { before: 60, after: 120 },
       children: [],
     })
@@ -150,10 +159,10 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
   const compactHeaderChildren = [
     new Paragraph({
       tabStops: [{ type: 'right' as any, position: 9026 }],
-      border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB' } },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: accent ?? 'BBBBBB' } },
       spacing: { after: 120 },
       children: [
-        new TextRun({ text: agency.name || '', bold: true, size: 16 }),
+        new TextRun({ text: agency.name || '', bold: true, size: 16, ...(accent ? { color: accent } : {}) }),
         new TextRun({ text: `\t${title}`, size: 16, color: '666666' }),
       ],
     }),
@@ -197,8 +206,8 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
             new TableRow({
               tableHeader: true,
               children: head.map(c => new TableCell({
-                shading: { fill: 'F2F2F2' },
-                children: [new Paragraph({ children: [new TextRun({ text: c, bold: true, size: 18 })] })],
+                shading: { fill: enteteTableau.fill },
+                children: [new Paragraph({ children: [new TextRun({ text: c, bold: true, size: 18, ...(enteteTableau.texte ? { color: enteteTableau.texte } : {}) })] })],
               })),
             }),
             ...rest.map(row => new TableRow({
@@ -227,9 +236,17 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
     }
   }
 
+  const meta = fileProperties(agency, title);
   const doc = new Document({
-    creator: agency.name || 'ArchiOffice',
-    title,
+    creator: meta.author,
+    lastModifiedBy: meta.manager,
+    title: meta.title,
+    subject: meta.subject,
+    keywords: meta.keywords,
+    description: meta.description,
+    // Police du thème du cabinet pour tout le document. Le thème par défaut ne fixait aucune police
+    // avant le thème : on n'en pose une que si le cabinet en a choisi une autre, pour ne rien changer d'office.
+    ...(theme.police !== 'sans' ? { styles: { default: { document: { run: { font: policeWord(theme) } } } } } : {}),
     sections: [{
       properties: { titlePage: true },
       // Première page : logo et coordonnées. Suivantes : une ligne (agence, puis document à droite).
@@ -252,14 +269,22 @@ async function buildDocx(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Bu
 async function buildPdf(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Buffer> {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF('p', 'mm', 'a4');
+  {
+    const meta = fileProperties(agency, spec.title || baseName(spec.filename));
+    pdf.setProperties({ title: meta.title, subject: meta.subject, author: meta.author, keywords: meta.keywords, creator: 'ArchiOffice' });
+  }
   const pageW = 210;
   const pageH = 297;
   const margin = 18;
   const contentW = pageW - margin * 2;
   const title = spec.title || baseName(spec.filename);
+  // Apparence choisie par le cabinet ; sans réglage, la charte sobre d'origine (Helvetica, gris).
+  const theme = agency.theme ?? THEME_PAR_DEFAUT;
+  const police = policePdf(theme);
+  const accent = theme.couleurAccent ? hexVersRgb(theme.couleurAccent) : null;
 
   const setFont = (style: 'normal' | 'bold', size: number, gray = 17) => {
-    pdf.setFont('helvetica', style);
+    pdf.setFont(police, style);
     pdf.setFontSize(size);
     pdf.setTextColor(gray, gray, gray);
   };
@@ -270,7 +295,7 @@ async function buildPdf(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Buf
     let y = margin;
     let textX = margin;
     if (agency.logo) {
-      const h = 14;
+      const h = theme.logoHauteurMm;
       const w = Math.min((agency.logo.width / agency.logo.height) * h || 14, 45);
       try {
         pdf.addImage(agency.logo.data.toString('base64'), agency.logo.format === 'png' ? 'PNG' : 'JPEG', margin, y, w, h);
@@ -280,6 +305,7 @@ async function buildPdf(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Buf
       }
     }
     setFont('bold', 12);
+    if (accent) pdf.setTextColor(...accent);
     if (agency.name) pdf.text(agency.name, textX, y + 5);
     setFont('normal', 8, 107);
     let infoY = y + 10;
@@ -287,8 +313,8 @@ async function buildPdf(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Buf
       pdf.text(info, textX, infoY);
       infoY += 4;
     }
-    const bottom = Math.max(infoY, y + (agency.logo ? 16 : 12));
-    pdf.setDrawColor(51, 51, 51);
+    const bottom = Math.max(infoY, y + (agency.logo ? Math.max(16, theme.logoHauteurMm + 2) : 12));
+    if (accent) pdf.setDrawColor(...accent); else pdf.setDrawColor(51, 51, 51);
     pdf.setLineWidth(0.5);
     pdf.line(margin, bottom, pageW - margin, bottom);
     return bottom + 8;
@@ -341,6 +367,8 @@ async function buildPdf(spec: ArtifactSpec, agency: AgencyIdentity): Promise<Buf
       const drawRow = (cells: string[], bold: boolean) => {
         ensureSpace(7);
         setFont(bold ? 'bold' : 'normal', 9);
+        // Style « accent » : texte de l'entête de tableau à la couleur du cabinet.
+        if (bold && accent && theme.styleTableau === 'accent') pdf.setTextColor(...accent);
         cells.forEach((c, idx) => {
           const wrapped = pdf.splitTextToSize(c, colW - 3) as string[];
           pdf.text(wrapped.slice(0, 3), margin + idx * colW + 1.5, y + 4);
@@ -389,15 +417,29 @@ const echapperEntetePied = (t: string) => t.replace(/&/g, '&&');
 async function buildExcel(spec: ArtifactSpec, agency: AgencyIdentity): Promise<string> {
   const { Workbook } = await import('exceljs');
   const wb = new Workbook();
-  wb.creator = agency.name || 'ArchiOffice';
   wb.created = new Date();
   const sheets = spec.sheets ?? [{ name: 'Données', rows: spec.rows ?? [] }];
   const title = spec.title || baseName(spec.filename);
+  const meta = fileProperties(agency, title);
+  wb.creator = meta.author;
+  wb.lastModifiedBy = meta.manager;
+  wb.title = meta.title;
+  wb.subject = meta.subject;
+  wb.keywords = meta.keywords;
+  wb.description = meta.description;
+  wb.company = meta.company;
+  wb.manager = meta.manager;
 
   // Pied : tenir en 255 caractères, en retirant des mentions entières.
+  const theme = agency.theme ?? THEME_PAR_DEFAUT;
+  const police = policeExcel(theme);
+  const accent = theme.couleurAccent ? hexVersArgb(theme.couleurAccent) : null;
+  const filets = theme.styleTableau === 'filets';
+  const fondEntete = filets ? 'FFFFFFFF' : theme.styleTableau === 'accent' && accent ? accent : 'FF3C3C3C';
+  const texteEntete = filets ? 'FF111827' : 'FFFFFFFF';
   const mentions = agencyFooterLine(agency).split('  ·  ');
   while (mentions.length > 1 && mentions.join('  ·  ').length > 170) mentions.pop();
-  const piedComplet = `&L&"Calibri,Regular"&7 ${echapperEntetePied(mentions.join('  ·  '))}&R&"Calibri,Bold"&8 P&P|&N`;
+  const piedComplet = `&L&"${police},Regular"&7 ${echapperEntetePied(mentions.join('  ·  '))}&R&"${police},Bold"&8 P&P|&N`;
 
   sheets.forEach((sheet, index) => {
     const dataRows = sheet.rows ?? [];
@@ -420,7 +462,7 @@ async function buildExcel(spec: ArtifactSpec, agency: AgencyIdentity): Promise<s
     banner.forEach((texte, i) => {
       const row = ws.addRow([texte]);
       if (colCount > 1) ws.mergeCells(row.number, 1, row.number, colCount);
-      row.getCell(1).font = { name: 'Calibri', size: i === 0 ? 11 : i === 2 ? 12 : 8, bold: i === 0 || i === 2, color: { argb: i === 1 ? 'FF6B7280' : 'FF111827' } };
+      row.getCell(1).font = { name: police, size: i === 0 ? 11 : i === 2 ? 12 : 8, bold: i === 0 || i === 2, color: { argb: i === 1 ? 'FF6B7280' : i === 0 && accent ? accent : 'FF111827' } };
     });
 
     const premiereDonnee = banner.length + 1; // 1-indexé
@@ -428,8 +470,9 @@ async function buildExcel(spec: ArtifactSpec, agency: AgencyIdentity): Promise<s
       const row = ws.addRow(r.map(v => v ?? null));
       if (i === 0 && dataRows.length > 1) {
         row.eachCell(cell => {
-          cell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3C3C3C' } };
+          cell.font = { name: police, size: 9, bold: true, color: { argb: texteEntete } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fondEntete } };
+          if (filets) cell.border = { bottom: { style: 'medium', color: { argb: accent ?? 'FF111827' } } };
         });
       }
     });
@@ -448,7 +491,7 @@ async function buildExcel(spec: ArtifactSpec, agency: AgencyIdentity): Promise<s
       differentFirst: true,
       firstHeader: '',
       firstFooter: piedComplet,
-      oddHeader: `&L&"Calibri,Bold"&8 ${echapperEntetePied(agency.name || '')}&R&"Calibri,Regular"&8 ${echapperEntetePied(title.slice(0, 90))}`,
+      oddHeader: `&L&"${police},Bold"&8 ${echapperEntetePied(agency.name || '')}&R&"${police},Regular"&8 ${echapperEntetePied(title.slice(0, 90))}`,
       oddFooter: piedComplet,
     };
   });

@@ -105,6 +105,40 @@ admise que pour une donnée qui en a besoin (statut d'une réserve, retard).
 - **Hors périmètre** : la facture d'abonnement ArchiOffice (`subscriptionInvoice.ts`),
   émise par la plateforme et non par le cabinet, et les exports Word (hors règle de l'en-tête réduit ci-dessus).
 
+### Apparence des documents : thème par cabinet
+
+Chaque cabinet règle l'apparence de ses PDF, classeurs Excel et documents Word dans
+`/settings` > Cabinet > « Apparence des documents » (`DocumentThemeCard.tsx`, aperçu en direct).
+Le thème vit dans `settings.document_theme` (jsonb, `supabase/migrate_add_document_theme.sql`,
+NULL = charte sobre) : `{ police: 'sans' | 'serif' | 'mono', couleurAccent: '#RRGGBB' | null,
+logoHauteurMm: 8 à 30, styleTableau: 'gris' | 'filets' | 'accent', piedDePageTexte }`.
+
+- **Le défaut est la charte sobre** (noir, blanc, gris, Helvetica / Arial / Calibri) : un cabinet qui ne
+  touche à rien obtient les mêmes documents qu'avant. La règle « couleur seulement pour une donnée » est celle
+  de l'architecte fondateur, pas une contrainte imposée aux autres cabinets : ils peuvent choisir un accent.
+- **Un seul module** : `src/lib/documentTheme.ts` (pur, aussi importé par le serveur). `normaliserTheme`
+  valide tout (vocabulaire fermé, couleur #RRGGBB, logo borné, pied de page sur une ligne) ; le serveur
+  (`PUT /api/settings`) n'enregistre jamais que sa sortie, `null` rétablit la charte.
+- **Application** : `pdfLetterhead.ts` (`drawAgencyHeader`, `drawCompactHeader`, `drawAgencyFooters`,
+  `tableauGris`, `agencyFooterLine`), `xlsxLetterhead.ts` (`ajouterFeuille`), `docxRunningHeader.ts`
+  (`STYLES_WORD_ARIAL` lit la police à la construction du Document, `docxSectionChrome`). Un générateur
+  qui a les réglages passe par `themeDe(settings)` ; ceux qui ne les ont pas (`tableauGris`, Word) lisent le
+  **thème actif**, renseigné par `useSettings`, `fetchAgencySettings` et la carte de réglages
+  (`setActiveDocumentTheme`). La pagination « P1|2 » en bas à droite n'est jamais réglable.
+- **Pieds de page Word** : le texte passe par `agencyFooterLine`, donc il suit le texte choisi par le cabinet ;
+  la police suit `STYLES_WORD_ARIAL`.
+- **Documents d'agent** (`packages/archioffice-agents/src/server/artifacts.ts`) : mêmes réglages en DOCX, PDF et
+  Excel (police, accent sur le nom du cabinet et les filets, hauteur du logo, entête de tableau, texte du pied).
+  Le paquet n'importe rien de `src/` : il a sa copie `packages/archioffice-agents/src/server/documentTheme.ts`,
+  et `tests/documentThemeExtension.test.ts` compare les deux sorties (**toute modification de la normalisation se
+  fait dans les deux fichiers**). `AgencyIdentity.theme` est lu par `loadAgencyIdentity` ; une instance dont la
+  migration n'est pas passée relit sans la colonne plutôt que de perdre l'identité. Un DOCX d'agent ne reçoit une
+  police que si le cabinet en a choisi une autre que la sans empattement : le défaut n'en fixait aucune.
+- **PDF Chromium** : seul le **dossier de références** reprend le thème, et seulement la couleur d'accent
+  (`DossierAgency.accent`, validée `#RRGGBB` avant d'entrer dans le CSS) ; sans choix du cabinet l'accent
+  d'origine `#b2242a` reste. Sa police (Source Sans 3 embarquée) et sa mise en page ne changent pas. Les
+  **panneaux d'affichage** gardent leur charte : sans accent, sans pied ni pagination.
+
 ### Charte sobre : documents générés, pas l'interface
 
 La préférence de l'architecte pour le noir, le blanc et les gris, la couleur étant
@@ -114,3 +148,19 @@ reste bleue : ses couleurs passent par les jetons `--tblr-*` (`--tblr-primary`,
 `--tblr-primary-lt`, `--tblr-surface`...), jamais par des `bg-blue-*` / `text-blue-*`
 figés qui ignorent le thème sombre. Les couleurs de statut (vert, ambre, rouge) sont des
 données et restent.
+
+### Métadonnées des fichiers générés
+
+Tout PDF, Word ou Excel produit par ArchiOffice porte dans ses propriétés le cabinet et l'affaire
+(`src/lib/documentProperties.ts`, testé dans `documentProperties.test.ts`) : titre, sujet (« Affaire 24-012 Nom,
+phase DCE (...) »), auteur et société (le cabinet), responsable (l'architecte), mots-clés (affaire, numéro, phase,
+maître d'ouvrage, cabinet, OA) et commentaires (nom, adresse, SIRET, ordre des architectes, TVA). Aucune migration :
+les colonnes `architect_name` et `oa_number` de `settings` existaient.
+
+- **Branchements** : PDF par `drawAgencyFooters` (complète sans écraser ce que le générateur a posé, comme les
+  mots-clés de l'acte d'engagement), Excel par la première `ajouterFeuille` du classeur, Word en enveloppant
+  `Packer.toBlob` dans `wordAvecProprietes` (la bibliothèque `docx` n'écrit ni `Company` ni `Manager` : on réécrit
+  `docProps`). Tout nouvel export Word passe par lui. Facture, proposition, certificat de paiement : appel explicite.
+- **Cabinet et affaire actifs** : `setActiveAgencySettings` (`useSettings`, `fetchAgencySettings`) et
+  `useActiveAffaire` (fiche affaire avec sa phase en cours, page Réunions), retirée au démontage.
+- **Agents** : `fileProperties` (`agencyIdentity.ts`) pour les DOCX, PDF et Excel de `artifacts.ts`.

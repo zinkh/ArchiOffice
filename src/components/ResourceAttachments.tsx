@@ -25,9 +25,9 @@ export interface ResourceAttachment {
 // Doit rester aligné sur ATTACHABLE_RESOURCE_TYPES (server/routes/documents.ts).
 export type AttachableResourceType =
   | 'projects' | 'contacts' | 'proposals' | 'tenders' | 'permits' | 'meetings'
-  | 'receptions' | 'reserves' | 'contrats_moe' | 'ordres_de_service' | 'visas'
+  | 'receptions' | 'reserves' | 'contrats_moe' | 'ordres_de_service' | 'visas' | 'visa_documents'
   | 'notes_honoraires' | 'marches_entreprises' | 'tasks' | 'milestones' | 'agents'
-  | 'agency_library' | 'ftm' | 'devis_travaux_modificatifs' | 'kb_pages';
+  | 'agency_library' | 'ftm' | 'devis_travaux_modificatifs' | 'kb_pages' | 'stagiaires';
 
 /** Doit rester aligné sur LINK_MIME_TYPE (server/routes/documents.ts) : une pièce jointe sans fichier, qui est un lien web. */
 export const LINK_MIME_TYPE = 'text/uri-list';
@@ -64,8 +64,7 @@ async function postForm<T>(url: string, form: FormData): Promise<T> {
 }
 
 /** Dépose des fichiers sur une fiche (même appel que le bouton « Ajouter » de ResourceAttachments). */
-export async function uploadResourceFiles(resourceType: AttachableResourceType, resourceId: string, files: File[], category?: string): Promise<string[]> {
-  const ids: string[] = [];
+export async function uploadResourceFiles(resourceType: AttachableResourceType, resourceId: string, files: File[], category?: string): Promise<void> {
   for (const file of files) {
     const form = new FormData();
     form.append('file', file);
@@ -73,19 +72,15 @@ export async function uploadResourceFiles(resourceType: AttachableResourceType, 
     form.append('resource_id', resourceId);
     form.append('name', file.name);
     if (category) form.append('category', category);
-    const created = await postForm<{ id?: string }>('/api/documents', form);
-    if (created?.id) ids.push(created.id);
+    await postForm('/api/documents', form);
   }
-  return ids;
 }
 
-export function ResourceAttachments({ resourceType, resourceId, category, refreshKey }: {
+export function ResourceAttachments({ resourceType, resourceId, category }: {
   resourceType: AttachableResourceType;
   resourceId: string;
   /** Classement posé automatiquement sur chaque dépôt (ex. "CERFA" pour un permis). */
   category?: string;
-  /** Change quand des pièces ont été déposées ailleurs sur l'écran : la liste se relit. */
-  refreshKey?: number;
 }) {
   const [docs, setDocs] = useState<ResourceAttachment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,7 +105,7 @@ export function ResourceAttachments({ resourceType, resourceId, category, refres
     }
   }
 
-  useEffect(() => { load(); }, [resourceType, resourceId, refreshKey]);
+  useEffect(() => { load(); }, [resourceType, resourceId]);
 
   async function handleUpload(files: FileList | null) {
     if (!files || files.length === 0) return;

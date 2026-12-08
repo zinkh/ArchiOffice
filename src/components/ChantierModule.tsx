@@ -6,6 +6,7 @@ import { Toast } from './ui/Toast';
 import { PillTabs } from './ui/PillTabs';
 import { BottomSheet, SheetOption } from './ui/BottomSheet';
 import { DiffusionDialog, type DiffusionResult } from './chantier/DiffusionDialog';
+import { isDiffusionActive, startDiffusionJob, updateDiffusionJob } from '../lib/diffusionJobs';
 import { applyCrTemplate, buildDiffusionRecipients, crTemplateValues, DEFAULT_CR_SUBJECT_TEMPLATE, type LotIntervenantInput } from '../lib/crDiffusion';
 import { apiFetch, baseFetchJson, SERVER_UNAVAILABLE_CODE } from '../lib/api';
 import { checkAttachment, MAX_ATTACHMENTS } from '../lib/pdfAttachments';
@@ -106,7 +107,6 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
   );
   const { toast, showToast } = useToastWithUndo();
   const [diffusionOpen, setDiffusionOpen] = useState(false);
-  const [diffusionBusy, setDiffusionBusy] = useState(false);
   const [diffusionResult, setDiffusionResult] = useState<DiffusionResult | null>(null);
   const [diffusionError, setDiffusionError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ChantierTab>('comptes-rendus');
@@ -516,15 +516,63 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
     }));
   }, [selectedReport, settings, project.name, project.project_code, project.address]);
 
+  /** Objet et remarque de la dernière diffusion qui n'a pas pu partir : la fenêtre les reprend à sa réouverture. */
+  const [diffusionDraft, setDiffusionDraft] = useState<{ subject: string; note: string } | null>(null);
+
+  /** Marque le compte-rendu « diffusé » à l'écran et dans le cache hors ligne. */
+  const marquerDiffuse = (report: SiteReport) => {
+    setReports(prev => prev.map(r => (r.id === report.id ? { ...r, statut: 'diffuse' } : r)));
+    db.siteReportsCache.put({ ...report, statut: 'diffuse' }).catch(() => {});
+  };
+
+  /**
+   * Suit l'envoi que le serveur poursuit en arrière-plan : relit son avancement toutes les 1,5 s et le
+   * publie dans la carte flottante. Rend le bilan final, ou `null` si le suivi est perdu (serveur redémarré,
+   * réseau coupé trop longtemps) : l'appelant relit alors le statut du compte-rendu.
+   */
+  const suivreEnvoi = async (jobId: string, reportId: string, total: number, ageMaxMs?: number) => {
+    type Avancement = { found: boolean; total: number; done: number; finished: boolean; age_ms?: number; sent: DiffusionResult['sent'] | number; failed: DiffusionResult['failed'] | number; skipped?: DiffusionResult['skipped']; error?: string };
+    updateDiffusionJob(jobId, { phase: 'sending', total, done: 0 });
+    let echecsLecture = 0;
+    const debut = Date.now();
+    while (Date.now() - debut < 15 * 60 * 1000) {
+      await new Promise(r => setTimeout(r, 1500));
+      const p = await apiFetch<Avancement>(`/api/reports/${reportId}/diffuse/progress`).catch(() => null);
+      if (!p) { if (++echecsLecture >= 20) return null; continue; }
+      echecsLecture = 0;
+      // Avec `ageMaxMs` (reprise après une coupure), un envoi plus ancien que notre tentative n'est pas le nôtre.
+      if (!p.found || (ageMaxMs !== undefined && (p.age_ms ?? 0) > ageMaxMs)) return null;
+      if (!p.finished) {
+        updateDiffusionJob(jobId, { phase: 'sending', total: p.total, done: p.done, failed: typeof p.failed === 'number' ? p.failed : 0 });
+        continue;
+      }
+      return { sent: Array.isArray(p.sent) ? p.sent : [], failed: Array.isArray(p.failed) ? p.failed : [], skipped: p.skipped || [], error: p.error };
+    }
+    return null;
+  };
+
   const sendDiffusion = async (contactIds: string[], custom: { subject: string; note: string } = { subject: '', note: '' }) => {
     if (!selectedReport || contactIds.length === 0) return;
     if (!settings) { setDiffusionError('Réglages du cabinet non chargés, réessayez dans un instant.'); return; }
-    setDiffusionBusy(true);
+    const report = selectedReport;
+    if (isDiffusionActive(report.id)) { setDiffusionError('Un envoi de ce compte-rendu est déjà en cours.'); return; }
+
+    // La fenêtre se ferme tout de suite : la préparation du PDF, son envoi et celui des messages se poursuivent
+    // pendant que la personne continue de travailler, sous l'œil de la carte d'avancement (DiffusionProgressCard).
+    const jobId = startDiffusionJob({ reportId: report.id, reportNumber: report.report_number });
+    setDiffusionOpen(false);
     setDiffusionError(null);
+    setDiffusionResult(null);
+    const echec = (message: string) => {
+      updateDiffusionJob(jobId, { phase: 'error', message });
+      setDiffusionDraft(custom);
+    };
+
+    const envoyeA = Date.now();
     try {
       const { exportSiteReportToPDF } = await import('../lib/siteReportExport');
       const { blob, filename } = await exportSiteReportToPDF(
-        selectedReport,
+        report,
         reportNotes,
         observationsByLot,
         { id: project.id, name: project.name, project_code: project.project_code, address: project.address, client: project.client },
@@ -532,15 +580,17 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
         project.stakeholders_list || [],
         contacts,
         settings,
-        { decoupageLabel: etiquetteDecoupage(selectedReport, decoupage), decoupage: decoupageEffectif, download: false, attachments: pdfAttachments, allReports: reports, previousOpenByLot: includePrevious ? previousOpenByLot : undefined, croquis: await loadCroquisForExport() },
+        { decoupageLabel: etiquetteDecoupage(report, decoupage), decoupage: decoupageEffectif, download: false, attachments: pdfAttachments, allReports: reports, previousOpenByLot: includePrevious ? previousOpenByLot : undefined, croquis: await loadCroquisForExport() },
       );
       if (blob.size > MAX_DIFFUSION_PDF_BYTES) {
-        setDiffusionError(`Le PDF fait ${(blob.size / 1024 / 1024).toFixed(1)} Mo, la limite d'envoi est de 20 Mo : retirez un document joint ou décochez les photos des rubriques.`);
+        echec(`Le PDF fait ${(blob.size / 1024 / 1024).toFixed(1)} Mo, la limite d'envoi est de 20 Mo : retirez un document joint ou décochez les photos des rubriques.`);
         return;
       }
+      updateDiffusionJob(jobId, { phase: 'upload' });
       const body = new FormData();
       body.append('file', blob, filename);
       body.append('contact_ids', JSON.stringify(contactIds));
+      body.append('background', '1');
       if (includePrevious) body.append('include_previous', '1');
       if (custom.subject) body.append('subject', custom.subject);
       if (custom.note) body.append('note', custom.note);
@@ -550,64 +600,60 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
       const token = await getAccessToken();
       if (token) headers.set('Authorization', `Bearer ${token}`);
       applyTenantHeader(headers);
-      const res = await baseFetchJson<DiffusionResult & { statut?: string; pending?: boolean }>(`/api/reports/${selectedReport.id}/diffuse`, { method: 'POST', body, headers });
-      if (res.pending) {
-        // Le serveur poursuit les envois en arrière-plan (réponse 202).
-        const serveur = await attendreDiffusion(selectedReport.id);
-        if (serveur) {
-          setReports(prev => prev.map(r => (r.id === serveur.id ? { ...r, statut: 'diffuse' } : r)));
-          db.siteReportsCache.put({ ...selectedReport, statut: 'diffuse' }).catch(() => {});
-          setDiffusionOpen(false);
-          showToast('Compte-rendu diffusé.', 'success', { duration: 6000 });
+
+      let total = 0;
+      let bilan: Awaited<ReturnType<typeof suivreEnvoi>> = null;
+      try {
+        const res = await baseFetchJson<DiffusionResult & { pending?: boolean; total?: number }>(`/api/reports/${report.id}/diffuse`, { method: 'POST', body, headers });
+        if (!res.pending) {
+          // Serveur sans mode arrière-plan : réponse complète, bilan immédiat.
+          bilan = { sent: res.sent || [], failed: res.failed || [], skipped: res.skipped || [], error: undefined };
+        } else {
+          total = res.total ?? 0;
+          setDiffusionDraft(null);
+          bilan = await suivreEnvoi(jobId, report.id, total);
+        }
+      } catch (err) {
+        if ((err as { code?: string }).code !== SERVER_UNAVAILABLE_CODE) throw err;
+        // La passerelle a coupé : le serveur a peut-être déjà accepté l'envoi. S'il en annonce un, on le suit ;
+        // sinon rien n'est parti et on peut réessayer sans risque de doublon.
+        bilan = await suivreEnvoi(jobId, report.id, total, Date.now() - envoyeA + 5000);
+        if (!bilan) {
+          echec('Le serveur n’a pas répondu et aucun envoi n’a démarré. Vous pouvez réessayer.');
           return;
         }
-        setDiffusionError('L’envoi prend plus de temps que prévu et se poursuit sur le serveur. Ne cliquez pas de nouveau sur Envoyer : vérifiez le dossier des éléments envoyés, puis l’état du compte-rendu dans quelques minutes.');
+      }
+
+      if (!bilan) {
+        // Suivi perdu : l'envoi a pu se terminer sans nous. Le statut du compte-rendu dit ce qu'il en est.
+        const attendu = await attendreDiffusion(report.id, 3);
+        if (attendu) {
+          marquerDiffuse(report);
+          updateDiffusionJob(jobId, { phase: 'done', message: 'Compte-rendu diffusé.' });
+        } else {
+          updateDiffusionJob(jobId, { phase: 'error', message: 'Le suivi de l’envoi a été interrompu. Vérifiez le dossier des éléments envoyés avant de renvoyer, pour éviter les doublons.' });
+        }
         return;
       }
-      setDiffusionResult(res);
-      const diffused = { ...selectedReport, statut: 'diffuse' as SiteReport['statut'] };
-      setReports(prev => prev.map(r => (r.id === diffused.id ? { ...r, statut: diffused.statut } : r)));
-      db.siteReportsCache.put(diffused).catch(() => {});
-      showToast(
-        res.failed.length > 0
-          ? `Diffusé à ${res.sent.length} destinataire${res.sent.length > 1 ? 's' : ''}, ${res.failed.length} échec${res.failed.length > 1 ? 's' : ''}.`
-          : `Compte-rendu diffusé à ${res.sent.length} destinataire${res.sent.length > 1 ? 's' : ''}.`,
-        res.failed.length > 0 ? 'error' : 'success',
-        { duration: 6000 },
-      );
+
+      if (bilan.sent.length === 0) {
+        echec(`Aucun message n'a pu être envoyé : ${bilan.failed[0]?.error || bilan.error || 'envoi impossible'}`);
+        return;
+      }
+      marquerDiffuse(report);
+      const n = bilan.sent.length;
+      if (bilan.failed.length > 0) {
+        setDiffusionResult({ sent: bilan.sent, failed: bilan.failed, skipped: bilan.skipped });
+        updateDiffusionJob(jobId, {
+          phase: 'partial', done: n + bilan.failed.length, failed: bilan.failed.length,
+          message: `Diffusé à ${n} destinataire${n > 1 ? 's' : ''}, ${bilan.failed.length} échec${bilan.failed.length > 1 ? 's' : ''} (${bilan.failed.map(f => f.name).join(', ')}). « Rediffuser » permet de réessayer.`,
+        });
+      } else {
+        updateDiffusionJob(jobId, { phase: 'done', done: n, total: n, message: `Compte-rendu diffusé à ${n} destinataire${n > 1 ? 's' : ''}.` });
+      }
     } catch (err) {
       console.error('Diffusion du compte-rendu :', err);
-      if ((err as { code?: string }).code === SERVER_UNAVAILABLE_CODE) {
-        // La passerelle a coupé (504) : les messages ont pu partir malgré tout. On relit le compte-rendu
-        // pour le savoir, plutôt que de laisser croire à un échec et inviter à envoyer en double.
-        const dejaDiffuse = selectedReport.statut === 'diffuse';
-        const relu = await apiFetch<SiteReport[]>(`/api/projects/${project.id}/reports`).catch(() => null);
-        const serveur = Array.isArray(relu) ? relu.find(r => r.id === selectedReport.id) : undefined;
-        if (serveur?.statut === 'diffuse' && !dejaDiffuse) {
-          setReports(prev => prev.map(r => (r.id === serveur.id ? { ...r, statut: 'diffuse' } : r)));
-          db.siteReportsCache.put({ ...selectedReport, statut: 'diffuse' }).catch(() => {});
-          setDiffusionOpen(false);
-          showToast('Le serveur a répondu trop lentement, mais le compte-rendu a bien été diffusé.', 'success', { duration: 8000 });
-        } else if (dejaDiffuse) {
-          setDiffusionError('Le serveur n’a pas répondu à temps. Les messages sont peut-être partis : vérifiez le dossier des éléments envoyés avant de renvoyer, pour éviter les doublons.');
-        } else {
-          // Une coupure de la passerelle n'arrête pas le serveur : l'envoi peut se terminer après elle (PDF lourd,
-          // téléversement lent). On attend avant de conclure, au lieu d'inviter tout de suite à renvoyer.
-          const attendu = await attendreDiffusion(selectedReport.id);
-          if (attendu) {
-            setReports(prev => prev.map(r => (r.id === attendu.id ? { ...r, statut: 'diffuse' } : r)));
-            db.siteReportsCache.put({ ...selectedReport, statut: 'diffuse' }).catch(() => {});
-            setDiffusionOpen(false);
-            showToast('Le serveur a répondu trop lentement, mais le compte-rendu a bien été diffusé.', 'success', { duration: 8000 });
-          } else {
-            setDiffusionError('Le serveur n’a pas répondu à temps et le compte-rendu n’est pas encore passé en « diffusé ». L’envoi a pu se poursuivre : vérifiez le dossier des éléments envoyés avant de cliquer de nouveau sur Envoyer, pour éviter les doublons.');
-          }
-        }
-      } else {
-        setDiffusionError((err as Error).message || 'La diffusion a échoué.');
-      }
-    } finally {
-      setDiffusionBusy(false);
+      echec((err as Error).message || 'La diffusion a échoué.');
     }
   };
 
@@ -1874,7 +1920,8 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
         reportNumber={selectedReport?.report_number ?? ''}
         alreadyDiffused={selectedReport?.statut === 'diffuse'}
         recipients={diffusionRecipients}
-        busy={diffusionBusy}
+        busy={false}
+        draft={diffusionDraft}
         result={diffusionResult}
         error={diffusionError}
         includePrevious={includePrevious}

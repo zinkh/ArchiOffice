@@ -117,6 +117,7 @@ There is **no ESLint, no Prettier, no commit hooks**. Keep code consistent with 
 | `AGENT_MAIL_INBOX_ALIAS_DOMAIN` | Optional | Fallback domain for the `agents+<slug>@…` alias, used only by a tenant that has not set its own (`settings.mail_inbox_domain`, `/settings` > Agents IA) |
 | `AGENT_MAIL_INBOX_FOLDER` / `AGENT_MAIL_INBOX_POLL_MINUTES` | Optional | IMAP folder polled (default `INBOX`) and poll cadence in minutes (default 3) |
 | `DOE_REMINDERS_INTERVAL_HOURS` | Optional | Cadence du cycle des relances automatiques de l'atelier DOE (défaut 6 h) |
+| `SYNC_LOG_RETENTION_DAYS` / `SYNC_LOG_RETENTION_INTERVAL_HOURS` | Optional | Rétention de `sync_log` (`server/syncLogRetention.ts`) : durée de conservation (défaut 30 jours) et cadence de la purge (défaut 24 h). Cloud et Postgres local d'Electron. Voir `.claude/rules/plateforme-pwa-electron.md` |
 | `DESKTOP_MAX_UPLOAD_MB` / `DESKTOP_UPLOAD_DIR` | Optional | Synchronisation desktop : taille maximale d'un fichier déposé par morceaux (défaut 200 Mo, le fichier est relu en mémoire à la fin) et dossier temporaire des morceaux (défaut : dossier temporaire du système) |
 | `VITE_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Optional | Cloudflare Turnstile sur connexion, inscription et mot de passe oublié. Clé de site (frontend, injectée au build) et clé secrète (backend, `server/turnstile.ts`). Sans elles, aucun captcha. La même clé secrète se saisit aussi dans Supabase (Authentication > Attack Protection) pour la connexion par mot de passe. Le client Electron (lien au cloud, reconnexion, bascule : `server/cloudLinkRoutes.ts`, `server/localCloudUpgrade.ts`) relaie le jeton du widget à Supabase : son build doit donc embarquer `VITE_TURNSTILE_SITE_KEY`, et le widget doit autoriser le nom d'hôte `127.0.0.1` |
 | `PORT` | Optional | Server port (default 8080 in Docker) |
@@ -210,6 +211,7 @@ Le détail des conventions de chaque domaine a été déplacé hors de ce fichie
 | Facturation, honoraires et connecteurs comptables | `.claude/rules/facturation.md` | automatique, selon les fichiers lus |
 | Chantier : AOR, DOE, OPR, réserves, plans | `.claude/rules/chantier-aor.md` | automatique, selon les fichiers lus |
 | Chantier : DET, RDT, comptes-rendus, planning, observations | `.claude/rules/chantier-det-rdt.md` | automatique, selon les fichiers lus |
+| Chantier : suivi VISA des documents d'exécution | `.claude/rules/chantier-visa.md` | automatique, selon les fichiers lus |
 | ACT, consultation, offres, marchés, qualifications | `.claude/rules/act-marches.md` | automatique, selon les fichiers lus |
 | Onglet PRO : CCTP, DPGF, bibliothèque d'ouvrages, lots, modèles | `.claude/rules/pro-cctp-dpgf.md` | automatique, selon les fichiers lus |
 | Propositions, appels d'offres, faisabilité | `.claude/rules/propositions-ao.md` | automatique, selon les fichiers lus |

@@ -17,6 +17,7 @@ import { GlobalSearch } from './components/GlobalSearch';
 import { BrandLogo } from './components/ArchiOfficeLogo';
 import { PendingWritesIndicator } from './components/PendingWritesIndicator';
 import { OfflineQueueToast } from './components/OfflineQueueToast';
+import { DiffusionProgressCard } from './components/chantier/DiffusionProgressCard';
 import { UpdateBanner } from './components/UpdateBanner';
 import { LocalPhotoCopyBanner } from './components/LocalPhotoCopyBanner';
 import { TenantSuspendedGate } from './components/TenantSuspendedGate';
@@ -41,6 +42,7 @@ import { useSettings } from './hooks/useSettings';
 // instead of every page (ProjectDetail alone is ~270KB) landing in one
 // upfront bundle.
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const AgentMissions = lazy(() => import('./pages/AgentMissions'));
 const DepotOffres = lazy(() => import('./pages/DepotOffres'));
 const DepotDoe = lazy(() => import('./pages/DepotDoe'));
 const ChantierPublic = lazy(() => import('./pages/ChantierPublic'));
@@ -98,6 +100,7 @@ import ProjectTabsBar from './components/ProjectTabsBar';
 import { projectIdFromPath, useOpenProjectTabs } from './lib/openProjectTabs';
 import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentChatPage } from '@zinkh/archioffice-agents/client';
 import ActiveRecordingBanner from './components/ActiveRecordingBanner';
+import AgentPendingToasts from './components/agents/AgentPendingToasts';
 
 function SyncStatus() {
   const { t } = useTranslation();
@@ -324,6 +327,7 @@ function Header() {
           <div className="flex mr-2">
             <PendingWritesIndicator />
             <OfflineQueueToast />
+            <DiffusionProgressCard />
           </div>
 
           {/* Search: state is scoped to the selected practice and user. */}
@@ -685,6 +689,9 @@ function ProtectedLayout() {
 
       {/* Progression des messages envoyés en arrière-plan (fenêtre de message refermée). */}
       <BackgroundSendTray />
+
+      {/* Propositions des agents à valider : toasts qui jaillissent du badge « Agents ». */}
+      <AgentPendingToasts />
     </div>
     </AgentChatProvider>
   );
@@ -772,6 +779,7 @@ export default function App() {
               <Route path="/agents/:id/edit" element={<AgentConfig />} />
               <Route path="/agents/alertes" element={<AgentAlerts />} />
               <Route path="/agents/apprentissage" element={<AgentLearning />} />
+              <Route path="/agents/missions" element={<AgentMissions />} />
               <Route path="/admin" element={<RequireSuperAdmin><AdminDashboard /></RequireSuperAdmin>} />
               <Route path="/admin/tenants/:id" element={<RequireSuperAdmin><AdminTenantDetail /></RequireSuperAdmin>} />
               <Route path="/admin/support" element={<RequireSuperAdmin><AdminSupport /></RequireSuperAdmin>} />

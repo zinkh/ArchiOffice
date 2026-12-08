@@ -52,6 +52,10 @@ export interface DoeEntrepriseVue {
   email: string | null;
   lots: Array<{ id: string; lot_number: string; lot_title: string }>;
   request: DoeDemandeVue | null;
+  /** Pièces exigées de cette entreprise (réglages de l'opération moins les dérogations). */
+  requises: DoePieceKey[];
+  /** Pièces déclarées non requises pour cette entreprise. */
+  dispenses: Array<{ piece: DoePieceKey; motif: string | null }>;
   statut: DoeStatut;
   couverture: Couverture;
   avis_suggere: DoeAvisVisa;
@@ -167,6 +171,10 @@ export function useDoeAtelier(projectId: string) {
 
     modifierDocument: (id: string, maj: { doe_piece?: DoePieceKey | null; validation_status?: DoeAvisDocument; validation_comments?: string | null; entreprise_key?: string }) =>
       geste(() => apiFetch(`/api/doe/documents/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(maj) })),
+
+    /** Déclare une pièce non requise pour une entreprise (`dispense: true`), ou rétablit l'exigence. */
+    dispenserPiece: (key: string, piece: DoePieceKey, dispense: boolean, motif?: string) =>
+      geste(() => apiFetch(`${base}/dispenses`, { method: 'PUT', body: JSON.stringify({ entreprise_key: key, piece, dispense, motif }) })),
 
     supprimerDocument: (id: string) => geste(() => apiFetch(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE' })),
 

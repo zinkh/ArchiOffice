@@ -58,8 +58,8 @@ describe('team schemas', () => {
     expect(createTeamMemberSchema.safeParse({ email: 'alice@example.test' }).success).toBe(false);
   });
 
-  it('updateTeamMemberRoleSchema only accepts the four real system_role values', () => {
-    for (const role of ['admin', 'manager', 'pm', 'user']) {
+  it('updateTeamMemberRoleSchema only accepts the real system_role values', () => {
+    for (const role of ['admin', 'manager', 'administratif', 'pm', 'user']) {
       expect(updateTeamMemberRoleSchema.safeParse({ role }).success).toBe(true);
     }
     expect(updateTeamMemberRoleSchema.safeParse({ role: 'superadmin' }).success).toBe(false);

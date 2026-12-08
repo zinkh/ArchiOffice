@@ -5,11 +5,13 @@
 //
 // SheetJS (xlsx) ne sait ni styler une cellule ni placer une image : ces
 // exports passent donc par ExcelJS, chargé à la demande comme jsPDF.
+import { appliquerProprietesClasseur, proprietesDocument } from './documentProperties';
 import { saveAs } from 'file-saver';
 import type { Sortie } from './exportSortie';
 import type { Workbook, Worksheet, Alignment, Fill } from 'exceljs';
 import type { AgencySettings } from './proposalExport';
 import { agencyFooterLine, enteteDe, loadLogoDataUrl, type LetterheadOptions } from './pdfLetterhead';
+import { hexVersArgb, policeExcel, themeDe } from './documentTheme';
 
 export type Logo = LetterheadOptions['logo'];
 
@@ -124,8 +126,24 @@ function colDepuisPx(largeurs: number[], px: number): number {
   return largeurs.length - 1;
 }
 
+/** Classeurs dont les propriétés (auteur, société, affaire...) sont déjà posées, par la première feuille. */
+const classeursRenseignes = new WeakSet<Workbook>();
+
 export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
   const { settings, colonnes } = opts;
+  if (!classeursRenseignes.has(wb)) {
+    classeursRenseignes.add(wb);
+    appliquerProprietesClasseur(wb, proprietesDocument({ titre: opts.title, settings }));
+  }
+  // Apparence choisie par le cabinet (documentTheme.ts) ; le thème par défaut redonne la charte grise d'origine.
+  const theme = themeDe(settings);
+  const police = policeExcel(theme);
+  const accent = theme.couleurAccent ? hexVersArgb(theme.couleurAccent) : null;
+  const filets = theme.styleTableau === 'filets';
+  const fondEntete = filets ? 'FFFFFFFF' : theme.styleTableau === 'accent' && accent ? accent : GRIS_ENTETE;
+  const texteEntete = filets ? GRIS_TEXTE : 'FFFFFFFF';
+  // Le logo grandit avec le réglage du cabinet (52 px = 14 mm), borné pour ne pas déborder sur le tableau.
+  const logoHauteurPx = Math.min(74, Math.round(LOGO_HAUTEUR_PX * theme.logoHauteurMm / 14));
   // En-tête principal : le cabinet, ou le cotraitant mandataire du groupement
   // (le cabinet passe alors dans le bandeau). Le pied reste celui du cabinet.
   const { settings: cab, logo, partners: partenaires } = enteteDe(settings, opts);
@@ -134,7 +152,7 @@ export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
   // Les cellules n'ont pas de largeur variable : le logo doit tenir à gauche du
   // texte, et le titre (aligné à droite) ne doit pas passer sur le nom du cabinet.
   const largeurs = colonnes.map(c => c.width);
-  const largeurLogo = logo ? Math.round((logo.width / logo.height) * LOGO_HAUTEUR_PX) : 0;
+  const largeurLogo = logo ? Math.round((logo.width / logo.height) * logoHauteurPx) : 0;
   let colTexte = 1; // 1-based : première colonne qui porte le texte du cabinet
   if (logo) {
     let x = 0;
@@ -164,7 +182,7 @@ export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
   if (logo) {
     try {
       const id = wb.addImage({ base64: logo.dataUrl, extension: 'png' });
-      ws.addImage(id, { tl: { col: 0, row: 0 }, ext: { width: largeurLogo, height: LOGO_HAUTEUR_PX } });
+      ws.addImage(id, { tl: { col: 0, row: 0 }, ext: { width: largeurLogo, height: logoHauteurPx } });
     } catch { /* un logo illisible ne doit pas empêcher l'export */ }
   }
   const colTitre = nbCol;
@@ -173,13 +191,13 @@ export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
     if (!valeur) return;
     const cell = ws.getCell(r, c);
     cell.value = valeur;
-    cell.font = { name: 'Calibri', size: taille, bold: gras, color: { argb: couleur } };
+    cell.font = { name: police, size: taille, bold: gras, color: { argb: couleur } };
     cell.alignment = { horizontal: align, vertical: 'middle' };
   };
 
   const contact = [cab.phone ? `Tél : ${cab.phone}` : '', cab.email].filter(Boolean).join('  ·  ');
   const droite = [opts.reference, new Date().toLocaleDateString('fr-FR')].filter(Boolean).join('  ·  ');
-  cellule(1, colTexte, cab.agencyName || '', 11, true, GRIS_TEXTE);
+  cellule(1, colTexte, cab.agencyName || '', 11, true, accent ?? GRIS_TEXTE);
   cellule(2, colTexte, cab.address || '', 8, false, GRIS_DOUX);
   cellule(3, colTexte, contact, 8, false, GRIS_DOUX);
   if (!texteSurTitre) {
@@ -195,7 +213,7 @@ export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
   ws.getRow(3).height = 16;
   ws.getRow(4).height = 8;
   for (let c = 1; c <= nbCol; c++) {
-    ws.getCell(4, c).border = { bottom: { style: 'thin', color: { argb: GRIS_FILET } } };
+    ws.getCell(4, c).border = { bottom: { style: 'thin', color: { argb: accent ?? GRIS_FILET } } };
   }
   ws.getRow(LIGNES_ENTETE).height = texteSurTitre ? 20 : 8;
   // Lignes d'information : fusionnées sur la largeur du tableau, en gris doux.
@@ -231,8 +249,9 @@ export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
   colonnes.forEach((col, i) => {
     const cell = entete.getCell(i + 1);
     cell.value = col.header;
-    cell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = fond(GRIS_ENTETE);
+    cell.font = { name: police, size: 9, bold: true, color: { argb: texteEntete } };
+    cell.fill = fond(fondEntete);
+    if (filets) cell.border = { bottom: { style: 'medium', color: { argb: accent ?? GRIS_TEXTE } } };
     cell.alignment = { horizontal: col.align ?? 'left', vertical: 'middle', wrapText: true };
   });
   entete.height = 20;
@@ -256,12 +275,12 @@ export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
   // portent une ligne : l'agence à gauche, le document à droite.
   const nomAgence = echapperPied(cab.agencyName || '');
   const nomDocument = echapperPied([opts.title, opts.subtitle].filter(Boolean).join(' | ').slice(0, 90));
-  const piedComplet = `&L&"Calibri,Regular"&7 ${pied}&R&"Calibri,Bold"&8 P&P|&N`;
+  const piedComplet = `&L&"${police},Regular"&7 ${pied}&R&"${police},Bold"&8 P&P|&N`;
   ws.headerFooter = {
     differentFirst: true,
     firstHeader: '',
     firstFooter: piedComplet,
-    oddHeader: `&L&"Calibri,Bold"&8 ${nomAgence}&R&"Calibri,Regular"&8 ${nomDocument}`,
+    oddHeader: `&L&"${police},Bold"&8 ${nomAgence}&R&"${police},Regular"&8 ${nomDocument}`,
     oddFooter: piedComplet,
   };
 
@@ -275,7 +294,7 @@ export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
       cell.value = v === undefined || v === null || v === '' ? null
         : typeof v === 'object' ? { formula: v.f } : v;
       cell.font = {
-        name: 'Calibri', size: 9,
+        name: police, size: 9,
         bold: !!style.gras, italic: !!style.italique,
         color: { argb: entetePlein ? 'FFFFFFFF' : GRIS_TEXTE },
       };
@@ -308,8 +327,9 @@ export function ajouterFeuille(wb: Workbook, opts: FeuilleOptions): Feuille {
       rang = 0;
     },
     total(valeurs) {
-      const row = ecrire(valeurs, { gras: true }, true);
-      peindre(row, GRIS_ENTETE);
+      // Style « filets » : total en gras sur fond gris clair, texte sombre (pas de bloc foncé).
+      const row = ecrire(valeurs, { gras: true }, !filets);
+      peindre(row, filets ? GRIS_GROUPE : fondEntete);
     },
     vide() { ws.addRow([]); },
   };

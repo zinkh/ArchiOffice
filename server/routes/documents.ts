@@ -19,6 +19,7 @@ import { handleDocumentUpload } from '../documentUpload';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { isOwnStorageRef } from '../externalStorage/externalRef';
 import { isProjectArchived } from './projectArchive';
+import { peutGererStagiaires, RESOURCE_TYPE_STAGIAIRES } from '../../src/lib/stagiairesAccess';
 import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
 import { resolveFolderForDocument } from './documentFolders';
@@ -47,9 +48,10 @@ import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from
 // colonne tenant_id qu'il compare par ailleurs.
 export const ATTACHABLE_RESOURCE_TYPES: string[] = [
   'projects', 'contacts', 'proposals', 'tenders', 'permits', 'meetings',
-  'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas',
+  'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas', 'visa_documents',
   'notes_honoraires', 'marches_entreprises', 'tasks', 'milestones', 'agents',
   'agency_library', 'custom_references', 'ftm', 'devis_travaux_modificatifs', 'kb_pages',
+  'stagiaires',
 ];
 
 /** Type MIME porté par les pièces jointes qui sont des liens web (aucun fichier derrière). */
@@ -80,9 +82,30 @@ export interface RouteDeps {
   /** Facultatif : sans lui (tests anciens), un classement ne déplace pas le fichier. */
   relocateBusinessFile?: RelocateBusinessFile;
   requireRole: (...roles: string[]) => (req: any, res: any, next: any) => Promise<void>;
+  /** Rôle système de l'appelant : réserve les pièces des stagiaires (données personnelles) aux rôles autorisés. Sans lui, elles sont refusées. */
+  getSystemRole?: (tenantId: string, userId: string) => Promise<string | null>;
 }
 
-export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole }: RouteDeps) {
+export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole, getSystemRole }: RouteDeps) {
+  /** Pièces des fiches de stagiaires : conventions, attestations... visibles des seuls rôles qui gèrent les stagiaires. */
+  async function peutVoirStagiaires(tenantId: string, userId: string): Promise<boolean> {
+    if (!getSystemRole) return false;
+    return peutGererStagiaires(await getSystemRole(tenantId, userId));
+  }
+
+  // Toute route d'un document précis : une pièce de stagiaire n'existe pas (404) pour les autres rôles.
+  app.use('/api/documents/:id', async (req: any, res: any, next: any) => {
+    try {
+      if (!req.user) return next();
+      const tenantId = await getTenantId(req.user.id);
+      const { data: doc } = await supabaseAdmin.from('documents').select('resource_type').eq('id', req.params.id).eq('tenant_id', tenantId).maybeSingle();
+      if (doc?.resource_type === RESOURCE_TYPE_STAGIAIRES && !(await peutVoirStagiaires(tenantId, req.user.id))) {
+        return res.status(404).json({ error: 'Document introuvable.' });
+      }
+      next();
+    } catch (e: any) { console.error(e); res.status(500).json({ error: 'Failed to verify document access' }); }
+  });
+
   // Dossier d'un document selon son rattachement (affaire, phase, ressource) :
   // règle partagée avec la migration des fichiers existants, voir
   // server/externalStorage/documentFolders.ts.
@@ -105,7 +128,8 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       if (project_id) query.eq('project_id', project_id as string);
       const { data, error } = await query;
       if (error) throw error;
-      res.json(data);
+      const visible = (await peutVoirStagiaires(tenantId, req.user.id)) ? data : (data || []).filter((d: any) => d.resource_type !== RESOURCE_TYPE_STAGIAIRES);
+      res.json(visible);
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to fetch documents" }); }
   });
 
@@ -148,6 +172,9 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
         return res.status(400).json({ error: `resource_type "${resourceTypeRaw}" non pris en charge.` });
       }
       const resourceType = resourceTypeRaw || 'projects';
+      if (resourceType === RESOURCE_TYPE_STAGIAIRES && !(await peutVoirStagiaires(tenantId, req.user.id))) {
+        return res.status(403).json({ error: 'Réservé aux administrateurs, managers et au profil administratif.' });
+      }
       const resourceIdVal = req.body.resource_id || (resourceType === 'projects' ? projectIdVal : null);
       if (resourceType === 'agency_library') {
         // Pas de table à interroger : c'est le cabinet lui-même la
@@ -185,12 +212,12 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       await supabaseAdmin.from('document_versions').insert({ id: crypto.randomUUID(), tenant_id: tenantId, document_id: id, version: 1, file_url, storage_backend: stored.storageBackend, uploaded_by, uploaded_at, description, size_bytes: stored.sizeBytes });
       // Partage automatique (si le cabinet l'a demandé pour ce type de document) : en
       // arrière-plan et sans jamais retarder ni faire échouer le dépôt.
-      void enqueueAutoContribution(supabaseAdmin, tenantId, {
+      if (resourceType !== RESOURCE_TYPE_STAGIAIRES) void enqueueAutoContribution(supabaseAdmin, tenantId, {
         id, name, file_url, size_bytes: stored.sizeBytes, mime_type: file.mimetype, doc_type: doc_type || null,
       });
       // Explicit per-upload opt-in. Analyse actual uploaded bytes, not a
       // guessed summary from the file name. A failure must not undo storage.
-      if (String(req.body.analyze_with_agents || '') === 'true' &&
+      if (resourceType !== RESOURCE_TYPE_STAGIAIRES && String(req.body.analyze_with_agents || '') === 'true' &&
           await isAgentMissionEnabled(supabaseAdmin, tenantId)) {
         try {
           const agentId = String(req.body.mission_agent_id || '');
@@ -232,6 +259,9 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       if (!ATTACHABLE_RESOURCE_TYPES.includes(resourceType) || resourceType === 'projects') {
         return res.status(400).json({ error: `resource_type "${resourceType}" non pris en charge pour un lien.` });
       }
+      if (resourceType === RESOURCE_TYPE_STAGIAIRES && !(await peutVoirStagiaires(tenantId, req.user.id))) {
+        return res.status(403).json({ error: 'Réservé aux administrateurs, managers et au profil administratif.' });
+      }
       const url = normalizeWebLink(req.body?.url);
       if (!url) return res.status(400).json({ error: "Adresse invalide : saisissez un lien commençant par http:// ou https://." });
       if (resourceType === 'agency_library') {
@@ -263,7 +293,16 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
   // base 'user' role) could previously delete any document (security audit
   // finding); there's no per-document ownership/project-membership model
   // yet to check against, so this is the narrowest fix available today.
-  app.delete("/api/documents/:id", requireRole('admin', 'manager', 'pm'), async (req: any, res: any) => {
+  const requireDeleteRole = async (req: any, res: any, next: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data: doc } = await supabaseAdmin.from('documents').select('resource_type').eq('id', req.params.id).eq('tenant_id', tenantId).maybeSingle();
+      // Une pièce de stagiaire se supprime par les rôles qui gèrent les stagiaires, les autres documents par ceux d'avant.
+      const roles = doc?.resource_type === RESOURCE_TYPE_STAGIAIRES ? ['admin', 'manager', 'administratif'] : ['admin', 'manager', 'pm'];
+      return requireRole(...roles)(req, res, next);
+    } catch (e: any) { console.error(e); res.status(500).json({ error: 'Failed to verify role' }); }
+  };
+  app.delete("/api/documents/:id", requireDeleteRole, async (req: any, res: any) => {
     try {
       const tenantId = req.tenantId as string;
       const { id } = req.params;

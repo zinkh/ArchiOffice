@@ -71,7 +71,9 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
   const [occupe, setOccupe] = useState<string | null>(null);
   const [analyses, setAnalyses] = useState<Map<string, ResultatAnalyseDoc>>(new Map());
 
-  const requises = api.etat?.requises ?? piecesRequises();
+  // Pièces exigées de CETTE entreprise : l'exigence de l'opération moins les dérogations.
+  const requises = entreprise.requises ?? api.etat?.requises ?? piecesRequises();
+  const dispensees = new Map((entreprise.dispenses ?? []).map(d => [d.piece, d.motif]));
   const c = entreprise.couverture;
   const demande = entreprise.request;
 
@@ -126,10 +128,21 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
   };
 
   const pieces: DoePieceKey[] = [
-    ...DOE_PIECES.map(p => p.key).filter(k => requises.includes(k) || entreprise.documents.some(d => d.doe_piece === k)),
+    ...DOE_PIECES.map(p => p.key).filter(k => requises.includes(k) || dispensees.has(k) || entreprise.documents.some(d => d.doe_piece === k)),
   ];
   const etatPiece = (k: DoePieceKey) =>
-    c.manquantes.includes(k) ? 'missing' : c.validees.includes(k) ? 'ok' : c.enAttente.includes(k) ? 'wait' : entreprise.documents.some(d => d.doe_piece === k) ? 'wait' : 'optional';
+    dispensees.has(k) && !entreprise.documents.some(d => d.doe_piece === k) ? 'waived' : c.manquantes.includes(k) ? 'missing' : c.validees.includes(k) ? 'ok' : c.enAttente.includes(k) ? 'wait' : entreprise.documents.some(d => d.doe_piece === k) ? 'wait' : 'optional';
+
+  /** Dérogation à la règle des pièces attendues : non requise pour cette entreprise, ou exigence rétablie. */
+  const basculerDispense = async (k: DoePieceKey) => {
+    if (dispensees.has(k)) {
+      void agir(`disp-${k}`, () => api.dispenserPiece(entreprise.key, k, false), t('doe_piece_required_restored'));
+      return;
+    }
+    const motif = window.prompt(t('doe_piece_waive_prompt', { piece: labelPiece(k) }), '');
+    if (motif === null) return;
+    void agir(`disp-${k}`, () => api.dispenserPiece(entreprise.key, k, true, motif), t('doe_piece_waived'));
+  };
 
   const peutRelancer = !!(entreprise.email || demande?.email);
 
@@ -183,12 +196,19 @@ export function DoeEntrepriseModal({ entreprise, api, onClose, onVisa, notify }:
             const n = entreprise.documents.filter(d => d.doe_piece === k).length;
             return (
               <li key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-                <span className="flex-1 basis-56 min-w-0 font-medium">{labelPiece(k)}{!requises.includes(k) && <span className="text-xs font-normal text-[var(--tblr-muted)]"> ({t('doe_optional')})</span>}</span>
+                <span className="flex-1 basis-56 min-w-0 font-medium">{labelPiece(k)}{!requises.includes(k) && <span className="text-xs font-normal text-[var(--tblr-muted)]"> ({dispensees.has(k) ? t('doe_piece_not_required') : t('doe_optional')})</span>}
+                  {dispensees.get(k) && <span className="block text-xs font-normal text-[var(--tblr-muted)]">{dispensees.get(k)}</span>}</span>
                 <span className="text-xs text-[var(--tblr-muted)]">{t('doe_documents_count', { count: n })}</span>
                 <span className={cn('px-2 py-0.5 rounded-full text-[0.6875rem] font-bold uppercase',
                   e === 'ok' ? AVIS_STYLE.approved : e === 'missing' ? AVIS_STYLE.rejected : AVIS_STYLE.pending)}>
                   {t(`doe_piece_state_${e}`)}
                 </span>
+                {(requises.includes(k) || dispensees.has(k)) && (
+                  <button type="button" className="btn btn-ghost btn-sm pointer-coarse:min-h-11" disabled={occupe !== null}
+                    onClick={() => void basculerDispense(k)}>
+                    {dispensees.has(k) ? t('doe_piece_require_again') : t('doe_piece_waive')}
+                  </button>
+                )}
               </li>
             );
           })}

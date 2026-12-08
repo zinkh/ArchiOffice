@@ -4,6 +4,7 @@
 // seule ligne, l'agence en texte à gauche et le nom du document à droite.
 import type { Header, Footer, Paragraph } from 'docx';
 import { largeurUtileWord, type Orientation } from './exportOrientation';
+import { getActiveDocumentTheme, policeWord } from './documentTheme';
 
 /** Dimensions d'une page A4 portrait en twips : docx les permute lui-même en paysage. */
 const A4_LARGEUR = 11906;
@@ -13,17 +14,23 @@ const A4_HAUTEUR = 16838;
  * Police de la charte pour les documents Word : sans style par défaut, Word
  * retombe sur Times New Roman. Ne fixe que la police (tailles et couleurs
  * restent à chaque document).
+ *
+ * Le nom reste historique (Arial est la police par défaut), mais la police est
+ * celle du thème des documents du cabinet (documentTheme.ts). Elle est lue par
+ * un accesseur, à la construction du Document, et non à l'import du module : un
+ * thème chargé après coup est donc bien pris en compte.
  */
+const policeDuThemeActif = () => ({ get font(): string { return policeWord(getActiveDocumentTheme()); } });
 export const STYLES_WORD_ARIAL = {
   default: {
-    document: { run: { font: 'Arial' } },
-    title: { run: { font: 'Arial' } },
-    heading1: { run: { font: 'Arial' } },
-    heading2: { run: { font: 'Arial' } },
-    heading3: { run: { font: 'Arial' } },
-    heading4: { run: { font: 'Arial' } },
-    heading5: { run: { font: 'Arial' } },
-    heading6: { run: { font: 'Arial' } },
+    document: { run: policeDuThemeActif() },
+    title: { run: policeDuThemeActif() },
+    heading1: { run: policeDuThemeActif() },
+    heading2: { run: policeDuThemeActif() },
+    heading3: { run: policeDuThemeActif() },
+    heading4: { run: policeDuThemeActif() },
+    heading5: { run: policeDuThemeActif() },
+    heading6: { run: policeDuThemeActif() },
   },
 };
 
@@ -50,14 +57,17 @@ export async function docxSectionChrome(opts: {
 }): Promise<SectionChrome> {
   const { Header, Footer, Paragraph, TextRun, BorderStyle, PageOrientation } = await import('docx');
   const orientation = opts.orientation ?? 'portrait';
+  const theme = getActiveDocumentTheme();
+  const police = policeWord(theme);
+  const accent = theme.couleurAccent ? theme.couleurAccent.slice(1) : null;
   const compact = new Header({
     children: [new Paragraph({
       tabStops: [{ type: 'right' as any, position: largeurUtileWord(orientation) }],
-      border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB', space: 2 } },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: accent ?? 'D1D5DB', space: 2 } },
       spacing: { after: 160 },
       children: [
-        new TextRun({ text: opts.agencyName || '', bold: true, size: 16, color: '111827' }),
-        new TextRun({ text: `\t${opts.documentTitle}`, size: 16, color: '6B7280' }),
+        new TextRun({ text: opts.agencyName || '', bold: true, size: 16, color: accent ?? '111827', font: police }),
+        new TextRun({ text: `\t${opts.documentTitle}`, size: 16, color: '6B7280', font: police }),
       ],
     })],
   });

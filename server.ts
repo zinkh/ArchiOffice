@@ -114,15 +114,18 @@ import { registerChorusProRoutes } from "./server/routes/chorusPro";
 import { registerRegistrationRoutes } from "./server/routes/registration";
 import { registerAgencySetupRoutes } from "./server/routes/agencySetup";
 import { registerTeamRoutes } from "./server/routes/team";
+import { registerStagiairesRoutes } from "./server/routes/stagiaires";
 import { registerTenantMembershipRoutes } from "./server/routes/tenantMemberships";
 import { runWithTenantContext, activeTenantFor, TENANT_HEADER } from "./server/tenantContext";
 import { suspensionFor, TENANT_SUSPENDED_CODE, TENANT_SUSPENDED_MESSAGE } from "./server/tenantSuspension";
+import { checkSessionAal } from "./server/aalGuard";
 import { getMemberRole, listMemberships, listTenantMemberIds, resolveActiveTenantId, tenantMembershipsByUser } from "./server/tenantMemberships";
 import { registerProposalRoutes } from "./server/routes/proposals";
 import { registerInvoiceRoutes } from "./server/routes/invoices";
 import { registerOrdresDeServiceRoutes } from "./server/routes/ordresDeService";
 import { registerAvenantsMoeRoutes } from "./server/routes/avenantsMoe";
 import { registerVisaRoutes } from "./server/routes/visas";
+import { registerVisaSuiviRoutes } from "./server/routes/visaSuivi";
 import { registerReceptionRoutes } from "./server/routes/receptions";
 import { registerDoeAtelierRoutes } from "./server/routes/doeAtelier";
 import { registerDoeAtelierPublicRoutes } from "./server/routes/doeAtelierPublic";
@@ -182,6 +185,8 @@ import { startAgentAlerts } from "./server/agentAlerts";
 import { startAgentMailInbox } from "./server/agentMailInbox";
 import { startAgentMailReview } from "./server/agentMailReview";
 import { registerAgentMissionRoutes } from "./server/routes/agentMissions";
+import { registerAgentChangeRoutes } from "./server/routes/agentChanges";
+import { registerWhatsAppRoutes } from "./server/routes/whatsapp";
 import { startAgentMissions } from "./server/agentMissions";
 import { startRagIndexing } from "./server/rag/worker";
 import { registerRagRoutes } from "./server/routes/rag";
@@ -191,6 +196,7 @@ import { registerAgentAlertRoutes } from "./server/routes/agentAlerts";
 import { startTenantPurge } from "./server/tenantPurge";
 import { startTenantBackups } from "./server/tenantBackup";
 import { startNotificationArchiver } from "./server/notificationArchiver";
+import { startSyncLogRetention } from "./server/syncLogRetention";
 import { startLifecycleEmails } from "./server/lifecycleEmails";
 import { startPlanChanges } from "./server/planChanges";
 import { startDunning } from "./server/dunning";
@@ -876,6 +882,9 @@ export async function createApp() {
     // le secret de webhook vérifié dans le handler (server/routes/telegram.ts),
     // sur le même principe que /api/ragic/webhook ci-dessus.
     "/api/telegram/webhook",
+    // Appelée par la passerelle Evolution API (pas de JWT) : le jeton secret du cabinet, dans
+    // l'adresse, est vérifié dans le handler (server/routes/whatsapp.ts).
+    "/api/whatsapp/webhook",
   ];
 
   app.use("/api", async (req: any, res: any, next: any) => {
@@ -1011,6 +1020,13 @@ export async function createApp() {
       }
       return res.status(401).json({ error: "Token invalide" });
     }
+    // Second facteur : une session aal1 d'un compte protégé par TOTP n'ouvre
+    // rien, quel que soit le client (server/aalGuard.ts). Refus par défaut si le
+    // niveau est illisible. Ne concerne que les JWT de session : les jetons
+    // mcp_at_, tg_at_, ds_at_ ... sont résolus plus haut et ont leur propre
+    // révocation.
+    const aalVerdict = await checkSessionAal(supabaseAdmin, user.id, token);
+    if (!aalVerdict.ok) return res.status(aalVerdict.status).json(aalVerdict.body);
     req.user = user;
 
     // Cabinet actif de la requête. L'en-tête n'est jamais cru sur parole :
@@ -1261,7 +1277,8 @@ export async function createApp() {
   registerChorusProRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin });
   registerRegistrationRoutes(app, { supabaseAdmin });
   registerAgencySetupRoutes(app, { supabaseAdmin });
-  registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota });
+  registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota, logActivity, getUserName });
+  registerStagiairesRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireRole, removeBusinessFile });
   registerTenantMembershipRoutes(app, { supabaseAdmin, getTenantId });
   registerProposalFollowUpRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerSignatureRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin });
@@ -1271,6 +1288,7 @@ export async function createApp() {
   registerOrdresDeServiceRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerAvenantsMoeRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerVisaRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile });
+  registerVisaSuiviRoutes(app, { supabaseAdmin, getTenantId });
   registerReceptionRoutes(app, { supabaseAdmin, getTenantId });
   registerDoeAtelierRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
   registerDoeAtelierPublicRoutes(app, { supabaseAdmin, checkQuota, storeBusinessFile, removeBusinessFile });
@@ -1281,7 +1299,7 @@ export async function createApp() {
   registerRfiRoutes(app, { supabaseAdmin, getTenantId });
   registerProjectRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, captureWithContext, requireRole });
   registerPlanRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
-  registerDocumentRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole });
+  registerDocumentRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole, getSystemRole });
   registerDocumentFolderRoutes(app, { supabaseAdmin, getTenantId });
   registerKnowledgeBaseRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   // Synchronisation desktop (Explorateur Windows, Finder macOS) : /api/desktop/v1.
@@ -1359,6 +1377,11 @@ export async function createApp() {
   });
   registerAgentAlertRoutes(app, { supabaseAdmin, getTenantId });
   registerAgentMissionRoutes(app, { supabaseAdmin, getTenantId, requireRole, baseUrl: `http://127.0.0.1:${PORT}` });
+  registerAgentChangeRoutes(app, { supabaseAdmin, getTenantId });
+  registerWhatsAppRoutes(app, {
+    supabaseAdmin, getTenantId, requireRole, storeBusinessFile, checkQuota,
+    baseUrl: process.env.APP_URL || `http://127.0.0.1:${PORT}`,
+  });
   registerRagRoutes(app, { db: supabaseAdmin, getTenantId, requireRole });
   // Revue matinale des mails : la boucle locale est la même que celle du
   // relevé de messagerie entrante (voir startAgentBackgroundJobs).
@@ -1391,7 +1414,9 @@ export async function createApp() {
   const mcpBaseUrl = process.env.APP_URL || `http://127.0.0.1:${PORT}`;
   setMcpAgencyDirectory(createMcpAgencyDirectory(supabaseAdmin));
   registerMcpOAuthRoutes(app, supabaseAdmin, getTenantId, mcpBaseUrl);
-  registerMcpEndpoint(app, supabaseAdmin, `http://127.0.0.1:${PORT}`);
+  // Boucle locale pour les appels internes des outils, adresse publique (APP_URL)
+  // pour l'en-tête WWW-Authenticate que le client MCP suit pour s'autoriser.
+  registerMcpEndpoint(app, supabaseAdmin, `http://127.0.0.1:${PORT}`, mcpBaseUrl);
   // create_upload_url : l'URL signée pointe sur le domaine public (APP_URL),
   // jamais sur la boucle locale que le client MCP ne peut pas joindre.
   setMcpUploadUrlIssuer(async (request) => {
@@ -1535,6 +1560,9 @@ async function startServer() {
     // Auto-archivage du flux d'activité selon la durée de rétention réglée
     // par catégorie (server/notificationArchiver.ts).
     startNotificationArchiver(supabaseAdmin);
+    // Rétention de sync_log (30 jours par défaut, server/syncLogRetention.ts) : le déclencheur y recopie la
+    // ligne entière à chaque écriture. Cloud ET Postgres local d'Electron (même remède, voir le module).
+    startSyncLogRetention(supabaseAdmin);
     // Emails de cycle de vie — essai bientôt/déjà expiré, cabinets inactifs
     // (server/lifecycleEmails.ts).
     startLifecycleEmails(supabaseAdmin);

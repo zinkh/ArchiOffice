@@ -13,7 +13,7 @@ import { extractDocumentText, MAX_EXTRACTED_TEXT_CHARS, withTextExtractionTimeou
 // pas de source commune possible. Les deux listes doivent rester alignées.
 export const DOCUMENT_RESOURCE_TYPES = [
   'projects', 'contacts', 'proposals', 'tenders', 'permits', 'meetings',
-  'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas',
+  'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas', 'visa_documents',
   'notes_honoraires', 'marches_entreprises', 'tasks', 'milestones',
   'ftm', 'devis_travaux_modificatifs', 'kb_pages',
 ];

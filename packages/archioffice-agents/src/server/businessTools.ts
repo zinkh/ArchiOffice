@@ -4,6 +4,7 @@
 //   manage_situations         situations de travaux et certificats de paiement (scope marches_entreprises)
 //   manage_project_notices    notices d'études et réglementaires (scope projects)
 //   manage_consultation       entreprises consultées du module ACT (scope projects)
+//   manage_visas              suivi VISA : fiches par lot et entreprise, documents, indices, récapitulatif (scope projects)
 //   create_invoice_from_note  facture brouillon d'une note d'honoraires (scope invoices)
 //   manage_accord_cadre       accords-cadres, marchés subséquents et remises en concurrence (scope marches_entreprises)
 //   manage_calendar           agenda : réunions, jalons, tâches et événements Google (scope meetings)
@@ -14,11 +15,13 @@
 // Ce que ces outils ne font volontairement PAS : calculer ni émettre un certificat de paiement
 // (retenue de garantie, révision, TVA, PDF : l'écran « Établir le certificat » en reste le seul
 // juge), attribuer un lot, ni changer une situation en saisie détaillée (lignes du DPGF).
+import { noterOffres, bareme as baremeCritere, type CritereNote } from './consultationNotation.js';
 import type { FunctionDeclarationLike } from './toolTypes.js';
 import type { InternalAuth } from './internalApi.js';
 import { buildRecordUrl } from './recordLinks.js';
 import { createContactResolver, failure, makeRequest, norm, plural, text, type Json, type ToolRequest } from './toolRequest.js';
 import { manageOffresPostes } from './consultationPostes.js';
+import { VISA_SUIVI_TOOL, manageVisas } from './visaSuiviTool.js';
 
 type Result = { response: Json; summary?: string };
 
@@ -41,6 +44,7 @@ export const BUSINESS_TOOL_SCOPES: Record<string, string> = {
   manage_accord_cadre: 'marches_entreprises',
   manage_project_notices: 'projects',
   manage_consultation: 'projects',
+  manage_visas: 'projects',
   create_invoice_from_note: 'invoices',
   manage_calendar: 'meetings',
 };
@@ -53,6 +57,7 @@ export function buildBusinessTools(actionScopes: string[]): FunctionDeclarationL
 const projectId = { type: 'string', description: "Identifiant de l'opération (search_records sur projects)" };
 
 const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
+  VISA_SUIVI_TOOL as FunctionDeclarationLike,
   {
     name: 'manage_situations',
     description:
@@ -144,7 +149,11 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
       "OFFRES REÇUES (phase « Collecte des offres », un prix par lot et par entreprise, jamais dans le DPGF qui reste l'estimation) : " +
       "list_offres (filtres facultatifs lot, entreprise) ; set_offre : offres = [{lot, entreprise (nom) ou contact_id, montant_base_ht (euros HT, total du lot), conforme?, motif_non_conformite?, note_technique? (0 à 100)}] ; saisir une offre AJOUTE d'office l'entreprise aux entreprises consultées (sans DCE à envoyer) et le lot à ses lots, inutile d'appeler add avant ; la date de réception offre_recue_le est posée à aujourd'hui si elle est vide (ou à la date donnée), jamais écrasée d'office ; " +
       "un devis qui ne couvre qu'une partie du lot se marque partielle: true avec perimetre (« Chape uniquement ») : il reste visible mais n'est jamais classé, noté ni pris pour moins-disant ; " +
-      "un lot saisi poste par poste n'est écrasé qu'avec confirmation ; remove_offre : [{lot, entreprise}] avec confirmation en deux temps. " +
+      "un lot saisi poste par poste n'est écrasé qu'avec confirmation ; " +
+      "ANALYSE DES OFFRES (rapport détaillé) : set_offre accepte aussi notes_criteres = {critère (identifiant ou nom): points de 0 au barème du critère, 5 par défaut ; la valeur technique reste note_technique sur 100, le prix est calculé} et les commentaires analyse_financiere, analyse_technique, conclusion, pistes_economie ; list_offres rend les notes calculées (prix, critères, total, rang) comme à l'écran ; " +
+      "set_analyse_lot : analyses = [{lot, negociations?, proposition_moe? (attribution|negociation|relance|infructueux|autre), proposition_moe_texte?, proposition_commission?}] ; " +
+      "set_objet : objet = objet du marché en toutes lettres (repris dans le RC et le rapport détaillé), objet vide = revenir au texte par défaut ; list rend l'objet et la grille de critères ; " +
+      "remove_offre : [{lot, entreprise}] avec confirmation en deux temps. " +
       "set_postes : saisie du DÉTAIL d'un devis dans le DPGF de référence, offres = [{lot, entreprise, postes: [{numero, prix_unitaire | pour_memoire: true, quantite?: quantité proposée par l'entreprise si elle diffère du DPGF}], postes_ajoutes?: [{numero?, designation, unite?, quantite?, prix_unitaire}]}] : " +
       "le total du lot est CALCULÉ d'après les prix (jamais saisi) et le lot passe en mode postes ; remplacer un total déjà saisi demande confirmation ; " +
       "une ligne de devis qui regroupe plusieurs postes ou n'en a aucun se saisit en postes_ajoutes (jamais répartie entre postes) ; un numéro inconnu refuse le lot entier ; le DPGF (estimation) n'est jamais modifié ; rejouer est sans risque. " +
@@ -153,7 +162,12 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
       type: 'object',
       properties: {
         project_id: projectId,
-        action: { type: 'string', enum: ['list', 'add', 'update', 'remove', 'list_offres', 'set_offre', 'set_postes', 'remove_offre'] },
+        action: { type: 'string', enum: ['list', 'add', 'update', 'remove', 'list_offres', 'set_offre', 'set_postes', 'remove_offre', 'set_analyse_lot', 'set_objet'] },
+        objet: { type: 'string', description: 'set_objet : objet du marché (vide pour effacer)' },
+        analyses: {
+          type: 'array', description: 'set_analyse_lot : analyse par lot pour le rapport détaillé',
+          items: { type: 'object', properties: { lot: { type: 'string' }, negociations: { type: 'string' }, proposition_moe: { type: 'string', enum: ['attribution', 'negociation', 'relance', 'infructueux', 'autre'] }, proposition_moe_texte: { type: 'string' }, proposition_commission: { type: 'string' } } },
+        },
         lot: { type: 'string', description: 'list_offres : numéro de lot à filtrer' },
         entreprise: { type: 'string', description: 'list_offres : entreprise à filtrer (nom, contact_id ou id)' },
         offres: {
@@ -186,6 +200,8 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
               partielle: { type: 'boolean', description: "Devis partiel : ne chiffre qu'une partie du lot (spécialiste en chape...). Jamais classé ni pris pour moins-disant." },
               perimetre: { type: 'string', description: "Ce que couvre une offre partielle (« Chape liquide uniquement »)" },
               montant_base_ht: { type: 'number' }, conforme: { type: 'boolean' }, motif_non_conformite: { type: 'string' }, note_technique: { type: 'number' },
+              notes_criteres: { type: 'object', description: 'Points par critère hors prix et valeur technique : {identifiant ou nom du critère: points de 0 au barème}', additionalProperties: { type: 'number' } },
+              analyse_financiere: { type: 'string' }, analyse_technique: { type: 'string' }, conclusion: { type: 'string' }, pistes_economie: { type: 'string' },
             },
           },
         },
@@ -437,7 +453,37 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
   const view = (e: Json) => ({ id: e.id, nom: e.nom, contact_id: e.contact_id || null, email: e.email || null, lots: (e.lots_ids || []).map(lotNum), statut: statutEntreprise(e), dce_transmis_le: e.dce_transmis_le || null, relance_le: e.relance_le || null, offre_recue_le: e.offre_recue_le || null });
   const couverture = (list: Json[] = current) => lots.map(l => ({ lot: `${l.lot_number} ${l.lot_title}`, entreprises: list.filter(e => !e.ne_repond_pas && (e.lots_ids || []).includes(l.id)).length })).map(c => ({ ...c, a_etoffer: c.entreprises < MIN_PER_LOT }));
 
-  if (action === 'list') return { response: { project_id: pid, entreprises: current.map(view), couverture_par_lot: couverture(), minimum_par_lot: MIN_PER_LOT, record_url: recordUrl } };
+  const grille: CritereNote[] = Array.isArray(consultation.criteres) ? consultation.criteres : [];
+  if (action === 'set_objet') {
+    if (args.objet === undefined) return failure('objet est requis (texte vide pour effacer).');
+    const objet = text(args.objet);
+    const marche = { ...(consultation.marche && typeof consultation.marche === 'object' ? consultation.marche : {}), objet: objet || undefined };
+    const { res, json } = await request(`/api/projects/${encodeURIComponent(pid)}/act`, 'PUT', { consultation: { ...EMPTY_CONSULTATION, ...consultation, marche } });
+    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`);
+    return { response: { success: true, project_id: pid, objet: objet || null, record_url: recordUrl }, summary: objet ? "objet du marché enregistré" : 'objet du marché effacé' };
+  }
+  if (action === 'set_analyse_lot') {
+    const analyses = asItems(args.analyses);
+    if (!analyses.length) return failure('analyses est requis : [{lot, negociations?, proposition_moe?, proposition_moe_texte?, proposition_commission?}].');
+    const PROPOSITIONS = ['attribution', 'negociation', 'relance', 'infructueux', 'autre'];
+    const actuelles: Json = consultation.analyses_lots && typeof consultation.analyses_lots === 'object' ? consultation.analyses_lots : {};
+    const next: Json = { ...actuelles }; const changes: Json[] = []; const non_traites: Json[] = [];
+    for (const a of analyses) {
+      const lot = lots.find(l => String(l.id) === text(a.lot) || norm(l.lot_number) === norm(a.lot));
+      if (!lot) { non_traites.push({ element: `lot ${text(a.lot) || '?'}`, raison: 'lot introuvable', lots_possibles: lots.map(l => l.lot_number) }); continue; }
+      if (a.proposition_moe !== undefined && !PROPOSITIONS.includes(text(a.proposition_moe))) { non_traites.push({ element: `lot ${text(lot.lot_number)}`, raison: `proposition_moe : ${PROPOSITIONS.join(', ')}` }); continue; }
+      const patch: Json = {};
+      for (const k of ['negociations', 'proposition_moe', 'proposition_moe_texte', 'proposition_commission']) if (a[k] !== undefined) patch[k] = text(a[k]);
+      if (!Object.keys(patch).length) { non_traites.push({ element: `lot ${text(lot.lot_number)}`, raison: 'rien à modifier' }); continue; }
+      next[String(lot.id)] = { ...(next[String(lot.id)] || {}), ...patch };
+      changes.push({ lot: lot.lot_number, ...patch });
+    }
+    if (!changes.length) return failure("Aucune modification n'a pu être faite.", { non_traites });
+    const { res, json } = await request(`/api/projects/${encodeURIComponent(pid)}/act`, 'PUT', { consultation: { ...EMPTY_CONSULTATION, ...consultation, analyses_lots: next } });
+    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`);
+    return { response: { success: true, project_id: pid, enregistrees: changes, ...(non_traites.length ? { non_traites } : {}), record_url: recordUrl }, summary: plural(changes.length, 'analyse de lot enregistrée', 'analyses de lot enregistrées') };
+  }
+  if (action === 'list') return { response: { project_id: pid, objet: consultation.marche?.objet || null, criteres: grille.map(c => ({ id: c.id, nom: c.nom, poids: c.poids, bareme: c.id === 'prix' ? null : baremeCritere(c) })), entreprises: current.map(view), couverture_par_lot: couverture(), minimum_par_lot: MIN_PER_LOT, record_url: recordUrl } };
   if (['list_offres', 'set_offre', 'remove_offre'].includes(action)) {
     return await manageOffres({ request, pid, action, args, consultation, current, lots, lotNum, recordUrl });
   }
@@ -447,7 +493,7 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
       ecrireConsultation: items => manageOffres({ request, pid, action: 'set_offre', args: { ...args, offres: items }, consultation, current, lots, lotNum, recordUrl, modePostes: true }),
     });
   }
-  if (!['add', 'update', 'remove'].includes(action)) return failure('action doit valoir list, add, update, remove, list_offres, set_offre, set_postes ou remove_offre.');
+  if (!['add', 'update', 'remove'].includes(action)) return failure('action doit valoir list, add, update, remove, list_offres, set_offre, set_postes, remove_offre, set_analyse_lot ou set_objet.');
   const items = asItems(args.entreprises);
   if (!items.length) return failure('entreprises est requis.');
 
@@ -543,7 +589,16 @@ async function manageOffres(c: OffresCtx): Promise<Result> {
     lot: lotNum(String(o.lot_id)), entreprise: nomEntreprise(String(o.entreprise_id)), montant_base_ht: o.montant_base ?? 0,
     mode_saisie: o.mode_saisie ?? (o.montant_base ? 'total' : null), conforme: o.conforme !== false, motif_non_conformite: o.motif_nc || null, note_technique: o.note_technique ?? 0,
     partielle: !!o.partielle, perimetre: o.partielle ? (o.perimetre || null) : null,
+    ...(o.notes_criteres ? { notes_criteres: o.notes_criteres } : {}),
+    ...Object.fromEntries(['analyse_financiere', 'analyse_technique', 'conclusion', 'pistes_economie'].filter(k => o[k]).map(k => [k, o[k]])),
   });
+  const grille: CritereNote[] = Array.isArray(consultation.criteres) ? consultation.criteres : [];
+  /** Notes calculées d'après la grille, par lot (le prix de référence est le moins-disant conforme du lot). */
+  const notesDuLot = (lotId: string) => {
+    const duLot = offres.filter(o => String(o.lot_id) === lotId);
+    const notes = noterOffres(duLot as any, grille);
+    return new Map(duLot.map((o, i) => [o, notes[i]]));
+  };
   const resolveLot = (ref: unknown) => lots.find(l => String(l.id) === text(ref) || norm(l.lot_number) === norm(ref));
   const resolveEntreprise = (ref: unknown) => nextEnt.find(e => String(e.id) === text(ref) || (text(ref) && e.contact_id === text(ref)) || norm(e.nom) === norm(ref));
   const resolveContact = createContactResolver(request);
@@ -554,7 +609,13 @@ async function manageOffres(c: OffresCtx): Promise<Result> {
     const ent = args.entreprise !== undefined ? resolveEntreprise(args.entreprise) : undefined;
     if (args.entreprise !== undefined && !ent) return failure(`entreprise non consultée : ${text(args.entreprise)}`);
     const rows = offres.filter(o => (!lot || String(o.lot_id) === String(lot.id)) && (!ent || String(o.entreprise_id) === String(ent.id)));
-    return { response: { project_id: pid, offres: rows.map(view), nb_offres: rows.length, record_url: recordUrl } };
+    const parLot = new Map<string, ReturnType<typeof notesDuLot>>();
+    const notees = rows.map(o => {
+      const k = String(o.lot_id);
+      if (!parLot.has(k)) parLot.set(k, notesDuLot(k));
+      return { ...view(o), notes: parLot.get(k)!.get(o) };
+    });
+    return { response: { project_id: pid, offres: notees, nb_offres: rows.length, record_url: recordUrl } };
   }
 
   const items = asItems(args.offres);
@@ -588,6 +649,26 @@ async function manageOffres(c: OffresCtx): Promise<Result> {
       if (!Number.isFinite(n) || n < 0 || n > 100) { non_traites.push({ element: label, raison: 'note_technique : entre 0 et 100' }); continue; }
       patch.note_technique = n;
     }
+    if (it.notes_criteres !== undefined) {
+      const brut = it.notes_criteres && typeof it.notes_criteres === 'object' ? it.notes_criteres as Json : null;
+      if (!brut) { non_traites.push({ element: label, raison: 'notes_criteres : objet {critère: points}' }); continue; }
+      const grilleSaisie: CritereNote[] = Array.isArray(consultation.criteres) ? consultation.criteres : [];
+      const notes: Record<string, number> = {};
+      let refus = '';
+      for (const [cle, valeur] of Object.entries(brut)) {
+        const critere = grilleSaisie.find(c => String(c.id) === cle || norm(c.nom) === norm(cle));
+        if (!critere) { refus = `critère inconnu : ${cle}`; break; }
+        if (critere.id === 'prix') { refus = 'le critère prix est calculé, il ne se saisit pas'; break; }
+        if (critere.id === 'tech') { refus = 'la valeur technique se saisit avec note_technique (sur 100)'; break; }
+        const n = Number(valeur);
+        if (!Number.isFinite(n) || n < 0 || n > baremeCritere(critere)) { refus = `${critere.nom} : points entre 0 et ${baremeCritere(critere)}`; break; }
+        notes[critere.id] = n;
+      }
+      if (refus) { non_traites.push({ element: label, raison: refus, criteres_possibles: grilleSaisie.filter(c => c.id !== 'prix' && c.id !== 'tech').map(c => ({ id: c.id, nom: c.nom, bareme: baremeCritere(c) })) }); continue; }
+      const existantes = next.find(o => String(o.lot_id) === String(lot.id) && String(o.entreprise_id) === String(resolveEntreprise(it.entreprise ?? it.contact_id)?.id))?.notes_criteres;
+      patch.notes_criteres = { ...(existantes && typeof existantes === 'object' ? existantes : {}), ...notes };
+    }
+    for (const k of ['analyse_financiere', 'analyse_technique', 'conclusion', 'pistes_economie']) if (it[k] !== undefined) patch[k] = text(it[k]);
     if (it.conforme !== undefined) patch.conforme = !!it.conforme;
     if (it.motif_non_conformite !== undefined) patch.motif_nc = text(it.motif_non_conformite);
     // Offre partielle (devis d'un spécialiste qui ne chiffre qu'une partie du lot) : jamais classée ni prise pour moins-disante.
@@ -618,7 +699,7 @@ async function manageOffres(c: OffresCtx): Promise<Result> {
     // Date de réception : celle donnée, sinon aujourd'hui quand un montant arrive et qu'aucune date n'est enregistrée (jamais écrasée d'office).
     const datePosee = text(it.offre_recue_le) || (patch.montant_base !== undefined && !ent.offre_recue_le ? today() : '');
     const dateAChanger = !!datePosee && ent.offre_recue_le !== datePosee;
-    if (!nouvelle && !lotAjoute && !dateAChanger && existing && Object.keys(patch).every(k => existing[k] === patch[k])) { non_traites.push({ element: label, raison: 'déjà à jour' }); continue; }
+    if (!nouvelle && !lotAjoute && !dateAChanger && existing && Object.keys(patch).every(k => JSON.stringify(existing[k]) === JSON.stringify(patch[k]))) { non_traites.push({ element: label, raison: 'déjà à jour' }); continue; }
     if (nouvelle) entreprises_ajoutees.push({ nom: ent.nom, contact_id: ent.contact_id || null });
     if (dateAChanger) { ent.offre_recue_le = datePosee; dates_posees.push({ entreprise: ent.nom, offre_recue_le: datePosee }); }
     if (ent.ne_repond_pas && !avertissements.some(a => a.entreprise === ent!.nom)) avertissements.push({ entreprise: ent.nom, message: 'marquée « ne répond pas » : son statut reste « Ne répond pas » tant que cette case n\'est pas décochée (update ne_repond_pas: false).' });
@@ -854,6 +935,7 @@ export async function executeBusinessTool(baseUrl: string, auth: InternalAuth, n
       case 'manage_accord_cadre': return await manageAccordCadre(request, pid, args);
       case 'manage_project_notices': return await manageNotices(request, pid, args);
       case 'manage_consultation': return await manageConsultation(request, pid, args);
+      case 'manage_visas': return await manageVisas(request, pid, args);
       default: return failure(`Fonction inconnue : ${name}`);
     }
   } catch (e: any) {

@@ -1,6 +1,7 @@
 // jsPDF/docx are only pulled in when an export actually runs (dynamic
 // import below) — they're sizable libraries that shouldn't ship with every
 // page that merely links to a meeting export button.
+import { wordAvecProprietes } from './documentProperties';
 import type { Paragraph, TextRun, ImageRun, Table, TableRow } from 'docx';
 import type { Meeting, MeetingAttendee } from '../types';
 import { compressImage, type CompressedImage } from './imageCompression';
@@ -553,7 +554,7 @@ export async function exportMeetingToDocx(
     }],
   });
 
-  const blob = await Packer.toBlob(doc);
+  const blob = await wordAvecProprietes(await Packer.toBlob(doc), { titre: meeting.title, settings, categorie: 'Compte rendu' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `reunion_${sanitizeFilename(meeting.title)}_${meeting.date}.docx`;

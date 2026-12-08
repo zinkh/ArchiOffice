@@ -45,6 +45,25 @@ l'envoi du document entier. L'outil n'est qu'un client de `POST /api/projects/:i
   de toute façon le document entier : une colonne `updated_at` (ou une fonction SQL atomique) serait
   la vraie réponse, à décider séparément.
 
+### Suivi VISA (agents et MCP : `manage_visas`)
+
+`manage_visas` (`visaSuiviTool.ts`, scope `projects`, branché dans `businessTools.ts`, donc exposé au MCP par
+`buildAgentTools(MCP_CAPS)`) est un simple client de `/api/projects/:id/visa-suivi/**`
+(`server/routes/visaSuivi.ts`) : même jeton, même cabinet, mêmes validations que l'écran. Voir
+`.claude/rules/chantier-visa.md` pour le modèle de données.
+
+- **Actions** : `list` (fiches et documents à fournir, filtres lot, entreprise, état), `recap` (tous les
+  documents, filtres lot, entreprise, état, période, `historique`), `create_fiche` (lot par id, numéro ou
+  titre, entreprise par nom ou `contact_id`, lignes), `add_lignes`, `update_ligne`, `set_etat` (état de
+  plusieurs lignes d'une fiche), `new_indice` (nouvelle ligne de la même suite, l'ancienne est conservée),
+  `update_fiche`, `remove_ligne` et `remove_fiche`.
+- **Le statut d'une fiche n'est jamais écrit** : le serveur le calcule d'après l'état des lignes
+  (`statutFiche`). L'outil change l'état des lignes, pas la fiche.
+- **Numéro d'envoi attribué par le serveur** (max + 1 par affaire, lot et entreprise, nouvel essai sur
+  `23505`) : un agent ne l'invente ni ne le fixe.
+- **Suppressions** : `remove_ligne` et `remove_fiche` passent par `needs_confirmation` puis `confirm: true`.
+- Test : `tests/agentVisaTool.test.ts`.
+
 ### Intervenants d'une affaire (agents et MCP)
 
 Les intervenants (`project_stakeholders`, liste « Intervenants » de la fiche) ne sont pas une
@@ -120,6 +139,13 @@ ajouter quand la saisie est refusée ; `remove_offre` ne retire jamais l'entrepr
 (`offre_recue_le` de la ligne) ; une date déjà enregistrée n'est jamais écrasée d'office, et une entreprise
 marquée « ne répond pas » garde ce statut (avertissement dans la réponse). Un devis qui ne couvre qu'une partie
 du lot (spécialiste en chape) se marque `partielle: true` avec `perimetre` : voir `.claude/rules/act-marches.md`.
+`set_offre` accepte aussi `notes_criteres` (points par critère hors prix et valeur technique, 0 au barème du critère,
+clé = identifiant ou nom ; le prix est calculé, la valeur technique reste `note_technique` sur 100) et les commentaires
+`analyse_financiere`, `analyse_technique`, `conclusion`, `pistes_economie` ; `list_offres` rend les notes calculées
+(prix, critères, total, rang) par `consultationNotation.ts`, copie de `src/lib/actNotation.ts` (le paquet n'importe rien
+de `src/`, parité vérifiée par `tests/agentConsultationNotation.test.ts`). `set_analyse_lot` écrit
+`consultation.analyses_lots` (négociations, proposition de la maîtrise d'œuvre, décision de la commission) et `set_objet`
+écrit `consultation.marche.objet` ; `list` rend l'objet et la grille de critères.
 `set_postes` (`consultationPostes.ts`, testé dans `tests/agentConsultationPostes.test.ts`) saisit le DÉTAIL d'un devis dans
 le DPGF de référence : `offres: [{lot, entreprise, postes: [{numero | id, prix_unitaire | pour_memoire: true}],
 postes_ajoutes?: [{numero?, designation, unite?, quantite?, prix_unitaire | pour_memoire}]}]`. Il écrit ce que l'écran écrit
@@ -603,6 +629,9 @@ tourner ses agents sur Mistral plutôt que sur Gemini ou Claude.
 ```` ```artifact ```` (docx, pdf, xlsx, csv). Tous portent la charte du cabinet
 lue dans `settings` par `server/agencyIdentity.ts` : logo et coordonnées en
 en-tête, adresse et SIRET en pied de page, pagination « P1|2 » en bas à droite.
+Ils suivent aussi le thème des documents du cabinet (`settings.document_theme` : police, accent, logo, tableaux,
+texte du pied) par `AgencyIdentity.theme` ; voir `.claude/rules/exports-charte.md`. La copie du module de thème
+du paquet (`server/documentTheme.ts`) doit rester identique à `src/lib/documentTheme.ts` (test de parité).
 
 ### Remplir un modèle Word (`fill_docx_template`) et affaire ouverte à l'écran
 
@@ -778,3 +807,40 @@ par `buildAgentTools(MCP_CAPS)`) suivent désormais une règle commune, à ne pa
   lignes y compris les parents pour le DPGF. Pour le CCTP, il est relatif aux chapitres sélectionnés.
 - Tests : `tests/agentAutonomy.test.ts` (lot de 151 articles relu page par page jusqu'au dernier, chapitre seul, article entier).
   Toute nouvelle limite sur une lecture doit livrer, avec elle, son total et sa reprise.
+
+### Modifications d'agent à valider ou annuler (CCTP et DPGF)
+
+Une écriture d'agent dans le CCTP (`POST /api/projects/:id/cctp/textes`) ou le DPGF (`.../dpgf/lignes`) est journalisée
+dans `agent_changes` (`supabase/migrate_agent_changes.sql`, `server/agentChanges.ts`) : l'état AVANT du document
+(`before_data`) et l'empreinte de l'état APRÈS (`after_hash`). La réponse de l'outil porte `change_id`. Un aperçu
+(`dry_run`) ne journalise rien ; la journalisation est en meilleur effort (instance sans la table : l'écriture reste valable).
+
+- **Routes** (`server/routes/agentChanges.ts`, limitées au cabinet ET à la personne dont le jeton a servi) :
+  `GET /api/agent-changes/pending` (jamais le contenu du document), `POST .../:id/validate` (accusé, vide `before_data`),
+  `POST .../:id/revert` (restaure `before_data`).
+- **Annuler ne remplace jamais le travail d'une personne** : le document actuel doit avoir exactement l'empreinte laissée par
+  l'agent, sinon 409 `DOC_CHANGED`. Sans `before_data` (document de plus de 4 millions de caractères, `MAX_SNAPSHOT_CHARS`),
+  409 `NOT_REVERTIBLE` : valider reste possible. L'annulation passe par le même verrou par DPGF que les écritures (`sousVerrou`).
+- **Écran** : toast animé depuis le badge Agents (`AgentPendingToasts.tsx`, « Valider » et « Annuler la modification »),
+  pastille du badge = missions + modifications, magasin `src/lib/agentChangesStore.ts` (relecture toutes les 60 s et après
+  chaque réponse d'un agent). Seul le DPGF/CCTP est couvert ; `create_record` et `update_record` ne sont pas journalisés.
+- Tests : `tests/agentChanges.test.ts`, `src/lib/__tests__/agentPending.test.ts`.
+
+## Groupes WhatsApp archivés dans une affaire (Evolution API)
+
+Un groupe WhatsApp se rattache à une affaire ; ses messages sont archivés et ses fichiers déposés dans les Documents
+(`supabase/migrate_whatsapp_groups.sql`, `server/whatsappIngest.ts`, `server/routes/whatsapp.ts`).
+
+- **Passerelle** : une instance Evolution API par cabinet (compte WhatsApp lié par QR code, donc non officiel : risque de
+  blocage du compte, confirmé par `accept_risk: true` à la création). Evolution appelle
+  `POST /api/whatsapp/webhook/:jeton` (événement `messages.upsert`), sans JWT : c'est le jeton du cabinet, dans l'adresse,
+  qui authentifie (`AUTH_EXEMPT`). Seule son empreinte sha256 est conservée (`whatsapp_connections`), rendue en clair une seule fois ;
+  le renouveler invalide l'ancienne adresse.
+- **Rattachement par l'identifiant du groupe** (`…@g.us`), jamais par son nom : `whatsapp_groups` (unique par cabinet), un groupe
+  non rattaché ou désactivé est ignoré. Les conversations privées sont toujours ignorées.
+- **Idempotence** : unicité `(group_id, wa_message_id)`, le même événement livré deux fois n'est ni réenregistré ni redéposé. La route répond
+  toujours 200 (pas de réessais en boucle) ; un fichier non repris est noté sur le message (`media_status` `failed` ou `skipped`).
+- **Fichiers** : `base64` de l'événement, sinon `EVOLUTION_API_URL` + `EVOLUTION_API_KEY` (`getBase64FromMediaMessage`). Plafond 50 Mo, mêmes
+  extensions interdites que le dépôt manuel, quota de documents respecté. Rangés dans `Général/WhatsApp`, auteur « Nom (WhatsApp) ».
+- **Reste à faire** : écran de réglages (activation, avertissement, QR code), fil visible dans la fiche affaire, création automatique de l'instance Evolution.
+- Tests : `tests/whatsapp.test.ts`.

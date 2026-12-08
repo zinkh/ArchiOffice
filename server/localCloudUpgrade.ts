@@ -25,7 +25,7 @@ import {
 } from './offlineAccount';
 import { readCloudLinkState, writeCloudLinkState, writeEncryptedCloudSession, CloudLinkState } from './cloudLinkState';
 import { createCloudSupabaseClient } from './cloudSyncClient';
-import { captchaTokenFrom, cloudSignInErrorMessage } from './turnstile';
+import { signInCloudWithMfa } from './cloudMfa';
 import { encryptForStorage } from './ipcCrypto';
 import { runInitialExport, getExportJob } from './initialExport';
 import { runInitialImport, getImportJob } from './initialImport';
@@ -71,7 +71,10 @@ export function createLocalCloudUpgradeRouter(
 
     const email = (req.body?.email || '').trim();
     const password = req.body?.password || '';
-    if (!email || !password) {
+    // Deuxième temps d'une connexion protégée par TOTP : le mot de passe a déjà
+    // été vérifié, la requête porte le jeton de défi et le code (server/cloudMfa.ts).
+    const mfaTicket = req.body?.mfaTicket;
+    if (!email || (!password && !mfaTicket)) {
       return res.status(400).json({ error: 'Email et mot de passe du compte cloud requis' });
     }
 
@@ -80,22 +83,18 @@ export function createLocalCloudUpgradeRouter(
       return res.status(500).json({ error: 'Base de données locale indisponible (OFFLINE_PG_URL manquant)' });
     }
 
-    let cloudClient: SupabaseClient;
-    try {
-      cloudClient = createCloudSupabaseClient();
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
-
-    const { data: authData, error: authErr } = await cloudClient.auth.signInWithPassword({
+    const signIn = await signInCloudWithMfa({
+      flow: 'upgrade',
       email,
       password,
-      options: { captchaToken: captchaTokenFrom(req.body?.captchaToken) },
+      captchaToken: req.body?.captchaToken,
+      mfaTicket,
+      mfaCode: req.body?.mfaCode,
+      createClient: createCloudSupabaseClient,
+      invalidCredentialsMessage: 'Identifiants invalides',
     });
-    if (authErr || !authData.session) {
-      return res.status(401).json({ error: cloudSignInErrorMessage(authErr?.message, 'Identifiants invalides') });
-    }
-    const { session } = authData;
+    if (!signIn.ok) return res.status(signIn.status).json(signIn.body);
+    const { client: cloudClient, session } = signIn;
     const cloudUserId = session.user.id;
 
     const { data: profile, error: profileErr } = await cloudClient

@@ -6,6 +6,7 @@
 //   - un CCTP par bâtiment : seuls ses articles (`cctpPourBatiment`).
 // Charte du cabinet : en-tête avec logo, pied de page avec adresse et mentions,
 // pagination « P1|2 », nuances de gris. jsPDF et docx sont chargés à la demande.
+import { wordAvecProprietes } from './documentProperties';
 import type { Batiment, DPGF, ImageArticle, Ligne } from '../types/dpgf';
 import { imagesDeLigne } from './cctpImages';
 import { estPhoto } from './fichePhoto';
@@ -422,7 +423,7 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
       children: body,
     }],
   });
-  const blob = await Packer.toBlob(document_);
+  const blob = await wordAvecProprietes(await Packer.toBlob(document_), { titre: cctpTitre(opts), settings, categorie: 'CCTP' });
   if (opts.sortie) { await opts.sortie(cctpNomFichier(opts, 'docx'), blob); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
