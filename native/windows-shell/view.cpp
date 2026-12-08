@@ -44,6 +44,8 @@ class View final:public IShellView,public IFolderView {
  HWND control(wchar_t const* cls,wchar_t const* label,DWORD style,int id=0){auto child=CreateWindowExW(0,cls,label,WS_CHILD|WS_VISIBLE|style,0,0,10,10,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),moduleInstance,nullptr);SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);return child;}
  int px(int value)const{return MulDiv(value,dpi,96);}
  int dip(int value)const{return MulDiv(value,96,dpi);}
+ // Diamètre des angles arrondis (GDI prend un diamètre) : rayon de 4 unités logiques, celui des contrôles de Windows 11.
+ int corner()const{return px(8);}
  void place(HWND child,int x,int y,int width,int height){MoveWindow(child,px(x),px(y),px(width),px(height),TRUE);}
  void scale(UINT supplied=0){
   dpi=supplied?supplied:GetDpiForWindow(window);if(!dpi)dpi=96;
@@ -93,7 +95,7 @@ class View final:public IShellView,public IFolderView {
   cardCount=0;
   auto addCard=[&](int x,int y,int w,int h){RECT card{px(x),px(y),px(x+w),px(y+h)};InflateRect(&card,1,1);cards[cardCount++]=card;};
   addCard(12,top,treeWidth-12,body);if(!alternate)addCard(treeWidth+10,top,center,body);if(pane)addCard(paneX-6,top,paneWidth+12,body);
-  for(auto child:{tree,list}){RECT size{};GetClientRect(child,&size);SetWindowRgn(child,CreateRoundRectRgn(0,0,size.right+1,size.bottom+1,px(16),px(16)),TRUE);}
+  for(auto child:{tree,list}){RECT size{};GetClientRect(child,&size);SetWindowRgn(child,CreateRoundRectRgn(0,0,size.right+1,size.bottom+1,corner(),corner()),TRUE);}
   InvalidateRect(window,nullptr,TRUE);
  }
  void layoutActions(){if(!actionsPane)return;RECT pane{};GetClientRect(actionsPane,&pane);SCROLLINFO scroll{sizeof(scroll),SIF_RANGE|SIF_PAGE|SIF_POS};scroll.nMax=px(334)-1;scroll.nPage=std::max(1L,pane.bottom);scroll.nPos=actionScroll;SetScrollInfo(actionsPane,SB_VERT,&scroll,TRUE);scroll.fMask=SIF_POS;GetScrollInfo(actionsPane,SB_VERT,&scroll);actionScroll=scroll.nPos;
@@ -259,7 +261,7 @@ class View final:public IShellView,public IFolderView {
    auto pillLabel=transferLabel(state);SIZE size{};auto oldFont=SelectObject(dc,font);GetTextExtentPoint32W(dc,pillLabel.c_str(),static_cast<int>(pillLabel.size()),&size);SelectObject(dc,oldFont);
    int height=px(22);RECT pill{cell.left+px(3),(cell.top+cell.bottom-height)/2,std::min<LONG>(cell.right-px(2),cell.left+px(32)+size.cx+px(8)),(cell.top+cell.bottom+height)/2};
    auto fill=CreateSolidBrush(blend(stripeColor(row),color,darkMode?24:14));auto oldBrush=SelectObject(dc,fill);auto oldPen=SelectObject(dc,GetStockObject(NULL_PEN));
-   RoundRect(dc,pill.left,pill.top,pill.right+1,pill.bottom+1,height,height);SelectObject(dc,oldPen);SelectObject(dc,oldBrush);DeleteObject(fill);
+   RoundRect(dc,pill.left,pill.top,pill.right+1,pill.bottom+1,corner(),corner());SelectObject(dc,oldPen);SelectObject(dc,oldBrush);DeleteObject(fill);
   }
   RECT icon=cell;icon.left+=px(8);icon.right=icon.left+px(18);auto previous=SelectObject(dc,iconFont);SetTextColor(dc,color);DrawTextW(dc,glyph,-1,&icon,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX);
   RECT text=cell;text.left+=px(32);text.right-=px(4);SelectObject(dc,font);SetTextColor(dc,textColor);auto label=transferLabel(state);DrawTextW(dc,label.c_str(),-1,&text,DT_SINGLELINE|DT_VCENTER|DT_LEFT|DT_NOPREFIX|DT_END_ELLIPSIS);
@@ -377,7 +379,7 @@ class View final:public IShellView,public IFolderView {
   case WM_PAINT:{PAINTSTRUCT paint;HDC dc=BeginPaint(window,&paint);
    // Cartes arrondies (arbre, liste, panneau de droite) : l'écart entre deux cartes remplace les anciens traits de séparation,
    // la poignée de glissement reste au même endroit (splitLeft, splitRight).
-   if(backgroundBrush&&windowBrush){auto pen=CreatePen(PS_SOLID,1,lineColor);auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,backgroundBrush);int round=px(16);
+   if(backgroundBrush&&windowBrush){auto pen=CreatePen(PS_SOLID,1,lineColor);auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,backgroundBrush);int round=corner();
     for(int i=0;i<cardCount;i++)RoundRect(dc,cards[i].left,cards[i].top,cards[i].right,cards[i].bottom,round,round);
     SelectObject(dc,oldBrush);SelectObject(dc,oldPen);DeleteObject(pen);}
    EndPaint(window,&paint);return 0;}
