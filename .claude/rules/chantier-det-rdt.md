@@ -349,3 +349,16 @@ multipart à `POST /api/reports/:reportId/diffuse` (`server/routes/siteReportDif
   (`attributions` + `entreprises`) désigne l'entreprise et le montant de chaque lot. « Reprendre les lots », la fenêtre de
   marché et l'affichage des marchés non signés la lisent avant `contact_name` du lot. Un marché signé garde l'entreprise de
   l'acte ; accords-cadres et subséquents (titulaires propres) ne sont pas concernés.
+
+### Enregistrement de réunion : il survit à la sortie de l'écran
+
+`MeetingRecordingPanel` ne possède plus l'enregistreur : il vit dans `src/lib/activeRecording.ts` (contrôleur de
+module, un seul enregistrement à la fois). Quitter l'écran (autre onglet du chantier, autre compte rendu, autre
+page) ne coupe donc PAS le micro. Sans panneau affiché, le contrôleur sauvegarde lui-même l'audio dans le brouillon
+(`recordingDrafts`, une écriture à la fois) ; au retour, le panneau attend ces écritures (`flushRecordingWrites`),
+relit le brouillon et reprend l'audio en direct (`attachRecordingSink`). `ActiveRecordingBanner` (dans
+`ProtectedLayout`) rappelle l'enregistrement quand aucun panneau n'est affiché, avec « Retourner à la réunion » et
+« Arrêter ». Ce qui y met fin : l'arrêt explicite, la fermeture de la page (`pagehide`, avec confirmation
+`beforeunload` tant qu'on enregistre), un changement de compte ou de cabinet, une coupure du micro. Démarrer une
+seconde réunion est refusé tant que la première tourne. Tests : `tests/activeRecording.test.ts`,
+`tests/meetingRecordingPanel.test.ts`, `e2e/meeting-recording.spec.ts` (sortie et retour d'écran).
