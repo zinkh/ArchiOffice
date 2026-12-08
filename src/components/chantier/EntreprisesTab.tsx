@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { adresseEntreprise } from '../../lib/entrepriseAdresse';
+import { trierObservations, useOrdreObservations } from '../../lib/observationOrder';
+import { queuedJsonRequest } from '../../lib/offlineQueue';
+import { upsertById } from '../../lib/observationsLocal';
 import { apiFetch } from '../../lib/api';
 import { loadContactsForAttendees } from '../../lib/meetingAttendeesOffline';
 import type { Contact, Observation, ProjectLot } from '../../types';
@@ -16,13 +20,42 @@ const normaliserNumeroLot = (v: unknown) => String(v ?? '').trim().toUpperCase()
  * à défaut le marché de travaux du lot. Les sous-traitants viennent des marchés (onglet RDT).
  * Les intervenants (personnes, avec leur rôle) se saisissent ici, par entreprise.
  */
-export default function EntreprisesTab({ projectId, lots_list, observations }: { projectId: string; lots_list: ProjectLot[]; observations: Observation[] }) {
+export default function EntreprisesTab({ projectId, lots_list, observations, onObservationsChange }: { projectId: string; lots_list: ProjectLot[]; observations: Observation[]; onObservationsChange?: () => void }) {
   const [marches, setMarches] = useState<MarcheLu[]>([]);
   const [sousTraitants, setSousTraitants] = useState<SousTraitantLu[]>([]);
   const [attributions, setAttributions] = useState<{ lot_id: string; entreprise_id: string }[]>([]);
   const [entreprisesAct, setEntreprisesAct] = useState<{ id: string; nom?: string }[]>([]);
   const [intervenants, setIntervenants] = useState<LotIntervenant[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [ordre, setOrdre] = useOrdreObservations();
+  // Lots dont le panneau d'observations est ouvert, observations créées ici (avant relecture) et saisie en cours.
+  const [ouverts, setOuverts] = useState<Set<string>>(new Set());
+  const [ajoutees, setAjoutees] = useState<Observation[]>([]);
+  const [saisie, setSaisie] = useState<Record<string, string>>({});
+  const [enCours, setEnCours] = useState<string | null>(null);
+  const bascule = (lotId: string) => setOuverts(prev => { const n = new Set(prev); if (n.has(lotId)) n.delete(lotId); else n.add(lotId); return n; });
+  const toutesObservations = ajoutees.reduce((liste, o) => (liste.some(x => x.id === o.id) ? liste : [...liste, o]), observations);
+
+  const ajouterObservation = async (lot: ProjectLot) => {
+    const texte = (saisie[lot.id] || '').trim();
+    if (!texte || enCours) return;
+    setEnCours(lot.id); setErreur(null);
+    // Id généré côté client : une création rejouée après coupure réseau ne crée jamais deux observations.
+    const id = crypto.randomUUID();
+    const body = { id, texte, statut: 'À faire' as const, type: 'observation' as const, lot_id: lot.id, contact_id: lot.contact_id || undefined };
+    const lotJoin = { lot: { id: lot.id, lot_number: lot.lot_number, lot_title: lot.lot_title } };
+    try {
+      const { queued, data } = await queuedJsonRequest<Observation>({ entity: 'observation', id, method: 'POST', url: `/api/projects/${projectId}/observations`, body });
+      const creee = { ...(queued || !data ? { ...body, project_id: projectId, pendingSync: true } : data), ...lotJoin } as unknown as Observation;
+      setAjoutees(prev => upsertById(prev, creee));
+      setSaisie(prev => ({ ...prev, [lot.id]: '' }));
+      onObservationsChange?.();
+    } catch (e: any) {
+      setErreur(e?.message || "L'observation n'a pas pu être ajoutée.");
+    } finally {
+      setEnCours(null);
+    }
+  };
   // Annuaire de l'agence : lu une seule fois, à la première ouverture d'une recherche de contact.
   const [contacts, setContacts] = useState<Contact[]>([]);
   const contactsDemandes = useRef(false);
@@ -32,6 +65,9 @@ export default function EntreprisesTab({ projectId, lots_list, observations }: {
     void loadContactsForAttendees().then(setContacts).catch(() => { contactsDemandes.current = false; });
   }, []);
   const ajouterContact = useCallback((c: Contact) => setContacts(prev => (prev.some(x => x.id === c.id) ? prev : [...prev, c])), []);
+
+  // Les adresses se lisent sur les fiches contact : annuaire chargé à l'ouverture de la vue.
+  useEffect(() => { chargerContacts(); }, [chargerContacts]);
 
   useEffect(() => {
     let vivant = true;
@@ -56,6 +92,13 @@ export default function EntreprisesTab({ projectId, lots_list, observations }: {
   return (
     <div className="rounded-xl overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
       <RolesSuggestions />
+      <div className="flex justify-end px-4 pt-3">
+        <select value={ordre} onChange={e => setOrdre(e.target.value === 'recentes' ? 'recentes' : 'anciennes')} aria-label="Ordre des observations"
+          className="px-3 py-1.5 text-sm rounded border border-[var(--tblr-border)] bg-[var(--tblr-surface)] text-[var(--tblr-text)]">
+          <option value="anciennes">Observations : plus anciennes d'abord</option>
+          <option value="recentes">Observations : plus récentes d'abord</option>
+        </select>
+      </div>
       {erreur && <p role="alert" className="px-4 py-2 text-sm text-red-600 dark:text-red-400">{erreur}</p>}
       <div className="overflow-x-auto">
       <table className="min-w-full text-sm">
@@ -71,7 +114,7 @@ export default function EntreprisesTab({ projectId, lots_list, observations }: {
         </thead>
         <tbody className="divide-y divide-[var(--tblr-border)]">
           {lots_list.map(lot => {
-            const lotObs = observations.filter(o => o.lot_id === lot.id);
+            const lotObs = trierObservations(toutesObservations.filter(o => o.lot_id === lot.id), ordre);
             const openReserves = lotObs.filter(o => o.type === 'reserve' && o.statut !== 'Levée').length;
             const marchesLot = marchesExecutables.filter(m =>
               m.act_lot_id === lot.id
@@ -87,11 +130,16 @@ export default function EntreprisesTab({ projectId, lots_list, observations }: {
             // Une entreprise renommée ou retirée du lot garde ses intervenants, visibles sous leur ancien nom.
             const groupes = [...new Set([...entreprises, ...intervenantsLot.map(i => i.entreprise)])];
             const dejaSurLot = new Set(intervenantsLot.map(i => i.contact_id).filter((v): v is string => !!v));
+            const ouvert = ouverts.has(lot.id);
             return (
-              <tr key={lot.id} className="hover:bg-[var(--tblr-surface-2)] transition-colors align-top">
+              <Fragment key={lot.id}>
+              <tr className="hover:bg-[var(--tblr-surface-2)] transition-colors align-top">
                 <td className="px-4 py-3 font-semibold text-[var(--tblr-text)]">{lot.lot_number} — {lot.lot_title}</td>
                 <td className="px-4 py-3 text-[var(--tblr-text)]">
-                  {entreprises.length > 0 ? entreprises.map(n => <div key={n}>{n}</div>) : <span className="text-[var(--tblr-muted)]">—</span>}
+                  {entreprises.length > 0 ? entreprises.map(n => {
+                    const adresse = adresseEntreprise(n, contacts, n === lot.contact_name ? lot.contact_id : undefined);
+                    return <div key={n} className="mb-1.5 last:mb-0"><div>{n}</div>{adresse && <div className="text-[0.75rem] text-[var(--tblr-muted)]">{adresse}</div>}</div>;
+                  }) : <span className="text-[var(--tblr-muted)]">—</span>}
                 </td>
                 <td className="px-4 py-3 min-w-[16rem]">
                   {groupes.length > 0 ? (
@@ -113,11 +161,41 @@ export default function EntreprisesTab({ projectId, lots_list, observations }: {
                     ? st.map(x => <div key={x.id}>{x.nom}{x.objet ? <span className="text-[0.6875rem]"> · {x.objet}</span> : null}</div>)
                     : '—'}
                 </td>
-                <td className="px-4 py-3 text-center">{lotObs.length}</td>
+                <td className="px-4 py-3 text-center">
+                  <div>{lotObs.length}</div>
+                  <button type="button" onClick={() => bascule(lot.id)} aria-expanded={ouvert}
+                    className="mt-1 text-[0.75rem] underline text-[var(--tblr-primary)]">
+                    {ouvert ? 'Masquer' : '+ Observation'}
+                  </button>
+                </td>
                 <td className="px-4 py-3 text-center">
                   {openReserves > 0 ? <span className="text-red-600 dark:text-red-400 font-bold">{openReserves}</span> : '—'}
                 </td>
               </tr>
+              {ouvert && (
+                <tr className="bg-[var(--tblr-surface-2)]">
+                  <td colSpan={6} className="px-4 py-3">
+                    <form className="flex flex-wrap items-start gap-2" onSubmit={e => { e.preventDefault(); void ajouterObservation(lot); }}>
+                      <textarea rows={2} value={saisie[lot.id] || ''} onChange={e => setSaisie(prev => ({ ...prev, [lot.id]: e.target.value }))}
+                        aria-label={`Nouvelle observation, lot ${lot.lot_number}`} placeholder="Nouvelle observation pour ce lot…"
+                        className="tblr-input flex-1 min-w-[16rem]" />
+                      <button type="submit" className="btn btn-primary" disabled={!(saisie[lot.id] || '').trim() || enCours === lot.id}>Ajouter</button>
+                    </form>
+                    {lotObs.length > 0 && (
+                      <ul className="mt-3 divide-y divide-[var(--tblr-border)]">
+                        {lotObs.map(o => (
+                          <li key={o.id} className="py-1.5 flex flex-wrap gap-x-3 text-sm">
+                            <span className="font-mono text-[0.75rem] text-[var(--tblr-muted)]">#{String(o.number ?? '').padStart(2, '0')}</span>
+                            <span className="flex-1 min-w-[12rem]">{o.texte || <em className="text-[var(--tblr-muted)]">Sans texte</em>}</span>
+                            <span className="text-[var(--tblr-muted)]">{o.statut}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             );
           })}
           {lots_list.length === 0 && (

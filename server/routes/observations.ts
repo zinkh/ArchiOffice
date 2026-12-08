@@ -92,13 +92,15 @@ async function withProjectNumberLock<T>(projectId: string, task: () => Promise<T
 async function withReportNumbers(supabaseAdmin: any, tenantId: string, rows: any[]): Promise<any[]> {
   const ids = [...new Set(rows.flatMap((o) => [o.created_report_id, o.resolved_report_id]).filter(Boolean))] as string[];
   const numbers = new Map<string, unknown>();
+  const dates = new Map<string, string>();
   if (ids.length) {
-    const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'site_reports').select('id, report_number').in('id', ids);
+    const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'site_reports').select('id, report_number, date').in('id', ids);
     if (error) throw error;
-    for (const r of (data || []) as any[]) numbers.set(r.id, r.report_number);
+    for (const r of (data || []) as any[]) { numbers.set(r.id, r.report_number); if (r.date) dates.set(r.id, String(r.date)); }
   }
   const ref = (id: string | null | undefined) => (id && numbers.has(id) ? { report_number: numbers.get(id) } : null);
-  return rows.map((o) => ({ ...o, created_report: ref(o.created_report_id), resolved_report: ref(o.resolved_report_id) }));
+  // `created_report_date` : date du compte rendu qui a émis l'observation (colonne « Émise le »).
+  return rows.map((o) => ({ ...o, created_report: ref(o.created_report_id), resolved_report: ref(o.resolved_report_id), created_report_date: (o.created_report_id && dates.get(o.created_report_id)) || null, resolved_report_date: (o.resolved_report_id && dates.get(o.resolved_report_id)) || null }));
 }
 
 export function registerObservationRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, uploadToStorage }: RouteDeps) {

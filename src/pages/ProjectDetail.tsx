@@ -5223,7 +5223,7 @@ export default function ProjectDetail() {
                 />
                 </>) },
                 { id: 'doe', label: t('aor_section_doe'), count: doeATraiter, alert: true, children: (
-                  <DoeAtelier projectId={id || ''} onSummary={setDoeATraiter} />
+                  <DoeAtelier projectId={id || ''} project={project ? { name: project.name, project_code: project.project_code } : undefined} onSummary={setDoeATraiter} />
                 ) },
                 { id: 'pv', label: t('aor_section_pv'), count: receptions.length, children: (<>
                 <OprPvSection
