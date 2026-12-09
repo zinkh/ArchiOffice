@@ -4,22 +4,13 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { IconLayoutKanban, IconSearch, IconPlus } from '@tabler/icons-react';
 import { useTasks } from '../hooks/useTasks';
-import { useDragToZone } from '../hooks/useDragToZone';
 import { PillTabs } from '../components/ui/PillTabs';
 import { ErrorState, ListSkeleton } from '../components/DataState';
-import { TaskCard } from '../components/tasks/TaskCard';
+import { TaskBoard } from '../components/tasks/TaskBoard';
 import { TaskListView } from '../components/tasks/TaskListView';
 import { TaskFormModal, type TaskFormInitial } from '../components/tasks/TaskFormModal';
-import { getTaskStatus } from '../components/tasks/taskDisplay';
 import { TASK_PRIORITIES } from '../schemas/task.schema';
 import type { Task, TaskStatus } from '../types';
-
-const COLUMNS: { id: TaskStatus; labelKey: string; headerColor: string; headerBg: string }[] = [
-  { id: 'todo',        labelKey: 'kanban_col_todo',        headerColor: 'var(--tblr-muted)',   headerBg: 'var(--tblr-surface-2)' },
-  { id: 'in_progress', labelKey: 'kanban_col_in_progress', headerColor: 'var(--tblr-primary)', headerBg: 'var(--tblr-primary-lt)' },
-  { id: 'review',      labelKey: 'kanban_col_review',      headerColor: '#e67700',             headerBg: '#fff3bf' },
-  { id: 'done',        labelKey: 'kanban_col_done',        headerColor: 'var(--tblr-success)', headerBg: '#d3f9d8' },
-];
 
 export default function Kanban() {
   const { t } = useTranslation();
@@ -33,9 +24,6 @@ export default function Kanban() {
   const [searchQuery, setSearchQuery] = useState('');
   const [modal, setModal] = useState<TaskFormInitial | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
-
-  const projectNameById = useMemo(() => new Map(projects.map(p => [p.id, p.name])), [projects]);
-  const memberNameById = useMemo(() => new Map(team.map(m => [m.id, m.name || m.email])), [team]);
 
   const filteredTasks = useMemo(() => tasks.filter(task => {
     if (filterProject === 'none' ? !!task.project_id : filterProject !== 'all' && task.project_id !== filterProject) return false;
@@ -56,10 +44,8 @@ export default function Kanban() {
     });
   };
 
-  // Glisser-déposer au pointeur (souris et doigt) : voir useDragToZone.
-  // `project` : une carte lancée vers la colonne voisine y termine sa course.
+  // Glisser-déposer au pointeur (souris et doigt) : voir TaskBoard et useDragToZone.
   const boardScrollRef = useRef<HTMLDivElement>(null);
-  const { drag, itemProps, zoneProps } = useDragToZone<TaskStatus>({ onDrop: handleDrop, project: true, scrollRef: boardScrollRef });
 
   const today = new Date().toISOString().slice(0, 10);
   const openCreate = (status: TaskStatus) => setModal({
@@ -151,81 +137,15 @@ export default function Kanban() {
             onStatusChange={(task, status) => { moveTask(task.id, status).catch(err => setMoveError(err?.message || (t('task_move_error') as string))); }}
           />
         ) : (
-          <div className="flex gap-4 min-w-max h-full">
-            {COLUMNS.map(col => {
-              const colTasks = filteredTasks.filter(task => getTaskStatus(task) === col.id);
-              const isOver = !!drag && drag.over === col.id && drag.source !== col.id;
-              return (
-                <div
-                  key={col.id}
-                  className="flex flex-col w-72 rounded-xl transition-colors duration-150"
-                  style={{
-                    background: col.headerBg,
-                    outline: isOver ? '2px solid var(--tblr-primary)' : 'none',
-                    outlineOffset: '-2px',
-                  }}
-                  {...zoneProps(col.id)}
-                >
-                  <div className="flex items-center justify-between p-3" style={{ borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
-                    <span className="text-sm font-semibold" style={{ color: col.headerColor }}>{t(col.labelKey)}</span>
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className="text-xs font-medium px-2 py-0.5 rounded-full"
-                        style={{ background: 'var(--tblr-surface)', color: 'var(--tblr-muted)', boxShadow: 'var(--tblr-shadow)' }}
-                      >
-                        {colTasks.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openCreate(col.id)}
-                        title={t('kanban_add_to_column') as string}
-                        aria-label={t('kanban_add_to_column') as string}
-                        className="rounded p-1 transition-colors hover:bg-[var(--tblr-surface)]"
-                        style={{ color: col.headerColor }}
-                      >
-                        <IconPlus size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto p-2 space-y-2 min-h-24">
-                    {colTasks.map(task => (
-                      <TaskCard
-                        key={task.id}
-                        task={task}
-                        projectName={task.project_id ? projectNameById.get(task.project_id) : undefined}
-                        assigneeName={task.assignee_id ? memberNameById.get(task.assignee_id) : undefined}
-                        isDragging={drag?.id === task.id}
-                        isDone={col.id === 'done'}
-                        onClick={() => openEdit(task)}
-                        dragProps={itemProps(task.id, col.id)}
-                      />
-                    ))}
-                    {/* Emplacement où la carte va tomber : elle rejoint le bas
-                        de la colonne, l'ordre à l'intérieur d'une colonne
-                        n'étant pas enregistré. */}
-                    {isOver && colTasks.length > 0 && (
-                      <div
-                        className="rounded-lg"
-                        style={{ height: drag!.height, border: '2px dashed var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}
-                      />
-                    )}
-                    {colTasks.length === 0 && (
-                      <div
-                        className="rounded-lg p-4 text-center transition-colors"
-                        style={{
-                          border: `2px dashed ${isOver ? 'var(--tblr-primary)' : 'var(--tblr-border)'}`,
-                          background: isOver ? 'var(--tblr-primary-lt)' : 'transparent',
-                        }}
-                      >
-                        <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('kanban_drop_here')}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <TaskBoard
+            tasks={filteredTasks}
+            projects={projects}
+            team={team}
+            onOpen={openEdit}
+            onCreate={openCreate}
+            onDrop={handleDrop}
+            scrollRef={boardScrollRef}
+          />
         )}
       </div>
 
