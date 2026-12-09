@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-932 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+933 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -112,13 +112,14 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/avenants_moe/:id` | [server/routes/avenantsMoe.ts:111](../server/routes/avenantsMoe.ts#L111) |
 | PUT | `/api/avenants_moe/:id` | [server/routes/avenantsMoe.ts:68](../server/routes/avenantsMoe.ts#L68) |
 | PATCH | `/api/avenants_moe/:id/status` | [server/routes/avenantsMoe.ts:91](../server/routes/avenantsMoe.ts#L91) |
-| GET | `/api/award-notices` | [server/routes/awardNotices.ts:78](../server/routes/awardNotices.ts#L78) |
-| GET | `/api/award-notices/:id` | [server/routes/awardNotices.ts:104](../server/routes/awardNotices.ts#L104) |
-| POST | `/api/award-notices/:id/competitors` | [server/routes/awardNotices.ts:121](../server/routes/awardNotices.ts#L121) |
-| PUT | `/api/award-notices/:id/status` | [server/routes/awardNotices.ts:136](../server/routes/awardNotices.ts#L136) |
-| POST | `/api/award-notices/import` | [server/routes/awardNotices.ts:66](../server/routes/awardNotices.ts#L66) |
-| POST | `/api/award-notices/preview` | [server/routes/awardNotices.ts:51](../server/routes/awardNotices.ts#L51) |
-| GET | `/api/award-notices/stats` | [server/routes/awardNotices.ts:92](../server/routes/awardNotices.ts#L92) |
+| GET | `/api/award-notices` | [server/routes/awardNotices.ts:79](../server/routes/awardNotices.ts#L79) |
+| GET | `/api/award-notices/:id` | [server/routes/awardNotices.ts:123](../server/routes/awardNotices.ts#L123) |
+| POST | `/api/award-notices/:id/competitors` | [server/routes/awardNotices.ts:140](../server/routes/awardNotices.ts#L140) |
+| PUT | `/api/award-notices/:id/status` | [server/routes/awardNotices.ts:155](../server/routes/awardNotices.ts#L155) |
+| GET | `/api/award-notices/group-proposal` | [server/routes/awardNotices.ts:107](../server/routes/awardNotices.ts#L107) |
+| POST | `/api/award-notices/import` | [server/routes/awardNotices.ts:67](../server/routes/awardNotices.ts#L67) |
+| POST | `/api/award-notices/preview` | [server/routes/awardNotices.ts:52](../server/routes/awardNotices.ts#L52) |
+| GET | `/api/award-notices/stats` | [server/routes/awardNotices.ts:93](../server/routes/awardNotices.ts#L93) |
 | GET | `/api/bdnb` | [server/routes/geoProxy.ts:1062](../server/routes/geoProxy.ts#L1062) |
 | GET | `/api/bdnb-geocode` | [server/routes/geoProxy.ts:1023](../server/routes/geoProxy.ts#L1023) |
 | DELETE | `/api/billing/cancel` | [server/routes/billing.ts:346](../server/routes/billing.ts#L346) |

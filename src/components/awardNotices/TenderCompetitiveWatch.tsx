@@ -40,7 +40,14 @@ interface NoticeDetail {
   suggestions: Array<{ tender_id: string; title: string; client: string; score: number }>;
 }
 
-type View = 'stats' | 'notices' | 'import';
+interface GroupCandidate { key: string; name: string; total: number; atBuyer: number; inDepartment: number; recent: number; score: number; contact: { id: string; name: string } | null }
+interface GroupProposal {
+  basis: { notices: number; noticesWithGroup: number; matchingBuyer: number; matchingDepartment: number };
+  roles: Array<{ role: string; presence: number; suggested: boolean; candidates: GroupCandidate[] }>;
+  pairs: Array<{ a: string; b: string; count: number }>;
+}
+
+type View = 'stats' | 'notices' | 'group' | 'import';
 
 const ROLES = ['architecte', 'bet', 'structure', 'fluides', 'acoustique', 'economie', 'paysage', 'autre'];
 const CARD = { background: 'var(--tblr-bg-surface)', borderColor: 'var(--tblr-border)' } as const;
@@ -410,6 +417,103 @@ function NoticesView({ refreshKey, onChanged }: { refreshKey: number; onChanged:
 }
 
 /**
+ * Composition de groupement proposée à partir de l'historique des avis : pour chaque
+ * spécialité, les bureaux d'études les plus souvent retenus, avec le poids du maître
+ * d'ouvrage et du département visés. Une aide à la décision, calculée sans IA.
+ */
+function GroupProposalView() {
+  const { t } = useTranslation();
+  const { toast, showToast } = useToastWithUndo();
+  const [buyer, setBuyer] = useState('');
+  const [department, setDepartment] = useState('');
+  const [proposal, setProposal] = useState<GroupProposal | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const qs = new URLSearchParams();
+      if (buyer.trim()) qs.set('buyer', buyer.trim());
+      if (department.trim()) qs.set('department', department.trim());
+      setLoading(true);
+      fetchJson<GroupProposal>(`/api/award-notices/group-proposal?${qs.toString()}`)
+        .then(setProposal)
+        .catch((e: any) => showToast(e?.message || t('award_load_error'), 'error'))
+        .finally(() => setLoading(false));
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buyer, department]);
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_group_intro')}</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">{t('award_group_buyer')}
+          <input className="tblr-input block mt-1 w-72" value={buyer} onChange={e => setBuyer(e.target.value)} placeholder={t('award_group_buyer_placeholder')} />
+        </label>
+        <label className="text-sm">{t('award_filter_department')}
+          <input className="tblr-input block mt-1 w-28" value={department} onChange={e => setDepartment(e.target.value)} placeholder="54" />
+        </label>
+      </div>
+
+      {loading && <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_loading')}</p>}
+      {!loading && proposal && proposal.basis.noticesWithGroup === 0 && (
+        <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_group_no_history')}</p>
+      )}
+      {!loading && proposal && proposal.basis.noticesWithGroup > 0 && (
+        <>
+          <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>
+            {t('award_group_basis', { groups: proposal.basis.noticesWithGroup, notices: proposal.basis.notices, buyer: proposal.basis.matchingBuyer, department: proposal.basis.matchingDepartment })}
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {proposal.roles.map(r => (
+              <div key={r.role} className="card p-4 border rounded-lg" style={CARD}>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h4 className="subheader">{t(`award_role_${r.role}`)}</h4>
+                  <span className="text-xs" style={{ color: r.suggested ? 'var(--tblr-success)' : 'var(--tblr-muted)' }}>
+                    {r.suggested ? t('award_group_suggested', { percent: Math.round(r.presence * 100) }) : t('award_group_optional', { percent: Math.round(r.presence * 100) })}
+                  </span>
+                </div>
+                {r.candidates.length === 0 ? (
+                  <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_no_data')}</p>
+                ) : (
+                  <ol className="space-y-2">
+                    {r.candidates.map((c, i) => (
+                      <li key={c.key} className="text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium truncate"><span style={{ color: 'var(--tblr-muted)' }}>{i + 1}. </span>{c.name}</span>
+                          <span className="font-semibold">{c.total}</span>
+                        </div>
+                        <div className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
+                          {t('award_group_reasons', { buyer: c.atBuyer, department: c.inDepartment, recent: c.recent })}
+                          {' · '}
+                          {c.contact ? t('award_group_in_contacts', { name: c.contact.name }) : t('award_group_not_in_contacts')}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            ))}
+          </div>
+          {proposal.pairs.length > 0 && (
+            <div className="card p-4 border rounded-lg" style={CARD}>
+              <h4 className="subheader mb-2">{t('award_group_pairs')}</h4>
+              <ul className="space-y-1 text-sm">
+                {proposal.pairs.map(p => (
+                  <li key={`${p.a}|${p.b}`} className="flex justify-between gap-2"><span>{p.a} + {p.b}</span><span className="font-semibold">{p.count}</span></li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+      <Toast toast={toast} />
+    </div>
+  );
+}
+
+/**
  * Veille concurrentielle par les avis de résultats : statistiques pluriannuelles,
  * liste des avis et import d'un avis. Réservée au plan Enterprise (le serveur
  * refuse aussi les autres plans).
@@ -429,7 +533,7 @@ export function TenderCompetitiveWatch() {
     );
   }
 
-  const tabs: Array<[View, string]> = [['stats', t('award_view_stats')], ['notices', t('award_view_notices')], ['import', t('award_view_import')]];
+  const tabs: Array<[View, string]> = [['stats', t('award_view_stats')], ['notices', t('award_view_notices')], ['group', t('award_view_group')], ['import', t('award_view_import')]];
   return (
     <div className="space-y-4">
       <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_subtitle')}</p>
@@ -443,6 +547,7 @@ export function TenderCompetitiveWatch() {
       </div>
       {view === 'stats' && <StatsView key={refreshKey} />}
       {view === 'notices' && <NoticesView refreshKey={refreshKey} onChanged={() => setRefreshKey(k => k + 1)} />}
+      {view === 'group' && <GroupProposalView />}
       {view === 'import' && <ImportView onImported={() => { setRefreshKey(k => k + 1); setView('notices'); }} />}
     </div>
   );

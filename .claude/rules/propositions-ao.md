@@ -367,7 +367,15 @@ sinon). Migration `supabase/migrate_award_notices.sql`.
   n'est lié sans validation. Ne pas confondre avec `tender_groupement_membres` (groupement retenu d'un appel d'offres du cabinet).
 - **Statistiques** (`server/awardNoticeStats.ts`, calcul pur) : par année, acheteur, lauréat, département, ville, bureaux
   d'études par rôle (une fois par avis), liens acheteur vers lauréat, pondération technique moyenne.
+- **Écrans** : onglet « Veille concurrentielle » de `/appels-offres` (`src/components/awardNotices/TenderCompetitiveWatch.tsx`,
+  verrou pour les autres plans) : statistiques et schéma acheteurs vers titulaires, liste et détail des avis, groupement,
+  import avec aperçu et rôles modifiables avant enregistrement.
+- **Composition de groupement** (`server/awardGroupProposal.ts`, calcul pur sans IA, `GET /api/award-notices/group-proposal`
+  avant `/:id`) : par spécialité, candidats classés par score = marchés remportés + 3 par marché chez le maître d'ouvrage visé
+  + 2 par marché dans le département + marchés des 24 derniers mois ; spécialité « à prévoir » si elle figure dans au moins
+  un quart des groupements lus ; binômes retenus ensemble au moins deux fois ; candidat rapproché des contacts du cabinet par
+  nom d'entreprise normalisé. Pas d'avis lu ni de groupement : aucune proposition, jamais de taux de réussite.
 - **Pas encore fait** : lecture d'un lien BOAMP ou de l'API officielle (avis publics), reprise de l'historique sur plusieurs
-  années, TED et DECP (montants), écrans (onglet, schéma acheteurs et titulaires, classements), proposition de composition de
-  groupement, exports, outil agent `manage_award_notices`.
-- Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`.
+  années, TED et DECP (montants), exports PDF et Excel, argumentaire IA optionnel du groupement, outil agent
+  `manage_award_notices`.
+- Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`.
