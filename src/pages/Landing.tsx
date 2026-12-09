@@ -27,9 +27,9 @@ const FEATURES = [
 ] as const;
 
 const PRICING_TIERS = [
-  { key: 'tier1', featureCount: 4, popular: false, perMonth: true },
-  { key: 'tier2', featureCount: 4, popular: true, perMonth: true },
-  { key: 'tier3', featureCount: 3, popular: false, perMonth: false },
+  { key: 'tier1', featureCount: 5, popular: false, perMonth: true },
+  { key: 'tier2', featureCount: 6, popular: true, perMonth: true },
+  { key: 'tier3', featureCount: 6, popular: false, perMonth: false },
 ] as const;
 
 const HERO_TAGS = ['CCTP / DPGF', 'Loi MOP', 'Factur-X', 'Chorus Pro', 'PLU'];

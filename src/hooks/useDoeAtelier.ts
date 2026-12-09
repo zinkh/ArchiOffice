@@ -92,6 +92,8 @@ export interface DoeEtat {
   entreprises: DoeEntrepriseVue[];
   non_affectes: DoeDocumentVue[];
   archives: DoeArchiveVue[];
+  /** Récapitulatifs des observations de chantier déposés (joints à l'archive : le plus récent). */
+  recaps_observations?: DoeArchiveVue[];
   moa: { nom: string | null; email: string | null };
 }
 
@@ -196,6 +198,18 @@ export function useDoeAtelier(projectId: string) {
     emettreVisa: (key: string, avis: DoeAvisVisa, observations: string, envoyer: boolean, email?: string) =>
       geste(() => apiFetch<{ visa: DoeVisaVue; envoye: boolean; raison?: string }>(
         `${base}/visas`, json({ entreprise_key: key, avis, observations, envoyer, email }))),
+
+    /** Dépose le PDF du récapitulatif des observations : il entrera dans l'archive du DOE. */
+    deposerRecapObservations: (pdf: Blob, nom: string) => geste(() => {
+      const form = new FormData();
+      form.append('file', new File([pdf], nom, { type: 'application/pdf' }));
+      // fetch global (comme deposerDocument) : l'intercepteur pose le jeton, le navigateur fixe la frontière multipart.
+      return fetch(`${base}/observations`, { method: 'POST', body: form }).then(async res => {
+        const corps = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(corps?.error || res.statusText);
+        return corps as DoeArchiveVue;
+      });
+    }),
 
     archiver: (opts: {
       destinataire?: string; envoyer: boolean; inclure_plans: boolean; plans_tous: boolean;

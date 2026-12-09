@@ -23,8 +23,9 @@ import { StorageUsageCard } from '../components/StorageUsageCard';
 import { apiFetch } from '../lib/api';
 import { CR_TEMPLATE_VARIABLES, DEFAULT_CR_BODY_TEMPLATE, DEFAULT_CR_SUBJECT_TEMPLATE } from '../lib/crDiffusion';
 import { getAccessToken, isOfflineBuild } from '../lib/authToken';
-import { checkCloudLinkStatus, upgradeToCloud, retryImport, reconnectCloud } from '../lib/cloudSync';
+import { checkCloudLinkStatus, upgradeToCloud, retryImport, reconnectCloud, isCloudMfaChallenge } from '../lib/cloudSync';
 import { CloudReconnectForm } from '../components/CloudReconnectForm';
+import { CloudMfaStep } from '../components/CloudMfaStep';
 import { TurnstileField } from '../components/TurnstileField';
 import { useCaptcha } from '../lib/turnstile';
 import { desktopBridge } from '../lib/desktopBridge';
@@ -38,6 +39,7 @@ import { MailAccountsCard } from '../components/MailAccountsCard';
 import { LocalPhotoCopyCard } from '../components/LocalPhotoCopyCard';
 import { McpConnectionsCard } from '../components/McpConnectionsCard';
 import { TelegramConnectionsCard } from '../components/TelegramConnectionsCard';
+import { WhatsAppGroupsCard } from '../components/WhatsAppGroupsCard';
 import { AgentMailInboxCard } from '../components/AgentMailInboxCard';
 import { AgentMailReviewCard } from '../components/AgentMailReviewCard';
 import { AgentMissionsCard } from '../components/AgentMissionsCard';
@@ -498,6 +500,21 @@ export default function Settings() {
   // Défi Turnstile partagé par la reconnexion et la bascule vers le cloud
   // (jamais affichés ensemble) : voir server/localCloudUpgrade.ts.
   const cloudCaptcha = useCaptcha();
+  // Second facteur (TOTP) : le serveur répond par un défi quand le compte cloud
+  // est protégé (server/cloudMfa.ts). Partagé par la reconnexion et la bascule,
+  // jamais affichées ensemble.
+  const [cloudMfaTicket, setCloudMfaTicket] = useState<string | null>(null);
+  const [cloudMfaCode, setCloudMfaCode] = useState('');
+  const cloudMfaAnswer = () => (cloudMfaTicket ? { ticket: cloudMfaTicket, code: cloudMfaCode } : undefined);
+  const abandonCloudMfa = () => {
+    setCloudMfaTicket(null);
+    setCloudMfaCode('');
+    // Le jeton Turnstile du premier temps est consommé : nouveau défi.
+    cloudCaptcha.reset();
+  };
+  // Un défi périmé ou épuisé ramène à la saisie du mot de passe ; un mauvais
+  // code laisse le défi en place pour une nouvelle tentative.
+  const isMfaExpiredMessage = (message: string) => /expir|tentatives/i.test(message);
 
   // Chorus Pro
   const [chorusProStatus, setChorusProStatus] = useState<{ connected: boolean; sandbox?: boolean } | null>(null);
@@ -1053,18 +1070,30 @@ export default function Settings() {
     setCloudReconnectError(null);
     setIsReconnectingCloud(true);
     try {
-      await reconnectCloud(cloudReconnectPassword, cloudCaptcha.token);
+      const result = await reconnectCloud(cloudReconnectPassword, cloudCaptcha.token, cloudMfaAnswer());
+      if (isCloudMfaChallenge(result)) {
+        setCloudMfaTicket(result.mfa_ticket);
+        setCloudMfaCode('');
+        return;
+      }
       cloudCaptcha.reset();
       setCloudReconnectPassword('');
+      setCloudMfaTicket(null);
+      setCloudMfaCode('');
       setShowCloudReconnectForm(false);
       // La session cloud est rétablie — enchaîner directement sur la relance
       // de l'import plutôt que de laisser l'utilisateur recliquer un second
       // bouton pour la même intention.
       await handleRetryCloudImport();
     } catch (err: any) {
-      setCloudReconnectError(err?.message || 'Échec de la reconnexion.');
-      // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
-      cloudCaptcha.reset();
+      const message = err?.message || 'Échec de la reconnexion.';
+      if (cloudMfaTicket && !isMfaExpiredMessage(message)) {
+        setCloudMfaCode('');
+      } else {
+        // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
+        abandonCloudMfa();
+      }
+      setCloudReconnectError(message);
     } finally {
       setIsReconnectingCloud(false);
     }
@@ -1076,12 +1105,23 @@ export default function Settings() {
     setCloudUpgradeError(null);
     setIsUpgradingToCloud(true);
     try {
-      const result = await upgradeToCloud(cloudUpgradeEmail, cloudUpgradePassword, cloudCaptcha.token);
+      const result = await upgradeToCloud(cloudUpgradeEmail, cloudUpgradePassword, cloudCaptcha.token, cloudMfaAnswer());
+      if (isCloudMfaChallenge(result)) {
+        setCloudMfaTicket(result.mfa_ticket);
+        setCloudMfaCode('');
+        setIsUpgradingToCloud(false);
+        return;
+      }
       navigate(`/cloud-import-progress?phase=export&exportJobId=${result.exportJobId}&importJobId=${result.importJobId}`);
     } catch (err: any) {
-      setCloudUpgradeError(err?.message || 'Échec de la bascule vers le cloud.');
-      // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
-      cloudCaptcha.reset();
+      const message = err?.message || 'Échec de la bascule vers le cloud.';
+      if (cloudMfaTicket && !isMfaExpiredMessage(message)) {
+        setCloudMfaCode('');
+      } else {
+        // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
+        abandonCloudMfa();
+      }
+      setCloudUpgradeError(message);
       setIsUpgradingToCloud(false);
     }
   };
@@ -2563,6 +2603,9 @@ export default function Settings() {
           {/* Bot Telegram : actions immédiates (générer un code, révoquer). */}
           <TelegramConnectionsCard />
 
+          {/* Groupes WhatsApp archivés dans les affaires (passerelle Evolution API) : réservé aux administrateurs. */}
+          {isAdmin && <WhatsAppGroupsCard />}
+
           {/* Courrier entrant : choisir l'agent de triage engage le cabinet. Le domaine de
               l'alias se règle ici, par cabinet (settings.mail_inbox_domain). */}
           {isAdmin && <AgentMailInboxCard />}
@@ -3328,6 +3371,15 @@ export default function Settings() {
                     Se reconnecter au cloud
                   </button>
                 </div>
+              ) : cloudMfaTicket ? (
+                <CloudMfaStep
+                  code={cloudMfaCode}
+                  error={cloudReconnectError}
+                  busy={isReconnectingCloud}
+                  onCodeChange={setCloudMfaCode}
+                  onSubmit={handleReconnectCloud}
+                  onCancel={() => { abandonCloudMfa(); setCloudReconnectError(null); }}
+                />
               ) : (
                 <form onSubmit={handleReconnectCloud} className="space-y-3 max-w-sm">
                   <div>
@@ -3415,6 +3467,15 @@ export default function Settings() {
                     Se reconnecter au cloud
                   </button>
                 </div>
+              ) : cloudMfaTicket ? (
+                <CloudMfaStep
+                  code={cloudMfaCode}
+                  error={cloudReconnectError}
+                  busy={isReconnectingCloud}
+                  onCodeChange={setCloudMfaCode}
+                  onSubmit={handleReconnectCloud}
+                  onCancel={() => { abandonCloudMfa(); setCloudReconnectError(null); }}
+                />
               ) : (
                 <CloudReconnectForm
                   email={cloudLinkedEmail}
@@ -3451,6 +3512,15 @@ export default function Settings() {
                 >
                   <IconCloud size={13} /> Relier ce poste à un compte cloud
                 </button>
+              ) : cloudMfaTicket ? (
+                <CloudMfaStep
+                  code={cloudMfaCode}
+                  error={cloudUpgradeError}
+                  busy={isUpgradingToCloud}
+                  onCodeChange={setCloudMfaCode}
+                  onSubmit={handleUpgradeToCloud}
+                  onCancel={() => { abandonCloudMfa(); setCloudUpgradeError(null); }}
+                />
               ) : (
                 <form onSubmit={handleUpgradeToCloud} className="space-y-3 max-w-sm">
                   <div>

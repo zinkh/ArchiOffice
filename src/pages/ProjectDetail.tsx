@@ -58,6 +58,7 @@ import { loadProjectDetail, type ProjectLoadState } from '../lib/projectDetailLo
 import { mutateVisa } from '../lib/visaMutation';
 import { VisaSuivi } from '../components/visa/VisaSuivi';
 import { useActiveGroupement } from '../hooks/useActiveGroupement';
+import { useActiveAffaire } from '../hooks/useActiveAffaire';
 import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl, fetchAgencySettings } from '../lib/pdfLetterhead';
 import { openSignedUrl } from '../lib/signedStorageUrl';
 import { cachedListFirst } from '../lib/offlineReadCache';
@@ -112,6 +113,7 @@ import { changedMilestones, persistMilestones } from '../lib/milestoneSchedule';
 import CorrespondenceTab from '../components/CorrespondenceTab';
 import LinkedPhoneCalls from '../components/phoneCalls/LinkedPhoneCalls';
 import ProjectGed from './Ged';
+import { ProjectWhatsAppFeed } from '../components/ProjectWhatsAppFeed';
 import { ProTab } from '../components/pro/ProTab';
 import { SituationsTravaux } from '../components/projectDetail/situations/SituationsTravaux';
 import { MAF_INTERCALAIRE_OPTIONS, TAUX_MISSION_OPTIONS, computePartInteretFromContrat, missionFlagsFromMaf } from '../lib/mafUtils';
@@ -711,6 +713,8 @@ export default function ProjectDetail() {
   );
   // Les cotraitants du contrat figurent (logos) sur tous les documents exportés depuis la fiche.
   useActiveGroupement(contratHonoraires?.cotraitants);
+  // Nom, numéro et phase de l'affaire dans les métadonnées des documents exportés depuis la fiche.
+  useActiveAffaire(project, actualCurrentPhase);
 
   // Mission complète et mission de chantier se déduisent du type de mission MAF.
   const mafMissionFlags = missionFlagsFromMaf(project?.maf_intercalaire, project?.taux_mission);
@@ -5192,6 +5196,7 @@ export default function ProjectDetail() {
               </div>
             )}
             {activeTab === 'DOCS' && id && <ProjectGed key={id} projectId={id} />}
+            {activeTab === 'DOCS' && id && <ProjectWhatsAppFeed key={`wa-${id}`} projectId={id} />}
             {activeTab === 'CORRESPONDANCE' && (
               <div className="space-y-8">
                 <LinkedPhoneCalls projectId={id!} />
@@ -5218,7 +5223,7 @@ export default function ProjectDetail() {
                 />
                 </>) },
                 { id: 'doe', label: t('aor_section_doe'), count: doeATraiter, alert: true, children: (
-                  <DoeAtelier projectId={id || ''} onSummary={setDoeATraiter} />
+                  <DoeAtelier projectId={id || ''} project={project ? { name: project.name, project_code: project.project_code } : undefined} onSummary={setDoeATraiter} />
                 ) },
                 { id: 'pv', label: t('aor_section_pv'), count: receptions.length, children: (<>
                 <OprPvSection

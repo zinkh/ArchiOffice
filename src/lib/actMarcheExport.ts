@@ -1,6 +1,7 @@
 // ── Rendu PDF et Word des documents du marché (RC, CCAP, acte d'engagement) ──
 // Charte du cabinet : en-tête (logo, coordonnées), nuances de gris, pied de page
 // avec l'adresse et pagination « P1|2 ». Le contenu vient de `actMarche.ts`.
+import { wordAvecProprietes } from './documentProperties';
 import type { AgencySettings } from './proposalExport';
 import { agencyFooterLine, drawAgencyFooters, drawAgencyHeader, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
 import { partnerLogosParagraph } from './docxPartnerLogos';
@@ -194,7 +195,7 @@ export async function exporterMarcheDocx(docs: DocModele[], settings: AgencySett
     ],
   })));
 
-  const blob = await Packer.toBlob(new Document({ styles: STYLES_WORD_ARIAL, sections }));
+  const blob = await wordAvecProprietes(await Packer.toBlob(new Document({ styles: STYLES_WORD_ARIAL, sections })), { titre: docs[0]?.titre || nom, settings, categorie: 'Marché de travaux' });
   if (sortie) await sortie(`${nomFichier(nom)}.docx`, blob);
   else telecharger(blob, `${nomFichier(nom)}.docx`);
 }

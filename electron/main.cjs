@@ -9,6 +9,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
+const { showAuthNoticeOnce, AUTH_NOTICE_UPDATE_SUFFIX } = require('./authNotice.cjs');
 const { startOfflineDataStack } = require('./pgBootstrap.cjs');
 const { resolveDataLocation } = require('./dataLocation.cjs');
 const { resolveStorageFile, isSafeToOpen } = require('./fileAccess.cjs');
@@ -544,7 +545,7 @@ function initAutoUpdate() {
       type: 'info',
       title: 'Mise à jour disponible',
       message: `Une nouvelle version d'ArchiOffice (${info.version}) a été téléchargée.`,
-      detail: "Redémarrer maintenant pour l'installer, ou plus tard au prochain lancement de l'application.",
+      detail: "Redémarrer maintenant pour l'installer, ou plus tard au prochain lancement de l'application." + AUTH_NOTICE_UPDATE_SUFFIX,
       buttons: ['Redémarrer maintenant', 'Plus tard'],
       defaultId: 0,
       cancelId: 1,
@@ -599,6 +600,9 @@ async function showMainWindow() {
   await sleep(350);
   mainWindow.show();
   if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
+  // Installation ou mise à jour : prévient une fois que les authentifications sont à refaire (issue #768).
+  // Sans await : la boîte de dialogue ne doit pas retarder la fin du démarrage, et la fonction ne lève jamais.
+  void showAuthNoticeOnce({ dialog, win: mainWindow, userDataDir: app.getPath('userData'), log });
 }
 
 let serverStartPromise = null;

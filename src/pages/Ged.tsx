@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   IconStar, IconStarFilled, IconSearch, IconUpload, IconFolder, IconFolderOpen, IconClock, IconInbox,
   IconLayoutList, IconLayoutGrid, IconTable, IconExternalLink, IconChevronRight, IconChevronDown, IconX, IconFile,
-  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconEye,
+  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconArrowsMaximize, IconMail,
 } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 import { useDragToZone } from '../hooks/useDragToZone';
@@ -20,7 +20,8 @@ import { WindowsDrivePreview } from '../components/WindowsDrivePreview';
 import { DriveDocumentActions } from '../components/DriveDocumentActions';
 import { useDriveDocumentStatuses } from '../hooks/useDriveDocumentStatuses';
 import { DiffusionDialog } from '../components/documents/DiffusionDialog';
-import ApercuDocumentDialog, { octetsDepuisUrl } from '../components/ApercuDocumentDialog';
+import { SendDocumentsMail } from '../components/documents/SendDocumentsMail';
+import ApercuDocumentDialog, { ApercuDocumentCorps, octetsDepuisUrl } from '../components/ApercuDocumentDialog';
 import { typeApercu } from '../lib/apercuDocument';
 import { ContactRecipientPicker } from '../components/ContactRecipientPicker';
 import type { Document, DocumentVersion, Project } from '../types';
@@ -208,11 +209,14 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   const [view, setView] = useState<View>('list');
   const [sort, setSort] = useState<GedSort>({ key: 'date', dir: 'desc' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'props' | 'versions' | 'activity'>('props');
+  const [tab, setTab] = useState<'props' | 'versions' | 'activity' | 'apercu'>('props');
   const [favs, setFavs] = useState<Set<string>>(readFavs);
   const [expanded, setExpanded] = useState<Set<string>>(new Set(projectId ? [projectId] : []));
   const [versions, setVersions] = useState<DocumentVersion[] | null>(null);
   const [diffusionDoc, setDiffusionDoc] = useState<Document | null>(null);
+  // Sélection multiple (cases à cocher) et envoi par mail des documents cochés.
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [mailDocs, setMailDocs] = useState<Document[] | null>(null);
   // Aperçu d'un document (ou d'une de ses versions antérieures : `versionLabel`) sans quitter la GED.
   const [apercu, setApercu] = useState<{ nom: string; fileUrl: string; docId: string; versionLabel?: string } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -256,6 +260,24 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
     filterDocs(docs, nav, filters, { favs, recent, projectName, folders }), sort, projectName),
   [docs, nav, filters, favs, recent, projectName, sort, folders]);
   const selected = docs.find(d => d.id === selectedId) || null;
+  const checkedDocs = useMemo(() => docs.filter(d => checked.has(d.id)), [docs, checked]);
+  const allVisibleChecked = visible.length > 0 && visible.every(d => checked.has(d.id));
+  const someVisibleChecked = visible.some(d => checked.has(d.id));
+  const toggleChecked = (id: string) => setChecked(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  // « Tout sélectionner » porte sur les documents affichés (filtres et dossier courants).
+  const toggleAllVisible = () => setChecked(prev => {
+    const next = new Set(prev);
+    if (allVisibleChecked) visible.forEach(d => next.delete(d.id)); else visible.forEach(d => next.add(d.id));
+    return next;
+  });
+  const mailProjectName = (() => {
+    const ids = new Set((mailDocs || []).map(d => d.project_id || ''));
+    return ids.size === 1 ? projectName([...ids][0]) || undefined : undefined;
+  })();
 
   // Lecteur ArchiOffice Drive (client de bureau seulement) : proposé si le composant, le forfait et le service le permettent.
   // `driveReason` dit pourquoi il ne l'est pas, sinon la zone disparaîtrait sans un mot.
@@ -794,6 +816,15 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
               <button type="button" className="text-xs underline" style={muted} onClick={() => setFilters(NO_FILTERS)}>Réinitialiser</button>
             </div>
           )}
+          {checkedDocs.length > 0 && (
+            <div role="region" aria-label={t('ged_selection_count', { count: checkedDocs.length }) as string} className="flex flex-wrap items-center gap-2 mx-4 mb-3 px-3 py-2 rounded-lg" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
+              <span className="text-sm font-semibold">{t('ged_selection_count', { count: checkedDocs.length })}</span>
+              <button type="button" className="btn btn-primary inline-flex items-center gap-1.5 text-xs ml-auto" onClick={() => setMailDocs(checkedDocs)}>
+                <IconMail size={14} aria-hidden="true" />{t('ged_mail_send')}
+              </button>
+              <button type="button" className="text-xs underline" style={muted} onClick={() => setChecked(new Set())}>{t('ged_selection_clear')}</button>
+            </div>
+          )}
           {notice && <p role="status" className="px-4 pb-2 text-xs font-medium" style={{ color: notice.ok ? 'var(--tblr-success, #2f9e44)' : 'var(--tblr-danger)' }}>{notice.text}</p>}
           {error && <p role="alert" className="px-4 pb-2 text-sm" style={{ color: 'var(--tblr-danger)' }}>{error}</p>}
           {loading && <p className="px-4 pb-4 text-sm" style={muted}>Chargement des documents…</p>}
@@ -805,6 +836,11 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[40rem] text-sm">
                 <thead><tr>
+                  <th scope="col" className="pl-3 py-2 w-8" style={headStyle}>
+                    <input type="checkbox" aria-label={t('ged_select_all') as string} title={t('ged_select_all') as string}
+                      checked={allVisibleChecked} ref={el => { if (el) el.indeterminate = !allVisibleChecked && someVisibleChecked; }}
+                      onChange={toggleAllVisible} className="cursor-pointer" />
+                  </th>
                   {sortHead('name', 'Document')}
                   {view === 'details' && sortHead('project', 'Projet')}
                   {sortHead('phase', 'Phase')}{sortHead('type', 'Type')}{sortHead('emetteur', 'Émetteur')}
@@ -824,6 +860,10 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                       }}
                       className="cursor-pointer hover:bg-[var(--tblr-surface-2)]"
                       style={{ borderBottom: '1px solid var(--tblr-border)', opacity: drag?.id === d.id ? 0.4 : 1, ...(d.id === selectedId ? { background: 'var(--tblr-primary-lt)' } : {}) }}>
+                      <td className="pl-3 py-2 w-8" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+                        <input type="checkbox" aria-label={t('ged_select_doc', { name: d.name }) as string} checked={checked.has(d.id)}
+                          onChange={() => toggleChecked(d.id)} onKeyDown={e => e.stopPropagation()} className="cursor-pointer" />
+                      </td>
                       <td className="px-3 py-2"><span className="flex items-center gap-2.5 font-semibold min-w-0">
                         <FileIcon name={d.name} /><span className="truncate max-w-[26rem] 2xl:max-w-[40rem]"><Highlight text={d.name} query={filters.search} /></span>
                         {favs.has(d.id) && <IconStarFilled size={13} aria-label="Favori" style={{ color: '#f2b93b' }} />}
@@ -844,17 +884,28 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
           )}
 
           {visible.length > 0 && view === 'grid' && (
-            <div className="grid gap-3 p-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(9.5rem, 1fr))' }}>
-              {visible.map(d => (
-                <button key={d.id} type="button" onClick={() => setSelectedId(d.id)} aria-pressed={d.id === selectedId} {...itemProps(d.id, 'doc')}
-                  className="text-left rounded-lg p-3 flex flex-col gap-2 min-w-0"
-                  style={{ opacity: drag?.id === d.id ? 0.4 : 1, border: `1px solid ${d.id === selectedId ? 'var(--tblr-primary)' : 'var(--tblr-border)'}`, background: d.id === selectedId ? 'var(--tblr-primary-lt)' : 'var(--tblr-surface)' }}>
-                  <span className="grid place-items-center h-16 rounded-md" style={{ background: 'var(--tblr-surface-2)' }}><FileIcon name={d.name} size={34} /></span>
-                  <span className="font-semibold text-sm break-words"><Highlight text={d.name} query={filters.search} /></span>
-                  <span className="text-xs" style={muted}>{projectName(d.project_id) || 'Sans projet'} · {phaseOf(d)}{d.indice ? ` · ind. ${d.indice}` : ''}</span>
-                </button>
-              ))}
-            </div>
+            <>
+              <label className="flex items-center gap-2 px-4 text-xs cursor-pointer" style={muted}>
+                <input type="checkbox" checked={allVisibleChecked} ref={el => { if (el) el.indeterminate = !allVisibleChecked && someVisibleChecked; }}
+                  onChange={toggleAllVisible} />
+                {t('ged_select_all')}
+              </label>
+              <div className="grid gap-3 p-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(9.5rem, 1fr))' }}>
+                {visible.map(d => (
+                  <div key={d.id} className="relative min-w-0">
+                    <button type="button" onClick={() => setSelectedId(d.id)} aria-pressed={d.id === selectedId} {...itemProps(d.id, 'doc')}
+                      className="w-full h-full text-left rounded-lg p-3 flex flex-col gap-2 min-w-0"
+                      style={{ opacity: drag?.id === d.id ? 0.4 : 1, border: `1px solid ${d.id === selectedId ? 'var(--tblr-primary)' : 'var(--tblr-border)'}`, background: d.id === selectedId ? 'var(--tblr-primary-lt)' : 'var(--tblr-surface)' }}>
+                      <span className="grid place-items-center h-16 rounded-md" style={{ background: 'var(--tblr-surface-2)' }}><FileIcon name={d.name} size={34} /></span>
+                      <span className="font-semibold text-sm break-words"><Highlight text={d.name} query={filters.search} /></span>
+                      <span className="text-xs" style={muted}>{projectName(d.project_id) || 'Sans projet'} · {phaseOf(d)}{d.indice ? ` · ind. ${d.indice}` : ''}</span>
+                    </button>
+                    <input type="checkbox" aria-label={t('ged_select_doc', { name: d.name }) as string} checked={checked.has(d.id)}
+                      onChange={() => toggleChecked(d.id)} className="absolute top-2 left-2 cursor-pointer" />
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </section>
 
@@ -890,7 +941,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                   transfer={driveTransfers.statuses[`doc:${selected.id}`]} unavailable={driveTransfers.unavailable} onActivity={driveTransfers.refresh} />}
               </div>
               <div role="tablist" aria-label="Détail" className="flex gap-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-                {([['props', 'Propriétés'], ['versions', 'Versions'], ['activity', 'Activité']] as const).map(([k, label]) => (
+                {([['props', 'Propriétés'], ['versions', 'Versions'], ['activity', 'Activité'], ['apercu', 'Aperçu']] as const).map(([k, label]) => (
                   <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)} className="py-2 text-sm"
                     style={tab === k ? { color: 'var(--tblr-primary)', fontWeight: 600, borderBottom: '2px solid var(--tblr-primary)' } : { color: 'var(--tblr-muted)', borderBottom: '2px solid transparent' }}>{label}</button>
                 ))}
@@ -939,13 +990,23 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                   {selected.validation_status && <li>Validation : {selected.validation_status}</li>}
                 </ul>
               )}
+              {tab === 'apercu' && (
+                <div className="space-y-2">
+                  {/* Aperçu dans le volet, rechargé à chaque document ; « Agrandir » ouvre la fenêtre plein écran. */}
+                  <ApercuDocumentCorps key={`${selected.id}:${selected.file_url}`} nom={selected.name}
+                    charger={async () => octetsDepuisUrl(await resolveSignedUrl(selected.file_url))}
+                    onOuvrir={() => void openSignedUrl(selected.file_url)}
+                    className="h-[65dvh] rounded-lg" />
+                  {typeApercu(selected.name) !== 'inconnu' && (
+                    <button type="button" className="inline-flex items-center gap-1.5 text-xs underline" style={muted}
+                      onClick={() => setApercu({ nom: selected.name, fileUrl: selected.file_url, docId: selected.id })}>
+                      <IconArrowsMaximize size={14} aria-hidden="true" />Agrandir
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-col gap-2 pt-1">
-                {typeApercu(selected.name) !== 'inconnu' && (
-                  <button type="button" onClick={() => setApercu({ nom: selected.name, fileUrl: selected.file_url, docId: selected.id })} className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold min-h-9" style={{ ...controlStyle }}>
-                    <IconEye size={16} aria-hidden="true" />Aperçu
-                  </button>
-                )}
                 <button type="button" onClick={() => void openSignedUrl(selected.file_url)} className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold min-h-9" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
                   <IconExternalLink size={16} aria-hidden="true" />Ouvrir le document
                 </button>
@@ -960,6 +1021,10 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
         </aside>
 
         {diffusionDoc && <DiffusionDialog doc={diffusionDoc} onClose={() => setDiffusionDoc(null)} />}
+        {mailDocs && (
+          <SendDocumentsMail docs={mailDocs} projectName={mailProjectName} onClose={() => setMailDocs(null)}
+            onSent={() => { setChecked(new Set()); setNotice({ ok: true, text: t('ged_mail_sent', { count: mailDocs.length }) as string }); }} />
+        )}
         {apercu && (() => {
           // Flèches : le document précédent / suivant de la liste affichée (ceux qu'on sait montrer), pour feuilleter.
           const feuilletables = visible.flatMap(v => docs.find(d => d.id === v.id) ?? []).filter(d => typeApercu(d.name) !== 'inconnu');

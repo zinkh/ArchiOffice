@@ -807,3 +807,40 @@ par `buildAgentTools(MCP_CAPS)`) suivent désormais une règle commune, à ne pa
   lignes y compris les parents pour le DPGF. Pour le CCTP, il est relatif aux chapitres sélectionnés.
 - Tests : `tests/agentAutonomy.test.ts` (lot de 151 articles relu page par page jusqu'au dernier, chapitre seul, article entier).
   Toute nouvelle limite sur une lecture doit livrer, avec elle, son total et sa reprise.
+
+### Modifications d'agent à valider ou annuler (CCTP et DPGF)
+
+Une écriture d'agent dans le CCTP (`POST /api/projects/:id/cctp/textes`) ou le DPGF (`.../dpgf/lignes`) est journalisée
+dans `agent_changes` (`supabase/migrate_agent_changes.sql`, `server/agentChanges.ts`) : l'état AVANT du document
+(`before_data`) et l'empreinte de l'état APRÈS (`after_hash`). La réponse de l'outil porte `change_id`. Un aperçu
+(`dry_run`) ne journalise rien ; la journalisation est en meilleur effort (instance sans la table : l'écriture reste valable).
+
+- **Routes** (`server/routes/agentChanges.ts`, limitées au cabinet ET à la personne dont le jeton a servi) :
+  `GET /api/agent-changes/pending` (jamais le contenu du document), `POST .../:id/validate` (accusé, vide `before_data`),
+  `POST .../:id/revert` (restaure `before_data`).
+- **Annuler ne remplace jamais le travail d'une personne** : le document actuel doit avoir exactement l'empreinte laissée par
+  l'agent, sinon 409 `DOC_CHANGED`. Sans `before_data` (document de plus de 4 millions de caractères, `MAX_SNAPSHOT_CHARS`),
+  409 `NOT_REVERTIBLE` : valider reste possible. L'annulation passe par le même verrou par DPGF que les écritures (`sousVerrou`).
+- **Écran** : toast animé depuis le badge Agents (`AgentPendingToasts.tsx`, « Valider » et « Annuler la modification »),
+  pastille du badge = missions + modifications, magasin `src/lib/agentChangesStore.ts` (relecture toutes les 60 s et après
+  chaque réponse d'un agent). Seul le DPGF/CCTP est couvert ; `create_record` et `update_record` ne sont pas journalisés.
+- Tests : `tests/agentChanges.test.ts`, `src/lib/__tests__/agentPending.test.ts`.
+
+## Groupes WhatsApp archivés dans une affaire (Evolution API)
+
+Un groupe WhatsApp se rattache à une affaire ; ses messages sont archivés et ses fichiers déposés dans les Documents
+(`supabase/migrate_whatsapp_groups.sql`, `server/whatsappIngest.ts`, `server/routes/whatsapp.ts`).
+
+- **Passerelle** : une instance Evolution API par cabinet (compte WhatsApp lié par QR code, donc non officiel : risque de
+  blocage du compte, confirmé par `accept_risk: true` à la création). Evolution appelle
+  `POST /api/whatsapp/webhook/:jeton` (événement `messages.upsert`), sans JWT : c'est le jeton du cabinet, dans l'adresse,
+  qui authentifie (`AUTH_EXEMPT`). Seule son empreinte sha256 est conservée (`whatsapp_connections`), rendue en clair une seule fois ;
+  le renouveler invalide l'ancienne adresse.
+- **Rattachement par l'identifiant du groupe** (`…@g.us`), jamais par son nom : `whatsapp_groups` (unique par cabinet), un groupe
+  non rattaché ou désactivé est ignoré. Les conversations privées sont toujours ignorées.
+- **Idempotence** : unicité `(group_id, wa_message_id)`, le même événement livré deux fois n'est ni réenregistré ni redéposé. La route répond
+  toujours 200 (pas de réessais en boucle) ; un fichier non repris est noté sur le message (`media_status` `failed` ou `skipped`).
+- **Fichiers** : `base64` de l'événement, sinon `EVOLUTION_API_URL` + `EVOLUTION_API_KEY` (`getBase64FromMediaMessage`). Plafond 50 Mo, mêmes
+  extensions interdites que le dépôt manuel, quota de documents respecté. Rangés dans `Général/WhatsApp`, auteur « Nom (WhatsApp) ».
+- **Reste à faire** : écran de réglages (activation, avertissement, QR code), fil visible dans la fiche affaire, création automatique de l'instance Evolution.
+- Tests : `tests/whatsapp.test.ts`.

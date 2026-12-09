@@ -25,8 +25,10 @@ import { remonterPrixOffre } from '../articlePrices';
 import { appliquerOperation, DpgfLignesError, type Operation } from '../dpgfLignes';
 import { appliquerOperationCctp, type OperationCctp } from '../cctpTextes';
 import { PAR_AGENT } from '../../src/lib/marqueurRedaction';
+import { compactSyncLogRowQuietly } from '../syncLogRetention';
 import { LABEL_INSTANTANE_AUTO, estInstantaneAuto, instantaneTropRecent, instantanesAElaguer, MAX_INSTANTANES_AUTO } from '../../src/lib/instantanes';
 import { estamperModifications } from '../../src/lib/modifications';
+import { recordAgentChange, summarizeOperation, type AgentChangeResource } from '../agentChanges';
 
 /**
  * Un seul écrivain à la fois par DPGF DANS CE PROCESSUS. Combiné à la relecture juste
@@ -36,14 +38,26 @@ import { estamperModifications } from '../../src/lib/modifications';
  * dans une requête PostgREST.
  */
 const verrousDpgf = new Map<string, Promise<unknown>>();
-async function sousVerrou<T>(cle: string, travail: () => Promise<T>): Promise<T> {
+export async function sousVerrou<T>(cle: string, travail: () => Promise<T>): Promise<T> {
   const precedent = verrousDpgf.get(cle) ?? Promise.resolve();
   const suite = precedent.catch(() => undefined).then(travail);
   verrousDpgf.set(cle, suite);
   try { return await suite; } finally { if (verrousDpgf.get(cle) === suite) verrousDpgf.delete(cle); }
 }
-const brut = (row: any): string => (typeof row?.data === 'string' ? row.data : JSON.stringify(row?.data ?? null));
+export const brut = (row: any): string => (typeof row?.data === 'string' ? row.data : JSON.stringify(row?.data ?? null));
 
+
+
+/** Journalise une écriture d'agent pour la validation ou l'annulation depuis les toasts. */
+async function journaliser(supabaseAdmin: any, tenantId: string, userId: string, projectId: string,
+  resource: AgentChangeResource, operation: any, avant: string): Promise<string | null> {
+  const apres = await loadRow(supabaseAdmin, tenantId, projectId).catch(() => null);
+  if (!apres) return null;
+  return recordAgentChange(supabaseAdmin, {
+    tenantId, userId, projectId, resource, action: String(operation?.action ?? ''),
+    summary: summarizeOperation(resource, operation), before: avant, after: brut(apres),
+  });
+}
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -58,7 +72,7 @@ export interface RouteDeps {
  * que le document parsé, pour ne rien changer au contrat qu'useDPGF.ts et
  * ProTab.tsx lui connaissent déjà.
  */
-async function loadRow(supabaseAdmin: any, tenantId: string, projectId: string) {
+export async function loadRow(supabaseAdmin: any, tenantId: string, projectId: string) {
   const { data, error } = await supabaseAdmin.from('dpgfs').select('*')
     .eq('project_id', projectId).eq('tenant_id', tenantId).single();
   if (error && error.code !== 'PGRST116') throw error;
@@ -176,7 +190,8 @@ export function registerDpgfRoutes(app: Express, { supabaseAdmin, getTenantId, g
           if (error) throw error;
           const userName = await getUserName(tenantId, req.user.id, req.user.email);
           logActivity(tenantId, req.user.id, userName, `DPGF : ${operation?.action} (outil agent)`, '', row.id, 'dpgf', 'Situations/DPGF');
-          return rapport;
+          const changeId = await journaliser(supabaseAdmin, tenantId, req.user.id, projectId, 'dpgf', operation, lu);
+          return changeId ? { ...rapport, change_id: changeId } : rapport;
         }
         throw new DpgfLignesError("Le DPGF a été modifié pendant l'opération : relance la demande.", 409);
       });
@@ -213,7 +228,8 @@ export function registerDpgfRoutes(app: Express, { supabaseAdmin, getTenantId, g
           if (error) throw error;
           const userName = await getUserName(tenantId, req.user.id, req.user.email);
           logActivity(tenantId, req.user.id, userName, `CCTP : ${operation?.action} (outil agent)`, '', row.id, 'dpgf', 'Situations/DPGF');
-          return rapport;
+          const changeId = await journaliser(supabaseAdmin, tenantId, req.user.id, projectId, 'cctp', operation, lu);
+          return changeId ? { ...rapport, change_id: changeId } : rapport;
         }
         throw new DpgfLignesError("Le CCTP a été modifié pendant l'opération : relance la demande.", 409);
       });
@@ -295,6 +311,11 @@ export function registerDpgfRoutes(app: Express, { supabaseAdmin, getTenantId, g
               .eq('project_id', req.params.projectId).eq('label', LABEL_INSTANTANE_AUTO).in('id', aSupprimer);
           }
         } catch (e) { console.error('[POST dpgf/versions] élagage des instantanés automatiques', e); }
+      } else {
+        // Version validée (nouvel indice) : le document est figé dans dpgf_versions, l'historique intermédiaire que
+        // le déclencheur a recopié dans sync_log (100 ko par enregistrement) n'a plus d'utilité. On ne garde que
+        // la dernière entrée de la ligne, en meilleur effort.
+        await compactSyncLogRowQuietly(supabaseAdmin, tenantId, 'dpgfs', row.id);
       }
       res.status(201).json(data);
     } catch (e: any) {

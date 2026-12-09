@@ -26,7 +26,7 @@ import { cn } from '../../lib/utils';
 
 const dateFr = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('fr-FR') : '');
 
-export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSummary?: (aTraiter: number | null) => void }) {
+export function DoeAtelier({ projectId, project, onSummary }: { projectId: string; project?: { name: string; project_code?: string }; onSummary?: (aTraiter: number | null) => void }) {
   const { t } = useTranslation();
   const labelPiece = usePieceLabel();
   const api = useDoeAtelier(projectId);
@@ -40,6 +40,22 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
   const [reglages, setReglages] = useState(false);
   const [archive, setArchive] = useState(false);
   const [occupe, setOccupe] = useState(false);
+  // Récapitulatif des observations de fin de chantier : photos facultatives, progression du PDF.
+  const [recapPhotos, setRecapPhotos] = useState(false);
+  const [recapEtat, setRecapEtat] = useState<string | null>(null);
+  const produireRecap = async (deposer: boolean) => {
+    setRecapEtat('…');
+    try {
+      const [{ produireRecapitulatif }, { telechargerPdf }] = await Promise.all([import('../../lib/observationsRecap'), import('../../lib/observationsExport')]);
+      const pdf = await produireRecapitulatif(projectId, project ?? { name: '' }, { photos: recapPhotos, onProgress: setRecapEtat });
+      if (deposer) { await api.deposerRecapObservations(pdf.blob, pdf.filename); notify(t('doe_obs_done')); }
+      else telechargerPdf(pdf);
+    } catch (e: any) {
+      notify(e?.message || t('doe_obs_error'), 'error');
+    } finally {
+      setRecapEtat(null);
+    }
+  };
 
   const notify = (message: string, type: 'success' | 'error' = 'success') =>
     showToast(message, type, type === 'error' ? { duration: 6000 } : undefined);
@@ -171,6 +187,33 @@ export function DoeAtelier({ projectId, onSummary }: { projectId: string; onSumm
               </ul>
             </div>
           )}
+
+          {/* Observations de fin de chantier : joint à l'archive du DOE */}
+          <div className="px-4 sm:px-6 py-4 border-t border-[var(--tblr-border)] space-y-2">
+            <h3 className="text-sm font-bold uppercase tracking-wider">{t('doe_obs_title')}</h3>
+            <p className="text-xs text-[var(--tblr-muted)] max-w-3xl">{t('doe_obs_desc')}</p>
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={recapPhotos} onChange={e => setRecapPhotos(e.target.checked)} disabled={recapEtat !== null} />
+              {t('doe_obs_photos')}
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={cn('btn btn-primary', TOUCH_TARGET)} disabled={recapEtat !== null} onClick={() => void produireRecap(true)}>
+                {t('doe_obs_generate')}
+              </button>
+              <button type="button" className={cn('btn', TOUCH_TARGET)} disabled={recapEtat !== null} onClick={() => void produireRecap(false)}>
+                {t('doe_obs_download')}
+              </button>
+              {recapEtat && <span role="status" className="text-xs text-[var(--tblr-muted)]">{recapEtat}</span>}
+            </div>
+            {(etat.recaps_observations?.length ?? 0) > 0 && (
+              <p className="text-xs text-[var(--tblr-muted)]">
+                {t('doe_obs_last')} :{' '}
+                <button type="button" className="hover:underline" onClick={() => void openSignedUrl(etat.recaps_observations![0].file_url)}>
+                  {etat.recaps_observations![0].name}
+                </button>{' '}({dateFr(etat.recaps_observations![0].uploaded_at)})
+              </p>
+            )}
+          </div>
 
           {/* Archives déjà transmises */}
           {etat.archives.length > 0 && (

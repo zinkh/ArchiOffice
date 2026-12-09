@@ -1,6 +1,7 @@
 // Rendu Word du rapport d'analyse des offres détaillé : parcourt les mêmes blocs que le PDF (`actRaoDetail.ts`), pour que le
 // .docx modifiable porte exactement le contenu du PDF. Charte du cabinet : logo et coordonnées sur la première page, ligne
 // réduite ensuite, pied de page avec l'adresse et pagination « P1|2 ».
+import { wordAvecProprietes } from './documentProperties';
 import type { AgencySettings } from './proposalExport';
 import { agencyFooterLine, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
 import { STYLES_WORD_ARIAL, docxSectionChrome } from './docxRunningHeader';
@@ -138,5 +139,5 @@ export async function construireDocxRaoDetaille(
     ...await docxSectionChrome({ agencyName: cab.agencyName, documentTitle: rao.titre, firstHeader: entete, footer: pied, orientation: mep.orientation }),
     children: enfants,
   };
-  return Packer.toBlob(new Document({ styles: STYLES_WORD_ARIAL, sections: [section] }));
+  return wordAvecProprietes(await Packer.toBlob(new Document({ styles: STYLES_WORD_ARIAL, sections: [section] })), { titre: rao.titre, settings, categorie: 'Rapport d\u2019analyse des offres' });
 }
