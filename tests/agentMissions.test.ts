@@ -198,6 +198,32 @@ describe('mission runner — persistence and agent handoff', () => {
     }finally{db.rpc=rpc;}
   });
 
+  it('une mission sans affaire ne consulte pas les documents des autres affaires', async () => {
+    db.getTable('agents').find(x=>x.id==='agent-1')!.docs_read_enabled=true;
+    const rpc=db.rpc;
+    const row=(id:string,project_id:string|null,name:string)=>({
+      document_id:id,document_name:name,document_version:1,project_id,phase:null,
+      chunk_id:'123e4567-e89b-12d3-a456-42661417400'+id.length,ordinal:0,page_number:null,section_title:null,
+      content:'Passage du document '+name+'.',score:0.1,
+    });
+    let limit=0;
+    db.rpc=async (name:string, params:any) => {
+      if(name==='rag_search_private_v2') {
+        limit=params.p_limit;
+        return {data:[row('galle','p-galle','RC MOE NANCY GALLE.pdf'),row('dp','p-jpm','DP 54 395.pdf'),row('modele','',' Modèle')].map(r=>({...r,project_id:r.project_id||null})),error:null};
+      }
+      return rpc.call(db,name,params);
+    };
+    mockChat.mockResolvedValueOnce({text:withTask(),usage:{inputTokens:10,outputTokens:10},toolCalls:[]});
+    try {
+      expect(await runAgentMission(db as any,{...db.getTable('agent_missions')[0]},deps)).toBe(true);
+      const saved=db.getTable('agent_missions')[0];
+      expect(saved.rag_references.map((r:any)=>r.document_name)).toEqual([' Modèle']);
+      expect(mockChat.mock.calls[0][0].messages[0].content).not.toContain('NANCY GALLE');
+      expect(limit).toBeGreaterThan(4);
+    }finally{db.rpc=rpc;}
+  });
+
   it('sans droit de lecture documentaire, aucun passage RAG ne quitte le moteur vers le modèle', async () => {
     mockChat.mockResolvedValue({
       text:withTask(),usage:{inputTokens:120,outputTokens:60},toolCalls:[],

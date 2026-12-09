@@ -6,6 +6,7 @@ import { normalizeForMatch, MIN_CITATION_CHARS } from '@zinkh/archioffice-agents
 import { findMembership } from './tenantMemberships';
 import { isAgentMissionEnabled, isAgentMissionSchemaReady } from './agentMissionSettings';
 import { retrieveRag, formatRagForAgent, minimalRagReferences, type RagReference } from './rag/retrieval';
+import { keepMissionScope } from './missionScope';
 
 export type MissionSource = 'manual' | 'forwarded_email' | 'document';
 export interface MissionInput {
@@ -223,11 +224,13 @@ async function readOnlyModel(db: any, row: any, agent: any, system: string, user
 async function missionKnowledge(db: any, row: any, agent: any, question: string): Promise<RagReference[]> {
   if (agent.docs_read_enabled !== true) return [];
   try {
+    // Sans affaire, la recherche porte sur tout le cabinet : on en demande davantage
+    // puis on ne garde que les documents hors affaire, jamais ceux d'une autre affaire.
     const found=await retrieveRag(db,{
       tenantId:row.tenant_id,agentId:agent.id,projectId:row.project_id||null,
-      query:question.trim().slice(0,250),limit:4,includeShared:true,
+      query:question.trim().slice(0,250),limit:row.project_id?4:12,includeShared:true,
     });
-    return found.results.slice(0,6);
+    return keepMissionScope(found.results,row.project_id||null).slice(0,6);
   } catch (error:any) {
     console.warn('[agentMissions] Recherche consultative indisponible :',error?.message);
     return [];

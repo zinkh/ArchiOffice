@@ -3,6 +3,7 @@
 import type { Express } from 'express';
 import { enqueueAgentMission, missionEvent } from '../agentMissions';
 import { getAgentMissionSettings, isAgentMissionEnabled } from '../agentMissionSettings';
+import { filterStoredReferences, missionSourceLabel } from '../missionScope';
 
 export interface MissionRouteDeps {
   supabaseAdmin: any;
@@ -49,15 +50,40 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  async function projectLabels(tenantId: string, ids: Array<string | null | undefined>): Promise<Map<string, string>> {
+    const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+    const out = new Map<string, string>();
+    if (!wanted.length) return out;
+    const { data, error } = await db.from('projects').select('id,name,project_code')
+      .eq('tenant_id', tenantId).in('id', wanted);
+    if (error) throw error;
+    for (const p of (data || []) as any[]) {
+      out.set(p.id, [p.project_code, p.name].map(v => String(v ?? '').trim()).filter(Boolean).join(' '));
+    }
+    return out;
+  }
+
   app.get('/api/agent-missions', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
       const { data, error } = await db.from('agent_missions')
-        .select('id,source_type,source_ref,coordinator_agent_id,delegate_agent_id,project_id,instruction,status,task_proposal,result_text,error_message,created_task_id,created_at,updated_at')
+        .select('id,source_type,source_ref,source_excerpt,coordinator_agent_id,delegate_agent_id,project_id,instruction,status,task_proposal,result_text,error_message,created_task_id,created_at,updated_at')
         .eq('tenant_id', tenantId).eq('created_by', req.user.id)
         .order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
-      res.json({ missions: data || [], processing_enabled: await isAgentMissionEnabled(db, tenantId) });
+      const rows: any[] = data || [];
+      const projects = await projectLabels(tenantId, rows.map(r => r.project_id));
+      // La source entière reste dans le détail : la liste n'en garde que l'objet et l'expéditeur.
+      const missions = rows.map(({ source_excerpt, ...m }) => {
+        const label = missionSourceLabel(source_excerpt);
+        return {
+          ...m,
+          source_subject: label.subject,
+          source_sender: label.sender,
+          project_label: m.project_id ? projects.get(m.project_id) || null : null,
+        };
+      });
+      res.json({ missions, processing_enabled: await isAgentMissionEnabled(db, tenantId) });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -108,7 +134,23 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
         .eq('tenant_id', tenantId).eq('mission_id', mission.id)
         .order('created_at', { ascending: true });
       if (error) throw error;
-      res.json({ ...mission, events: data || [] });
+      // Les missions enregistrées avant le correctif peuvent citer les documents d'autres
+      // affaires : on ne rend que ceux du périmètre de la mission.
+      const [ragReferences, specialistReferences, projects] = await Promise.all([
+        filterStoredReferences(db, tenantId, mission.project_id, mission.rag_references),
+        filterStoredReferences(db, tenantId, mission.project_id, mission.specialist_rag_references),
+        projectLabels(tenantId, [mission.project_id]),
+      ]);
+      const label = missionSourceLabel(mission.source_excerpt);
+      res.json({
+        ...mission,
+        rag_references: ragReferences,
+        specialist_rag_references: specialistReferences,
+        source_subject: label.subject,
+        source_sender: label.sender,
+        project_label: mission.project_id ? projects.get(mission.project_id) || null : null,
+        events: data || [],
+      });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
