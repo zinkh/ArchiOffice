@@ -75,8 +75,6 @@ export const photoUrlLimiter = rateLimit({
   message: { error: 'Trop de liens traités. Patientez quelques instants.' },
 });
 
-// Outbound mail relays a tenant's own SMTP credentials — still worth capping
-// so a compromised/misused account can't be turned into a spam cannon.
 // Brouillons enregistrés depuis la fenêtre de rédaction : plus fréquents qu'un envoi
 // (on enregistre plusieurs fois le même message), sans rien faire partir du cabinet.
 export const mailDraftLimiter = rateLimit({
@@ -88,6 +86,8 @@ export const mailDraftLimiter = rateLimit({
   message: { error: 'Trop de brouillons enregistrés. Veuillez réessayer plus tard.' },
 });
 
+// Outbound mail relays a tenant's own SMTP credentials — still worth capping
+// so a compromised/misused account can't be turned into a spam cannon.
 export const sendEmailLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,

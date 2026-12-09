@@ -443,7 +443,8 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
         fd.set('accountId', account.id);
         // Destinataires et objet modifiés dans la fenêtre : appliqués à la réponse native.
         fd.set('to', to);
-        if (cc.trim()) fd.set('cc', cc);
+        // Toujours transmis, même vide : vider le Cc retire les copies d'origine.
+        fd.set('cc', cc.trim());
         fd.set('subject', subject);
         allFiles.forEach(f => fd.append('attachments', f));
         envoi();
@@ -515,7 +516,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
           attachments: attachments.length ? attachments : undefined,
           in_reply_to: reponse?.messageIdHeader || undefined,
           thread_id: reponse?.provider === 'google' ? reponse.threadId || undefined : undefined,
-          reply_to_message_id: nativeOutlookReply && !savedDraft ? replyTo!.messageId : undefined,
+          reply_to_message_id: nativeOutlookReply ? replyTo!.messageId : undefined,
           replaces_id: savedDraft?.id,
         }),
       });

@@ -151,21 +151,28 @@ describe('Brouillon Outlook depuis la fenêtre de rédaction', () => {
 
     const calls: string[] = [];
     let attachment: any = null;
+    let headerPatch: any = null;
     global.fetch = vi.fn(async (url: any, opts: any) => {
       const u = String(url);
       if (u.includes('login.microsoftonline.com')) return json({ access_token: 'access-xyz', expires_in: 3600 });
       calls.push(`${opts?.method || 'GET'} ${u}`);
       if (u.endsWith('/me/messages/orig-1/createReply')) return json({ id: 'draft-ms' });
+      if (u.endsWith('/me/messages/draft-ms') && opts?.method === 'PATCH') { headerPatch = JSON.parse(opts.body); return json({ id: 'draft-ms' }); }
       if (u.endsWith('/me/messages/draft-ms/attachments')) { attachment = JSON.parse(opts.body); return json({ id: 'att-1' }, 201); }
       throw new Error('Unexpected fetch url: ' + u);
     }) as any;
 
     const res = await request(app).post('/api/mail/drafts').set(authHeader(token)).send({
-      to: 'a@example.test', subject: 'Re: Objet', text: 'Réponse', account_id: accountId,
+      to: 'a@example.test; b@example.test', subject: 'Re: Objet modifié', text: 'Réponse', account_id: accountId,
       reply_to_message_id: 'orig-1', attachments: [pdf],
     });
     expect(res.status).toBe(200);
     expect(res.body.id).toBe('draft-ms');
+    // Destinataires et objet de la fenêtre appliqués, corps (et citation d'origine) non réécrit.
+    expect(headerPatch.toRecipients.map((r: any) => r.emailAddress.address)).toEqual(['a@example.test', 'b@example.test']);
+    expect(headerPatch.ccRecipients).toEqual([]);
+    expect(headerPatch.subject).toBe('Re: Objet modifié');
+    expect(headerPatch.body).toBeUndefined();
     expect(attachment.name).toBe('plan.pdf');
     expect(attachment.contentBytes).toBe(pdf.content);
   });
@@ -212,5 +219,56 @@ describe('Brouillon Outlook depuis la fenêtre de rédaction', () => {
     expect(sent).toBe(true);
     expect(patch.subject).toBe('Re: Nouvel objet');
     expect(patch.toRecipients.map((r: any) => r.emailAddress.address)).toEqual(['a@example.test', 'b@example.test']);
+  });
+  it("remplace un brouillon de réponse sans effacer la citation du message d'origine", async () => {
+    const tenantId = makeTenant();
+    const { userId, token } = makeUser(tenantId);
+    const accountId = seedOutlook(tenantId, userId);
+
+    const patches: Array<{ id: string; body: any }> = [];
+    let deletedOld = false;
+    global.fetch = vi.fn(async (url: any, opts: any) => {
+      const u = String(url);
+      if (u.includes('login.microsoftonline.com')) return json({ access_token: 'access-xyz', expires_in: 3600 });
+      if (u.includes('/me/messages/old-draft?$select=isDraft')) return json({ isDraft: true });
+      if (u.endsWith('/me/messages/orig-3/createReply')) return json({ id: 'new-draft' });
+      if (opts?.method === 'PATCH') { patches.push({ id: u.split('/').pop()!, body: JSON.parse(opts.body) }); return json({ id: 'new-draft' }); }
+      if (u.endsWith('/me/messages/old-draft') && opts?.method === 'DELETE') { deletedOld = true; return json({}, 204); }
+      throw new Error('Unexpected fetch url: ' + u);
+    }) as any;
+
+    const res = await request(app).post('/api/mail/drafts').set(authHeader(token)).send({
+      to: 'a@example.test', subject: 'Re: Objet', text: 'Deuxième version', account_id: accountId,
+      reply_to_message_id: 'orig-3', replaces_id: 'old-draft',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe('new-draft');
+    expect(deletedOld).toBe(true);
+    // Aucune réécriture du corps : la citation posée par createReply reste en place.
+    expect(patches).toHaveLength(1);
+    expect(patches[0].id).toBe('new-draft');
+    expect(patches[0].body.body).toBeUndefined();
+  });
+
+  it('retire les copies quand le Cc est vidé dans la fenêtre « Répondre »', async () => {
+    const tenantId = makeTenant();
+    const { userId, token } = makeUser(tenantId);
+    seedOutlook(tenantId, userId);
+
+    let patch: any = null;
+    global.fetch = vi.fn(async (url: any, opts: any) => {
+      const u = String(url);
+      if (u.includes('login.microsoftonline.com')) return json({ access_token: 'access-xyz', expires_in: 3600 });
+      if (u.endsWith('/me/messages/orig-4/createReplyAll')) return json({ id: 'rep-4' });
+      if (u.endsWith('/me/messages/rep-4') && opts?.method === 'PATCH') { patch = JSON.parse(opts.body); return json({ id: 'rep-4' }); }
+      if (u.endsWith('/me/messages/rep-4/send')) return json({}, 202);
+      throw new Error('Unexpected fetch url: ' + u);
+    }) as any;
+
+    const res = await request(app).post('/api/outlook/messages/orig-4/reply').set(authHeader(token)).send({
+      comment: 'Bonjour', replyAll: true, to: 'a@example.test', cc: '', subject: 'Re: Objet',
+    });
+    expect(res.status).toBe(200);
+    expect(patch.ccRecipients).toEqual([]);
   });
 });

@@ -472,7 +472,8 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
       const recipients = (v: unknown) => String(v || '').split(/[,;]/).map(a => a.trim()).filter(Boolean).map(address => ({ emailAddress: { address } }));
       const overrides: Record<string, unknown> = {};
       if (typeof to === 'string' && to.trim()) overrides.toRecipients = recipients(to);
-      if (typeof cc === 'string' && cc.trim()) overrides.ccRecipients = recipients(cc);
+      // Cc présent mais vide : la personne a retiré les copies d'origine (réponse à tous).
+      if (typeof cc === 'string') overrides.ccRecipients = recipients(cc);
       if (typeof subject === 'string' && subject.trim()) overrides.subject = subject.trim();
 
       const files = (req.files || []) as Express.Multer.File[];

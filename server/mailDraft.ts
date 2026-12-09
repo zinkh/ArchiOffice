@@ -81,6 +81,26 @@ function compileDraft(from: string | undefined, params: CreateDraftParams): Prom
 
 // Graph refuse une pièce jointe de plus de 3 Mo dans un simple POST : au-delà,
 // une session de téléversement par morceaux (multiples de 320 Kio) est exigée.
+/** Adresses séparées par des virgules ou des points-virgules, au format Graph. */
+function outlookRecipients(v?: string | null): Array<{ emailAddress: { address: string } }> {
+  return String(v || '').split(/[,;]/).map(a => a.trim()).filter(Boolean).map(address => ({ emailAddress: { address } }));
+}
+
+/** Brouillon de réponse Outlook : destinataires et objet de la fenêtre de rédaction, corps inchangé. */
+async function patchOutlookReplyHeaders(accessToken: string, messageId: string, params: CreateDraftParams): Promise<void> {
+  const patch: Record<string, unknown> = { toRecipients: outlookRecipients(params.to), ccRecipients: outlookRecipients(params.cc) };
+  if (params.subject && params.subject.trim()) patch.subject = params.subject.trim();
+  const resp = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(messageId)}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!resp.ok) {
+    const data: any = await resp.json().catch(() => ({}));
+    throw new Error(data.error?.message || 'Échec de la mise à jour du brouillon Outlook');
+  }
+}
+
 const OUTLOOK_INLINE_ATTACHMENT_MAX = 3 * 1024 * 1024;
 const OUTLOOK_UPLOAD_CHUNK = 320 * 1024 * 10;
 
@@ -160,6 +180,9 @@ export async function createDraftViaAccount(supabaseAdmin: any, account: MailAcc
       });
       data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error?.message || "Échec de la création du brouillon Outlook");
+      // createReply reprend les destinataires et l'objet d'origine : on y applique ceux de la
+      // fenêtre (À, Cc vidé compris, objet), sans toucher au corps qui garde la citation.
+      if (data.id) await patchOutlookReplyHeaders(accessToken, data.id, params);
     } else {
       const toRecipients = String(to).split(',').map(a => ({ emailAddress: { address: a.trim() } })).filter(r => r.emailAddress.address);
       const ccRecipients = cc ? String(cc).split(',').map(a => ({ emailAddress: { address: a.trim() } })).filter(r => r.emailAddress.address) : undefined;
@@ -477,6 +500,15 @@ export async function replaceDraftViaAccount(supabaseAdmin: any, account: MailAc
     const auth = { Authorization: `Bearer ${accessToken}` };
     const base = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(id)}`;
     await assertOutlookDraft(accessToken, id);
+    if (params.replyToMessageId) {
+      // Réponse : réécrire le corps effacerait la citation du message d'origine que
+      // createReply y a posée. On crée la nouvelle version par createReply (corps, citation,
+      // destinataires, pièces jointes), puis on supprime l'ancienne : un échec entre les deux
+      // laisse un doublon, jamais un brouillon perdu.
+      const created = await createDraftViaAccount(supabaseAdmin, account, params);
+      await fetch(base, { method: 'DELETE', headers: auth }).catch(() => undefined);
+      return created;
+    }
     const recipients = (v?: string) => String(v || '').split(',').map(a => ({ emailAddress: { address: a.trim() } })).filter(r => r.emailAddress.address);
     const resp = await fetch(base, {
       method: 'PATCH',
