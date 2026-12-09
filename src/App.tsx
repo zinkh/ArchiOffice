@@ -99,6 +99,7 @@ const DocumentTemplates = lazy(() => import('./pages/DocumentTemplates'));
 import ProjectTabsBar from './components/ProjectTabsBar';
 import { projectIdFromPath, useOpenProjectTabs } from './lib/openProjectTabs';
 import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentChatPage } from '@zinkh/archioffice-agents/client';
+import ActiveRecordingBanner from './components/ActiveRecordingBanner';
 import AgentPendingToasts from './components/agents/AgentPendingToasts';
 
 function SyncStatus() {
@@ -657,6 +658,7 @@ function ProtectedLayout() {
       <div className="flex-1 flex flex-col min-w-0 lg:min-h-0">
         <Header />
         <div className="md:hidden"><ProjectTabsBar variant="strip" /></div>
+        <ActiveRecordingBanner />
 
         <main
           className={isFullBleedRoute ? 'flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden' : cn('flex-1 min-h-0 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 md:pb-6 w-full', isWideRoute ? 'max-w-none' : 'max-w-[1400px] mx-auto')}

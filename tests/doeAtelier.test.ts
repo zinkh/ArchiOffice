@@ -378,6 +378,31 @@ describe('visa et archive', () => {
     expect(fakeSupabaseAdmin.getTable('documents').some((d: any) => d.doc_type === 'DOE_ARCHIVE' && d.project_id === c.projectId)).toBe(true);
     expect((await etat(c)).body.archives).toHaveLength(1);
   });
+
+  it("dépose le récapitulatif des observations et le joint à l'archive (dossier 04), le plus récent seulement", async () => {
+    const c = cabinet();
+    const { doc } = await dossierPret(c);
+    await request(app).put(`/api/doe/documents/${doc.id}`).set(authHeader(c.token)).send({ validation_status: 'approved' });
+    await viser(c, 'favorable');
+
+    const refuse = await request(app).post(`/api/projects/${c.projectId}/doe/observations`).set(authHeader(c.token))
+      .attach('file', Buffer.from('pas un pdf'), { filename: 'x.pdf', contentType: 'application/pdf' });
+    expect(refuse.status).toBe(400);
+
+    const depot = await request(app).post(`/api/projects/${c.projectId}/doe/observations`).set(authHeader(c.token))
+      .attach('file', faussePdf(), { filename: 'recap.pdf', contentType: 'application/pdf' });
+    expect(depot.status).toBe(201);
+    expect(fakeSupabaseAdmin.getTable('documents').filter((d: any) => d.doc_type === 'DOE_OBS' && d.project_id === c.projectId)).toHaveLength(1);
+    expect((await etat(c)).body.recaps_observations).toHaveLength(1);
+    // Ce document n'est jamais pris pour le DOE d'une entreprise.
+    expect((await etat(c)).body.non_affectes).toHaveLength(0);
+
+    const res = await request(app).post(`/api/projects/${c.projectId}/doe/archive`).set(authHeader(c.token))
+      .send({ confirmer_partiel: true, envoyer: true, destinataire: 'martin@example.test' });
+    expect(res.status).toBe(201);
+    const zip = await JSZip.loadAsync(sendMail.mock.calls.at(-1)![0].attachments[0].content);
+    expect(Object.keys(zip.files).filter(n => n.startsWith('04 - Observations de chantier/') && !n.endsWith('/'))).toHaveLength(1);
+  });
 });
 
 describe('relances automatiques', () => {

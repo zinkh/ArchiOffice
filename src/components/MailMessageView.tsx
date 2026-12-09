@@ -15,13 +15,18 @@
 // Gestes sur le message : répondre, répondre à tous, transférer (pièces
 // jointes d'origine seulement sur case cochée), en faire une tâche, et la
 // « Proposition IA » (résumé, classement, brouillons) qui ne fait rien sans clic.
-import { useEffect, useState } from 'react';
+// Sous les en-têtes, les rattachements du message (affaire, proposition, appel
+// d'offres) : visibles, modifiables, et lus par la Proposition IA.
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconX, IconPaperclip, IconPhoto, IconLoader2, IconDownload, IconArrowBackUp, IconArrowBackUpDouble, IconArrowForwardUp, IconChecklist, IconSparkles } from '@tabler/icons-react';
 import { apiFetch, apiFetchBlob, saveBlobAs } from '../lib/api';
 import MailComposeModal, { type MailReplyContext, type MailComposeInitial, type MailForwardAttachment } from './MailComposeModal';
 import MailTaskModal, { type MailRef, type MailTaskDraft } from './MailTaskModal';
 import MailAssistPanel from './MailAssistPanel';
+import MailLinksBar from './MailLinksBar';
+import MailLinkPicker from './MailLinkPicker';
+import { fetchMessageLinks, linkMessage, unlinkMessage, type MailLinkLocalType, type MailLinkResult, type MailMessageLink } from '../lib/mailLinksApi';
 import { forwardSubject, forwardedBody, messageText, quotedReply, replyAllRecipients } from '../lib/mailAssist';
 import type { MailAccount, MailProvider } from '../hooks/useMailAccounts';
 
@@ -120,6 +125,13 @@ export default function MailMessageView({ provider, accountId, messageId, folder
       setDownloadingId(null);
     }
   };
+  const [links, setLinks] = useState<MailMessageLink[]>([]);
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const [removingLinkId, setRemovingLinkId] = useState<string | null>(null);
+  const [linkNote, setLinkNote] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
+  // Outlook et IMAP renumérotent le message classé dans le dossier d'une
+  // affaire : on garde le nouvel identifiant pour relire ses rattachements.
+  const [linkedMessageId, setLinkedMessageId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,10 +158,59 @@ export default function MailMessageView({ provider, accountId, messageId, folder
   const everyone = message ? replyAllRecipients(message, myAddresses) : { to: '', cc: '' };
   const canReplyAll = !!message && !!everyone.cc;
 
+  const originalExternalId = provider === 'infomaniak' ? `${folder || 'INBOX'}:${messageId}` : messageId;
+  const externalId = linkedMessageId || originalExternalId;
+  const threadId = message?.threadId || null;
+
+  const refreshLinks = useCallback(async (id: string = externalId) => {
+    try {
+      setLinks(await fetchMessageLinks({ accountId, externalMessageId: id, threadId }));
+    } catch {
+      // Lecture des rattachements : un échec laisse simplement la liste vide.
+    }
+  }, [accountId, externalId, threadId]);
+
+  useEffect(() => {
+    if (message) refreshLinks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [message?.id, accountId]);
+
+  /** Après un rattachement fait ici ou par l'assistant : nouvel id éventuel, message de classement, relecture. */
+  const afterLink = async (result: MailLinkResult | null) => {
+    const nextId = result?.external_message_id || externalId;
+    if (nextId !== externalId) setLinkedMessageId(nextId);
+    if (result?.filing?.status === 'failed') setLinkNote({ kind: 'error', text: result.filing.error || t('mail_link_filing_failed') as string });
+    else if (result?.filing?.status === 'filed') setLinkNote({ kind: 'info', text: t('mail_link_filed', { folder: result.filing.folder || '' }) as string });
+    else setLinkNote(null);
+    await refreshLinks(nextId);
+  };
+
+  const attachTo = async (localType: MailLinkLocalType, localId: string) => {
+    if (!message) return;
+    const result = await linkMessage({
+      provider, accountId, externalMessageId: externalId, threadId,
+      subject: message.subject, from: message.from, to: message.to, date: message.date,
+    }, localType, localId);
+    setLinkPickerOpen(false);
+    await afterLink(result);
+  };
+
+  const removeLink = async (link: MailMessageLink) => {
+    setRemovingLinkId(link.id);
+    try {
+      await unlinkMessage(link.id);
+      setLinks(prev => prev.filter(l => l.id !== link.id));
+    } catch (err: any) {
+      setLinkNote({ kind: 'error', text: err?.message || t('mail_action_error') as string });
+    } finally {
+      setRemovingLinkId(null);
+    }
+  };
+
   const mailRef: MailRef | null = message ? {
     provider,
     accountId,
-    externalMessageId: provider === 'infomaniak' ? `${folder || 'INBOX'}:${messageId}` : messageId,
+    externalMessageId: externalId,
     threadId: message.threadId,
     subject: message.subject,
     from: message.from,
@@ -218,6 +279,16 @@ export default function MailMessageView({ provider, accountId, messageId, folder
                   {message.date && <div>{new Date(message.date).toLocaleString()}</div>}
                 </div>
               )}
+              {message && (
+                <div className="mt-2 space-y-1">
+                  <MailLinksBar links={links} onAdd={() => setLinkPickerOpen(true)} onRemove={removeLink} removingId={removingLinkId} />
+                  {linkNote && (
+                    <p className={`text-xs ${linkNote.kind === 'error' ? 'text-red-700 dark:text-red-400' : ''}`} style={linkNote.kind === 'info' ? { color: 'var(--tblr-muted)' } : undefined} role={linkNote.kind === 'error' ? 'alert' : 'status'}>
+                      {linkNote.text}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
             <button onClick={onClose} aria-label={t('btn_close') as string} className="shrink-0" style={{ color: 'var(--tblr-muted)' }}><IconX size={18} /></button>
           </div>
@@ -267,6 +338,8 @@ export default function MailMessageView({ provider, accountId, messageId, folder
                 <MailAssistPanel
                   mail={mailRef}
                   message={message}
+                  links={links}
+                  onLinked={afterLink}
                   onReply={draft => setComposer({ kind: 'reply', draft: draft.body })}
                   onForward={draft => setComposer({ kind: 'forward', draft: draft.body, to: draft.to })}
                   onTask={openTask}
@@ -335,6 +408,15 @@ export default function MailMessageView({ provider, accountId, messageId, folder
         forwardAttachments={composerProps.forwardAttachments}
         title={composerProps.title}
         onClose={() => setComposer(null)}
+      />
+    )}
+
+    {linkPickerOpen && message && (
+      <MailLinkPicker
+        subject={message.subject}
+        alreadyLinked={new Set(links.filter(l => l.via === 'message').map(l => `${l.local_type}:${l.local_id}`))}
+        onAttach={attachTo}
+        onClose={() => setLinkPickerOpen(false)}
       />
     )}
 
