@@ -66,6 +66,7 @@ import { registerLeaveRoutes } from "./server/routes/leave";
 import { registerTenderRoutes } from "./server/routes/tenders";
 import { registerTenderRssRoutes } from "./server/routes/tenderRss";
 import { registerTenderCompetitorRoutes } from "./server/routes/tenderCompetitors";
+import { registerAwardNoticeRoutes } from "./server/routes/awardNotices";
 import { registerTenderPieceRoutes } from "./server/routes/tenderPieces";
 import { registerTenderReferenceRoutes } from "./server/routes/tenderReferences";
 import { registerTenderMethodologyRoutes } from "./server/routes/tenderMethodology";
@@ -1230,6 +1231,7 @@ export async function createApp() {
   registerTenderRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, captureWithContext });
   registerTenderRssRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerTenderCompetitorRoutes(app, { supabaseAdmin, getTenantId });
+  registerAwardNoticeRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan });
   registerTenderPieceRoutes(app, { supabaseAdmin, getTenantId });
   registerTenderReferenceRoutes(app, { supabaseAdmin, getTenantId });
   registerTenderMethodologyRoutes(app, { supabaseAdmin, getTenantId });

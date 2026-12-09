@@ -339,3 +339,35 @@ une adresse ou des coordonnées. Le texte « le site se situe dans l'isochrone d
 fois. Sur une fiche sans adresse mais avec un lieu exploitable, la carte PROPOSE de l'utiliser (rien n'est écrit sans clic). Sinon l'architecte saisit
 l'adresse à la main dans le même champ. BOAMP (`lieuExecutionOf`) donne « adresse, code postal ville » quand la rubrique le permet. `siteAddressOf` (adresse de la
 fiche, à défaut lieu exploitable) alimente le prompt de « Rédiger avec IA » de la note méthodologique ; toute nouvelle lecture de l'adresse du site passe par elle.
+
+### Veille concurrentielle : avis de résultats et d'attribution (plan Enterprise)
+
+Les avis de résultats du BOAMP (concours, attributions) alimentent l'analyse concurrentielle des appels d'offres et des
+statistiques sur plusieurs années. **Réservé au plan Enterprise, contrôlé côté serveur** : toutes les routes
+`/api/award-notices/*` passent par `requireEnterprise` (`server/requireEnterprise.ts`, 403 avec `code: 'ENTERPRISE_ONLY'`
+sinon). Migration `supabase/migrate_award_notices.sql`.
+
+- **Deux sortes d'avis** (`award_notices.tenant_id`) : **public** (nul, lu par le serveur depuis l'API officielle, pas encore
+  branché) ou **privé** (déposé par un cabinet depuis un fichier, visible de lui seul). Un dépôt ne crée ni ne modifie jamais un
+  avis public : si le numéro existe déjà en public, le cabinet y est relié et le contenu déposé est ignoré. Sans cela, un
+  faux avis fausserait les statistiques des autres cabinets. `award_notices`, `award_winners` et `award_group_members` n'ont
+  **aucune politique de lecture** : seul le serveur (clé de service) les lit, après contrôle du plan. Ne pas en ajouter.
+- **Lecture** : `server/awardNoticeParser.ts` (pur, déterministe, testé sur `tests/fixtures/avis-26-116815.txt`) lit le texte de
+  l'extrait PDF par libellés fixes. Le groupement lauréat est un texte libre : on ne coupe que sur les virgules (« Egis Industrie
+  Et Process » contient un « Et »), le rôle de chaque membre est une **estimation d'après le nom** (`classifyGroupMember`), que la
+  personne corrige avant d'enregistrer (`group_members` du corps de `POST /api/award-notices/import`, `sanitizeGroupMembers`).
+- **Ce que l'avis ne contient pas** : ni montant, ni noms des candidats non retenus, ni notes. Seul le lauréat est nommé : les
+  statistiques sont des **marchés remportés**, jamais un taux de réussite. Les autres offres restent anonymes (« 3 autres
+  offres non nommées »), rien n'est inventé. `coverage` (statistiques) dit sur quelle part des avis le groupement est lisible.
+- **Routes** (`server/routes/awardNotices.ts`) : `POST .../preview` (lit sans enregistrer), `POST .../import` (JSON `{ text }`
+  ou fichier `file`, 5 Mo), `GET .../` (filtres `from`, `to`, `department`), `GET .../stats` (déclarée AVANT `/:id`),
+  `GET .../:id` (avis, lauréats, groupement, appels d'offres suggérés), `POST .../:id/competitors` (ajoute le lauréat à
+  `tender_competitors` : `outcome = 'laureat'`, `award_notice_id`, rejouable sans doublon), `PUT .../:id/status`.
+- **Rapprochement** (`scoreTenderMatch`) : acheteur identique (40) et mots communs de l'intitulé (jusqu'à 60), seuil 40, rien
+  n'est lié sans validation. Ne pas confondre avec `tender_groupement_membres` (groupement retenu d'un appel d'offres du cabinet).
+- **Statistiques** (`server/awardNoticeStats.ts`, calcul pur) : par année, acheteur, lauréat, département, ville, bureaux
+  d'études par rôle (une fois par avis), liens acheteur vers lauréat, pondération technique moyenne.
+- **Pas encore fait** : lecture d'un lien BOAMP ou de l'API officielle (avis publics), reprise de l'historique sur plusieurs
+  années, TED et DECP (montants), écrans (onglet, schéma acheteurs et titulaires, classements), proposition de composition de
+  groupement, exports, outil agent `manage_award_notices`.
+- Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`.
