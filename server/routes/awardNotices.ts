@@ -4,8 +4,8 @@
 // (public ou privé au cabinet) et server/awardNoticeStore.ts pour la logique.
 import type { Express } from 'express';
 import multer from 'multer';
-import { normalizeCompanyName, parseAwardNoticeText } from '../awardNoticeParser';
-import { attachContacts, proposeGroup } from '../awardGroupProposal';
+import { parseAwardNoticeText } from '../awardNoticeParser';
+import { loadGroupProposal } from '../awardGroupArgument';
 import {
   AwardNoticeError, importCompetitorsFromNotice, listVisibleNotices, loadVisibleNotice, loadWinnersAndMembers,
   sanitizeGroupMembers, saveAwardNotice, suggestTenders,
@@ -109,14 +109,8 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
       const tenantId = await getTenantId(req.user.id);
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
       const department = typeof req.query.department === 'string' && /^(\d{2,3}|2[AB])$/.test(req.query.department) ? req.query.department : undefined;
-      const buyerName = typeof req.query.buyer === 'string' ? req.query.buyer.trim().slice(0, 200) : '';
-      const buyer = buyerName ? normalizeCompanyName(buyerName) : undefined;
-      const notices = await listVisibleNotices(supabaseAdmin, tenantId, { limit: 1000 });
-      const { members } = await loadWinnersAndMembers(supabaseAdmin, notices.map(n => n.id));
-      const proposal = proposeGroup({ notices: notices as any, members: members as any }, { buyer, department });
-      const { data: contacts, error } = await supabaseAdmin.from('contacts').select('id, company_name, first_name, last_name').eq('tenant_id', tenantId).limit(5000);
-      if (error) throw error;
-      res.json(attachContacts(proposal, contacts || []));
+      const buyerName = typeof req.query.buyer === 'string' ? req.query.buyer : undefined;
+      res.json(await loadGroupProposal(supabaseAdmin, tenantId, { buyerName, department }));
     } catch (e) { fail(res, e, 'award-notices group-proposal'); }
   });
 

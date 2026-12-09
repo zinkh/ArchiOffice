@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconLock, IconUpload, IconX, IconCheck, IconEyeOff, IconEye } from '@tabler/icons-react';
+import { IconLock, IconUpload, IconX, IconCheck, IconEyeOff, IconEye, IconSparkles, IconCopy } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fetchJson } from '../../lib/api';
@@ -428,6 +428,8 @@ function GroupProposalView() {
   const [department, setDepartment] = useState('');
   const [proposal, setProposal] = useState<GroupProposal | null>(null);
   const [loading, setLoading] = useState(true);
+  const [argument, setArgument] = useState('');
+  const [writing, setWriting] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -443,6 +445,27 @@ function GroupProposalView() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buyer, department]);
+
+  // Geste explicite : l'argumentaire consomme des crédits IA, il n'est jamais lancé seul.
+  const writeArgument = async () => {
+    setWriting(true);
+    try {
+      const data = await fetchJson<{ text: string }>('/api/award-notices/group-proposal/argument', {
+        method: 'POST',
+        body: JSON.stringify({ buyer: buyer.trim() || undefined, department: department.trim() || undefined }),
+      });
+      setArgument(data.text);
+    } catch (e: any) { showToast(e?.message || t('award_load_error'), 'error'); }
+    finally { setWriting(false); }
+  };
+
+  const copyArgument = async () => {
+    try { await navigator.clipboard.writeText(argument); showToast(t('award_argument_copied'), 'success'); }
+    catch { showToast(t('award_load_error'), 'error'); }
+  };
+
+  // Un nouveau critère rend l'argumentaire affiché obsolète : on l'efface plutôt que de le laisser mentir.
+  useEffect(() => { setArgument(''); }, [buyer, department]);
 
   return (
     <div className="space-y-4">
@@ -495,6 +518,24 @@ function GroupProposalView() {
                 )}
               </div>
             ))}
+          </div>
+          <div className="card p-4 border rounded-lg space-y-3" style={CARD}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="subheader">{t('award_argument_title')}</h4>
+              <button className="btn btn-secondary inline-flex items-center gap-2" disabled={writing} onClick={writeArgument}>
+                <IconSparkles size={16} />{writing ? t('award_argument_writing') : argument ? t('award_argument_rewrite') : t('award_argument_write')}
+              </button>
+            </div>
+            <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('award_argument_cost_note')}</p>
+            {argument && (
+              <>
+                <p className="text-sm whitespace-pre-line">{argument}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('award_argument_review_note')}</span>
+                  <button className="btn btn-ghost inline-flex items-center gap-1" onClick={copyArgument}><IconCopy size={14} />{t('award_argument_copy')}</button>
+                </div>
+              </>
+            )}
           </div>
           {proposal.pairs.length > 0 && (
             <div className="card p-4 border rounded-lg" style={CARD}>

@@ -375,9 +375,17 @@ sinon). Migration `supabase/migrate_award_notices.sql`.
   + 2 par marché dans le département + marchés des 24 derniers mois ; spécialité « à prévoir » si elle figure dans au moins
   un quart des groupements lus ; binômes retenus ensemble au moins deux fois ; candidat rapproché des contacts du cabinet par
   nom d'entreprise normalisé. Pas d'avis lu ni de groupement : aucune proposition, jamais de taux de réussite.
+- **Argumentaire IA du groupement** (`POST /api/award-notices/group-proposal/argument`, `server/routes/awardGroupArgument.ts`,
+  prompt et chargeur dans `server/awardGroupArgument.ts`) : plan Enterprise, bouton explicite de l'écran Groupement (il
+  consomme des crédits IA, rappelé à l'écran). Même patron réserve, exécute, règle que `tenderAi.ts` (`endpointType:
+  'tender_ai'`, 402 `NO_TOKENS`, remboursement si le modèle échoue). Le serveur RECALCULE la proposition : le navigateur n'envoie
+  que le maître d'ouvrage, le département et un `tender_id` facultatif (cabinet vérifié, son client sert de maître d'ouvrage par
+  défaut). Sans groupement lu : 400, aucun modèle, rien de facturé. Le modèle ne reçoit que le classement (jamais de
+  coordonnées de contact), traité comme données ; le prompt interdit « meilleur », « taux de réussite » et toute invention, et
+  impose de dire sur combien de groupements repose chaque constat. Texte à relire, jamais enregistré ni envoyé seul.
+  Test : `tests/awardGroupArgument.test.ts`.
 - **Pas encore fait** : lecture d'un lien BOAMP ou de l'API officielle (avis publics), reprise de l'historique sur plusieurs
-  années, TED et DECP (montants), argumentaire IA optionnel du groupement. Pas d'export PDF ni Excel : écarté par
-  l'architecte.
+  années, TED et DECP (montants). Pas d'export PDF ni Excel : écarté par l'architecte.
 - **Agents et MCP** : `manage_award_notices` (`packages/archioffice-agents/src/server/awardNoticeTool.ts`, scope `tenders`),
   voir `.claude/rules/agents-mcp.md`. Test : `tests/agentAwardNoticeTool.test.ts`.
-- Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`.
+- Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`, `tests/awardGroupArgument.test.ts`.
