@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { IconMicrophone, IconPlayerStop, IconLoader2 } from '@tabler/icons-react';
 import { useUser } from '../UserContext';
 import { apiFetch } from '../lib/api';
-import { MeetingRecorder, TRANSCRIPTION_MAX_BYTES } from '../lib/meetingRecorder';
+import { TRANSCRIPTION_MAX_BYTES } from '../lib/meetingRecorder';
+import { attachRecordingSink, flushRecordingWrites, recordedSegments, rememberDraft, startRecording, stopRecording, useActiveRecording } from '../lib/activeRecording';
 import { recordingDraftKey, recordingDrafts, type MeetingRecordingDraft } from '../lib/meetingRecordingDrafts';
 
 interface Props {
@@ -25,25 +26,29 @@ export function RecordingPanel({ kind, onInsert, draftKey, canGenerate }: Props 
   }));
   const draftRef = useRef(draft);
   const [loaded, setLoaded] = useState(false);
-  const [recording, setRecording] = useState(false);
-  const [starting, setStarting] = useState(false);
+  // L'enregistrement n'appartient pas à ce panneau : il survit à son démontage (voir activeRecording.ts).
+  const active = useActiveRecording();
+  const mine = active?.key === draftKey ? active : null;
+  const recording = mine?.phase === 'recording';
+  const starting = mine?.phase === 'starting';
+  const otherRecording = !!active && !mine;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [storageError, setStorageError] = useState('');
   const [elapsed, setElapsed] = useState(0);
   const [audioUrls, setAudioUrls] = useState<string[]>([]);
   const [online, setOnline] = useState(navigator.onLine);
-  const recorderRef = useRef<MeetingRecorder | null>(null);
   const mounted = useRef(true);
+  const sinkDetach = useRef<() => void>(() => {});
   const pendingWrites = useRef<Promise<unknown>>(Promise.resolve());
   const operation = useRef<AbortController | null>(null);
-  const startingRef = useRef(false);
   const busyRef = useRef(false);
   const supported = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
   function update(patch: Partial<MeetingRecordingDraft>) {
     const next = { ...draftRef.current, ...patch };
     draftRef.current = next;
+    rememberDraft(next);
     if (mounted.current) setDraft(next);
     // Serialize saves so the last audio/text snapshot always wins.
     pendingWrites.current = pendingWrites.current.catch(() => {}).then(() => recordingDrafts.put(next)).catch(() => {
@@ -53,34 +58,37 @@ export function RecordingPanel({ kind, onInsert, draftKey, canGenerate }: Props 
 
   useEffect(() => {
     mounted.current = true;
-    recordingDrafts.get(draftKey).then(saved => {
+    // Les dernières sauvegardes faites pendant que le panneau était fermé doivent être écrites avant la lecture.
+    flushRecordingWrites().then(() => recordingDrafts.get(draftKey)).then(saved => {
       if (!mounted.current) return;
       if (saved) { draftRef.current = saved; setDraft(saved); }
     }).catch(() => setStorageError('Stockage local indisponible. Téléchargez l’audio avant de quitter cette page.'))
-      .finally(() => { if (mounted.current) setLoaded(true); });
+      .finally(() => {
+        if (!mounted.current) return;
+        setLoaded(true);
+        // Un enregistrement en cours pour cette réunion reprend ici : l'audio reçu est repris et sauvegardé par le panneau.
+        if (recordedSegments(draftKey) !== undefined) sinkDetach.current = attachRecordingSink({ onSnapshot: segments => update({ segments }) });
+      });
     const onConnectivity = () => setOnline(navigator.onLine);
-    const onPageHide = () => recorderRef.current?.stop();
     window.addEventListener('online', onConnectivity);
     window.addEventListener('offline', onConnectivity);
-    window.addEventListener('pagehide', onPageHide);
     return () => {
       mounted.current = false;
       operation.current?.abort();
-      recorderRef.current?.stop();
+      // Ne PAS arrêter l'enregistrement : quitter l'écran ne doit pas couper la réunion.
+      sinkDetach.current();
       window.removeEventListener('online', onConnectivity);
       window.removeEventListener('offline', onConnectivity);
-      window.removeEventListener('pagehide', onPageHide);
     };
   }, [draftKey]);
 
   useEffect(() => {
-    if (!recording) return;
-    const start = Date.now();
-    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
-    const preventClose = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
-    window.addEventListener('beforeunload', preventClose);
-    return () => { clearInterval(timer); window.removeEventListener('beforeunload', preventClose); };
-  }, [recording]);
+    if (!recording || !mine) return;
+    const tick = () => setElapsed(Math.floor((Date.now() - mine.startedAt) / 1000));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [recording, mine?.startedAt]);
 
   useEffect(() => {
     if (recording || starting) { setAudioUrls([]); return; }
@@ -90,25 +98,18 @@ export function RecordingPanel({ kind, onInsert, draftKey, canGenerate }: Props 
   }, [draft.segments, recording, starting]);
 
   async function start() {
-    if (startingRef.current || recorderRef.current || draftRef.current.segments.length) return;
-    startingRef.current = true;
-    setStarting(true); setError(''); setElapsed(0);
-    const recorder = new MeetingRecorder(
-      segments => update({ segments }),
-      () => { recorderRef.current = null; if (mounted.current) { setRecording(false); setStarting(false); } },
-      message => { if (mounted.current) setError(message); },
-    );
-    recorderRef.current = recorder;
+    if (mine || active || draftRef.current.segments.length) return;
+    setError(''); setElapsed(0);
+    // Le panneau reçoit l'audio en direct tant qu'il est affiché.
+    const detach = attachRecordingSink({ onSnapshot: segments => update({ segments }) });
     try {
-      await recorder.start();
-      if (mounted.current && recorderRef.current === recorder) setRecording(true);
+      await startRecording(draftKey, draftRef.current);
+      sinkDetach.current = detach;
     } catch (e: any) {
+      detach();
       if (mounted.current) setError(e?.name === 'NotAllowedError'
         ? 'Accès au microphone refusé. Autorisez le micro dans les réglages du navigateur.'
-        : e?.name === 'NotFoundError' ? 'Aucun microphone détecté.' : 'Impossible d’ouvrir le microphone. Vérifiez sa disponibilité.');
-    } finally {
-      startingRef.current = false;
-      if (mounted.current) setStarting(false);
+        : e?.name === 'NotFoundError' ? 'Aucun microphone détecté.' : e?.message?.startsWith('Un enregistrement') ? e.message : 'Impossible d’ouvrir le microphone. Vérifiez sa disponibilité.');
     }
   }
 
@@ -178,10 +179,12 @@ export function RecordingPanel({ kind, onInsert, draftKey, canGenerate }: Props 
     <p className="text-xs text-[var(--tblr-muted)]">L’audio reste sur cet appareil jusqu’à sa suppression. La conversion envoie l’audio au service IA du cabinet et utilise ses crédits IA. Les notes sont à relire avant ajout.</p>
     {!canGenerate && <p className="text-sm">La transcription et la préparation des notes nécessitent le plan Enterprise et des crédits IA.</p>}
     {!online && <p role="status" className="text-sm">Hors ligne : vous pouvez enregistrer. La conversion sera disponible au retour de la connexion.</p>}
+    {otherRecording && <p role="status" className="text-sm">Un enregistrement est en cours pour une autre réunion. Arrêtez-le avant d’en démarrer un nouveau.</p>}
+    {mine?.error && <p role="alert" className="text-sm text-red-600">{mine.error}</p>}
     {!supported && <p className="text-sm">Microphone indisponible ici. Ouvrez ArchiOffice en HTTPS dans un navigateur compatible.</p>}
     <div className="flex flex-wrap items-center gap-2">
-      {!hasDraft && !recording && <button type="button" className={button} disabled={locked || !supported} onClick={start}><IconMicrophone size={16} />{starting ? 'Autorisation du microphone…' : 'Démarrer l’enregistrement'}</button>}
-      {recording && <><span role="status" className="text-sm font-medium">● Enregistrement · {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</span><button type="button" className={button} onClick={() => recorderRef.current?.stop()}><IconPlayerStop size={16} /> Arrêter</button></>}
+      {!hasDraft && !recording && <button type="button" className={button} disabled={locked || !supported || otherRecording} onClick={start}><IconMicrophone size={16} />{starting ? 'Autorisation du microphone…' : 'Démarrer l’enregistrement'}</button>}
+      {recording && <><span role="status" className="text-sm font-medium">● Enregistrement · {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</span><button type="button" className={button} onClick={stopRecording}><IconPlayerStop size={16} /> Arrêter</button></>}
       {busy && <span role="status" className="text-sm inline-flex gap-2 items-center"><IconLoader2 size={16} className="animate-spin" />{busy}</span>}
     </div>
     {recording && <p className="text-xs text-[var(--tblr-muted)]">Découpage automatique en séquences de 5 minutes ; la réunion continue d’être enregistrée.</p>}

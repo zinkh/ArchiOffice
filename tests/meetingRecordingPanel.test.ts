@@ -71,15 +71,23 @@ it('retries failed insertion with the same id and preserves the editable draft',
   expect(insert.mock.calls).toEqual([['Constat de chantier', 'insert-stable'], ['Constat de chantier', 'insert-stable']]);
 });
 
-it('stops the microphone and loads the other meeting’s draft on navigation', async () => {
+it('keeps recording when the screen is left or another meeting is opened, and blocks a second recording', async () => {
   mocks.get.mockResolvedValue(undefined);
   await mount(); await click('Démarrer');
   expect(mocks.start).toHaveBeenCalledOnce();
   await mount('meeting-b');
-  expect(mocks.stop).toHaveBeenCalledOnce();
+  expect(mocks.stop).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('autre réunion');
+  expect(button('Démarrer')?.hasAttribute('disabled')).toBe(true);
   expect(mocks.get.mock.calls.map(call => call[0])).toEqual([
     JSON.stringify(['user', 'tenant', 'meeting', 'meeting-a']), JSON.stringify(['user', 'tenant', 'meeting', 'meeting-b']),
   ]);
+  await act(async () => root.render(null));
+  expect(mocks.stop).not.toHaveBeenCalled();
+  await mount();
+  expect(host.textContent).toContain('Enregistrement');
+  await click('Arrêter');
+  expect(mocks.stop).toHaveBeenCalledOnce();
 });
 
 it('disables conversion without the plan but retains playback and export', async () => {

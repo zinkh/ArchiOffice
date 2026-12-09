@@ -56,6 +56,16 @@ export interface MailAssistSuggestion {
   reply: { subject: string; body: string };
   forward: { body: string; recipients: { contactId: string; name: string; email: string }[] };
   task: { title: string; description: string; dueInDays: number | null; priority: MailTaskPriority; assigneeId: string | null; assigneeName: string | null };
+  /** Dossiers auxquels le message est DÉJÀ rattaché (fait établi, pas une proposition de l'IA). */
+  linked: MailLinkedDossier[];
+}
+
+export type MailLinkedType = 'project' | 'proposal' | 'tender';
+
+export interface MailLinkedDossier {
+  type: MailLinkedType;
+  id: string;
+  label: string;
 }
 
 const clip = (value: unknown, max: number): string => (typeof value === 'string' ? value : '').trim().slice(0, max);
@@ -111,6 +121,33 @@ export function sanitizeAssist(raw: unknown, ctx: MailAssistContext): MailAssist
       assigneeId: assignee?.id || null,
       assigneeName: assignee?.name || null,
     },
+    linked: [],
+  };
+}
+
+/**
+ * Le rattachement existant prime sur la supposition du modèle : un message
+ * déjà rattaché à une affaire est classé dans CETTE affaire (le lot proposé
+ * n'est gardé que s'il en fait partie). Une proposition ou un appel d'offres
+ * rattaché est rendu tel quel dans `linked`.
+ */
+export function applyExistingLinks(
+  suggestion: MailAssistSuggestion,
+  linked: MailLinkedDossier[],
+  ctx: MailAssistContext,
+): MailAssistSuggestion {
+  const linkedProjects = linked.filter(l => l.type === 'project');
+  const out: MailAssistSuggestion = { ...suggestion, linked: linked.slice(0, 6) };
+  if (linkedProjects.length === 0) return out;
+  if (suggestion.project && linkedProjects.some(l => l.id === suggestion.project!.id)) return out;
+
+  const target = ctx.projects.find(p => p.id === linkedProjects[0].id);
+  if (!target) return out;
+  return {
+    ...out,
+    project: { id: target.id, code: target.code, name: target.name },
+    lot: null,
+    reasoning: `Message déjà rattaché à l’affaire ${`${target.code} ${target.name}`.trim()}.`,
   };
 }
 
