@@ -4784,6 +4784,8 @@ export default {
       "mail_show_images": "Show images",
       "mail_empty_body": "(No content)",
       "mail_attachments": "Attachments",
+      "mail_attachment_download": "Download attachment",
+      "mail_attachment_download_error": "Failed to download the attachment.",
       "mail_folders_empty": "No folders.",
       "mail_archive": "Archive",
       "mail_delete": "Delete",
