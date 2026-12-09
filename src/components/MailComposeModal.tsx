@@ -14,7 +14,7 @@
 // choisissent dans les contacts du cabinet.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconX, IconPaperclip, IconSend, IconBrandGoogle, IconBrandWindows, IconMailbox, IconFolderShare } from '@tabler/icons-react';
+import { IconX, IconPaperclip, IconSend, IconBrandGoogle, IconBrandWindows, IconMailbox, IconFolderShare, IconDeviceFloppy, IconLoader2 } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 import { useSettings } from '../hooks/useSettings';
 import { signatureEffective } from '../lib/mailSignatureCabinet';
@@ -73,8 +73,17 @@ export interface MailDossierPartage {
   onRetirer: (id: string) => void;
 }
 
+/** Brouillon repris depuis le dossier Brouillons : il est remplacé à l'enregistrement et supprimé une fois envoyé. */
+export interface MailDraftRef {
+  accountId: string;
+  /** Gmail : identifiant du message ou du brouillon ; Outlook : du message ; IMAP : uid dans Brouillons. */
+  id: string;
+}
+
 interface MailComposeModalProps {
   accounts: MailAccount[];
+  /** Reprise d'un brouillon : ni signature ni copie d'office ajoutées, pièces jointes d'origine cochées. */
+  resumeDraft?: MailDraftRef;
   dossierPartage?: MailDossierPartage;
   replyTo?: MailReplyContext | null;
   initial?: MailComposeInitial;
@@ -85,6 +94,8 @@ interface MailComposeModalProps {
   onClose: () => void;
   /** Appelé une fois le message parti, avec ses destinataires et son objet (ex. pour consigner une diffusion). */
   onSent?: (envoi: MailSentInfo) => void;
+  /** Appelé après l'enregistrement d'un brouillon (ex. pour rafraîchir la liste du dossier Brouillons). */
+  onDraftSaved?: () => void;
 }
 
 /** Ce qui a été envoyé, transmis à `onSent`. */
@@ -97,6 +108,10 @@ const PROVIDER_ICON: Record<MailProvider, typeof IconBrandGoogle> = {
   microsoft: IconBrandWindows,
   infomaniak: IconMailbox,
 };
+
+// Plusieurs fenêtres de rédaction peuvent s'empiler : la classe du <body> qui fait passer
+// les agents au-dessus du voile (src/index.css) ne tombe qu'à la fermeture de la dernière.
+let composeOpenCount = 0;
 
 function canSendNatively(a: MailAccount): boolean {
   return a.provider === 'google' || a.provider === 'microsoft' || a.hasSmtp;
@@ -229,21 +244,31 @@ function RecipientField({ label, value, onChange, disabled, required, contacts }
   );
 }
 
-export default function MailComposeModal({ accounts, replyTo, initial, forwardAttachments, initialFiles, title, dossierPartage, onClose, onSent }: MailComposeModalProps) {
+export default function MailComposeModal({ accounts, replyTo, initial, forwardAttachments, initialFiles, title, dossierPartage, resumeDraft, onClose, onSent, onDraftSaved }: MailComposeModalProps) {
   const { t } = useTranslation();
+
+  // Les agents restent accessibles pendant la rédaction (bouton et panneau au-dessus du voile).
+  useEffect(() => {
+    composeOpenCount += 1;
+    document.body.classList.add('mail-compose-open');
+    return () => {
+      composeOpenCount -= 1;
+      if (composeOpenCount <= 0) { composeOpenCount = 0; document.body.classList.remove('mail-compose-open'); }
+    };
+  }, []);
   const { currentUser } = useUser();
   const { settings: reglagesCabinet } = useSettings();
   const sendable = accounts.filter(canSendNatively);
   const noSendableAccount = sendable.length === 0;
 
   const [accountId, setAccountId] = useState<string | null>(
-    replyTo ? replyTo.accountId : sendable.find(a => a.isDefault)?.id || sendable[0]?.id || null
+    replyTo ? replyTo.accountId : resumeDraft ? resumeDraft.accountId : sendable.find(a => a.isDefault)?.id || sendable[0]?.id || null
   );
   const account = sendable.find(a => a.id === accountId) || null;
   const [to, setTo] = useState(replyTo?.fromAddress || initial?.to || '');
   // Copie d'office à l'adresse du compte expéditeur (traçabilité dans sa propre
   // boîte). Le champ reste libre : la personne peut retirer cette adresse.
-  const [cc, setCc] = useState(() => addCcAddress(initial?.cc || '', account?.email, replyTo?.fromAddress || initial?.to || ''));
+  const [cc, setCc] = useState(() => (resumeDraft ? initial?.cc || '' : addCcAddress(initial?.cc || '', account?.email, replyTo?.fromAddress || initial?.to || '')));
   const [subject, setSubject] = useState(
     replyTo ? (/^re\s*:/i.test(replyTo.subject) ? replyTo.subject : `Re: ${replyTo.subject}`) : initial?.subject || ''
   );
@@ -258,11 +283,12 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
     phone: reglagesCabinet?.phone,
     email: reglagesCabinet?.email,
   }), [reglagesCabinet, currentUser?.name]);
-  const signatureInitiale = signatureEffective(currentUser?.mailSignature, identiteSignature);
+  // Un brouillon repris porte déjà sa signature : on n'en ajoute pas une seconde.
+  const signatureInitiale = resumeDraft ? '' : signatureEffective(currentUser?.mailSignature, identiteSignature);
   const [body, setBody] = useState(`${initial?.body || ''}${signatureInitiale ? `\n\n${signatureInitiale}` : ''}${initial?.quote || ''}`);
   // Les réglages du cabinet peuvent n'arriver qu'après l'ouverture de la fenêtre : la signature
   // de repli est alors posée à leur arrivée, une seule fois, sans toucher à ce qui a été saisi.
-  const [signaturePosee, setSignaturePosee] = useState(!!signatureInitiale);
+  const [signaturePosee, setSignaturePosee] = useState(!!signatureInitiale || !!resumeDraft);
   useEffect(() => {
     if (signaturePosee) return;
     const signature = signatureEffective(currentUser?.mailSignature, identiteSignature);
@@ -292,7 +318,13 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elementsPartages]);
   const [files, setFiles] = useState<File[]>(() => initialFiles ?? []);
-  const [forwardIds, setForwardIds] = useState<Set<string>>(new Set());
+  const [forwardIds, setForwardIds] = useState<Set<string>>(() => new Set(resumeDraft ? (forwardAttachments || []).map(a => a.id) : []));
+  // Brouillon enregistré depuis cette fenêtre (ou repris) : un nouvel enregistrement le remplace.
+  const [savedDraft, setSavedDraft] = useState<MailDraftRef | null>(resumeDraft ?? null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftStatus, setDraftStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  // Contenu au dernier enregistrement : fermer sans rien changer depuis ne demande pas confirmation.
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [contacts, setContacts] = useState<ContactOption[]>([]);
 
   useEffect(() => {
@@ -308,8 +340,8 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
   }, []);
 
   const isNativeReply = !!replyTo && replyTo.accountId === accountId;
-  // Répondre (simple) fige À et l'objet ; répondre à tous et transférer les laissent libres.
-  const lockFields = isNativeReply && !replyTo?.replyAll;
+  // À, Cc et l'objet restent modifiables, même pour une réponse : le fil est conservé
+  // (Gmail par threadId, Outlook par createReply, voir server/routes/outlookSync.ts).
   const nativeOutlookReply = isNativeReply && account?.provider === 'microsoft' && !replyTo?.replyAll;
   const heading = title || (replyTo ? (replyTo.replyAll ? t('mail_compose_reply_all_title') : t('mail_compose_reply_title')) : t('mail_compose_new_title'));
   const contactList = useMemo(() => contacts, [contacts]);
@@ -325,9 +357,11 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
 
   // Fermer sans envoyer (clic à l'extérieur, croix) perdrait le message et ses pièces jointes :
   // on demande confirmation dès qu'il y a quelque chose à perdre.
+  const snapshot = () => JSON.stringify([to, cc, subject, body, files.map(f => `${f.name}:${f.size}:${f.lastModified}`), [...forwardIds].sort()]);
   const requestClose = () => {
     const hasContent = !!(to.trim() || subject.trim() || body.trim()) || files.length > 0;
-    if (hasContent && !window.confirm(t('mail_compose_discard_confirm') as string)) return;
+    const unchangedSinceSave = savedSnapshot !== null && savedSnapshot === snapshot();
+    if (hasContent && !unchangedSinceSave && !window.confirm(t('mail_compose_discard_confirm') as string)) return;
     onClose();
   };
 
@@ -346,6 +380,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
     if (!to.trim() || !subject.trim() || overLimit) return;
     const aTelecharger = (forwardAttachments || []).filter(a => forwardIds.has(a.id));
     const joint = [...files];
+    const brouillon = savedDraft;
     // Seuls les chemins qui passent par /api/send-email encodent les pièces jointes en base64.
     const encode = !account || (account.provider !== 'google' && account.provider !== 'microsoft');
     const etapes = aTelecharger.length + (encode ? aTelecharger.length + joint.length : 0) + 1;
@@ -406,6 +441,11 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
         const fd = new FormData();
         fd.set('comment', body);
         fd.set('accountId', account.id);
+        // Destinataires et objet modifiés dans la fenêtre : appliqués à la réponse native.
+        fd.set('to', to);
+        // Toujours transmis, même vide : vider le Cc retire les copies d'origine.
+        fd.set('cc', cc.trim());
+        fd.set('subject', subject);
         allFiles.forEach(f => fd.append('attachments', f));
         envoi();
         await postForm(`/api/outlook/messages/${encodeURIComponent(replyTo!.messageId)}/reply`, fd);
@@ -429,6 +469,10 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
           body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: body, html: `<p>${body.replace(/\n/g, '<br/>')}</p>`, accountId: account.id, attachments }),
         });
       }
+      // Le message est parti : son brouillon n'a plus lieu d'être. Un échec ici n'annule pas l'envoi.
+      if (brouillon) {
+        await apiFetch(`/api/mail/drafts/${encodeURIComponent(brouillon.id)}?account_id=${encodeURIComponent(brouillon.accountId)}`, { method: 'DELETE' }).catch(() => {});
+      }
     };
 
     startBackgroundSend({
@@ -439,6 +483,54 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
       describeError: (err: any) => (err?.code === 'INSUFFICIENT_SCOPE' ? t('mail_reconnect_banner') as string : err?.message || t('mail_action_error') as string),
     });
     onClose();
+  };
+
+  // Compte où ranger le brouillon : celui choisi (même s'il ne sait pas envoyer, une boîte IMAP sans
+  // SMTP a bien un dossier Brouillons), à défaut le compte par défaut.
+  const draftAccountId = savedDraft?.accountId || accountId || accounts.find(a => a.isDefault)?.id || accounts[0]?.id || null;
+
+  // Enregistre le message, pièces jointes comprises, dans le dossier Brouillons de la boîte
+  // (Gmail, Outlook ou IMAP, server/mailDraft.ts). La fenêtre reste ouverte ; un nouvel
+  // enregistrement remplace la version précédente au lieu d'en créer une seconde.
+  const saveDraft = async () => {
+    if (savingDraft || overLimit) return;
+    if (!to.trim() || !subject.trim()) { setDraftStatus({ kind: 'error', text: t('mail_draft_save_missing') as string }); return; }
+    if (!draftAccountId) { setDraftStatus({ kind: 'error', text: t('mail_draft_save_no_account') as string }); return; }
+    setSavingDraft(true);
+    setDraftStatus(null);
+    const etat = snapshot();
+    try {
+      const forwarded: File[] = [];
+      for (const att of (forwardAttachments || []).filter(a => forwardIds.has(a.id))) {
+        try { forwarded.push(await downloadAttachment(att)); }
+        catch { throw new Error(t('mail_forward_attachment_error', { name: att.filename }) as string); }
+      }
+      const attachments: EmailAttachment[] = [];
+      for (const f of [...forwarded, ...files]) attachments.push(await fileToEmailAttachment(f));
+      const reponse = isNativeReply && replyTo ? replyTo : null;
+      const result = await apiFetch<{ id: string | null; account_id: string }>('/api/mail/drafts', {
+        method: 'POST',
+        body: JSON.stringify({
+          to, cc: cc.trim() || undefined, subject, text: body,
+          account_id: draftAccountId,
+          attachments: attachments.length ? attachments : undefined,
+          in_reply_to: reponse?.messageIdHeader || undefined,
+          thread_id: reponse?.provider === 'google' ? reponse.threadId || undefined : undefined,
+          reply_to_message_id: nativeOutlookReply ? replyTo!.messageId : undefined,
+          replaces_id: savedDraft?.id,
+        }),
+      });
+      // Sans identifiant (serveur IMAP sans UIDPLUS), le prochain enregistrement créera un nouveau brouillon.
+      setSavedDraft(result.id ? { accountId: result.account_id || draftAccountId, id: result.id } : null);
+      setSavedSnapshot(etat);
+      const heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      setDraftStatus({ kind: 'ok', text: t('mail_draft_saved_at', { time: heure }) as string });
+      onDraftSaved?.();
+    } catch (err: any) {
+      setDraftStatus({ kind: 'error', text: err?.message || t('mail_draft_save_error') as string });
+    } finally {
+      setSavingDraft(false);
+    }
   };
 
   return (
@@ -486,10 +578,8 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
             </p>
           )}
 
-          <RecipientField label={t('mail_to') as string} value={to} onChange={setTo} disabled={lockFields} required contacts={contactList} />
-          {!lockFields && (
-            <RecipientField label={t('mail_compose_cc') as string} value={cc} onChange={setCc} contacts={contactList} />
-          )}
+          <RecipientField label={t('mail_to') as string} value={to} onChange={setTo} required contacts={contactList} />
+          <RecipientField label={t('mail_compose_cc') as string} value={cc} onChange={setCc} contacts={contactList} />
           <input
             required
             type="text"
@@ -497,7 +587,6 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
             placeholder={t('mailbox_compose_subject') as string}
             value={subject}
             onChange={e => setSubject(e.target.value)}
-            disabled={lockFields}
             className="w-full p-2 rounded-lg text-sm disabled:opacity-60"
             style={{ background: 'var(--tblr-bg)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
           />
@@ -514,7 +603,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
 
           {forwardAttachments && forwardAttachments.length > 0 && (
             <fieldset className="space-y-1.5">
-              <legend className="text-xs font-semibold" style={{ color: 'var(--tblr-muted)' }}>{t('mail_forward_attachments')}</legend>
+              <legend className="text-xs font-semibold" style={{ color: 'var(--tblr-muted)' }}>{t(resumeDraft ? 'mail_draft_attachments' : 'mail_forward_attachments')}</legend>
               {forwardAttachments.map(a => (
                 <label key={a.id} className="flex items-center gap-2 text-sm px-2.5 py-1.5 rounded-lg cursor-pointer" style={{ border: '1px solid var(--tblr-border)' }}>
                   <input type="checkbox" checked={forwardIds.has(a.id)} onChange={() => toggleForward(a.id)} />
@@ -584,7 +673,22 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
 
         </div>
 
-        <div className="p-4 flex justify-end" style={{ borderTop: '1px solid var(--tblr-border)' }}>
+        <div className="p-4 flex items-center justify-end gap-2 flex-wrap" style={{ borderTop: '1px solid var(--tblr-border)' }}>
+          {draftStatus && (
+            <p className="text-xs mr-auto" role={draftStatus.kind === 'error' ? 'alert' : 'status'}
+              style={{ color: draftStatus.kind === 'error' ? 'var(--tblr-danger)' : 'var(--tblr-muted)' }}>
+              {draftStatus.text}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => { void saveDraft(); }}
+            disabled={savingDraft || overLimit}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-60"
+            style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
+          >
+            {savingDraft ? <IconLoader2 size={14} className="animate-spin" /> : <IconDeviceFloppy size={14} />} {t('mail_draft_save')}
+          </button>
           <button
             type="submit"
             disabled={overLimit}

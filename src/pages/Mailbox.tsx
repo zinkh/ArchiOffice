@@ -542,6 +542,7 @@ export default function Mailbox() {
           folder={'folder' in readTargetProps ? readTargetProps.folder : undefined}
           accounts={accounts}
           initialAction={readAction}
+          onDraftChanged={() => loadMessages({ append: false })}
           onClose={() => { setReadTarget(null); setReadAction(undefined); }}
         />
       )}
@@ -551,6 +552,7 @@ export default function Mailbox() {
           accounts={accounts}
           onClose={() => setComposing(false)}
           onSent={() => loadMessages({ append: false })}
+          onDraftSaved={() => loadMessages({ append: false })}
         />
       )}
     </div>

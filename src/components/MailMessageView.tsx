@@ -19,9 +19,9 @@
 // d'offres) : visibles, modifiables, et lus par la Proposition IA.
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconX, IconPaperclip, IconPhoto, IconLoader2, IconDownload, IconArrowBackUp, IconArrowBackUpDouble, IconArrowForwardUp, IconChecklist, IconSparkles } from '@tabler/icons-react';
+import { IconX, IconPaperclip, IconPhoto, IconLoader2, IconDownload, IconPencil, IconArrowBackUp, IconArrowBackUpDouble, IconArrowForwardUp, IconChecklist, IconSparkles } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
-import MailComposeModal, { type MailReplyContext, type MailComposeInitial, type MailForwardAttachment } from './MailComposeModal';
+import MailComposeModal, { type MailReplyContext, type MailComposeInitial, type MailForwardAttachment, type MailDraftRef } from './MailComposeModal';
 import MailTaskModal, { type MailRef, type MailTaskDraft } from './MailTaskModal';
 import MailAssistPanel from './MailAssistPanel';
 import MailLinksBar from './MailLinksBar';
@@ -44,6 +44,8 @@ interface FullMailMessage {
   bodyHtml: string | null;
   bodyText: string | null;
   attachments: { id: string; filename: string; mimeType: string; size: number }[];
+  /** Message du dossier Brouillons : il se reprend dans la fenêtre de rédaction. */
+  isDraft?: boolean;
 }
 
 export type MailViewAction = 'reply' | 'replyAll' | 'forward';
@@ -58,12 +60,14 @@ interface MailMessageViewProps {
   accounts?: MailAccount[];
   /** Ouvre directement le composeur une fois le message lu (boutons de la liste). */
   initialAction?: MailViewAction;
+  /** Après l'envoi ou l'enregistrement d'un brouillon repris (ex. rafraîchir la liste). */
+  onDraftChanged?: () => void;
   onClose: () => void;
 }
 
 /** Ce que le composeur ouvert doit reprendre : le geste, et le brouillon éventuel de l'IA. */
 interface ComposerState {
-  kind: MailViewAction;
+  kind: MailViewAction | 'draft';
   draft?: string;
   to?: string;
 }
@@ -99,7 +103,7 @@ function formatSize(bytes: number): string {
 
 const ACTION_BUTTON = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium';
 
-export default function MailMessageView({ provider, accountId, messageId, folder, accounts, initialAction, onClose }: MailMessageViewProps) {
+export default function MailMessageView({ provider, accountId, messageId, folder, accounts, initialAction, onDraftChanged, onClose }: MailMessageViewProps) {
   const { t } = useTranslation();
   const [message, setMessage] = useState<FullMailMessage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -207,6 +211,15 @@ export default function MailMessageView({ provider, accountId, messageId, folder
   const composerProps = (() => {
     if (!composer || !message) return null;
     const text = messageText(message);
+    if (composer.kind === 'draft') {
+      // Reprise d'un brouillon : son contenu tel quel, ses pièces jointes cochées d'office.
+      const initial: MailComposeInitial = { to: message.to, cc: message.cc, subject: message.subject || '', body: text };
+      const forwardAttachments: MailForwardAttachment[] = message.attachments.map(a => ({
+        ...a, url: attachmentUrl(provider, accountId, messageId, folder, a),
+      }));
+      const resumeDraft: MailDraftRef = { accountId, id: messageId };
+      return { replyTo: null as MailReplyContext | null, initial, forwardAttachments, title: t('mail_draft_resume_title') as string, resumeDraft };
+    }
     if (composer.kind === 'forward') {
       const initial: MailComposeInitial = {
         to: composer.to || '',
@@ -217,7 +230,7 @@ export default function MailMessageView({ provider, accountId, messageId, folder
       const forwardAttachments: MailForwardAttachment[] = message.attachments.map(a => ({
         ...a, url: attachmentUrl(provider, accountId, messageId, folder, a),
       }));
-      return { replyTo: null as MailReplyContext | null, initial, forwardAttachments, title: t('mail_compose_forward_title') as string };
+      return { replyTo: null as MailReplyContext | null, initial, forwardAttachments, title: t('mail_compose_forward_title') as string, resumeDraft: undefined };
     }
     const replyAll = composer.kind === 'replyAll';
     const replyTo: MailReplyContext = {
@@ -235,7 +248,7 @@ export default function MailMessageView({ provider, accountId, messageId, folder
       cc: replyAll ? everyone.cc : undefined,
       quote: outlookNativeReply && !replyAll ? undefined : quotedReply(message, text),
     };
-    return { replyTo, initial, forwardAttachments: undefined, title: undefined };
+    return { replyTo, initial, forwardAttachments: undefined, title: undefined, resumeDraft: undefined };
   })();
 
   const openTask = (draft?: MailTaskDraft) => {
@@ -278,6 +291,11 @@ export default function MailMessageView({ provider, accountId, messageId, folder
 
           {message && (
             <div className="flex flex-wrap items-center gap-2">
+              {message.isDraft && (
+                <button onClick={() => setComposer({ kind: 'draft' })} className={ACTION_BUTTON} style={{ background: 'var(--tblr-primary)', color: 'white' }}>
+                  <IconPencil size={13} /> {t('mail_draft_resume')}
+                </button>
+              )}
               <button onClick={() => setComposer({ kind: 'reply' })} className={ACTION_BUTTON} style={{ border: '1px solid var(--tblr-primary)', color: 'var(--tblr-primary)' }}>
                 <IconArrowBackUp size={13} /> {t('mailbox_reply')}
               </button>
@@ -384,6 +402,9 @@ export default function MailMessageView({ provider, accountId, messageId, folder
         initial={composerProps.initial}
         forwardAttachments={composerProps.forwardAttachments}
         title={composerProps.title}
+        resumeDraft={composerProps.resumeDraft}
+        onSent={composerProps.resumeDraft ? () => { onDraftChanged?.(); onClose(); } : undefined}
+        onDraftSaved={composerProps.resumeDraft ? onDraftChanged : undefined}
         onClose={() => setComposer(null)}
       />
     )}
