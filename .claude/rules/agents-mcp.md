@@ -64,6 +64,23 @@ l'envoi du document entier. L'outil n'est qu'un client de `POST /api/projects/:i
 - **Suppressions** : `remove_ligne` et `remove_fiche` passent par `needs_confirmation` puis `confirm: true`.
 - Test : `tests/agentVisaTool.test.ts`.
 
+### Veille concurrentielle : avis de résultats (agents et MCP : `manage_award_notices`)
+
+`manage_award_notices` (`awardNoticeTool.ts`, scope `tenders`, branché dans `businessTools.ts` hors de la voie `project_id`, donc
+exposé au MCP par `buildAgentTools(MCP_CAPS)`) est un simple client de `/api/award-notices/**` (`server/routes/awardNotices.ts`) :
+même jeton, même cabinet, même réservation au plan Enterprise que l'écran (le 403 `ENTERPRISE_ONLY` est relayé tel quel). Voir
+`.claude/rules/propositions-ao.md` pour le modèle de données.
+
+- **Actions** : `stats` (filtres `du`, `au`, `department`), `list`, `get` (lauréats, groupement, appels d'offres rapprochés),
+  `group_proposal` (`buyer`, `department`), `preview` (lit un texte d'avis sans rien enregistrer), `import` (idempotent, `group_members`
+  facultatif pour corriger les rôles), `add_competitors` (`notice_id` + `tender_id`), `set_status` (`nouveau` ou `ignore`).
+- **Jamais un taux de réussite** : seul le lauréat est nommé dans un avis. Les réponses de `stats` et `group_proposal` portent un
+  `rappel`, la description de l'outil et le prompt (`systemPrompts.ts`) imposent de dire sur combien d'avis et de groupements lus
+  reposent les chiffres.
+- **Texte seulement** : un PDF se lit par l'écran « Importer un avis », l'agent fournit le texte de l'avis.
+- Aucune suppression d'avis n'existe côté API : pas de `confirm`. Rejouer `import` ne crée rien de plus ; un avis public n'est jamais modifié.
+- Test : `tests/agentAwardNoticeTool.test.ts`.
+
 ### Intervenants d'une affaire (agents et MCP)
 
 Les intervenants (`project_stakeholders`, liste « Intervenants » de la fiche) ne sont pas une

@@ -1,0 +1,172 @@
+// Outil d'agent et de MCP pour la VEILLE CONCURRENTIELLE par les avis de résultats et d'attribution
+// (plan Enterprise) : statistiques pluriannuelles, avis, composition de groupement proposée.
+//
+// Simple client de /api/award-notices/** (server/routes/awardNotices.ts) : même jeton, même cabinet,
+// même réservation au plan Enterprise que l'écran (le serveur répond 403 ENTERPRISE_ONLY, l'outil
+// en relaie le message). Seul le LAURÉAT est nommé dans un avis : l'outil ne présente jamais un
+// classement comme un taux de réussite. L'import d'un avis est idempotent (rejouer ne crée rien de
+// plus) ; un avis public n'est jamais modifié par un import.
+import { failure, text, type Json, type ToolRequest } from './toolRequest.js';
+
+type Result = { response: Json; summary?: string };
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DEPARTMENT = /^(\d{2,3}|2[AB])$/;
+const NOTICE_STATUSES = ['nouveau', 'ignore'] as const;
+const TOP = 10;
+
+export const AWARD_NOTICE_TOOL = {
+  name: 'manage_award_notices',
+  description:
+    "Veille concurrentielle par les AVIS DE RÉSULTATS et d'attribution (BOAMP) : qui remporte quels marchés, chez quels maîtres d'ouvrage. Réservé au plan Enterprise. " +
+    "Seul le lauréat est nommé dans un avis : ce sont des marchés remportés, jamais un taux de réussite ; dis toujours sur combien d'avis (et de groupements lus) reposent les chiffres. " +
+    "stats : indicateurs, classements (titulaires, maîtres d'ouvrage, départements, villes, bureaux d'études par spécialité), liens maître d'ouvrage vers titulaire (filtres du, au, department). " +
+    "list : avis visibles (filtres du, au, department, limit). get : notice_id, avec lauréats, groupement et appels d'offres du cabinet rapprochés. " +
+    "group_proposal : composition de groupement proposée à partir de l'historique, par spécialité (buyer = nom du maître d'ouvrage visé, department facultatifs) ; c'est une aide à la décision, pas une garantie. " +
+    "preview : text = texte d'un avis, lit l'avis sans rien enregistrer. import : text, enregistre l'avis dans la veille du cabinet (rejouer est sans effet) ; group_members facultatif corrige les rôles lus. " +
+    "add_competitors : notice_id + tender_id, ajoute les lauréats aux concurrents de l'appel d'offres. set_status : notice_id + status (nouveau ou ignore) pour écarter ou remettre un avis.",
+  parametersJsonSchema: {
+    type: 'object',
+    properties: {
+      action: { type: 'string', enum: ['stats', 'list', 'get', 'group_proposal', 'preview', 'import', 'add_competitors', 'set_status'] },
+      du: { type: 'string', description: 'stats, list : YYYY-MM-DD' },
+      au: { type: 'string', description: 'stats, list : YYYY-MM-DD' },
+      department: { type: 'string', description: 'Numéro de département (54, 67, 2A...)' },
+      limit: { type: 'number', description: 'list : 1 à 1000' },
+      buyer: { type: 'string', description: 'group_proposal : nom du maître d\'ouvrage visé' },
+      notice_id: { type: 'string' },
+      tender_id: { type: 'string', description: "add_competitors : appel d'offres du cabinet (search_records sur tenders)" },
+      status: { type: 'string', enum: [...NOTICE_STATUSES] },
+      text: { type: 'string', description: "preview, import : texte de l'avis (le PDF se lit par l'écran Importer un avis)" },
+      group_members: {
+        type: 'array',
+        description: "import : groupement corrigé [{name, role (architecte, bet, structure, fluides, acoustique, economie, paysage, autre), isMandataire}]",
+        items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, isMandataire: { type: 'boolean' } } },
+      },
+    },
+    required: ['action'],
+  },
+};
+
+const query = (args: Json, withDates: boolean): { qs: string; erreur?: Result } => {
+  const qs = new URLSearchParams();
+  if (withDates) {
+    for (const [arg, param] of [['du', 'from'], ['au', 'to']] as const) {
+      const v = text(args[arg]);
+      if (!v) continue;
+      if (!ISO_DATE.test(v)) return { qs: '', erreur: failure(`${arg} doit être au format YYYY-MM-DD.`) };
+      qs.set(param, v);
+    }
+  }
+  const dep = text(args.department);
+  if (dep) {
+    if (!DEPARTMENT.test(dep)) return { qs: '', erreur: failure('department : numéro de département attendu (54, 67, 2A...).') };
+    qs.set('department', dep);
+  }
+  return { qs: qs.toString() };
+};
+
+const rows = (list: Json[] | undefined) => (list ?? []).slice(0, TOP).map(r => ({ nom: r.label, marches: r.count }));
+
+export async function manageAwardNotices(request: ToolRequest, args: Json): Promise<Result> {
+  const action = text(args.action);
+  const echec = (json: Json, res: Response, defaut: string) => failure(json?.error || `${defaut} (HTTP ${res.status}).`);
+  const id = text(args.notice_id);
+
+  if (action === 'stats') {
+    const { qs, erreur } = query(args, true);
+    if (erreur) return erreur;
+    const { res, json } = await request(`/api/award-notices/stats${qs ? `?${qs}` : ''}`);
+    if (!res.ok) return echec(json, res, 'Lecture des statistiques impossible');
+    return {
+      response: {
+        avis_analyses: json.totals?.notices, groupements_lus: json.totals?.withGroup, couverture_groupement_pct: json.coverage,
+        offres_par_marche: json.totals?.averageOffers, part_pme: json.totals?.smeShare, poids_technique_moyen: json.totals?.averageTechnicalWeight,
+        par_annee: rows(json.byYear), titulaires: rows(json.topWinners), maitres_ouvrage: rows(json.topBuyers),
+        departements: rows(json.byDepartment), villes: rows(json.byCity),
+        bureaux_etudes: Object.fromEntries(Object.entries(json.betByRole ?? {}).map(([role, list]) => [role, rows(list as Json[])]).filter(([, list]) => (list as Json[]).length)),
+        liens: (json.links ?? []).slice(0, 20).map((l: Json) => ({ maitre_ouvrage: l.buyer, titulaire: l.winner, marches: l.count })),
+        rappel: "Marchés remportés (seul le lauréat est nommé), pas des taux de réussite.",
+      },
+    };
+  }
+
+  if (action === 'list') {
+    const { qs, erreur } = query(args, true);
+    if (erreur) return erreur;
+    const params = new URLSearchParams(qs);
+    const limit = Number(args.limit);
+    if (Number.isFinite(limit) && limit >= 1) params.set('limit', String(Math.min(Math.floor(limit), 1000)));
+    const { res, json } = await request(`/api/award-notices?${params.toString()}`);
+    if (!res.ok) return echec(json, res, 'Lecture des avis impossible');
+    return { response: { avis: (Array.isArray(json) ? json : []).map((n: Json) => ({ id: n.id, titre: n.title, date: n.notice_date, maitre_ouvrage: n.buyer_name, departement: n.department, ville: n.place_city, public: !n.tenant_id })) } };
+  }
+
+  if (action === 'get') {
+    if (!id) return failure('notice_id est requis.');
+    const { res, json } = await request(`/api/award-notices/${encodeURIComponent(id)}`);
+    if (!res.ok) return echec(json, res, 'Lecture de l\'avis impossible');
+    return {
+      response: {
+        avis: { id: json.notice?.id, titre: json.notice?.title, date: json.notice?.notice_date, maitre_ouvrage: json.notice?.buyer_name, visibilite: json.visibility },
+        laureats: (json.winners ?? []).map((w: Json) => w.name),
+        groupement: (json.members ?? []).map((m: Json) => ({ nom: m.name, role: m.role, mandataire: !!m.is_mandataire })),
+        statut: json.link?.status ?? null,
+        appels_offres_rapproches: (json.suggestions ?? []).map((s: Json) => ({ tender_id: s.tender_id, titre: s.title, client: s.client, score: s.score })),
+      },
+    };
+  }
+
+  if (action === 'group_proposal') {
+    const { qs, erreur } = query(args, false);
+    if (erreur) return erreur;
+    const params = new URLSearchParams(qs);
+    if (text(args.buyer)) params.set('buyer', text(args.buyer).slice(0, 200));
+    const { res, json } = await request(`/api/award-notices/group-proposal?${params.toString()}`);
+    if (!res.ok) return echec(json, res, 'Proposition de groupement impossible');
+    return {
+      response: {
+        fondee_sur: { groupements_lus: json.basis?.noticesWithGroup, avis: json.basis?.notices, avis_du_maitre_ouvrage: json.basis?.matchingBuyer, avis_du_departement: json.basis?.matchingDepartment },
+        specialites: (json.roles ?? []).map((r: Json) => ({
+          specialite: r.role, presence_pct: Math.round((r.presence ?? 0) * 100), a_prevoir: !!r.suggested,
+          candidats: (r.candidates ?? []).map((c: Json) => ({ nom: c.name, marches: c.total, chez_ce_maitre_ouvrage: c.atBuyer, dans_le_departement: c.inDepartment, sur_24_mois: c.recent, contact: c.contact ?? null })),
+        })),
+        binomes: json.pairs ?? [],
+        rappel: "Aide à la décision fondée sur des marchés remportés, pas sur des taux de réussite.",
+      },
+    };
+  }
+
+  if (action === 'preview' || action === 'import') {
+    const contenu = text(args.text);
+    if (contenu.length < 50) return failure("text est requis : le texte de l'avis de résultats.");
+    const body: Json = { text: contenu };
+    if (action === 'import' && Array.isArray(args.group_members)) body.group_members = args.group_members;
+    const { res, json } = await request(`/api/award-notices/${action}`, 'POST', body);
+    if (!res.ok) return echec(json, res, action === 'preview' ? 'Lecture de l\'avis impossible' : 'Import de l\'avis impossible');
+    if (action === 'preview') {
+      const n = json.notice ?? {};
+      return { response: { titre: n.title, date: n.noticeDate, maitre_ouvrage: n.buyer?.name, laureats: (n.winners ?? []).map((w: Json) => w.name), offres: n.offersReceived, groupement: n.groupMembers ?? [], criteres: n.criteria ?? [], avertissements: n.warnings ?? [], deja_connu: json.existing ?? null } };
+    }
+    return { response: { success: true, cree: !!json.created, visibilite: json.visibility, avis_id: json.notice?.id, avertissements: json.warnings ?? [] }, summary: json.created ? 'Avis enregistré dans la veille' : 'Avis déjà connu, rien de créé' };
+  }
+
+  if (action === 'add_competitors') {
+    const tender = text(args.tender_id);
+    if (!id || !tender) return failure('notice_id et tender_id sont requis.');
+    const { res, json } = await request(`/api/award-notices/${encodeURIComponent(id)}/competitors`, 'POST', { tender_id: tender });
+    if (!res.ok) return echec(json, res, 'Ajout des concurrents impossible');
+    return { response: { success: true, ...json }, summary: 'Lauréats ajoutés aux concurrents' };
+  }
+
+  if (action === 'set_status') {
+    const status = text(args.status);
+    if (!id) return failure('notice_id est requis.');
+    if (!(NOTICE_STATUSES as readonly string[]).includes(status)) return failure('status : nouveau ou ignore.');
+    const { res, json } = await request(`/api/award-notices/${encodeURIComponent(id)}/status`, 'PUT', { status });
+    if (!res.ok) return echec(json, res, 'Changement de statut impossible');
+    return { response: { success: true, status }, summary: status === 'ignore' ? 'Avis écarté' : 'Avis remis' };
+  }
+
+  return failure('action inconnue pour manage_award_notices.');
+}

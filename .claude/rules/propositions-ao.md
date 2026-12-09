@@ -376,6 +376,8 @@ sinon). Migration `supabase/migrate_award_notices.sql`.
   un quart des groupements lus ; binômes retenus ensemble au moins deux fois ; candidat rapproché des contacts du cabinet par
   nom d'entreprise normalisé. Pas d'avis lu ni de groupement : aucune proposition, jamais de taux de réussite.
 - **Pas encore fait** : lecture d'un lien BOAMP ou de l'API officielle (avis publics), reprise de l'historique sur plusieurs
-  années, TED et DECP (montants), exports PDF et Excel, argumentaire IA optionnel du groupement, outil agent
-  `manage_award_notices`.
+  années, TED et DECP (montants), argumentaire IA optionnel du groupement. Pas d'export PDF ni Excel : écarté par
+  l'architecte.
+- **Agents et MCP** : `manage_award_notices` (`packages/archioffice-agents/src/server/awardNoticeTool.ts`, scope `tenders`),
+  voir `.claude/rules/agents-mcp.md`. Test : `tests/agentAwardNoticeTool.test.ts`.
 - Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`.
