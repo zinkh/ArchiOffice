@@ -166,6 +166,16 @@ describe('manage_award_notices : group_argument (crédits IA)', () => {
       expect(m.mock.calls[1][1].body).toContain('"offset":100');
     });
 
+    it('reprend l\'historique TED d\'un pays étranger et refuse la France ou un pays absent', async () => {
+      const m = stub({ 'POST /api/award-notices/history': { body: { total: 560, created: 0, existing: 0, skipped: [], done: true, next_offset: null, dry_run: true } } });
+      await run({ action: 'history', source: 'ted', country: 'deu', du: '2025-01-01', au: '2025-12-31', dry_run: true });
+      expect(bodyOf(m, 'POST', '/api/award-notices/history')).toEqual({ from: '2025-01-01', to: '2025-12-31', source: 'ted', country: 'DEU', dry_run: true });
+      const m2 = stub({});
+      expect((await run({ action: 'history', source: 'ted', country: 'FRA', du: '2025-01-01', au: '2025-12-31', dry_run: true })).response.error).toContain('BOAMP');
+      expect((await run({ action: 'history', source: 'ted', du: '2025-01-01', au: '2025-12-31', dry_run: true })).response.error).toContain('country');
+      expect(m2).not.toHaveBeenCalled();
+    });
+
     it('refuse des dates ou un département mal formés sans appeler le serveur', async () => {
       const m = stub({});
       expect((await run({ action: 'history', du: '2025', au: '2025-12-31' })).response.error).toContain('YYYY-MM-DD');

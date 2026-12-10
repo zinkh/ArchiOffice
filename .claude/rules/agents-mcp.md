@@ -83,7 +83,7 @@ même jeton, même cabinet, même réservation au plan Enterprise que l'écran (
   serveur), `confirm: true` seulement après l'accord explicite de l'utilisateur, jamais de la propre initiative de l'agent. La
   réponse porte `argumentaire`, `fondee_sur` et un rappel de relecture ; 400 sans groupement lu, 402 crédit épuisé, relayés tels quels.
 - **`history` ajoute des avis PUBLICS** partagés entre cabinets (`POST /api/award-notices/history`) : une année au plus par appel,
-  100 avis par appel (`du`, `au`, `department`, `offset`). `dry_run: true` compte sans rien écrire et se passe de confirmation ;
+  100 avis par appel (`du`, `au`, `department`, `offset`). `source: 'ted'` + `country` (ISO3 étranger, jamais FRA) lit TED au lieu du BOAMP ; `url` accepte aussi un lien TED. `dry_run: true` compte sans rien écrire et se passe de confirmation ;
   sinon premier appel sans `confirm` (`needs_confirmation`), `confirm: true` après l'accord explicite de l'utilisateur, jamais de
   l'initiative de l'agent. La réponse rend `suite` (reprendre avec `offset = suite` tant que `fini` est faux) et `ignores`.
 - **PDF** : un PDF se lit par l'écran « Importer un avis » ; l'agent fournit le texte de l'avis ou, mieux, le lien BOAMP (`url`).

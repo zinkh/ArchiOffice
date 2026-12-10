@@ -26,8 +26,8 @@ export const AWARD_NOTICE_TOOL = {
     "list : avis visibles (filtres du, au, department, limit). get : notice_id, avec lauréats, groupement et appels d'offres du cabinet rapprochés. " +
     "group_proposal : composition de groupement proposée à partir de l'historique, par spécialité (buyer = nom du maître d'ouvrage visé, department facultatifs) ; c'est une aide à la décision, pas une garantie. " +
     "group_argument : rédige par l'IA l'argumentaire de la composition proposée (buyer, department, tender_id facultatifs ; le serveur recalcule le classement). Il CONSOMME des crédits IA du cabinet : premier appel sans confirm (needs_confirmation), puis confirm: true seulement après l'accord explicite de l'utilisateur ; ne le lance jamais de ta propre initiative. Texte à faire relire, jamais présenté comme une garantie. " +
-    "preview : lit un avis sans rien enregistrer, d'après text (texte de l'avis) OU url (lien BOAMP ou numéro d'annonce comme 26-116815 : le serveur lit alors l'avis à l'API officielle). import : text OU url, enregistre l'avis (rejouer est sans effet) ; un avis lu par url devient public, partagé entre cabinets, et son groupement n'est pas modifiable ; group_members facultatif corrige les rôles lus d'un texte. " +
-    "history : reprend l'historique des avis de résultats de maîtrise d'œuvre du BOAMP, UNE ANNÉE AU PLUS par appel (du, au en YYYY-MM-DD, department facultatif) et 100 avis par appel. dry_run: true compte les avis sans rien écrire. Sans dry_run, l'appel AJOUTE des avis publics partagés entre cabinets : premier appel sans confirm (needs_confirmation), puis confirm: true seulement après l'accord explicite de l'utilisateur ; reprends avec offset = suite tant que fini est faux. " +
+    "preview : lit un avis sans rien enregistrer, d'après text (texte de l'avis) OU url (lien BOAMP, lien TED ou numéro d'annonce comme 26-116815 ou 6631-2025 : le serveur lit alors l'avis à l'API officielle). import : text OU url, enregistre l'avis (rejouer est sans effet) ; un avis lu par url devient public, partagé entre cabinets, et son groupement n'est pas modifiable ; group_members facultatif corrige les rôles lus d'un texte. " +
+    "history : reprend l'historique des avis de résultats de maîtrise d'œuvre du BOAMP (France) ou de TED (source: 'ted', pays étranger en ISO3 obligatoire, la France reste au BOAMP), UNE ANNÉE AU PLUS par appel (du, au en YYYY-MM-DD, department facultatif) et 100 avis par appel. dry_run: true compte les avis sans rien écrire. Sans dry_run, l'appel AJOUTE des avis publics partagés entre cabinets : premier appel sans confirm (needs_confirmation), puis confirm: true seulement après l'accord explicite de l'utilisateur ; reprends avec offset = suite tant que fini est faux. " +
     "add_competitors : notice_id + tender_id, ajoute les lauréats aux concurrents de l'appel d'offres. set_status : notice_id + status (nouveau ou ignore) pour écarter ou remettre un avis.",
   parametersJsonSchema: {
     type: 'object',
@@ -43,7 +43,9 @@ export const AWARD_NOTICE_TOOL = {
       confirm: { type: 'boolean', description: "group_argument (crédits IA) et history (ajout d'avis publics) : laisser vide au premier appel ; true seulement après l'accord explicite de l'utilisateur." },
       status: { type: 'string', enum: [...NOTICE_STATUSES] },
       text: { type: 'string', description: "preview, import : texte de l'avis (le PDF se lit par l'écran Importer un avis)" },
-      url: { type: 'string', description: "preview, import : lien BOAMP de l'avis ou numéro d'annonce (26-116815), à la place de text" },
+      url: { type: 'string', description: "preview, import : lien BOAMP ou TED de l'avis, ou numéro d'annonce (26-116815, 6631-2025), à la place de text" },
+      source: { type: 'string', enum: ['boamp', 'ted'], description: "history : boamp (défaut, France) ou ted (pays étranger)" },
+      country: { type: 'string', description: 'history avec source ted : code pays ISO3 (DEU, BEL, LUX...), jamais FRA' },
       offset: { type: 'number', description: 'history : reprise, valeur de suite rendue par l\'appel précédent' },
       dry_run: { type: 'boolean', description: "history : true pour compter les avis sans rien enregistrer" },
       group_members: {
@@ -181,6 +183,12 @@ export async function manageAwardNotices(request: ToolRequest, args: Json): Prom
     const dep = text(args.department);
     if (dep && !/^(\d{2,3}|2A|2B)$/i.test(dep)) return failure('department : numéro de département (54, 2A, 971...).');
     const body: Json = { from, to };
+    if (text(args.source).toLowerCase() === 'ted') {
+      const country = text(args.country).toUpperCase();
+      if (!/^[A-Z]{3}$/.test(country) || country === 'FRA') return failure('country : code pays ISO3 étranger requis avec source ted (DEU, BEL...). La France se lit au BOAMP.');
+      body.source = 'ted';
+      body.country = country;
+    }
     if (dep) body.department = dep;
     const dryRun = args.dry_run === true;
     if (dryRun) body.dry_run = true;
@@ -191,7 +199,7 @@ export async function manageAwardNotices(request: ToolRequest, args: Json): Prom
         response: {
           needs_confirmation: true,
           concerne: { action: 'history', ...body },
-          effet: "Lit au BOAMP jusqu'à 100 avis de résultats de maîtrise d'œuvre et les AJOUTE aux avis publics, partagés entre les cabinets Enterprise. Rejouable sans doublon.",
+          effet: "Lit au BOAMP (ou à TED selon source) jusqu'à 100 avis de résultats de maîtrise d'œuvre et les AJOUTE aux avis publics, partagés entre les cabinets Enterprise. Rejouable sans doublon.",
           instruction: "Présente cela à l'utilisateur. Ne rappelle l'outil avec confirm: true qu'après son accord explicite.",
         },
       };
@@ -208,7 +216,7 @@ export async function manageAwardNotices(request: ToolRequest, args: Json): Prom
         suite: json.next_offset ?? null,
         rappel: dryRun ? "Comptage seulement, rien n'est enregistré." : json.done ? 'Période terminée. Seul le lauréat est nommé dans un avis : ce sont des marchés remportés.' : 'Rappelle history avec offset = suite (même période) pour lire la page suivante.',
       },
-      summary: dryRun ? 'Avis du BOAMP comptés' : 'Historique du BOAMP repris',
+      summary: dryRun ? 'Avis comptés' : 'Historique repris',
     };
   }
 

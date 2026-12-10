@@ -117,9 +117,9 @@ Goal: starting a "Nouvelle discussion" with an agent should keep the previous on
 
 ⏳ Décidé le 10 décembre 2026, à faire seulement si le besoin se confirme. L'écran Groupement rédit l'argumentaire à partir de l'acheteur et du département saisis ; la route `POST /api/award-notices/group-proposal/argument` accepte déjà `tender_id` (outil `manage_award_notices` compris). Reste à ajouter dans l'écran un choix de l'appel d'offres, qui préremplit acheteur et département depuis la fiche et transmet `tender_id`.
 
-### Veille concurrentielle : TED et DECP — prévu
+### Veille concurrentielle : DECP — prévu
 
-⏳ Le BOAMP (avis nationaux, lien et historique) est lu par l'API officielle. Restent les avis européens hors BOAMP (API de recherche de TED, `api.ted.europa.eu`, à autoriser dans l'environnement) et les DECP (données essentielles de la commande publique, data.gouv.fr) pour les montants, absents d'un avis de résultats.
+✅ Le BOAMP (lien et historique) et TED (avis étrangers, lien et historique par pays) sont lus par leurs API officielles. ⏳ Restent les DECP (données essentielles de la commande publique, data.gouv.fr) pour les montants, absents d'un avis de résultats : data.gouv.fr était inaccessible depuis l'environnement de développement, et une migration (colonnes de montants) sera nécessaire.
 
 ### Confrère invité : tous les ateliers du projet — prévu
 

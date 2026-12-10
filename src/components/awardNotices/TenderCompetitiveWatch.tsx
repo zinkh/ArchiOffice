@@ -337,6 +337,8 @@ function HistoryImport({ onImported }: { onImported: () => void }) {
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const [department, setDepartment] = useState('');
+  const [source, setSource] = useState<'boamp' | 'ted'>('boamp');
+  const [country, setCountry] = useState('');
   const [found, setFound] = useState<number | null>(null);
   const [progress, setProgress] = useState<HistoryProgress | null>(null);
   const [running, setRunning] = useState(false);
@@ -345,7 +347,7 @@ function HistoryImport({ onImported }: { onImported: () => void }) {
   const payload = () => {
     const today = new Date().toISOString().slice(0, 10);
     const end = `${year}-12-31`;
-    return { from: `${year}-01-01`, to: end > today ? today : end, department: department.trim() || undefined };
+    return { from: `${year}-01-01`, to: end > today ? today : end, department: source === 'boamp' ? department.trim() || undefined : undefined, ...(source === 'ted' ? { source, country: country.trim().toUpperCase() } : {}) };
   };
   const call = (extra: Record<string, unknown>) => fetchJson<any>('/api/award-notices/history', { method: 'POST', body: JSON.stringify({ ...payload(), ...extra }) });
 
@@ -385,16 +387,28 @@ function HistoryImport({ onImported }: { onImported: () => void }) {
       <h5 className="subheader">{t('award_history_title')}</h5>
       <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_history_help')}</p>
       <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">{t('award_history_source')}
+          <select className="tblr-input block" value={source} disabled={running} onChange={e => { setSource(e.target.value as 'boamp' | 'ted'); setFound(null); }}>
+            <option value="boamp">{t('award_history_source_boamp')}</option>
+            <option value="ted">{t('award_history_source_ted')}</option>
+          </select>
+        </label>
         <label className="text-sm">{t('award_history_year')}
           <select className="tblr-input block" value={year} disabled={running} onChange={e => { setYear(Number(e.target.value)); setFound(null); }}>
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
-        <label className="text-sm">{t('award_history_department')}
-          <input className="tblr-input block w-28" value={department} disabled={running} maxLength={3} onChange={e => { setDepartment(e.target.value); setFound(null); }} />
-        </label>
-        <button className="btn btn-secondary" disabled={running} onClick={count}>{t('award_history_count')}</button>
-        <button className="btn btn-primary" disabled={running} onClick={run}>{t('award_history_run')}</button>
+        {source === 'boamp' ? (
+          <label className="text-sm">{t('award_history_department')}
+            <input className="tblr-input block w-28" value={department} disabled={running} maxLength={3} onChange={e => { setDepartment(e.target.value); setFound(null); }} />
+          </label>
+        ) : (
+          <label className="text-sm">{t('award_history_country')}
+            <input className="tblr-input block w-28" value={country} disabled={running} maxLength={3} placeholder="DEU" onChange={e => { setCountry(e.target.value); setFound(null); }} />
+          </label>
+        )}
+        <button className="btn btn-secondary" disabled={running || (source === 'ted' && country.trim().length !== 3)} onClick={count}>{t('award_history_count')}</button>
+        <button className="btn btn-primary" disabled={running || (source === 'ted' && country.trim().length !== 3)} onClick={run}>{t('award_history_run')}</button>
         {running && progress && <button className="btn btn-ghost" onClick={() => { stopRef.current = true; }}>{t('award_history_stop')}</button>}
       </div>
       {found !== null && <p className="text-sm">{t('award_history_found', { count: found })}</p>}

@@ -5,7 +5,9 @@
 import type { Express } from 'express';
 import multer from 'multer';
 import { parseAwardNoticeText } from '../awardNoticeParser';
-import { loadBoampNotice } from '../awardNoticeBoamp';
+import { loadBoampNotice, parseBoampReference } from '../awardNoticeBoamp';
+import { loadTedNotice, parseTedReference } from '../awardNoticeTed';
+import type { ParsedAwardNotice } from '../awardNoticeParser';
 import { loadGroupProposal } from '../awardGroupArgument';
 import {
   AwardNoticeError, ensureTenantLink, importCompetitorsFromNotice, listVisibleNotices, loadVisibleNotice, loadWinnersAndMembers,
@@ -45,6 +47,12 @@ async function noticeTextOf(req: any): Promise<string> {
 function boampReferenceOf(req: any): unknown {
   return req.body?.url ?? req.body?.idweb;
 }
+/** Avis lu à l'API officielle : BOAMP (« 26-116815 ») ou TED (« 6631-2025 »), d'après la forme du lien ou du numéro. */
+async function loadReferencedNotice(ref: unknown): Promise<{ parsed: ParsedAwardNotice; source: 'boamp' | 'ted' }> {
+  if (parseBoampReference(ref)) return { parsed: await loadBoampNotice(ref), source: 'boamp' };
+  if (parseTedReference(ref)) return { parsed: await loadTedNotice(ref), source: 'ted' };
+  throw new AwardNoticeError("Lien ou numéro d'avis invalide : collez l'adresse d'un avis BOAMP ou TED, ou son numéro (26-116815 ou 6631-2025).");
+}
 function hasBoampReference(req: any): boolean {
   return !req.file && boampReferenceOf(req) !== undefined && boampReferenceOf(req) !== null && boampReferenceOf(req) !== '';
 }
@@ -62,7 +70,7 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
     try {
       const tenantId = await getTenantId(req.user.id);
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
-      const parsed = hasBoampReference(req) ? await loadBoampNotice(boampReferenceOf(req)) : parseAwardNoticeText(await noticeTextOf(req));
+      const parsed = hasBoampReference(req) ? (await loadReferencedNotice(boampReferenceOf(req))).parsed : parseAwardNoticeText(await noticeTextOf(req));
       let existing: { id: string; visibility: 'public' | 'private' } | null = null;
       if (parsed.idweb) {
         const { data: pub } = await supabaseAdmin.from('award_notices').select('id').eq('idweb', parsed.idweb).is('tenant_id', null).maybeSingle();
@@ -78,9 +86,9 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
       const tenantId = await getTenantId(req.user.id);
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
       if (hasBoampReference(req)) {
-        // Avis lu à l'API officielle par le serveur : public, partagé entre cabinets, jamais modifié par un cabinet.
-        const fromBoamp = await loadBoampNotice(boampReferenceOf(req));
-        const saved = await savePublicAwardNotice(supabaseAdmin, fromBoamp);
+        // Avis lu à l'API officielle (BOAMP ou TED) par le serveur : public, partagé entre cabinets, jamais modifié par un cabinet.
+        const { parsed: fromBoamp, source } = await loadReferencedNotice(boampReferenceOf(req));
+        const saved = await savePublicAwardNotice(supabaseAdmin, fromBoamp, source);
         await ensureTenantLink(supabaseAdmin, tenantId, saved.notice.id);
         return res.status(saved.created ? 201 : 200).json({ notice: saved.notice, visibility: 'public', created: saved.created, warnings: fromBoamp.warnings });
       }

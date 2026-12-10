@@ -400,8 +400,15 @@ sinon). Migration `supabase/migrate_award_notices.sql`.
   un avis sans lauréat est listé dans `skipped`). Écran : « Reprendre l'historique du BOAMP » dans l'onglet d'import.
   Tests : `tests/awardNoticeBoamp.test.ts` (formats, sur deux enregistrements réels : `tests/fixtures/boamp-26-116815.json`,
   `boamp-21-55287.json`) et `tests/awardNoticesBoamp.test.ts` (routes, réseau simulé par `axios.get`).
-- **Pas encore fait** : TED (autres pays, API `api.ted.europa.eu`, hôte non autorisé dans l'environnement) et DECP (montants,
-  données consolidées de data.gouv.fr). Les montants n'existent pas dans un avis de résultats. Pas d'export PDF ni Excel :
+- **TED (avis étrangers)** : `server/awardNoticeTed.ts` lit l'API de recherche `POST https://api.ted.europa.eu/v3/notices/search`
+  (avis `can-standard` et `can-desg`, CPV 712*). Lien `ted.europa.eu/…/6631-2025` ou numéro `6631-2025` acceptés par
+  preview/import (BOAMP d'abord, puis TED) ; historique : `POST /api/award-notices/history` avec `source: 'ted'` et
+  `country` (ISO3 obligatoire). **La France est refusée** (ses avis sont déjà au BOAMP). Aucun code postal conservé (un
+  code allemand 87719 donnerait un faux département 87). Plusieurs lauréats : tous enregistrés avec un avertissement,
+  TED ne distingue pas groupement, accord-cadre et lauréats d'un concours, donc aucun groupement n'est inventé.
+  Source `ted`. Tests : `tests/awardNoticeTed.test.ts`, fixtures `tests/fixtures/ted-notices.json`.
+- **Pas encore fait** : DECP (montants, données consolidées de data.gouv.fr). Non lisible depuis l'environnement de
+  développement (tunnel data.gouv.fr fermé) ; il faudra aussi une migration pour les colonnes de montants. Les montants n'existent pas dans un avis de résultats. Pas d'export PDF ni Excel :
   écarté par l'architecte.
 - **Agents et MCP** : `manage_award_notices` (`packages/archioffice-agents/src/server/awardNoticeTool.ts`, scope `tenders`),
   voir `.claude/rules/agents-mcp.md`. Test : `tests/agentAwardNoticeTool.test.ts`.

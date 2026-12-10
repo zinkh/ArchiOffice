@@ -92,7 +92,7 @@ async function insertNoticeRows(
   supabaseAdmin: any,
   parsed: ParsedAwardNotice,
   tenantId: string | null,
-  source: 'pdf' | 'boamp',
+  source: 'pdf' | 'boamp' | 'ted',
   groupMembers: AwardGroupMember[],
 ): Promise<{ id: string; row: ReturnType<typeof noticeRow> }> {
   const id = randomUUID();
@@ -123,18 +123,18 @@ async function insertNoticeRows(
 }
 
 /**
- * Enregistre un avis lu à l'API officielle du BOAMP, en PUBLIC (tenant_id nul), partagé entre cabinets.
+ * Enregistre un avis lu à une API officielle (BOAMP ou TED), en PUBLIC (tenant_id nul), partagé entre cabinets.
  * Réservé au contenu que le serveur a lui-même lu : jamais appelé avec un texte venu d'un cabinet.
  * Rejouable : un numéro déjà public n'est ni réécrit ni dupliqué.
  */
-export async function savePublicAwardNotice(supabaseAdmin: any, parsed: ParsedAwardNotice): Promise<{ notice: Record<string, any>; created: boolean }> {
+export async function savePublicAwardNotice(supabaseAdmin: any, parsed: ParsedAwardNotice, source: 'boamp' | 'ted' = 'boamp'): Promise<{ notice: Record<string, any>; created: boolean }> {
   if (!parsed.idweb) throw new AwardNoticeError("Numéro d'annonce introuvable.");
   if (!parsed.winners.length) throw new AwardNoticeError("Aucun lauréat dans cet avis : seuls les avis de résultats et d'attribution sont pris en compte.");
   const lookup = async () => (await supabaseAdmin.from('award_notices').select('*').eq('idweb', parsed.idweb).is('tenant_id', null).maybeSingle()).data;
   const existing = await lookup();
   if (existing) return { notice: existing, created: false };
   try {
-    const { row } = await insertNoticeRows(supabaseAdmin, parsed, null, 'boamp', parsed.groupMembers);
+    const { row } = await insertNoticeRows(supabaseAdmin, parsed, null, source, parsed.groupMembers);
     return { notice: row, created: true };
   } catch (e: any) {
     if (e?.code === '23505') {
