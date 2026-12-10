@@ -125,4 +125,52 @@ describe('manage_award_notices : group_argument (crédits IA)', () => {
     expect((await run({ action: 'group_argument', department: 'abc' })).response.error).toContain('département');
     expect(m).not.toHaveBeenCalled();
   });
+
+  describe('lecture par lien BOAMP et reprise de l\'historique', () => {
+    it('lit un avis par son lien, sans texte', async () => {
+      const m = stub({ 'POST /api/award-notices/preview': { body: { notice: { title: 'Concours', winners: [{ name: 'Cabinet A' }], groupMembers: [], criteria: [], warnings: [] }, existing: null } } });
+      const r = await run({ action: 'preview', url: 'https://www.boamp.fr/pages/avis/?q=idweb:26-116815' });
+      expect(r.response.laureats).toEqual(['Cabinet A']);
+      expect(bodyOf(m, 'POST', '/api/award-notices/preview')).toEqual({ url: 'https://www.boamp.fr/pages/avis/?q=idweb:26-116815' });
+    });
+
+    it('n\'envoie pas de groupement corrigé pour un avis lu par lien (avis public)', async () => {
+      const m = stub({ 'POST /api/award-notices/import': { status: 201, body: { created: true, visibility: 'public', notice: { id: 'n1' }, warnings: [] } } });
+      const r = await run({ action: 'import', url: '26-116815', group_members: [{ name: 'X', role: 'bet' }] });
+      expect(r.response).toMatchObject({ success: true, visibilite: 'public' });
+      expect(bodyOf(m, 'POST', '/api/award-notices/import')).toEqual({ url: '26-116815' });
+    });
+
+    it('exige un texte ou un lien', async () => {
+      const m = stub({});
+      expect((await run({ action: 'import', text: 'trop court' })).response.error).toContain('url');
+      expect(m).not.toHaveBeenCalled();
+    });
+
+    it('compte les avis de l\'historique sans confirmation ni écriture', async () => {
+      const m = stub({ 'POST /api/award-notices/history': { body: { total: 1934, created: 0, existing: 0, skipped: [], done: true, next_offset: null, dry_run: true } } });
+      const r = await run({ action: 'history', du: '2024-01-01', au: '2024-12-31', dry_run: true });
+      expect(r.response).toMatchObject({ total_periode: 1934, nouveaux: 0 });
+      expect(bodyOf(m, 'POST', '/api/award-notices/history')).toEqual({ from: '2024-01-01', to: '2024-12-31', dry_run: true });
+    });
+
+    it('demande l\'accord avant d\'ajouter des avis publics, puis reprend page par page', async () => {
+      const m = stub({ 'POST /api/award-notices/history': { body: { total: 130, created: 100, existing: 0, skipped: [], done: false, next_offset: 100 } } });
+      const ask = await run({ action: 'history', du: '2025-01-01', au: '2025-12-31', department: '54' });
+      expect(ask.response.needs_confirmation).toBe(true);
+      expect(m).not.toHaveBeenCalled();
+      const go = await run({ action: 'history', du: '2025-01-01', au: '2025-12-31', department: '54', confirm: true });
+      expect(go.response).toMatchObject({ nouveaux: 100, fini: false, suite: 100 });
+      expect(bodyOf(m, 'POST', '/api/award-notices/history')).toEqual({ from: '2025-01-01', to: '2025-12-31', department: '54' });
+      await run({ action: 'history', du: '2025-01-01', au: '2025-12-31', department: '54', confirm: true, offset: 100 });
+      expect(m.mock.calls[1][1].body).toContain('"offset":100');
+    });
+
+    it('refuse des dates ou un département mal formés sans appeler le serveur', async () => {
+      const m = stub({});
+      expect((await run({ action: 'history', du: '2025', au: '2025-12-31' })).response.error).toContain('YYYY-MM-DD');
+      expect((await run({ action: 'history', du: '2025-01-01', au: '2025-12-31', department: 'x' })).response.error).toContain('department');
+      expect(m).not.toHaveBeenCalled();
+    });
+  });
 });

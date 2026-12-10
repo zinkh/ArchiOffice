@@ -1,0 +1,66 @@
+{
+ "idweb": "21-55287",
+ "id": "21_55287",
+ "contractfolderid": null,
+ "objet": "Maîtrise d'oeuvre pour les travaux d'enfouissement de réseaux aériens sur le territoire de la Communauté d'agglomération Grand Paris Sud Seine Essonne Sénart",
+ "filename": "BOAMP-J-IC-AA_2021_118004",
+ "famille": "JOUE",
+ "code_departement": [
+  "91",
+  "77"
+ ],
+ "code_departement_prestation": null,
+ "famille_libelle": "Marchés européens",
+ "dateparution": "2021-04-28",
+ "datefindiffusion": "2021-06-30",
+ "datelimitereponse": null,
+ "nomacheteur": "CAGrand Paris Sud Seine Essonne Sénart",
+ "titulaire": [
+  "BUREAU D'ETUDES D'AMENAGEMENTS",
+  "ETUDIS AMENAGEMENT",
+  "InVARR"
+ ],
+ "perimetre": "DIRECTIVE-24",
+ "type_procedure": "OUVERT",
+ "soustype_procedure": null,
+ "procedure_libelle": "Procédure Ouverte",
+ "procedure_categorise": "OUVERT/",
+ "nature": "ATTRIBUTION",
+ "sousnature": "STANDARD",
+ "nature_libelle": "Résultat de marché",
+ "sousnature_libelle": null,
+ "nature_categorise": "attribution/standard",
+ "nature_categorise_libelle": "Résultat de marché/",
+ "criteres": null,
+ "marche_public_simplifie": null,
+ "marche_public_simplifie_label": null,
+ "etat": "INITIAL",
+ "descripteur_code": [
+  "197"
+ ],
+ "dc": [
+  "197"
+ ],
+ "descripteur_libelle": [
+  "Maîtrise d'oeuvre"
+ ],
+ "type_marche": [
+  "SERVICES"
+ ],
+ "type_marche_facette": [
+  "Services"
+ ],
+ "type_avis": [
+  "",
+  "10",
+  "6"
+ ],
+ "annonce_lie": [
+  "20-121897"
+ ],
+ "annonces_anterieures": "{\"REFERENCE\": {\"IDWEB\": \"20-121897\", \"TYPE_AVIS\": {\"FAMILLE\": {\"JOUE\": \"\"}, \"PERIMETRE\": {\"DIRECTIVE-24\": \"\"}, \"NATURE\": {\"APPEL_OFFRE\": {\"STANDARD\": \"\"}}, \"STATUT\": {\"INITIAL\": \"\"}}, \"DATE_ENVOI\": \"2020-10-06\"}, \"REFERENCE_PUBLICATION\": [{\"PUBLICATION_ELECTRONIQUE\": {\"DATE_PUBLICATION\": \"2020-10-08\", \"DATE_FIN_DIFFUSION\": \"2020-11-17\"}}, {\"PUBLICATION_JOUE\": {\"ANNEE\": \"2020\", \"NUM_PARUTION\": \"197\", \"NUM_ANNONCE\": \"476187\", \"DATE_PUBLICATION\": \"2020-10-09\"}}]}",
+ "source_schema": "Boamp_v230.xsd",
+ "gestion": "{\"REFERENCE\": {\"IDWEB\": \"21-55287\", \"TYPE_AVIS\": {\"FAMILLE\": {\"JOUE\": \"\"}, \"PERIMETRE\": {\"DIRECTIVE-24\": \"\"}, \"NATURE\": {\"ATTRIBUTION\": {\"STANDARD\": \"\"}}, \"STATUT\": {\"INITIAL\": \"\"}}}, \"MARCHE\": {\"ANNONCE_ANTERIEUR\": {\"REFERENCE\": {\"IDWEB\": \"20-121897\", \"TYPE_AVIS\": {\"FAMILLE\": {\"JOUE\": \"\"}, \"PERIMETRE\": {\"DIRECTIVE-24\": \"\"}, \"NATURE\": {\"APPEL_OFFRE\": {\"STANDARD\": \"\"}}, \"STATUT\": {\"INITIAL\": \"\"}}, \"DATE_ENVOI\": \"2020-10-06\"}, \"REFERENCE_PUBLICATION\": [{\"PUBLICATION_ELECTRONIQUE\": {\"DATE_PUBLICATION\": \"2020-10-08\", \"DATE_FIN_DIFFUSION\": \"2020-11-17\"}}, {\"PUBLICATION_JOUE\": {\"ANNEE\": \"2020\", \"NUM_PARUTION\": \"197\", \"NUM_ANNONCE\": \"476187\", \"DATE_PUBLICATION\": \"2020-10-09\"}}]}}, \"NOM_HTML\": \"21-55287.html\", \"INDEXATION\": {\"DATE_PUBLICATION\": \"2021-04-28\", \"DATE_FIN_DIFFUSION\": \"2021-06-30\", \"DESCRIPTEURS\": {\"DESCRIPTEUR\": {\"CODE\": \"197\", \"LIBELLE\": \"Maîtrise d'oeuvre\"}}, \"DEP_PUBLICATION\": [\"91\", \"77\"], \"RESUME_OBJET\": \"Maîtrise d'oeuvre pour les travaux d'enfouissement de réseaux aériens sur le territoire de la Communauté d'agglomération Grand Paris Sud Seine Essonne Sénart\"}}",
+ "donnees": "{\"IDENTITE\": {\"DENOMINATION\": \"CAGrand Paris Sud Seine Essonne Sénart\", \"CONTACT\": \"Service commande publique\", \"ADJUDICATEUR_NUTS\": \"FR104\", \"ADRESSE\": \"500 Place des Champs-Elysées BP 62 Courcouronnes\", \"CP\": \"91054\", \"VILLE\": \"Evry courcouronnes cedex\", \"TEL\": \"(+33) 1-69-91-58-58\", \"MEL\": \"commande.publique@grandparissud.fr\", \"URL\": \"http://www.grandparissud.fr\", \"URL_PROFIL_ACHETEUR\": \"https://www.achatpublic.com/sdm/ent/gen/index.jsp\", \"AGIT_POUR_AUTRE_COMPTE_NON\": \"\", \"ORGANISME_ACHETEUR_CENTRAL_NON\": \"\"}, \"TYPE_POUVOIR_ADJUDICATEUR\": {\"AUTOTRITE_REGIONAL\": \"\"}, \"ACTIVITE_PRINCIPALE\": {\"POUVOIR_ADJUDICATEUR\": {\"ACT_SERV_ADM_PUB\": \"\"}}, \"OBJET\": {\"TITRE_MARCHE\": \"Maîtrise d'oeuvre pour les travaux d'enfouissement de réseaux aériens sur le territoire de la Communauté d'agglomération Grand Paris Sud Seine Essonne Sénart\", \"REF_MARCHE\": \"CP20-033\", \"TYPE_MARCHE\": {\"SERVICE\": \"\"}, \"OBJET_COMPLET\": \"Maîtrise d'oeuvre pour les travaux d'enfouissement de réseaux aériens sur le territoire de la Communauté d'agglomération Grand Paris Sud Seine Essonne Sénart\", \"CPV\": {\"PRINCIPAL\": \"71240000\"}, \"CARACTERISTIQUES\": {\"VALEUR\": {\"@DEVISE\": \"EUR\", \"#text\": \"1\"}}, \"DIV_EN_LOTS\": {\"NON\": \"\"}, \"LOTS\": {\"LOT\": {\"DESCRIPTION\": \"La présente consultation a pour objet l'établissement d'un accord-cadre multi-attributaires à marchés subséquents, conformément aux dispositions des articles R. 2162-7, R. 2162-8 et R. 2162-10, ayant pour objet l'exécution de missions de maîtrise d'oeuvre pour les travaux d'enfouissement de réseaux aériens sur le territoire de la communauté d'agglomération Grand Paris Sud Seine Essonne Sénart.En application des articles R.2431-1, R.2431-2, R.2431-4 et R.2431-24 à R.2431-31 du code de la commande publique, les titulaires se verront confier une mission de maîtrise d'oeuvre comprenant les éléments de missions EP-AVP-PRO-ACT-VISA-DET-PRO-OPC;\", \"CPV\": {\"PRINCIPAL\": \"32400000\"}, \"CODE_NUTS\": [\"FR104\", \"FR102\"], \"LIEU_PRINCIPAL\": \"Territoire de la CA GPS\", \"CRITERES_ATTRIBUTION\": {\"CRITERES_QUALITE\": {\"CRITERE\": [{\"@POIDS\": \"15\", \"#text\": \"Composition de l'équipe et compétence du personnel (CV en annexe)\"}, {\"@POIDS\": \"45\", \"#text\": \"Analyse des 2 cas pratiques\"}, {\"@POIDS\": \"3\", \"#text\": \"Méthodologie et déroulement des diagnostics (fourniture d'exemple de rendus graphiques)\"}, {\"@POIDS\": \"3\", \"#text\": \"Présentation des formulaires de contrôles des branchements\"}, {\"@POIDS\": \"4\", \"#text\": \"Moyens matériels\"}]}, \"CRITERES_PRIX\": {\"POIDS\": \"30\"}}, \"OPTIONS_OUI\": \"\", \"OPTIONS_DESCRIPTION\": \"Options au sens de la réglementation européenne:- Marchés reconductiblesLe marché est reconductible dans les conditions de l'article 3 2 du présent règlement de la consultation.- Marchés de prestations similairesLe marché prévoit la possibilité de conclure des marchés sans publicité ni mise en concurrence préalables pour la réalisation de prestations similaires (article R.2122-7 du Code de la commande publique).\", \"FONDS_COMMUNAUTAIRES_NON\": \"\"}}}, \"PROCEDURE\": {\"TYPE_PROCEDURE\": {\"OUVERT\": \"\"}, \"AVIS_IMPLIQUE\": {\"ACCORD_CADRE_OUI\": \"\"}, \"ENCHERE_ELECTRONIQUE_NON\": \"\", \"AMP_OUI\": \"\", \"CRITERES_ATTRIBUTION\": {\"CRITERES_PRIX\": \"\"}}, \"PUBLICATION_ANTERIEURE\": {\"OUI\": \"\", \"REFERENCE_PUBLICATION\": {\"PUBLICATION_JOUE\": {\"ANNEE\": \"2020\", \"NUM_PARUTION\": \"197\", \"NUM_ANNONCE\": \"476187\", \"DATE_PUBLICATION\": \"2020-10-09\"}}}, \"ATTRIBUTION\": {\"ATTRIBUE_PAR_LOTS_MARCHES\": \"\", \"DECISION\": [{\"ATTRIBUE\": \"\", \"NUM_MARCHE\": \"2021M026\", \"INTITULE\": \"Maîtrise d'oeuvre pour les travaux d'enfouissement des réseaux aériens pour la communauté d'agglomération Grand Paris Sud Seine-Essonne-Sénart\", \"TITULAIRE\": {\"DENOMINATION\": \"BUREAU D'ETUDES D'AMENAGEMENTS\", \"ADRESSE\": \"Le Vivaldi 87 route de Grigny\", \"CP\": \"91137\", \"VILLE\": \"Ris-Orangis Cedex\", \"CODE_NUTS\": \"FR104\", \"PAYS\": \"FR\", \"URL\": \"https://www.bea.fr\", \"PME_NON\": \"\"}, \"RENSEIGNEMENT\": {\"DATE_ATTRIBUTION\": \"2021-04-16\", \"NB_OFFRE_RECU\": \"13\", \"MONTANT\": {\"@DEVISE\": \"EUR\", \"#text\": \"1\"}, \"SOUSTRAITANCE_NON\": \"\"}}, {\"ATTRIBUE\": \"\", \"NUM_MARCHE\": \"2021M026\", \"INTITULE\": \"Maîtrise d'oeuvre pour les travaux d'enfouissement des réseaux aériens pour la communauté d'agglomération Grand Paris Sud Seine-Essonne-Sénart\", \"TITULAIRE\": {\"DENOMINATION\": \"ETUDIS AMENAGEMENT\", \"ADRESSE\": \"24 rue Lafouge\", \"CP\": \"94250\", \"VILLE\": \"Gentilly\", \"CODE_NUTS\": \"FR107\", \"PAYS\": \"FR\", \"URL\": \"https://etudis.fr\", \"PME_NON\": \"\"}, \"RENSEIGNEMENT\": {\"DATE_ATTRIBUTION\": \"2021-04-15\", \"NB_OFFRE_RECU\": \"13\", \"MONTANT\": {\"@DEVISE\": \"EUR\", \"#text\": \"1\"}, \"SOUSTRAITANCE_NON\": \"\"}}, {\"ATTRIBUE\": \"\", \"NUM_MARCHE\": \"2021M026\", \"INTITULE\": \"Maîtrise d'oeuvre pour les travaux d'enfouissement des réseaux aériens pour la communauté d'agglomération Grand Paris Sud Seine-Essonne-Sénart\", \"TITULAIRE\": {\"DENOMINATION\": \"InVARR\", \"ADRESSE\": \"12 rue Pierre Josse\", \"CP\": \"91070\", \"VILLE\": \"Bondoufle\", \"CODE_NUTS\": \"FR104\", \"PAYS\": \"FR\", \"URL\": \"http://invarr.fr\", \"PME_OUI\": \"\"}, \"RENSEIGNEMENT\": {\"DATE_ATTRIBUTION\": \"2021-04-19\", \"NB_OFFRE_RECU\": \"13\", \"MONTANT\": {\"@DEVISE\": \"EUR\", \"#text\": \"1\"}, \"SOUSTRAITANCE_NON\": \"\"}}]}, \"CONDITION_ADMINISTRATIVE\": {\"ENVOI_ELECTRONIQUE_AVEC_OUTIL_NON\": \"\"}, \"RENSEIGNEMENTS_COMPLEMENTAIRES\": {\"RENS_COMPLEMENT\": \"Le présent accord-cadre prendra effet à compter du 1er janvier 2021, ou de sa date de notification au titulaire si celle-ci est postérieure au 1er janvier 2021, jusqu'au 31 décembre 2021. Il pourra être reconduit trois (3) fois pour une période d'un (1) an à chaque reconduction, soit jusqu'au 31 décembre 2024, par tacite reconduction.Le présent accord-cadre est conclu sur la base du Bordereau des Prix Unitaires contractuel et correspondant aux prix unitaires de l'heure par intervenant et par type de mission, réparties en plusieurs missions identifiables et modulables lors de la survenance du besoin, soit à chaque marché subséquent à venir. L'accord-cadre est exécuté par la conclusion de marchés subséquents émis lors de la survenance du besoin. Le montant de l'accord-cadre est constitué des montants cumulés des marchés subséquents émis par le pouvoir adjudicateur.. Date d'envoi du présent avis au JOUE et au BOAMP : 26 avril 2021.\", \"PROCEDURES_RECOURS_PRECISIONS\": \"Les candidats évincés peuvent une fois le contrat signé, saisir le TA d'un référé contractuel (art L551-13 et suivants et R551-7 et suivants du CJA) jusqu'au 31ème jour suivant la publication de l'avis d'attribution. Dans un délai de deux mois à compter de la publication de l'avis d'attribution, les concurrents évincés de la conclusion d'un contrat administratif, ainsi que les tiers, sont recevables à former un recours devant le TA en pleine juridiction contestant la validité de ce contrat ou de certaines de ses clauses, qui en sont divisibles, assorti, le cas échéant, de demandes indemnitaires (Conseil d'Etat, Assemblée, 4 avril 2014, no358994 Tarn et Garonne).Une requête contestant la validité du contrat peut être accompagnée d'une demande tendant à la suspension de son exécution (art L521-1 du CJA). La suspension desdites décisions peut également être demandée devant le juge des référés du même TA (art L521-1 du CJA). La requête en référé devra, pour être recevable, être assortie d'un recours au fond.La saisine du tribunal peut s'effectuer par voie dématérialisée par l'application Télérecours citoyens, accessible à partir du site www.telerecours.fr\", \"ADRESSES_COMPLEMENTAIRES\": {\"ADRESSE\": {\"TYPE\": {\"INSTANCE_RECOURS\": \"\"}, \"DENOMINATION\": \"Tribunal administratif de Versailles\", \"ADRESSE\": \"56 avenue de Saint Cloud\", \"CP\": \"78011\", \"VILLE\": \"Versailles\", \"TEL\": \"(+33) 1-39-20-54-00\", \"MEL\": \"greffe.ta-versailles@juradm.fr\", \"URL\": \"http://versailles.tribunal-administratif.fr/Demarches-procedures\"}}}, \"ANNEXE_D1\": \"\"}",
+ "url_avis": "https://www.boamp.fr/pages/avis/?q=idweb:21-55287"
+}

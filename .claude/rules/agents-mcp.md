@@ -72,8 +72,9 @@ même jeton, même cabinet, même réservation au plan Enterprise que l'écran (
 `.claude/rules/propositions-ao.md` pour le modèle de données.
 
 - **Actions** : `stats` (filtres `du`, `au`, `department`), `list`, `get` (lauréats, groupement, appels d'offres rapprochés),
-  `group_proposal` (`buyer`, `department`), `group_argument` (argumentaire rédigé par l'IA, voir ci-dessous), `preview` (lit un texte d'avis sans rien enregistrer), `import` (idempotent, `group_members`
-  facultatif pour corriger les rôles), `add_competitors` (`notice_id` + `tender_id`), `set_status` (`nouveau` ou `ignore`).
+  `group_proposal` (`buyer`, `department`), `group_argument` (argumentaire rédigé par l'IA, voir ci-dessous), `preview` (lit un avis sans rien enregistrer : `text` ou `url`, lien BOAMP ou numéro d'annonce), `import` (idempotent ; `group_members`
+  facultatif pour corriger les rôles d'un texte, ignoré pour un avis lu par `url`, qui devient public), `history` (reprise de l'historique
+  du BOAMP, voir ci-dessous), `add_competitors` (`notice_id` + `tender_id`), `set_status` (`nouveau` ou `ignore`).
 - **Jamais un taux de réussite** : seul le lauréat est nommé dans un avis. Les réponses de `stats` et `group_proposal` portent un
   `rappel`, la description de l'outil et le prompt (`systemPrompts.ts`) imposent de dire sur combien d'avis et de groupements lus
   reposent les chiffres.
@@ -81,7 +82,11 @@ même jeton, même cabinet, même réservation au plan Enterprise que l'écran (
   facultatifs ; le serveur recalcule le classement) : premier appel sans `confirm` rend `needs_confirmation` (sans appeler le
   serveur), `confirm: true` seulement après l'accord explicite de l'utilisateur, jamais de la propre initiative de l'agent. La
   réponse porte `argumentaire`, `fondee_sur` et un rappel de relecture ; 400 sans groupement lu, 402 crédit épuisé, relayés tels quels.
-- **Texte seulement** : un PDF se lit par l'écran « Importer un avis », l'agent fournit le texte de l'avis.
+- **`history` ajoute des avis PUBLICS** partagés entre cabinets (`POST /api/award-notices/history`) : une année au plus par appel,
+  100 avis par appel (`du`, `au`, `department`, `offset`). `dry_run: true` compte sans rien écrire et se passe de confirmation ;
+  sinon premier appel sans `confirm` (`needs_confirmation`), `confirm: true` après l'accord explicite de l'utilisateur, jamais de
+  l'initiative de l'agent. La réponse rend `suite` (reprendre avec `offset = suite` tant que `fini` est faux) et `ignores`.
+- **PDF** : un PDF se lit par l'écran « Importer un avis » ; l'agent fournit le texte de l'avis ou, mieux, le lien BOAMP (`url`).
 - Aucune suppression d'avis n'existe côté API : pas de `confirm`. Rejouer `import` ne crée rien de plus ; un avis public n'est jamais modifié.
 - Test : `tests/agentAwardNoticeTool.test.ts`.
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconLock, IconUpload, IconX, IconCheck, IconEyeOff, IconEye, IconSparkles, IconCopy } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -216,14 +216,18 @@ function ImportView({ onImported }: { onImported: () => void }) {
   const { toast, showToast } = useToastWithUndo();
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState('');
+  const [link, setLink] = useState('');
+  const [fromLink, setFromLink] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const send = async (path: 'preview' | 'import') => {
+  const send = async (path: 'preview' | 'import', viaLink = fromLink) => {
     const body = new FormData();
-    if (file) body.append('file', file); else body.append('text', text);
-    if (path === 'import') body.append('group_members', JSON.stringify(members));
+    if (file) body.append('file', file);
+    else if (viaLink) body.append('url', link.trim());
+    else body.append('text', text);
+    if (path === 'import' && !viaLink) body.append('group_members', JSON.stringify(members));
     // Multipart : fetch direct, l'intercepteur ajoute le jeton et le cabinet, sans forcer le type JSON.
     const res = await fetch(`/api/award-notices/${path}`, { method: 'POST', body });
     const data = await res.json().catch(() => ({}));
@@ -231,10 +235,11 @@ function ImportView({ onImported }: { onImported: () => void }) {
     return data;
   };
 
-  const analyse = async () => {
+  const analyse = async (viaLink = false) => {
     setBusy(true);
     try {
-      const data: Preview = await send('preview');
+      setFromLink(viaLink);
+      const data: Preview = await send('preview', viaLink);
       setPreview(data);
       setMembers(data.notice.groupMembers || []);
     } catch (e: any) { showToast(e?.message || t('award_load_error'), 'error'); }
@@ -246,7 +251,7 @@ function ImportView({ onImported }: { onImported: () => void }) {
     try {
       await send('import');
       showToast(t('award_imported'), 'success');
-      setPreview(null); setFile(null); setText(''); setMembers([]);
+      setPreview(null); setFile(null); setText(''); setLink(''); setFromLink(false); setMembers([]);
       onImported();
     } catch (e: any) { showToast(e?.message || t('award_load_error'), 'error'); }
     finally { setBusy(false); }
@@ -261,12 +266,24 @@ function ImportView({ onImported }: { onImported: () => void }) {
         <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_import_help')}</p>
         <label className="btn btn-secondary inline-flex items-center gap-2 cursor-pointer">
           <IconUpload size={16} />{file ? file.name : t('award_choose_file')}
-          <input type="file" accept=".pdf,.txt" className="hidden" onChange={e => { setFile(e.target.files?.[0] ?? null); setPreview(null); }} />
+          <input type="file" accept=".pdf,.txt" className="hidden" onChange={e => { setFile(e.target.files?.[0] ?? null); setPreview(null); setFromLink(false); }} />
         </label>
         <textarea className="tblr-input w-full" rows={4} value={text} placeholder={t('award_paste_text')}
           onChange={e => { setText(e.target.value); setPreview(null); }} disabled={!!file} />
-        <button className="btn btn-primary" disabled={busy || (!file && text.trim().length < 50)} onClick={analyse}>{t('award_analyse')}</button>
+        <button className="btn btn-primary" disabled={busy || (!file && text.trim().length < 50)} onClick={() => analyse(false)}>{t('award_analyse')}</button>
       </div>
+
+      <div className="card p-4 border rounded-lg space-y-3" style={CARD}>
+        <label className="subheader" htmlFor="award-boamp-link">{t('award_link_label')}</label>
+        <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_link_help')}</p>
+        <div className="flex flex-wrap gap-2">
+          <input id="award-boamp-link" className="tblr-input flex-1 min-w-[16rem]" value={link} placeholder={t('award_link_placeholder')}
+            onChange={e => { setLink(e.target.value); setPreview(null); }} />
+          <button className="btn btn-primary" disabled={busy || link.trim().length < 5} onClick={() => analyse(true)}>{t('award_link_analyse')}</button>
+        </div>
+      </div>
+
+      <HistoryImport onImported={onImported} />
 
       {preview && (
         <div className="card p-4 border rounded-lg space-y-3" style={CARD}>
@@ -282,7 +299,13 @@ function ImportView({ onImported }: { onImported: () => void }) {
 
           <h5 className="subheader">{t('award_group_title')}</h5>
           {members.length === 0 && <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_group_none')}</p>}
-          <ul className="space-y-2">
+          {fromLink && members.length > 0 && <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_link_group_note')}</p>}
+          {fromLink && (
+            <ul className="space-y-1 text-sm">
+              {members.map((m, i) => <li key={`${m.name}-${i}`}>{m.name} · {t(`award_role_${m.role}`)}{m.isMandataire ? ` · ${t('award_mandataire')}` : ''}</li>)}
+            </ul>
+          )}
+          <ul className="space-y-2" hidden={fromLink}>
             {members.map((m, i) => (
               <li key={`${m.name}-${i}`} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="flex-1 min-w-[12rem]">{m.name}</span>
@@ -300,6 +323,82 @@ function ImportView({ onImported }: { onImported: () => void }) {
           <button className="btn btn-primary" disabled={busy} onClick={save}><IconCheck size={16} />{t('award_save')}</button>
         </div>
       )}
+      <Toast toast={toast} />
+    </div>
+  );
+}
+
+interface HistoryProgress { total: number; done: number; created: number; existing: number; skipped: number }
+
+/** Reprise de l'historique du BOAMP, une année à la fois, page après page jusqu'à la fin ou l'arrêt demandé. */
+function HistoryImport({ onImported }: { onImported: () => void }) {
+  const { t } = useTranslation();
+  const { toast, showToast } = useToastWithUndo();
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = useState(thisYear);
+  const [department, setDepartment] = useState('');
+  const [found, setFound] = useState<number | null>(null);
+  const [progress, setProgress] = useState<HistoryProgress | null>(null);
+  const [running, setRunning] = useState(false);
+  const stopRef = useRef(false);
+
+  const payload = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const end = `${year}-12-31`;
+    return { from: `${year}-01-01`, to: end > today ? today : end, department: department.trim() || undefined };
+  };
+  const call = (extra: Record<string, unknown>) => fetchJson<any>('/api/award-notices/history', { method: 'POST', body: JSON.stringify({ ...payload(), ...extra }) });
+
+  const count = async () => {
+    setRunning(true);
+    try { setFound((await call({ dry_run: true })).total); }
+    catch (e: any) { showToast(e?.message || t('award_load_error'), 'error'); }
+    finally { setRunning(false); }
+  };
+
+  const run = async () => {
+    stopRef.current = false;
+    setRunning(true);
+    const total: HistoryProgress = { total: 0, done: 0, created: 0, existing: 0, skipped: 0 };
+    try {
+      let offset = 0;
+      for (;;) {
+        const page = await call({ offset });
+        total.total = page.total;
+        total.created += page.created;
+        total.existing += page.existing;
+        total.skipped += page.skipped.length;
+        total.done = offset + page.created + page.existing + page.skipped.length;
+        setProgress({ ...total });
+        if (page.done || stopRef.current) break;
+        offset = page.next_offset;
+      }
+      if (!stopRef.current) showToast(t('award_history_done', { created: total.created, skipped: total.skipped }), 'success');
+      onImported();
+    } catch (e: any) { showToast(e?.message || t('award_load_error'), 'error'); }
+    finally { setRunning(false); }
+  };
+
+  const years = Array.from({ length: thisYear - 2014 }, (_, i) => thisYear - i);
+  return (
+    <div className="card p-4 border rounded-lg space-y-3" style={CARD}>
+      <h5 className="subheader">{t('award_history_title')}</h5>
+      <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_history_help')}</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">{t('award_history_year')}
+          <select className="tblr-input block" value={year} disabled={running} onChange={e => { setYear(Number(e.target.value)); setFound(null); }}>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">{t('award_history_department')}
+          <input className="tblr-input block w-28" value={department} disabled={running} maxLength={3} onChange={e => { setDepartment(e.target.value); setFound(null); }} />
+        </label>
+        <button className="btn btn-secondary" disabled={running} onClick={count}>{t('award_history_count')}</button>
+        <button className="btn btn-primary" disabled={running} onClick={run}>{t('award_history_run')}</button>
+        {running && progress && <button className="btn btn-ghost" onClick={() => { stopRef.current = true; }}>{t('award_history_stop')}</button>}
+      </div>
+      {found !== null && <p className="text-sm">{t('award_history_found', { count: found })}</p>}
+      {progress && <p className="text-sm" role="status">{t('award_history_progress', { ...progress })}</p>}
       <Toast toast={toast} />
     </div>
   );

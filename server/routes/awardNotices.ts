@@ -5,10 +5,11 @@
 import type { Express } from 'express';
 import multer from 'multer';
 import { parseAwardNoticeText } from '../awardNoticeParser';
+import { loadBoampNotice } from '../awardNoticeBoamp';
 import { loadGroupProposal } from '../awardGroupArgument';
 import {
-  AwardNoticeError, importCompetitorsFromNotice, listVisibleNotices, loadVisibleNotice, loadWinnersAndMembers,
-  sanitizeGroupMembers, saveAwardNotice, suggestTenders,
+  AwardNoticeError, ensureTenantLink, importCompetitorsFromNotice, listVisibleNotices, loadVisibleNotice, loadWinnersAndMembers,
+  sanitizeGroupMembers, saveAwardNotice, savePublicAwardNotice, suggestTenders,
 } from '../awardNoticeStore';
 import { computeAwardStats } from '../awardNoticeStats';
 import { requireEnterprise } from '../requireEnterprise';
@@ -40,6 +41,14 @@ async function noticeTextOf(req: any): Promise<string> {
   return text;
 }
 
+/** Lien ou numéro BOAMP du corps (`url` ou `idweb`) : l'avis est alors lu à l'API officielle, sans texte ni fichier. */
+function boampReferenceOf(req: any): unknown {
+  return req.body?.url ?? req.body?.idweb;
+}
+function hasBoampReference(req: any): boolean {
+  return !req.file && boampReferenceOf(req) !== undefined && boampReferenceOf(req) !== null && boampReferenceOf(req) !== '';
+}
+
 function fail(res: any, e: unknown, context: string) {
   if (e instanceof AwardNoticeError) return res.status(e.status).json({ error: e.message });
   if ((e as any)?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Le fichier dépasse 5 Mo.' });
@@ -53,7 +62,7 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
     try {
       const tenantId = await getTenantId(req.user.id);
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
-      const parsed = parseAwardNoticeText(await noticeTextOf(req));
+      const parsed = hasBoampReference(req) ? await loadBoampNotice(boampReferenceOf(req)) : parseAwardNoticeText(await noticeTextOf(req));
       let existing: { id: string; visibility: 'public' | 'private' } | null = null;
       if (parsed.idweb) {
         const { data: pub } = await supabaseAdmin.from('award_notices').select('id').eq('idweb', parsed.idweb).is('tenant_id', null).maybeSingle();
@@ -68,6 +77,13 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
     try {
       const tenantId = await getTenantId(req.user.id);
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
+      if (hasBoampReference(req)) {
+        // Avis lu à l'API officielle par le serveur : public, partagé entre cabinets, jamais modifié par un cabinet.
+        const fromBoamp = await loadBoampNotice(boampReferenceOf(req));
+        const saved = await savePublicAwardNotice(supabaseAdmin, fromBoamp);
+        await ensureTenantLink(supabaseAdmin, tenantId, saved.notice.id);
+        return res.status(saved.created ? 201 : 200).json({ notice: saved.notice, visibility: 'public', created: saved.created, warnings: fromBoamp.warnings });
+      }
       const parsed = parseAwardNoticeText(await noticeTextOf(req));
       let rawMembers: unknown = req.body?.group_members;
       if (typeof rawMembers === 'string') { try { rawMembers = JSON.parse(rawMembers); } catch { rawMembers = null; } }

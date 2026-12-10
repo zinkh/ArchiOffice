@@ -347,8 +347,7 @@ statistiques sur plusieurs années. **Réservé au plan Enterprise, contrôlé c
 `/api/award-notices/*` passent par `requireEnterprise` (`server/requireEnterprise.ts`, 403 avec `code: 'ENTERPRISE_ONLY'`
 sinon). Migration `supabase/migrate_award_notices.sql`.
 
-- **Deux sortes d'avis** (`award_notices.tenant_id`) : **public** (nul, lu par le serveur depuis l'API officielle, pas encore
-  branché) ou **privé** (déposé par un cabinet depuis un fichier, visible de lui seul). Un dépôt ne crée ni ne modifie jamais un
+- **Deux sortes d'avis** (`award_notices.tenant_id`) : **public** (nul, lu par le serveur depuis l'API officielle du BOAMP, source `boamp`) ou **privé** (déposé par un cabinet depuis un fichier, visible de lui seul). Un dépôt ne crée ni ne modifie jamais un
   avis public : si le numéro existe déjà en public, le cabinet y est relié et le contenu déposé est ignoré. Sans cela, un
   faux avis fausserait les statistiques des autres cabinets. `award_notices`, `award_winners` et `award_group_members` n'ont
   **aucune politique de lecture** : seul le serveur (clé de service) les lit, après contrôle du plan. Ne pas en ajouter.
@@ -385,8 +384,25 @@ sinon). Migration `supabase/migrate_award_notices.sql`.
   impose de dire sur combien de groupements repose chaque constat. Texte à relire, jamais enregistré ni envoyé seul.
   Aussi exposé aux agents et au MCP par `manage_award_notices` (`group_argument`, confirmation en deux temps).
   Test : `tests/awardGroupArgument.test.ts`.
-- **Pas encore fait** : lecture d'un lien BOAMP ou de l'API officielle (avis publics), reprise de l'historique sur plusieurs
-  années, TED et DECP (montants). Pas d'export PDF ni Excel : écarté par l'architecte.
+- **Lecture à l'API officielle du BOAMP** (`server/awardNoticeBoamp.ts`, jeu de données OpenDataSoft « boamp », sans clé, hôte
+  `boamp-datadila.opendatasoft.com`) : `POST /api/award-notices/preview` et `.../import` acceptent `url` (lien BOAMP) ou `idweb`
+  (« 26-116815 ») à la place du texte. Seul le NUMÉRO part vers l'API (`parseBoampReference`, domaine `boamp.fr` exigé, requête
+  `idweb="..."` construite par le serveur). Le contenu vient donc du serveur, jamais d'un cabinet : l'avis est enregistré en
+  **public** (`savePublicAwardNotice`, `source = 'boamp'`), partagé, jamais modifié par un cabinet (`group_members` ignoré) ; le
+  cabinet y est relié. Trois formats lus : eForms (racine `EFORMS` : acheteur, lauréat, offres, critères, groupement tiré de la
+  note « Le groupement lauréat est composé… » par `parseGroupMembers`, comme pour le PDF), ancien format (`IDENTITE`,
+  `ATTRIBUTION.DECISION[]`, groupement non détaillé, avertissement) et, à défaut, les champs à plat (`titulaire`).
+  Une version privée déposée avant la version publique ne compte plus deux fois (`listVisibleNotices` garde la publique).
+- **Reprise de l'historique** (`POST /api/award-notices/history`, `server/routes/awardNoticesBoamp.ts`) : avis de résultats de
+  maîtrise d'œuvre (`nature = ATTRIBUTION`, descripteur 197), UNE ANNÉE au plus par appel (366 jours, depuis 2015), 100 avis par
+  appel, `department` facultatif, `dry_run` pour compter sans écrire ; la réponse porte `next_offset` et `done`, le client
+  reprend jusqu'à la fin. Un seul import à la fois par cabinet (409), rejouable sans doublon (un numéro déjà public est ignoré,
+  un avis sans lauréat est listé dans `skipped`). Écran : « Reprendre l'historique du BOAMP » dans l'onglet d'import.
+  Tests : `tests/awardNoticeBoamp.test.ts` (formats, sur deux enregistrements réels : `tests/fixtures/boamp-26-116815.json`,
+  `boamp-21-55287.json`) et `tests/awardNoticesBoamp.test.ts` (routes, réseau simulé par `axios.get`).
+- **Pas encore fait** : TED (autres pays, API `api.ted.europa.eu`, hôte non autorisé dans l'environnement) et DECP (montants,
+  données consolidées de data.gouv.fr). Les montants n'existent pas dans un avis de résultats. Pas d'export PDF ni Excel :
+  écarté par l'architecte.
 - **Agents et MCP** : `manage_award_notices` (`packages/archioffice-agents/src/server/awardNoticeTool.ts`, scope `tenders`),
   voir `.claude/rules/agents-mcp.md`. Test : `tests/agentAwardNoticeTool.test.ts`.
 - Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`, `tests/awardGroupArgument.test.ts`.

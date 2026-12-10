@@ -80,11 +80,69 @@ function noticeRow(parsed: ParsedAwardNotice, id: string, tenantId: string | nul
   };
 }
 
-async function ensureTenantLink(supabaseAdmin: any, tenantId: string, noticeId: string) {
+export async function ensureTenantLink(supabaseAdmin: any, tenantId: string, noticeId: string) {
   const { data } = await supabaseAdmin.from('tenant_award_notices').select('id').eq('tenant_id', tenantId).eq('notice_id', noticeId).maybeSingle();
   if (data) return;
   const { error } = await supabaseAdmin.from('tenant_award_notices').insert({ id: randomUUID(), tenant_id: tenantId, notice_id: noticeId, status: 'nouveau' });
   if (error && error.code !== '23505') throw error;
+}
+
+/** Insère l'avis, ses lauréats et son groupement ; en cas d'échec en cours de route, retire l'avis (jamais d'avis sans lauréat). */
+async function insertNoticeRows(
+  supabaseAdmin: any,
+  parsed: ParsedAwardNotice,
+  tenantId: string | null,
+  source: 'pdf' | 'boamp',
+  groupMembers: AwardGroupMember[],
+): Promise<{ id: string; row: ReturnType<typeof noticeRow> }> {
+  const id = randomUUID();
+  const row = noticeRow(parsed, id, tenantId, source);
+  const { error } = await supabaseAdmin.from('award_notices').insert(row);
+  if (error) throw error;
+  try {
+    const winners = parsed.winners.map(w => ({
+      id: randomUUID(), notice_id: id, lot: w.lot, name: w.name, name_normalized: normalizeCompanyName(w.name),
+      offer_id: w.offerId, chosen_date: w.chosenDate, size: w.size, registration: w.registration, address: w.address,
+      city: w.city, postal_code: w.postalCode, department: departmentOfPostalCode(w.postalCode), nuts: w.nuts, email: w.email, phone: w.phone,
+    }));
+    const { error: winnersError } = await supabaseAdmin.from('award_winners').insert(winners);
+    if (winnersError) throw winnersError;
+    const members = groupMembers.map((m, index) => ({
+      id: randomUUID(), notice_id: id, name: m.name, name_normalized: normalizeCompanyName(m.name),
+      role: m.role, is_mandataire: m.isMandataire, sort_order: index,
+    }));
+    if (members.length) {
+      const { error: membersError } = await supabaseAdmin.from('award_group_members').insert(members);
+      if (membersError) throw membersError;
+    }
+  } catch (e) {
+    await supabaseAdmin.from('award_notices').delete().eq('id', id);
+    throw e;
+  }
+  return { id, row };
+}
+
+/**
+ * Enregistre un avis lu à l'API officielle du BOAMP, en PUBLIC (tenant_id nul), partagé entre cabinets.
+ * Réservé au contenu que le serveur a lui-même lu : jamais appelé avec un texte venu d'un cabinet.
+ * Rejouable : un numéro déjà public n'est ni réécrit ni dupliqué.
+ */
+export async function savePublicAwardNotice(supabaseAdmin: any, parsed: ParsedAwardNotice): Promise<{ notice: Record<string, any>; created: boolean }> {
+  if (!parsed.idweb) throw new AwardNoticeError("Numéro d'annonce introuvable.");
+  if (!parsed.winners.length) throw new AwardNoticeError("Aucun lauréat dans cet avis : seuls les avis de résultats et d'attribution sont pris en compte.");
+  const lookup = async () => (await supabaseAdmin.from('award_notices').select('*').eq('idweb', parsed.idweb).is('tenant_id', null).maybeSingle()).data;
+  const existing = await lookup();
+  if (existing) return { notice: existing, created: false };
+  try {
+    const { row } = await insertNoticeRows(supabaseAdmin, parsed, null, 'boamp', parsed.groupMembers);
+    return { notice: row, created: true };
+  } catch (e: any) {
+    if (e?.code === '23505') {
+      const raced = await lookup();
+      if (raced) return { notice: raced, created: false };
+    }
+    throw e;
+  }
 }
 
 /**
@@ -111,27 +169,7 @@ export async function saveAwardNotice(
     return { notice: own, visibility: 'private', created: false };
   }
 
-  const id = randomUUID();
-  const row = noticeRow(parsed, id, tenantId, 'pdf');
-  const { error } = await supabaseAdmin.from('award_notices').insert(row);
-  if (error) throw error;
-
-  const winners = parsed.winners.map(w => ({
-    id: randomUUID(), notice_id: id, lot: w.lot, name: w.name, name_normalized: normalizeCompanyName(w.name),
-    offer_id: w.offerId, chosen_date: w.chosenDate, size: w.size, registration: w.registration, address: w.address,
-    city: w.city, postal_code: w.postalCode, department: departmentOfPostalCode(w.postalCode), nuts: w.nuts, email: w.email, phone: w.phone,
-  }));
-  const { error: winnersError } = await supabaseAdmin.from('award_winners').insert(winners);
-  if (winnersError) throw winnersError;
-
-  const members = (opts.groupMembers ?? parsed.groupMembers).map((m, index) => ({
-    id: randomUUID(), notice_id: id, name: m.name, name_normalized: normalizeCompanyName(m.name),
-    role: m.role, is_mandataire: m.isMandataire, sort_order: index,
-  }));
-  if (members.length) {
-    const { error: membersError } = await supabaseAdmin.from('award_group_members').insert(members);
-    if (membersError) throw membersError;
-  }
+  const { id, row } = await insertNoticeRows(supabaseAdmin, parsed, tenantId, 'pdf', opts.groupMembers ?? parsed.groupMembers);
   await ensureTenantLink(supabaseAdmin, tenantId, id);
   return { notice: row, visibility: 'private', created: true };
 }
@@ -163,7 +201,9 @@ export async function listVisibleNotices(supabaseAdmin: any, tenantId: string, f
   const [pub, own] = await Promise.all([build(q => q.is('tenant_id', null)), build(q => q.eq('tenant_id', tenantId))]);
   if (pub.error) throw pub.error;
   if (own.error) throw own.error;
-  return [...(pub.data || []), ...(own.data || [])]
+  // Un avis déposé par le cabinet avant d'être publié par le serveur ne compte qu'une fois : la version publique l'emporte.
+  const publicIds = new Set((pub.data || []).map((n: any) => n.idweb).filter(Boolean));
+  return [...(pub.data || []), ...(own.data || []).filter((n: any) => !publicIds.has(n.idweb))]
     .sort((a, b) => String(b.notice_date || '').localeCompare(String(a.notice_date || '')))
     .slice(0, limit);
 }
