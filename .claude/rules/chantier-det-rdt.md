@@ -272,6 +272,13 @@ protégé ou corrompu fait échouer l'export en nommant le fichier, jamais d'env
 
 `src/lib/observationsExport.ts` exporte la liste telle qu'affichée (filtres, regroupement par lot, colonnes visibles) en PDF paysage à la charte (`exportObservationsToPDF`), téléchargé ou imprimé (`telechargerPdf`, `imprimerPdf`) ; seule une échéance dépassée est en rouge. Les boutons « Exporter PDF » et « Imprimer » sont dans la barre d'outils de `ObservationsTable`. Le menu des sections du chantier (`ChantierModule.tsx`) est `sticky top-0` : il reste visible au défilement.
 
+### Observations : ordre, date d'émission, récapitulatif de fin de chantier
+
+- **Ordre d'affichage** (`src/lib/observationOrder.ts`, testé) : réglage du poste (`localStorage` `chantier.observationOrder`, « plus anciennes » par défaut = numéro croissant, ou « plus récentes d'abord »), commun à l'onglet Observations et à la vue Entreprises (`useOrdreObservations`).
+- **Colonne « Émise le »** à côté de « CR émis » : `created_report_date` (date du compte-rendu émetteur, à défaut création) ; le serveur ajoute aussi `resolved_report_date` (`withReportNumbers`, une seule lecture groupée de `site_reports`).
+- **Vue Entreprises** : adresse de l'entreprise lue sur les fiches contact (`src/lib/entrepriseAdresse.ts` : fiche du lot, société de rattachement, puis fiche de même nom) et « + Observation » par lot (création directe, lot et contact du lot).
+- **Récapitulatif de fin de chantier** (`exportObservationsRecapitulatif`, `src/lib/observationsExport.ts` ; `produireRecapitulatif`, `src/lib/observationsRecap.ts`) : TOUTES les observations de l'opération, filtres ignorés, tous comptes-rendus confondus, PDF portrait compact (n°, texte, émise, levée, statut, regroupé par lot). **Photos exclues par défaut**, option « avec photos » (vignettes sous chaque ligne). Deux usages : bouton de l'onglet Observations (téléchargement) et atelier DOE (AOR) : « Générer et joindre au DOE » dépose le PDF (`POST /api/projects/:id/doe/observations`, document `doc_type = 'DOE_OBS'`, jamais un DOE d'entreprise) ; `construireArchive` joint le plus récent sous `04 - Observations de chantier/`. Tests : `src/lib/__tests__/observationsRecapitulatif.test.ts`, `tests/doeAtelier.test.ts`. Rendu des photos non vérifié dans un navigateur.
+
 ### Observations : plusieurs lots, TCE, anciennes non levées, intervenants des rubriques
 
 - **Attribution** (`supabase/migrate_observations_multi_lots.sql`, `lot_ids` jsonb et `tce` booléen sur `observations`) : un lot (`lot_id`, cas historique), plusieurs lots (`lot_id` = le premier, `lot_ids` = tous) ou tous (`tce = true`, `lot_id` nul, « Tout corps d'état »). Logique pure dans `src/lib/observationLots.ts` (`selectionToFields` : cocher tous les lots revient à TCE ; `observationTargetsLot`, `groupObservationsByLot`, testés). `POST`/`PUT` d'une observation valident chaque lot contre le cabinet (400 sinon) ; un corps sans `lot_ids` ni `tce` ne touche pas aux lots. Instance non migrée : l'écriture retombe sur les colonnes d'origine, et un TCE ou multi-lots est refusé en 503 plutôt qu'enregistré faux.
@@ -351,3 +358,16 @@ multipart à `POST /api/reports/:reportId/diffuse` (`server/routes/siteReportDif
   (`attributions` + `entreprises`) désigne l'entreprise et le montant de chaque lot. « Reprendre les lots », la fenêtre de
   marché et l'affichage des marchés non signés la lisent avant `contact_name` du lot. Un marché signé garde l'entreprise de
   l'acte ; accords-cadres et subséquents (titulaires propres) ne sont pas concernés.
+
+### Enregistrement de réunion : il survit à la sortie de l'écran
+
+`MeetingRecordingPanel` ne possède plus l'enregistreur : il vit dans `src/lib/activeRecording.ts` (contrôleur de
+module, un seul enregistrement à la fois). Quitter l'écran (autre onglet du chantier, autre compte rendu, autre
+page) ne coupe donc PAS le micro. Sans panneau affiché, le contrôleur sauvegarde lui-même l'audio dans le brouillon
+(`recordingDrafts`, une écriture à la fois) ; au retour, le panneau attend ces écritures (`flushRecordingWrites`),
+relit le brouillon et reprend l'audio en direct (`attachRecordingSink`). `ActiveRecordingBanner` (petite pastille fixe en bas à droite, dans
+`ProtectedLayout`) rappelle l'enregistrement quand aucun panneau n'est affiché : compteur (retour à la réunion) et bouton d'arrêt.
+Ce qui y met fin : l'arrêt explicite, la fermeture de la page (`pagehide`, avec confirmation
+`beforeunload` tant qu'on enregistre), un changement de compte ou de cabinet, une coupure du micro. Démarrer une
+seconde réunion est refusé tant que la première tourne. Tests : `tests/activeRecording.test.ts`,
+`tests/meetingRecordingPanel.test.ts`, `e2e/meeting-recording.spec.ts` (sortie et retour d'écran).

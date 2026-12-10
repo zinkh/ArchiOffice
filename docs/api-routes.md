@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-935 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+937 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -74,15 +74,15 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/agent-mail-review` | [server/routes/agentMailReview.ts:29](../server/routes/agentMailReview.ts#L29) |
 | PUT | `/api/agent-mail-review` | [server/routes/agentMailReview.ts:40](../server/routes/agentMailReview.ts#L40) |
 | POST | `/api/agent-mail-review/run` | [server/routes/agentMailReview.ts:88](../server/routes/agentMailReview.ts#L88) |
-| GET | `/api/agent-missions` | [server/routes/agentMissions.ts:52](../server/routes/agentMissions.ts#L52) |
-| POST | `/api/agent-missions` | [server/routes/agentMissions.ts:118](../server/routes/agentMissions.ts#L118) |
-| GET | `/api/agent-missions/:id` | [server/routes/agentMissions.ts:103](../server/routes/agentMissions.ts#L103) |
-| POST | `/api/agent-missions/:id/approve-task` | [server/routes/agentMissions.ts:209](../server/routes/agentMissions.ts#L209) |
-| POST | `/api/agent-missions/:id/cancel` | [server/routes/agentMissions.ts:172](../server/routes/agentMissions.ts#L172) |
-| POST | `/api/agent-missions/:id/retry` | [server/routes/agentMissions.ts:190](../server/routes/agentMissions.ts#L190) |
-| GET | `/api/agent-missions/pending` | [server/routes/agentMissions.ts:68](../server/routes/agentMissions.ts#L68) |
-| GET | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:24](../server/routes/agentMissions.ts#L24) |
-| PATCH | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:30](../server/routes/agentMissions.ts#L30) |
+| GET | `/api/agent-missions` | [server/routes/agentMissions.ts:66](../server/routes/agentMissions.ts#L66) |
+| POST | `/api/agent-missions` | [server/routes/agentMissions.ts:160](../server/routes/agentMissions.ts#L160) |
+| GET | `/api/agent-missions/:id` | [server/routes/agentMissions.ts:129](../server/routes/agentMissions.ts#L129) |
+| POST | `/api/agent-missions/:id/approve-task` | [server/routes/agentMissions.ts:251](../server/routes/agentMissions.ts#L251) |
+| POST | `/api/agent-missions/:id/cancel` | [server/routes/agentMissions.ts:214](../server/routes/agentMissions.ts#L214) |
+| POST | `/api/agent-missions/:id/retry` | [server/routes/agentMissions.ts:232](../server/routes/agentMissions.ts#L232) |
+| GET | `/api/agent-missions/pending` | [server/routes/agentMissions.ts:94](../server/routes/agentMissions.ts#L94) |
+| GET | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:25](../server/routes/agentMissions.ts#L25) |
+| PATCH | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:31](../server/routes/agentMissions.ts#L31) |
 | GET | `/api/agent-schedules` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:40](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L40) |
 | POST | `/api/agent-schedules` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:51](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L51) |
 | DELETE | `/api/agent-schedules/:id` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:94](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L94) |
@@ -213,7 +213,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PATCH | `/api/documents/:id/statut` | [server/routes/documents.ts:476](../server/routes/documents.ts#L476) |
 | GET | `/api/documents/:id/versions` | [server/routes/documents.ts:465](../server/routes/documents.ts#L465) |
 | POST | `/api/documents/link` | [server/routes/documents.ts:254](../server/routes/documents.ts#L254) |
-| PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:303](../server/routes/doeAtelier.ts#L303) |
+| PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:308](../server/routes/doeAtelier.ts#L308) |
 | POST | `/api/dpgf` | [server/routes/dpgf.ts:472](../server/routes/dpgf.ts#L472) |
 | DELETE | `/api/dpgf/:id` | [server/routes/dpgf.ts:511](../server/routes/dpgf.ts#L511) |
 | PUT | `/api/dpgf/:id` | [server/routes/dpgf.ts:495](../server/routes/dpgf.ts#L495) |
@@ -348,7 +348,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/mail/accounts/:id` | [server/routes/mailAccounts.ts:88](../server/routes/mailAccounts.ts#L88) |
 | PUT | `/api/mail/accounts/:id` | [server/routes/mailAccounts.ts:37](../server/routes/mailAccounts.ts#L37) |
 | POST | `/api/mail/accounts/:id/default` | [server/routes/mailAccounts.ts:72](../server/routes/mailAccounts.ts#L72) |
-| POST | `/api/mail/ai/assist` | [server/routes/mailAi.ts:137](../server/routes/mailAi.ts#L137) |
+| POST | `/api/mail/ai/assist` | [server/routes/mailAi.ts:177](../server/routes/mailAi.ts#L177) |
 | GET | `/api/mail/drafts` | [server/routes/mailDrafts.ts:28](../server/routes/mailDrafts.ts#L28) |
 | POST | `/api/mail/drafts` | [server/routes/mailDrafts.ts:68](../server/routes/mailDrafts.ts#L68) |
 | GET | `/api/mail/drafts/:id` | [server/routes/mailDrafts.ts:39](../server/routes/mailDrafts.ts#L39) |
@@ -364,9 +364,10 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/mail/imap/messages/:folder/:uid/attachments/:attachmentId` | [server/routes/imapMailSync.ts:405](../server/routes/imapMailSync.ts#L405) |
 | POST | `/api/mail/imap/messages/:folder/:uid/move` | [server/routes/imapMailSync.ts:430](../server/routes/imapMailSync.ts#L430) |
 | GET | `/api/mail/imap/search` | [server/routes/imapMailSync.ts:223](../server/routes/imapMailSync.ts#L223) |
-| GET | `/api/mail/links` | [server/mailLinks.ts:100](../server/mailLinks.ts#L100) |
-| POST | `/api/mail/links` | [server/mailLinks.ts:20](../server/mailLinks.ts#L20) |
-| DELETE | `/api/mail/links/:id` | [server/mailLinks.ts:121](../server/mailLinks.ts#L121) |
+| GET | `/api/mail/links` | [server/mailLinks.ts:101](../server/mailLinks.ts#L101) |
+| POST | `/api/mail/links` | [server/mailLinks.ts:21](../server/mailLinks.ts#L21) |
+| DELETE | `/api/mail/links/:id` | [server/mailLinks.ts:145](../server/mailLinks.ts#L145) |
+| GET | `/api/mail/links/message` | [server/mailLinks.ts:124](../server/mailLinks.ts#L124) |
 | POST | `/api/marches-entreprises` | [server/routes/marchesEntreprises.ts:60](../server/routes/marchesEntreprises.ts#L60) |
 | DELETE | `/api/marches-entreprises/:id` | [server/routes/marchesEntreprises.ts:238](../server/routes/marchesEntreprises.ts#L238) |
 | PUT | `/api/marches-entreprises/:id` | [server/routes/marchesEntreprises.ts:76](../server/routes/marchesEntreprises.ts#L76) |
@@ -417,11 +418,11 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/notifications/mark-read` | [server/routes/activityFeed.ts:327](../server/routes/activityFeed.ts#L327) |
 | GET | `/api/notifications/pending` | [server/routes/push.ts:153](../server/routes/push.ts#L153) |
 | GET | `/api/notifications/unread-count` | [server/routes/activityFeed.ts:304](../server/routes/activityFeed.ts#L304) |
-| DELETE | `/api/observations/:id` | [server/routes/observations.ts:344](../server/routes/observations.ts#L344) |
-| PUT | `/api/observations/:id` | [server/routes/observations.ts:202](../server/routes/observations.ts#L202) |
-| POST | `/api/observations/:id/link/:reportId` | [server/routes/observations.ts:383](../server/routes/observations.ts#L383) |
-| POST | `/api/observations/:id/photos` | [server/routes/observations.ts:306](../server/routes/observations.ts#L306) |
-| POST | `/api/observations/:id/to-reserve` | [server/routes/observations.ts:263](../server/routes/observations.ts#L263) |
+| DELETE | `/api/observations/:id` | [server/routes/observations.ts:346](../server/routes/observations.ts#L346) |
+| PUT | `/api/observations/:id` | [server/routes/observations.ts:204](../server/routes/observations.ts#L204) |
+| POST | `/api/observations/:id/link/:reportId` | [server/routes/observations.ts:385](../server/routes/observations.ts#L385) |
+| POST | `/api/observations/:id/photos` | [server/routes/observations.ts:308](../server/routes/observations.ts#L308) |
+| POST | `/api/observations/:id/to-reserve` | [server/routes/observations.ts:265](../server/routes/observations.ts#L265) |
 | DELETE | `/api/odoo/disconnect` | [server/routes/odoo.ts:159](../server/routes/odoo.ts#L159) |
 | GET | `/api/odoo/status` | [server/routes/odoo.ts:146](../server/routes/odoo.ts#L146) |
 | POST | `/api/odoo/sync` | [server/routes/odoo.ts:175](../server/routes/odoo.ts#L175) |
@@ -570,15 +571,16 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/projects/:projectId/devis-travaux-modificatifs` | [server/routes/travauxModificatifs.ts:255](../server/routes/travauxModificatifs.ts#L255) |
 | POST | `/api/projects/:projectId/devis-travaux-modificatifs` | [server/routes/travauxModificatifs.ts:308](../server/routes/travauxModificatifs.ts#L308) |
 | GET | `/api/projects/:projectId/doe` | [server/routes/doeAtelier.ts:89](../server/routes/doeAtelier.ts#L89) |
-| POST | `/api/projects/:projectId/doe/analyser` | [server/routes/doeAtelier.ts:374](../server/routes/doeAtelier.ts#L374) |
-| POST | `/api/projects/:projectId/doe/archive` | [server/routes/doeAtelier.ts:544](../server/routes/doeAtelier.ts#L544) |
-| PUT | `/api/projects/:projectId/doe/dispenses` | [server/routes/doeAtelier.ts:177](../server/routes/doeAtelier.ts#L177) |
-| POST | `/api/projects/:projectId/doe/documents` | [server/routes/doeAtelier.ts:276](../server/routes/doeAtelier.ts#L276) |
-| POST | `/api/projects/:projectId/doe/requests` | [server/routes/doeAtelier.ts:213](../server/routes/doeAtelier.ts#L213) |
-| DELETE | `/api/projects/:projectId/doe/requests/:id` | [server/routes/doeAtelier.ts:260](../server/routes/doeAtelier.ts#L260) |
-| POST | `/api/projects/:projectId/doe/requests/tout-solliciter` | [server/routes/doeAtelier.ts:236](../server/routes/doeAtelier.ts#L236) |
-| PUT | `/api/projects/:projectId/doe/settings` | [server/routes/doeAtelier.ts:132](../server/routes/doeAtelier.ts#L132) |
-| POST | `/api/projects/:projectId/doe/visas` | [server/routes/doeAtelier.ts:391](../server/routes/doeAtelier.ts#L391) |
+| POST | `/api/projects/:projectId/doe/analyser` | [server/routes/doeAtelier.ts:379](../server/routes/doeAtelier.ts#L379) |
+| POST | `/api/projects/:projectId/doe/archive` | [server/routes/doeAtelier.ts:583](../server/routes/doeAtelier.ts#L583) |
+| PUT | `/api/projects/:projectId/doe/dispenses` | [server/routes/doeAtelier.ts:182](../server/routes/doeAtelier.ts#L182) |
+| POST | `/api/projects/:projectId/doe/documents` | [server/routes/doeAtelier.ts:281](../server/routes/doeAtelier.ts#L281) |
+| POST | `/api/projects/:projectId/doe/observations` | [server/routes/doeAtelier.ts:551](../server/routes/doeAtelier.ts#L551) |
+| POST | `/api/projects/:projectId/doe/requests` | [server/routes/doeAtelier.ts:218](../server/routes/doeAtelier.ts#L218) |
+| DELETE | `/api/projects/:projectId/doe/requests/:id` | [server/routes/doeAtelier.ts:265](../server/routes/doeAtelier.ts#L265) |
+| POST | `/api/projects/:projectId/doe/requests/tout-solliciter` | [server/routes/doeAtelier.ts:241](../server/routes/doeAtelier.ts#L241) |
+| PUT | `/api/projects/:projectId/doe/settings` | [server/routes/doeAtelier.ts:137](../server/routes/doeAtelier.ts#L137) |
+| POST | `/api/projects/:projectId/doe/visas` | [server/routes/doeAtelier.ts:396](../server/routes/doeAtelier.ts#L396) |
 | GET | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:91](../server/routes/dpgf.ts#L91) |
 | POST | `/api/projects/:projectId/dpgf` | [server/routes/dpgf.ts:111](../server/routes/dpgf.ts#L111) |
 | POST | `/api/projects/:projectId/dpgf/lignes` | [server/routes/dpgf.ts:167](../server/routes/dpgf.ts#L167) |
@@ -596,9 +598,9 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/projects/:projectId/lots` | [server/routes/lots.ts:28](../server/routes/lots.ts#L28) |
 | PUT | `/api/projects/:projectId/lots/order` | [server/routes/lots.ts:125](../server/routes/lots.ts#L125) |
 | POST | `/api/projects/:projectId/marches-act` | [server/routes/marchesEntreprises.ts:102](../server/routes/marchesEntreprises.ts#L102) |
-| GET | `/api/projects/:projectId/observations` | [server/routes/observations.ts:105](../server/routes/observations.ts#L105) |
-| POST | `/api/projects/:projectId/observations` | [server/routes/observations.ts:139](../server/routes/observations.ts#L139) |
-| POST | `/api/projects/:projectId/observations/to-reserves` | [server/routes/observations.ts:282](../server/routes/observations.ts#L282) |
+| GET | `/api/projects/:projectId/observations` | [server/routes/observations.ts:107](../server/routes/observations.ts#L107) |
+| POST | `/api/projects/:projectId/observations` | [server/routes/observations.ts:141](../server/routes/observations.ts#L141) |
+| POST | `/api/projects/:projectId/observations/to-reserves` | [server/routes/observations.ts:284](../server/routes/observations.ts#L284) |
 | POST | `/api/projects/:projectId/offres-recues/:documentId/analyser` | [server/routes/offresRecues.ts:59](../server/routes/offresRecues.ts#L59) |
 | GET | `/api/projects/:projectId/panneau-chantier` | [server/routes/panneaux.ts:89](../server/routes/panneaux.ts#L89) |
 | PUT | `/api/projects/:projectId/panneau-chantier` | [server/routes/panneaux.ts:118](../server/routes/panneaux.ts#L118) |
@@ -699,7 +701,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/reports/:reportId/diffuse/progress` | [server/routes/siteReportDiffusion.ts:105](../server/routes/siteReportDiffusion.ts#L105) |
 | GET | `/api/reports/:reportId/notes` | [server/routes/siteReports.ts:117](../server/routes/siteReports.ts#L117) |
 | POST | `/api/reports/:reportId/notes` | [server/routes/siteReports.ts:130](../server/routes/siteReports.ts#L130) |
-| GET | `/api/reports/:reportId/observations` | [server/routes/observations.ts:360](../server/routes/observations.ts#L360) |
+| GET | `/api/reports/:reportId/observations` | [server/routes/observations.ts:362](../server/routes/observations.ts#L362) |
 | POST | `/api/reserve-exports/:id/send` | [server/routes/reserveExports.ts:112](../server/routes/reserveExports.ts#L112) |
 | GET | `/api/reserves` | [server/routes/reserves.ts:30](../server/routes/reserves.ts#L30) |
 | POST | `/api/reserves` | [server/routes/reserves.ts:42](../server/routes/reserves.ts#L42) |

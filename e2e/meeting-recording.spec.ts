@@ -46,3 +46,18 @@ for (const kind of ['meeting', 'siteReport']) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test('keeps recording while the screen is left and picks it up on return', async ({ page }) => {
+  await page.goto('/e2e/fixtures/meeting-recording.html?kind=meeting');
+  await page.getByRole('button', { name: 'Démarrer l’enregistrement' }).click();
+  await expect(page.getByRole('status')).toContainText('Enregistrement');
+  await page.getByRole('button', { name: 'Quitter l’écran' }).click();
+  await expect(page.getByRole('button', { name: 'Arrêter', exact: true })).toHaveCount(0);
+  await page.waitForTimeout(3000);
+  await page.getByRole('button', { name: 'Revenir à l’écran' }).click();
+  await expect(page.getByRole('status')).toContainText('Enregistrement');
+  await expect(page.getByRole('status')).not.toContainText('0:00');
+  await expect(page.getByRole('status')).not.toContainText('0:01');
+  await page.getByRole('button', { name: 'Arrêter', exact: true }).click();
+  await expect(page.locator('audio')).toHaveCount(1);
+});

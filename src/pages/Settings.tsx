@@ -2615,7 +2615,10 @@ export default function Settings() {
           <AgentMailReviewCard />
 
           {/* Missions persistantes et validation humaine des tâches proposées. */}
-          <AgentMissionsCard />
+          <div className="space-y-3">
+            <h2 className="subheader">Missions des agents IA</h2>
+            <AgentMissionsCard />
+          </div>
           <RagSettingsCard />
         </>
       )}

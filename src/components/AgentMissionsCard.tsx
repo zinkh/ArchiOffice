@@ -1,69 +1,75 @@
-// Mission queue, handoff trace, and explicit human approval of task proposals.
-import { useEffect, useState } from 'react';
+// File des missions des agents, trace des relais et validation humaine explicite des propositions.
+// Mise en page maître et détail : la liste à gauche (filtrée, intitulés lisibles),
+// la mission choisie à droite. Réglages et création repliés pour laisser la place aux propositions.
+import { useEffect, useMemo, useState } from 'react';
+import { IconPlus, IconRefresh } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 import { refreshPending } from '../lib/agentPendingStore';
+import {
+  FILTERS, type MissionFilter, type MissionSummary, STATUS_LABEL, matchesFilter, missionContext, missionTitle, shortDate,
+} from './agentMissions/missionLabels';
+import { MissionDetail, type MissionDetailData, type MissionReference } from './agentMissions/MissionDetail';
+import { MissionSettingsPanel, type MissionPreferences } from './agentMissions/MissionSettingsPanel';
+import { StatusBadge } from './agentMissions/StatusBadge';
 
 interface Agent { id: string; name: string; is_active: boolean }
-interface MissionPreferences { enabled: boolean; capture_mail: boolean; capture_mail_review: boolean }
-interface MissionTask { title: string; description: string; priority: string; due_date: string | null; evidence: string }
-interface Mission {
-  id: string; status: string; instruction: string; source_type: string;
-  coordinator_agent_id: string; delegate_agent_id: string | null;
-  created_at: string; result_text: string | null; task_proposal: MissionTask | null;
-  error_message: string | null; created_task_id: string | null;
-}
-interface MissionEvent { id: string; kind: string; detail: string; created_at: string }
-interface MissionReference {
-  source: 'cabinet'|'mutualized'; document_name: string; version?: number;
-  chunk_id?: string; section_title?: string|null; page_number?: number|null;
-  excerpt?: string; remote_document_id?: string; source_url?: string|null;
-}
-interface MissionDetail extends Mission {
-  events: MissionEvent[];
-  rag_references?: MissionReference[];
-  specialist_rag_references?: MissionReference[];
-}
-
-const STATUS: Record<string, string> = {
-  queued: 'En attente', running: 'Analyse en cours', delegated: 'Transmis au spécialiste',
-  review: 'À valider', applying: 'Création de la tâche en cours',
-  completed: 'Terminée', failed: 'Échec', cancelled: 'Annulée',
-};
 
 export function AgentMissionsCard({ initialMissionId }: { initialMissionId?: string } = {}) {
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [allAgents, setAllAgents] = useState<Agent[]>([]);
   const [agentId, setAgentId] = useState('');
   const [instruction, setInstruction] = useState('');
   const [source, setSource] = useState('');
-  const [missions, setMissions] = useState<Mission[]>([]);
-  const [detail, setDetail] = useState<MissionDetail | null>(null);
+  const [missions, setMissions] = useState<MissionSummary[]>([]);
+  const [detail, setDetail] = useState<MissionDetailData | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [preferences, setPreferences] = useState<MissionPreferences | null>(null);
+  const [filter, setFilter] = useState<MissionFilter>('review');
+  const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [sourceProof,setSourceProof] = useState<string>('');
 
-  async function refresh() {
+  async function refresh(): Promise<MissionSummary[]> {
     const [agentsList, list, settings] = await Promise.all([
       apiFetch<Agent[]>('/api/agents'),
-      apiFetch<{ missions: Mission[]; processing_enabled: boolean }>('/api/agent-missions'),
+      apiFetch<{ missions: MissionSummary[]; processing_enabled: boolean }>('/api/agent-missions'),
       // Réservé aux administrateurs : un refus ne doit pas empêcher les autres de voir leurs missions.
       apiFetch<MissionPreferences>('/api/agent-missions/settings').catch(() => null),
     ]);
     const active = agentsList.filter(a => a.is_active);
+    setAllAgents(agentsList);
     setAgents(active);
     setAgentId(prev => prev || active[0]?.id || '');
     setMissions(list.missions);
     setEnabled(list.processing_enabled);
     setPreferences(settings);
+    return list.missions;
   }
   useEffect(() => {
     void refresh()
-      .then(() => { if (initialMissionId) return choose(initialMissionId); })
+      .then(list => {
+        const target = initialMissionId ? list.find(m => m.id === initialMissionId) : undefined;
+        if (initialMissionId) {
+          if (target && !matchesFilter(target.status, 'review')) setFilter('all');
+          return choose(initialMissionId);
+        }
+        // Rien à valider : on montre toute la liste plutôt qu'un écran vide.
+        const firstReview = list.find(m => m.status === 'review');
+        if (!firstReview) { setFilter('all'); if (list[0]) return choose(list[0].id); return; }
+        return choose(firstReview.id);
+      })
       .catch(e => setError(e.message || 'Lecture impossible'));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule ouverture au montage
   }, []);
+
+  const counts = useMemo(() => {
+    const out: Record<MissionFilter, number> = { review: 0, progress: 0, closed: 0, all: missions.length };
+    for (const m of missions) for (const f of ['review', 'progress', 'closed'] as const) if (matchesFilter(m.status, f)) out[f] += 1;
+    return out;
+  }, [missions]);
+  const visible = missions.filter(m => matchesFilter(m.status, filter));
+  const agentName = (id: string | null | undefined) => (id ? allAgents.find(a => a.id === id)?.name || null : null);
 
   async function togglePreference(key: keyof MissionPreferences, value: boolean) {
     setBusy(true); setError(''); setNotice('');
@@ -79,29 +85,28 @@ export function AgentMissionsCard({ initialMissionId }: { initialMissionId?: str
   }
   async function choose(id: string) {
     try {
-      setError(''); setSourceProof('');
-      setDetail(await apiFetch<MissionDetail>('/api/agent-missions/' + encodeURIComponent(id)));
+      setError('');
+      setDetail(await apiFetch<MissionDetailData>('/api/agent-missions/' + encodeURIComponent(id)));
     } catch (e: any) { setError(e.message || 'Lecture impossible'); }
   }
-  async function verifySource(ref: MissionReference) {
-    if(!ref.source_url)return;
-    setError('');setSourceProof('');
-    try {
-      const current=await apiFetch<{document_name:string;version:number;excerpt:string;section_title:string|null}>(ref.source_url);
-      setSourceProof(`Source vérifiée : ${current.document_name} v${current.version}${current.section_title?' — '+current.section_title:''}\n\n${current.excerpt}`);
-    }catch(e:any){setError(e.message||'Cette source est indisponible ou remplacée par une autre version.');}
+  async function verifySource(ref: MissionReference): Promise<string> {
+    if (!ref.source_url) throw new Error('Aucun lien de vérification pour cette référence.');
+    const current = await apiFetch<{ document_name: string; version: number; excerpt: string; section_title: string | null }>(ref.source_url);
+    return 'Version vérifiée : ' + current.document_name + ' v' + current.version
+      + (current.section_title ? ', ' + current.section_title : '') + '.';
   }
   async function create() {
     if (!agentId || !source.trim() || !instruction.trim()) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const response = await apiFetch<{ mission: Mission; created: boolean }>('/api/agent-missions', {
+      const response = await apiFetch<{ mission: MissionSummary; created: boolean }>('/api/agent-missions', {
         method: 'POST', body: JSON.stringify({
           agent_id: agentId, source_type: 'manual', source_excerpt: source, instruction,
         }),
       });
-      setSource(''); setInstruction('');
-      setNotice('Mission enregistrée : ' + STATUS[response.mission.status]);
+      setSource(''); setInstruction(''); setShowForm(false);
+      setNotice('Mission enregistrée : ' + (STATUS_LABEL[response.mission.status] || response.mission.status).toLowerCase() + '.');
+      setFilter('all');
       await refresh(); await choose(response.mission.id);
     } catch (e: any) { setError(e.message || 'Création impossible'); }
     finally { setBusy(false); }
@@ -118,113 +123,109 @@ export function AgentMissionsCard({ initialMissionId }: { initialMissionId?: str
     } catch (e: any) { setError(e.message || 'Action impossible'); }
     finally { setBusy(false); }
   }
-  const inputStyle = { background: 'var(--tblr-bg-surface-secondary)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' };
+
   return (
-    <section className="rounded-xl p-5 space-y-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
-      <div>
-        <h2 className="text-sm font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>Missions des agents IA</h2>
-        <p className="mt-1 text-xs" style={{ color: 'var(--tblr-muted)' }}>
-          Une mission conserve sa source, les étapes entre agents et une proposition de tâche. Seule votre validation crée la tâche.
-        </p>
-        {!enabled && <p className="mt-2 text-xs" style={{ color: 'var(--tblr-warning)' }}>
+    <section className="space-y-4">
+      {!enabled && (
+        <p className="text-[0.8125rem]" style={{ color: 'var(--tblr-warning)' }}>
           L'autonomie est désactivée pour ce cabinet. Les missions existantes sont conservées et mises en attente.
-        </p>}
-      </div>
-      {preferences && <div className="space-y-2 rounded-lg p-3" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
-        <h3 className="text-sm font-semibold">Autonomie du cabinet</h3>
-        {([
-          { key: 'enabled', label: 'Activer le traitement autonome des missions', detail: 'Actif par défaut. Les agents analysent les sources sans agir à votre place.' },
-          { key: 'capture_mail', label: 'Analyser les emails transférés à un agent', detail: 'Désactivé par défaut. Requiert une boîte de réception configurée.' },
-          { key: 'capture_mail_review', label: 'Créer des missions depuis les revues de mails', detail: 'Désactivé par défaut. Ne modifie pas la programmation des revues existantes.' },
-        ] as const).map(item => <label key={item.key} className="flex items-start gap-3 cursor-pointer text-xs">
-          <input type="checkbox" className="mt-0.5" checked={preferences[item.key]} disabled={busy}
-            onChange={e => void togglePreference(item.key, e.target.checked)} />
-          <span><span className="font-medium">{item.label}</span>
-            <span className="block mt-0.5" style={{ color: 'var(--tblr-muted)' }}>{item.detail}</span></span>
-        </label>)}
-        <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
-          Aucune tâche n'est créée sans votre validation. L'analyse d'un document déposé nécessite toujours votre accord explicite.
         </p>
-      </div>}
-      {error && <p role="alert" className="text-xs" style={{ color: 'var(--tblr-danger)' }}>{error}</p>}
-      {notice && <p role="status" className="text-xs">{notice}</p>}
-      <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          <label className="text-xs" htmlFor="mission-agent">Agent coordinateur</label>
-          <select id="mission-agent" value={agentId} onChange={e => setAgentId(e.target.value)}
-            className="rounded-lg p-2 text-sm" style={inputStyle}>
-            {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+      )}
+      {preferences && <MissionSettingsPanel preferences={preferences} busy={busy} onToggle={(k, v) => void togglePreference(k, v)} />}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="Filtrer les missions" className="inline-flex gap-1 rounded-lg p-1"
+          style={{ background: 'var(--tblr-surface-2)' }}>
+          {FILTERS.map(f => {
+            const active = filter === f.key;
+            return (
+              <button key={f.key} type="button" role="tab" aria-selected={active} onClick={() => setFilter(f.key)}
+                className="press rounded px-3 py-1 text-[0.8125rem]"
+                style={{
+                  background: active ? 'var(--tblr-surface)' : 'transparent',
+                  color: active ? 'var(--tblr-text)' : 'var(--tblr-muted)',
+                  fontWeight: active ? 600 : 500,
+                  boxShadow: active ? 'var(--tblr-shadow)' : 'none',
+                }}>
+                {f.label} <span className="tabular-nums" style={{ color: 'var(--tblr-muted)' }}>{counts[f.key]}</span>
+              </button>
+            );
+          })}
         </div>
-        <label className="block text-xs" htmlFor="mission-instruction">Consigne</label>
-        <input id="mission-instruction" value={instruction} onChange={e => setInstruction(e.target.value)}
-          placeholder="Identifier les suites à donner" className="w-full rounded-lg p-2 text-sm" style={inputStyle} maxLength={1000} />
-        <label className="block text-xs" htmlFor="mission-source">Texte source (extrait de mail ou document)</label>
-        <textarea id="mission-source" rows={3} value={source} onChange={e => setSource(e.target.value)}
-          placeholder="Collez ici le passage à analyser…" className="w-full rounded-lg p-2 text-sm"
-          style={inputStyle} maxLength={12000} />
-        <div className="flex items-center gap-2">
-          <button type="button" disabled={busy || !enabled || !agentId || !source.trim() || !instruction.trim()}
-            onClick={() => void create()} className="rounded-lg px-3 py-2 text-sm disabled:opacity-50"
-            style={inputStyle}>Créer une mission</button>
-          <button type="button" disabled={busy} onClick={() => void refresh().catch(e => setError(e.message))}
-            className="rounded-lg px-3 py-2 text-sm" style={inputStyle}>Actualiser</button>
+        <div className="ml-auto flex gap-2">
+          <button type="button" disabled={busy} className="btn btn-ghost" title="Actualiser"
+            onClick={() => void refresh().catch(e => setError(e.message))}>
+            <IconRefresh size={16} aria-hidden /> <span className="sr-only sm:not-sr-only">Actualiser</span>
+          </button>
+          <button type="button" className="btn btn-secondary" aria-expanded={showForm} onClick={() => setShowForm(s => !s)}>
+            <IconPlus size={16} aria-hidden /> Nouvelle mission
+          </button>
         </div>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="space-y-1 max-h-80 overflow-y-auto" aria-label="Missions">
-          {missions.map(m => <button key={m.id} type="button" onClick={() => void choose(m.id)}
-            className="text-left block rounded-lg p-2 w-full text-sm"
-            style={{ ...inputStyle, borderColor: detail?.id === m.id ? 'var(--tblr-primary)' : 'var(--tblr-border)' }}>
-            <span className="font-medium">{m.instruction}</span>
-            <span className="block text-xs" style={{ color: 'var(--tblr-muted)' }}>
-              {STATUS[m.status] || m.status} · {new Date(m.created_at).toLocaleString('fr-FR')}
-            </span>
-          </button>)}
-          {missions.length === 0 && <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>Aucune mission enregistrée.</p>}
-        </div>
-        {detail && <div className="space-y-2 rounded-lg p-3" style={inputStyle}>
-          <strong className="text-sm">{STATUS[detail.status] || detail.status}</strong>
-          {detail.result_text && <p className="text-xs whitespace-pre-wrap">{detail.result_text}</p>}
-          {detail.error_message && <p className="text-xs" style={{ color: 'var(--tblr-danger)' }}>{detail.error_message}</p>}
-          {detail.task_proposal && <div className="space-y-1">
-            <h3 className="text-sm font-semibold">Tâche proposée : {detail.task_proposal.title}</h3>
-            <p className="text-xs whitespace-pre-wrap">{detail.task_proposal.description}</p>
-            <p className="text-xs">Source : « {detail.task_proposal.evidence} »</p>
-            <p className="text-xs">Priorité : {detail.task_proposal.priority} · Échéance : {detail.task_proposal.due_date || 'non précisée'}</p>
-          </div>}
-          {([...(detail.rag_references||[]),...(detail.specialist_rag_references||[])]).length>0 && <div className="space-y-1">
-            <h3 className="text-xs font-bold">Références documentaires consultées</h3>
-            {([...(detail.rag_references||[]),...(detail.specialist_rag_references||[])]).map((ref,i)=><div key={i} className="text-xs rounded p-2" style={{background:'var(--tblr-surface-2)'}}>
-              <div className="font-medium">
-                {ref.document_name}{ref.version!=null?` · version ${ref.version}`:''}
-                {ref.page_number?` · page ${ref.page_number}`:''}
-                {ref.section_title?` · ${ref.section_title}`:''}
-              </div>
-              <p className="whitespace-pre-wrap mt-1">{ref.excerpt}</p>
-              {ref.source_url&&<button type="button" onClick={()=>void verifySource(ref)}
-                className="underline mt-1">Vérifier la version et le passage</button>}
-            </div>)}
-            {sourceProof&&<p role="status" className="text-xs whitespace-pre-wrap rounded p-2"
-              style={{border:'1px solid var(--tblr-border)'}}>{sourceProof}</p>}
-          </div>}
-          <div className="flex flex-wrap gap-2">
-            {detail.status === 'review' && <button disabled={busy} onClick={() => void action('approve-task')}
-              className="rounded-lg px-2 py-1 text-xs" style={inputStyle}>Valider et créer la tâche</button>}
-            {detail.status === 'failed' && <button disabled={busy} onClick={() => void action('retry')}
-              className="rounded-lg px-2 py-1 text-xs" style={inputStyle}>Réessayer</button>}
-            {['queued', 'running', 'delegated', 'review', 'failed'].includes(detail.status) &&
-              <button disabled={busy} onClick={() => void action('cancel')}
-                className="rounded-lg px-2 py-1 text-xs" style={inputStyle}>Annuler</button>}
+
+      {error && <p role="alert" className="text-[0.8125rem]" style={{ color: 'var(--tblr-danger)' }}>{error}</p>}
+      {notice && <p role="status" className="text-[0.8125rem]" style={{ color: 'var(--tblr-text)' }}>{notice}</p>}
+
+      {showForm && (
+        <div className="card space-y-3">
+          <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+            <label className="block text-[0.75rem]" style={{ color: 'var(--tblr-muted)' }}>
+              Agent coordinateur
+              <select value={agentId} onChange={e => setAgentId(e.target.value)} className="tblr-input mt-1">
+                {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </label>
+            <label className="block text-[0.75rem]" style={{ color: 'var(--tblr-muted)' }}>
+              Consigne
+              <input value={instruction} onChange={e => setInstruction(e.target.value)} maxLength={1000}
+                placeholder="Identifier les suites à donner" className="tblr-input mt-1" />
+            </label>
           </div>
-          <h3 className="text-xs font-bold">Journal des passages de relais</h3>
-          <ol className="text-xs space-y-1 max-h-48 overflow-y-auto">
-            {detail.events.map(event => <li key={event.id}>
-              {new Date(event.created_at).toLocaleString('fr-FR')} — {event.kind}
-              {event.detail && <span className="block pl-2 whitespace-pre-wrap">{event.detail}</span>}
-            </li>)}
-          </ol>
-        </div>}
+          <label className="block text-[0.75rem]" style={{ color: 'var(--tblr-muted)' }}>
+            Texte source (extrait de mail ou de document)
+            <textarea rows={4} value={source} onChange={e => setSource(e.target.value)} maxLength={12000}
+              placeholder="Collez ici le passage à analyser…" className="tblr-input mt-1" />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn btn-ghost" onClick={() => setShowForm(false)}>Fermer</button>
+            <button type="button" className="btn btn-primary"
+              disabled={busy || !enabled || !agentId || !source.trim() || !instruction.trim()}
+              onClick={() => void create()}>Créer la mission</button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start">
+        <ul aria-label="Missions" className="card !p-0 lg:sticky lg:top-[calc(var(--tblr-navbar-h)+1rem)] lg:max-h-[calc(100dvh-var(--tblr-navbar-h)-2rem)] overflow-y-auto">
+          {visible.map(m => {
+            const selected = detail?.id === m.id;
+            return (
+              <li key={m.id} style={{ borderBottom: '1px solid var(--tblr-border)' }}>
+                <button type="button" onClick={() => void choose(m.id)} aria-current={selected ? 'true' : undefined}
+                  className="block w-full px-4 py-3 text-left transition-colors hover:bg-[var(--tblr-surface-2)]"
+                  style={{
+                    background: selected ? 'var(--tblr-surface-2)' : undefined,
+                    boxShadow: selected ? 'inset 2px 0 0 var(--tblr-text)' : undefined,
+                  }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusBadge status={m.status} />
+                    <span className="shrink-0 text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{shortDate(m.created_at)}</span>
+                  </div>
+                  <p className="mt-1 text-sm font-medium leading-snug line-clamp-2" style={{ color: 'var(--tblr-text)' }}>{missionTitle(m)}</p>
+                  <p className="mt-0.5 text-[0.75rem] truncate" style={{ color: 'var(--tblr-muted)' }}>{missionContext(m)}</p>
+                </button>
+              </li>
+            );
+          })}
+          {visible.length === 0 && (
+            <li className="px-4 py-6 text-[0.8125rem]" style={{ color: 'var(--tblr-muted)' }}>
+              {missions.length === 0 ? 'Aucune mission enregistrée.' : 'Aucune mission dans cette catégorie.'}
+            </li>
+          )}
+        </ul>
+        {detail
+          ? <MissionDetail detail={detail} agentName={agentName} busy={busy} onAction={k => void action(k)} onVerify={verifySource} />
+          : <div className="card text-[0.8125rem]" style={{ color: 'var(--tblr-muted)' }}>Choisissez une mission pour la consulter.</div>}
       </div>
     </section>
   );
