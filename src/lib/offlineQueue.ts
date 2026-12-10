@@ -54,7 +54,7 @@ export interface QueuedResult<T = any> {
  * redémarre (502-504). Les traiter en erreur définitive faisait perdre la
  * saisie faite hors ligne pile au moment de la reconnexion.
  */
-const TRANSIENT_HTTP_STATUSES = new Set([401, 429, 502, 503, 504]);
+const TRANSIENT_HTTP_STATUSES = new Set([401, 408, 429, 502, 503, 504]);
 
 /**
  * Plafond d'un passage de rejeu pour les photos : au plus 4 fichiers et 12 Mo. Le serveur décode chaque
@@ -174,7 +174,10 @@ function fetchWithDeadline(url: string, init: RequestInit, timeoutMs: number): P
 function isNetworkError(error: unknown): boolean {
   if (error instanceof TypeError || isReplayTimeout(error)) return true;
   const status = (error as { status?: unknown } | null)?.status;
-  return typeof status === 'number' && TRANSIENT_HTTP_STATUSES.has(status);
+  if (typeof status === 'number' && TRANSIENT_HTTP_STATUSES.has(status)) return true;
+  // Serveur d'avant le 408 : un corps tronqué répondait 400 « Unexpected end of form » alors que le fichier
+  // n'avait simplement pas fini d'arriver. Ce n'est pas un refus, on le garde pour un nouvel essai.
+  return status === 400 && /unexpected end of (form|multipart)/i.test((error as Error).message || '');
 }
 
 async function parseJsonResponse(response: Response): Promise<any> {
@@ -421,6 +424,7 @@ function transientFailureMessage(error: unknown): string {
   if (isReplayTimeout(error)) return (error as Error).message;
   const status = (error as { status?: unknown } | null)?.status;
   if (status === 401) return 'Session expirée (HTTP 401) : reconnectez-vous';
+  if (status === 408 || status === 400) return 'Envoi interrompu avant la fin du fichier';
   if (typeof status === 'number') return `Serveur indisponible (HTTP ${status})`;
   const detail = error instanceof Error && error.message ? ` (${error.message})` : '';
   return `Connexion interrompue pendant l'envoi${detail}`;
