@@ -5,7 +5,9 @@
 // même réservation au plan Enterprise que l'écran (le serveur répond 403 ENTERPRISE_ONLY, l'outil
 // en relaie le message). Seul le LAURÉAT est nommé dans un avis : l'outil ne présente jamais un
 // classement comme un taux de réussite. L'import d'un avis est idempotent (rejouer ne crée rien de
-// plus) ; un avis public n'est jamais modifié par un import.
+// plus) ; un avis public n'est jamais modifié par un import. `group_argument` fait rédiger un
+// argumentaire par le modèle du cabinet : il consomme des crédits IA, donc confirmation en deux
+// temps (needs_confirmation puis confirm: true), comme le bouton explicite de l'écran.
 import { failure, text, type Json, type ToolRequest } from './toolRequest.js';
 
 type Result = { response: Json; summary?: string };
@@ -23,19 +25,21 @@ export const AWARD_NOTICE_TOOL = {
     "stats : indicateurs, classements (titulaires, maîtres d'ouvrage, départements, villes, bureaux d'études par spécialité), liens maître d'ouvrage vers titulaire (filtres du, au, department). " +
     "list : avis visibles (filtres du, au, department, limit). get : notice_id, avec lauréats, groupement et appels d'offres du cabinet rapprochés. " +
     "group_proposal : composition de groupement proposée à partir de l'historique, par spécialité (buyer = nom du maître d'ouvrage visé, department facultatifs) ; c'est une aide à la décision, pas une garantie. " +
+    "group_argument : rédige par l'IA l'argumentaire de la composition proposée (buyer, department, tender_id facultatifs ; le serveur recalcule le classement). Il CONSOMME des crédits IA du cabinet : premier appel sans confirm (needs_confirmation), puis confirm: true seulement après l'accord explicite de l'utilisateur ; ne le lance jamais de ta propre initiative. Texte à faire relire, jamais présenté comme une garantie. " +
     "preview : text = texte d'un avis, lit l'avis sans rien enregistrer. import : text, enregistre l'avis dans la veille du cabinet (rejouer est sans effet) ; group_members facultatif corrige les rôles lus. " +
     "add_competitors : notice_id + tender_id, ajoute les lauréats aux concurrents de l'appel d'offres. set_status : notice_id + status (nouveau ou ignore) pour écarter ou remettre un avis.",
   parametersJsonSchema: {
     type: 'object',
     properties: {
-      action: { type: 'string', enum: ['stats', 'list', 'get', 'group_proposal', 'preview', 'import', 'add_competitors', 'set_status'] },
+      action: { type: 'string', enum: ['stats', 'list', 'get', 'group_proposal', 'group_argument', 'preview', 'import', 'add_competitors', 'set_status'] },
       du: { type: 'string', description: 'stats, list : YYYY-MM-DD' },
       au: { type: 'string', description: 'stats, list : YYYY-MM-DD' },
       department: { type: 'string', description: 'Numéro de département (54, 67, 2A...)' },
       limit: { type: 'number', description: 'list : 1 à 1000' },
       buyer: { type: 'string', description: 'group_proposal : nom du maître d\'ouvrage visé' },
       notice_id: { type: 'string' },
-      tender_id: { type: 'string', description: "add_competitors : appel d'offres du cabinet (search_records sur tenders)" },
+      tender_id: { type: 'string', description: "add_competitors, group_argument : appel d'offres du cabinet (search_records sur tenders) ; pour group_argument son client sert de maître d'ouvrage visé par défaut" },
+      confirm: { type: 'boolean', description: "group_argument : laisser vide au premier appel ; true seulement après l'accord explicite de l'utilisateur (consomme des crédits IA)." },
       status: { type: 'string', enum: [...NOTICE_STATUSES] },
       text: { type: 'string', description: "preview, import : texte de l'avis (le PDF se lit par l'écran Importer un avis)" },
       group_members: {
@@ -134,6 +138,35 @@ export async function manageAwardNotices(request: ToolRequest, args: Json): Prom
         binomes: json.pairs ?? [],
         rappel: "Aide à la décision fondée sur des marchés remportés, pas sur des taux de réussite.",
       },
+    };
+  }
+
+  if (action === 'group_argument') {
+    const { erreur } = query(args, false);
+    if (erreur) return erreur;
+    const body: Json = {};
+    if (text(args.buyer)) body.buyer = text(args.buyer).slice(0, 200);
+    if (text(args.department)) body.department = text(args.department);
+    if (text(args.tender_id)) body.tender_id = text(args.tender_id);
+    if (args.confirm !== true) {
+      return {
+        response: {
+          needs_confirmation: true,
+          concerne: { action: 'group_argument', ...body },
+          cout: "Consomme des crédits IA du cabinet (un appel au modèle).",
+          instruction: "Présente cela à l'utilisateur. Ne rappelle l'outil avec confirm: true qu'après son accord explicite.",
+        },
+      };
+    }
+    const { res, json } = await request('/api/award-notices/group-proposal/argument', 'POST', body);
+    if (!res.ok) return echec(json, res, "Rédaction de l'argumentaire impossible");
+    return {
+      response: {
+        argumentaire: json.text,
+        fondee_sur: { groupements_lus: json.basis?.noticesWithGroup, avis: json.basis?.notices, avis_du_maitre_ouvrage: json.basis?.matchingBuyer, avis_du_departement: json.basis?.matchingDepartment },
+        rappel: "Texte rédigé par l'IA à relire et valider : fondé sur des marchés remportés, pas sur des taux de réussite.",
+      },
+      summary: 'Argumentaire de groupement rédigé',
     };
   }
 

@@ -72,11 +72,15 @@ même jeton, même cabinet, même réservation au plan Enterprise que l'écran (
 `.claude/rules/propositions-ao.md` pour le modèle de données.
 
 - **Actions** : `stats` (filtres `du`, `au`, `department`), `list`, `get` (lauréats, groupement, appels d'offres rapprochés),
-  `group_proposal` (`buyer`, `department`), `preview` (lit un texte d'avis sans rien enregistrer), `import` (idempotent, `group_members`
+  `group_proposal` (`buyer`, `department`), `group_argument` (argumentaire rédigé par l'IA, voir ci-dessous), `preview` (lit un texte d'avis sans rien enregistrer), `import` (idempotent, `group_members`
   facultatif pour corriger les rôles), `add_competitors` (`notice_id` + `tender_id`), `set_status` (`nouveau` ou `ignore`).
 - **Jamais un taux de réussite** : seul le lauréat est nommé dans un avis. Les réponses de `stats` et `group_proposal` portent un
   `rappel`, la description de l'outil et le prompt (`systemPrompts.ts`) imposent de dire sur combien d'avis et de groupements lus
   reposent les chiffres.
+- **`group_argument` consomme des crédits IA** (`POST /api/award-notices/group-proposal/argument`, `buyer`, `department`, `tender_id`
+  facultatifs ; le serveur recalcule le classement) : premier appel sans `confirm` rend `needs_confirmation` (sans appeler le
+  serveur), `confirm: true` seulement après l'accord explicite de l'utilisateur, jamais de la propre initiative de l'agent. La
+  réponse porte `argumentaire`, `fondee_sur` et un rappel de relecture ; 400 sans groupement lu, 402 crédit épuisé, relayés tels quels.
 - **Texte seulement** : un PDF se lit par l'écran « Importer un avis », l'agent fournit le texte de l'avis.
 - Aucune suppression d'avis n'existe côté API : pas de `confirm`. Rejouer `import` ne crée rien de plus ; un avis public n'est jamais modifié.
 - Test : `tests/agentAwardNoticeTool.test.ts`.

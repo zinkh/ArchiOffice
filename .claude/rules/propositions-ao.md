@@ -383,6 +383,7 @@ sinon). Migration `supabase/migrate_award_notices.sql`.
   défaut). Sans groupement lu : 400, aucun modèle, rien de facturé. Le modèle ne reçoit que le classement (jamais de
   coordonnées de contact), traité comme données ; le prompt interdit « meilleur », « taux de réussite » et toute invention, et
   impose de dire sur combien de groupements repose chaque constat. Texte à relire, jamais enregistré ni envoyé seul.
+  Aussi exposé aux agents et au MCP par `manage_award_notices` (`group_argument`, confirmation en deux temps).
   Test : `tests/awardGroupArgument.test.ts`.
 - **Pas encore fait** : lecture d'un lien BOAMP ou de l'API officielle (avis publics), reprise de l'historique sur plusieurs
   années, TED et DECP (montants). Pas d'export PDF ni Excel : écarté par l'architecte.

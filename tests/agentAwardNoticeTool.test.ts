@@ -95,3 +95,34 @@ describe('outil manage_award_notices (veille concurrentielle)', () => {
     expect((await run({ action: 'add_competitors', notice_id: 'n1' })).response.error).toContain('tender_id');
   });
 });
+
+describe('manage_award_notices : group_argument (crédits IA)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('demande confirmation avant de consommer des crédits IA, sans appeler le serveur', async () => {
+    const m = stub({});
+    const r = await run({ action: 'group_argument', buyer: 'Ville A', department: '67' });
+    expect(r.response).toMatchObject({ needs_confirmation: true, concerne: { action: 'group_argument', buyer: 'Ville A', department: '67' } });
+    expect(r.response.cout).toContain('crédits IA');
+    expect(m).not.toHaveBeenCalled();
+  });
+
+  it('rédige l\'argumentaire après confirmation et rappelle de le relire', async () => {
+    const m = stub({ 'POST /api/award-notices/group-proposal/argument': { body: { text: 'Synthèse du groupement.', basis: { notices: 4, noticesWithGroup: 3, matchingBuyer: 2, matchingDepartment: 1 } } } });
+    const r = await run({ action: 'group_argument', buyer: 'Ville A', tender_id: 't1', confirm: true });
+    expect(r.response).toMatchObject({ argumentaire: 'Synthèse du groupement.', fondee_sur: { groupements_lus: 3 } });
+    expect(r.response.rappel).toContain('relire');
+    expect(bodyOf(m, 'POST', '/argument')).toEqual({ buyer: 'Ville A', tender_id: 't1' });
+  });
+
+  it('relaie le refus quand il n\'y a pas d\'historique ou que le crédit est épuisé', async () => {
+    stub({ 'POST /api/award-notices/group-proposal/argument': { status: 402, body: { error: 'Crédit IA épuisé. Veuillez recharger votre compte.', code: 'NO_TOKENS' } } });
+    expect((await run({ action: 'group_argument', confirm: true })).response.error).toContain('Crédit IA épuisé');
+  });
+
+  it('refuse un département mal formé avant toute confirmation', async () => {
+    const m = stub({});
+    expect((await run({ action: 'group_argument', department: 'abc' })).response.error).toContain('département');
+    expect(m).not.toHaveBeenCalled();
+  });
+});
