@@ -45,7 +45,12 @@ const MAX_SOURCE = 12000;
 const LEASE_MS = 5 * 60 * 1000;
 const LLM_TIMEOUT_MS = 100 * 1000;
 const MAX_ATTEMPTS = 3;
-const TICK_MS = 60 * 1000;
+// Cadence du worker : au repos un passage toutes les 5 minutes (chaque passage coûte des
+// requêtes API Supabase facturées en journaux), puis 15 s tant qu'il reste du travail ou
+// qu'une mission vient d'être créée (voir wakeAgentMissions).
+const IDLE_TICK_MS = 5 * 60 * 1000;
+const BUSY_TICK_MS = 15 * 1000;
+const WAKE_DELAY_MS = 1000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function missionExcerpt(text: string): string {
@@ -163,6 +168,7 @@ export async function enqueueAgentMission(db: any, input: MissionInput) {
     throw error;
   }
   await missionEvent(db, data, 'created', input.sourceType, input.agentId);
+  wakeAgentMissions();
   return { mission: data, created: true };
 }
 
@@ -399,24 +405,53 @@ export async function runDueAgentMissions(db: any, deps: MissionDeps = {}, now =
   return ran;
 }
 
-export function startAgentMissions(db: any, deps: MissionDeps = {}) {
+// Réveil du worker de CE processus : une mission créée est traitée en une seconde environ
+// au lieu d'attendre le prochain passage au repos. Sans worker démarré (tests), sans effet.
+let wakeWorker: (() => void) | null = null;
+export function wakeAgentMissions(): void { wakeWorker?.(); }
+
+export function startAgentMissions(db: any, deps: MissionDeps = {}): () => void {
   // No env flag: startup and each tick tolerate a database not yet migrated.
   let schemaWarned = false;
   let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
+  let wakeRequested = false;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const schedule = (ms: number) => {
+    if (stopped) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { void tick(); }, ms);
+  };
+  /** Nombre de missions traitées ; 0 au repos, en attente de migration ou en erreur. */
+  const run = async (): Promise<number> => {
     try {
       if (!(await isAgentMissionSchemaReady(db))) {
         if (!schemaWarned) console.warn('[agentMissions] Schéma absent : migration Supabase requise, worker en attente.');
         schemaWarned = true;
-        return;
+        return 0;
       }
       schemaWarned = false;
-      await runDueAgentMissions(db, deps);
-    } catch (e: any) { console.error('[agentMissions]', e?.message); }
+      return await runDueAgentMissions(db, deps);
+    } catch (e: any) { console.error('[agentMissions]', e?.message); return 0; }
+  };
+  const tick = async () => {
+    if (busy) return;
+    busy = true;
+    let ran = 0;
+    try { ran = await run(); }
     finally { busy = false; }
+    const again = wakeRequested || ran > 0;
+    wakeRequested = false;
+    schedule(again ? BUSY_TICK_MS : IDLE_TICK_MS);
+  };
+  wakeWorker = () => {
+    if (busy) { wakeRequested = true; return; }
+    schedule(WAKE_DELAY_MS);
   };
   void tick();
-  return setInterval(() => { void tick(); }, TICK_MS);
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    if (wakeWorker) wakeWorker = null;
+  };
 }

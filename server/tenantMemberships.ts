@@ -63,12 +63,58 @@ async function profileRow(supabaseAdmin: any, userId: string): Promise<any | nul
   return data || null;
 }
 
+// Cache des adhésions d'une personne. Le middleware d'authentification et chaque contrôle de
+// rôle relisaient `tenant_memberships` et `profiles` (2 requêtes API Supabase) plusieurs fois
+// par requête, d'où l'essentiel des journaux de l'API. Choix de sécurité, à connaître :
+//  - un changement de rôle, de supérieur ou de rattachement fait par CE processus vide le
+//    cache aussitôt (écritures de ce module et routes qui touchent aux profils) ;
+//  - un changement fait par un autre processus (plusieurs instances) ou à la main en base
+//    s'applique au plus tard à l'expiration du délai (30 s par défaut) ;
+//  - une liste VIDE n'est jamais mémorisée : une personne qui vient de créer ou de rejoindre
+//    un cabinet n'est jamais bloquée par un « aucun cabinet » périmé ;
+//  - sous Vitest le délai est de 0 (aucun cache) sauf demande explicite.
+// `MEMBERSHIP_CACHE_TTL_MS=0` désactive le cache en production.
+const DEFAULT_MEMBERSHIP_CACHE_TTL_MS = 30_000;
+const MAX_MEMBERSHIP_CACHE_ENTRIES = 2000;
+const membershipCache = new Map<string, { client: any; at: number; value: Membership[] }>();
+
+export function membershipCacheTtlMs(): number {
+  const raw = process.env.MEMBERSHIP_CACHE_TTL_MS;
+  if (raw !== undefined && raw.trim() !== '') {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  return process.env.VITEST ? 0 : DEFAULT_MEMBERSHIP_CACHE_TTL_MS;
+}
+
+/** Vide le cache des adhésions (tout, ou celles d'une personne). À appeler après toute écriture sur les rôles ou rattachements. */
+export function invalidateMembershipCache(userId?: string): void {
+  if (userId) membershipCache.delete(userId);
+  else membershipCache.clear();
+}
+
+const cloneMemberships = (list: Membership[]): Membership[] => list.map(m => ({ ...m }));
+
 /**
  * Tous les cabinets de la personne, celui par défaut en tête.
  * Le cabinet de `profiles.tenant_id` est ajouté s'il manque parmi les
  * adhésions, pour que le repli décrit en tête de fichier tienne.
  */
 export async function listMemberships(supabaseAdmin: any, userId: string): Promise<Membership[]> {
+  const ttl = membershipCacheTtlMs();
+  if (ttl > 0) {
+    const hit = membershipCache.get(userId);
+    if (hit && hit.client === supabaseAdmin && Date.now() - hit.at < ttl) return cloneMemberships(hit.value);
+  }
+  const value = await loadMemberships(supabaseAdmin, userId);
+  if (ttl > 0 && value.length > 0) {
+    if (membershipCache.size >= MAX_MEMBERSHIP_CACHE_ENTRIES) membershipCache.clear();
+    membershipCache.set(userId, { client: supabaseAdmin, at: Date.now(), value: cloneMemberships(value) });
+  }
+  return value;
+}
+
+async function loadMemberships(supabaseAdmin: any, userId: string): Promise<Membership[]> {
   const [rows, profile] = await Promise.all([
     rawMemberships(supabaseAdmin, userId),
     profileRow(supabaseAdmin, userId),
@@ -255,6 +301,7 @@ export async function addMembership(supabaseAdmin: any, params: {
   if (makeDefault) {
     await supabaseAdmin.from('profiles').update({ tenant_id: tenantId }).eq('id', userId);
   }
+  invalidateMembershipCache();
 }
 
 /** Met à jour le rôle tenu dans un cabinet (sans toucher aux autres). */
@@ -272,6 +319,7 @@ export async function updateMembership(supabaseAdmin: any, params: {
     .update(patch)
     .eq('user_id', params.userId)
     .eq('tenant_id', params.tenantId);
+  invalidateMembershipCache();
 }
 
 async function clearDefault(supabaseAdmin: any, userId: string): Promise<void> {
@@ -303,6 +351,7 @@ export async function setDefaultTenant(supabaseAdmin: any, userId: string, tenan
     is_default: true,
   }, { onConflict: 'user_id,tenant_id' });
   await supabaseAdmin.from('profiles').update({ tenant_id: tenantId }).eq('id', userId);
+  invalidateMembershipCache();
 }
 
 /**
@@ -327,6 +376,7 @@ export async function listUsersOnlyIn(supabaseAdmin: any, tenantId: string): Pro
 /** Détache une personne d'un cabinet. */
 export async function removeMembership(supabaseAdmin: any, userId: string, tenantId: string): Promise<void> {
   await supabaseAdmin.from('tenant_memberships').delete().eq('user_id', userId).eq('tenant_id', tenantId);
+  invalidateMembershipCache();
   const profile = await profileRow(supabaseAdmin, userId);
   if (profile?.tenant_id === tenantId) {
     // Le profil pointait sur le cabinet quitté : le faire pointer sur ce qu'il
@@ -336,5 +386,6 @@ export async function removeMembership(supabaseAdmin: any, userId: string, tenan
     const next = remaining.find(m => m.tenantId !== tenantId) ?? null;
     await supabaseAdmin.from('profiles').update({ tenant_id: next?.tenantId ?? null }).eq('id', userId);
     if (next) await setDefaultTenant(supabaseAdmin, userId, next.tenantId);
+    invalidateMembershipCache();
   }
 }

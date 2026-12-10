@@ -252,6 +252,24 @@ Trois conséquences à ne pas défaire :
    aurait effacé le compte d'une personne encore en activité dans l'autre
    structure.
 
+**Cache des adhésions** (`listMemberships`, `server/tenantMemberships.ts`, `tests/membershipCache.test.ts`) : le middleware
+d'authentification et chaque contrôle de rôle relisaient `tenant_memberships` et `profiles` plusieurs fois par requête, ce qui
+faisait l'essentiel des journaux de l'API Supabase (quota Free de 1 Go). Le résultat est mémorisé 30 s par personne
+(`MEMBERSHIP_CACHE_TTL_MS`, `0` pour le désactiver ; toujours 0 sous Vitest). À ne pas défaire :
+
+- **Toute écriture sur un rôle, un supérieur ou un rattachement vide le cache** (`invalidateMembershipCache()`) : les fonctions
+  d'écriture du module le font, et une route qui écrit directement `profiles` ou `tenant_memberships` doit l'appeler APRÈS
+  son écriture (`team.ts`, `superAdmin.ts`). **Une nouvelle route de ce genre doit faire pareil.**
+- **Limite assumée** : un changement fait par une autre instance du serveur, ou à la main en base, s'applique au plus tard
+  au bout de 30 s (un membre révoqué peut encore passer ce temps-là sur les autres instances).
+- **Une liste vide n'est jamais mémorisée** (une personne qui vient de créer ou rejoindre un cabinet ne doit jamais rester
+  « sans agence »), le cache est propre à chaque client de base de données, et les appelants reçoivent des copies.
+- Même logique pour le cache de suspension de cabinet (`tenantSuspension.ts`, 60 s, vidé par la suspension et sa levée) et
+  pour le schéma des missions d'agents (`isAgentMissionSchemaReady`, mémorisé une fois complet). Les workers RAG et
+  missions passent au repos toutes les 5 minutes et toutes les 15 s tant qu'ils trouvent du travail ; une mission créée
+  réveille son worker (`wakeAgentMissions`). Un document à indexer, créé par un déclencheur de base, peut donc attendre
+  jusqu'à 5 minutes.
+
 Les appels internes des agents portent le même en-tête
 (`packages/archioffice-agents/src/server/internalApi.ts`) : les outils
 rappellent l'API en boucle locale avec le jeton de l'utilisateur, et sans lui

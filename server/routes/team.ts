@@ -20,6 +20,7 @@ import {
   findMembership,
   listMembershipsWithTenants,
   listTenantAdminIds,
+  invalidateMembershipCache,
   listTenantMemberIds,
   removeMembership,
   tenantMembershipsByUser,
@@ -339,6 +340,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
       // changer au rôle que la même personne tient dans l'autre.
       await updateMembership(supabaseAdmin, { userId: id, tenantId, systemRole: role });
       const { error } = await supabaseAdmin.from('profiles').update({ system_role: role }).eq('id', id).eq('tenant_id', tenantId);
+      invalidateMembershipCache();
       if (error) throw error;
       res.json({ success: true });
     } catch (e: any) {
@@ -359,6 +361,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
       // cabinet à l'autre.
       await updateMembership(supabaseAdmin, { userId: id, tenantId, managerId: manager_id || null });
       const { error } = await supabaseAdmin.from('profiles').update({ manager_id: manager_id || null }).eq('id', id).eq('tenant_id', tenantId);
+      invalidateMembershipCache();
       if (error) throw error;
       res.json({ success: true });
     } catch (e: any) {
@@ -397,6 +400,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
       // Les personnes dont la hiérarchie pointait sur lui n'ont plus de supérieur.
       await supabaseAdmin.from('tenant_memberships').update({ manager_id: null }).eq('tenant_id', tenantId).eq('manager_id', id);
       await supabaseAdmin.from('profiles').update({ manager_id: null }).eq('manager_id', id).eq('tenant_id', tenantId);
+      invalidateMembershipCache();
       let accountBlocked = false;
       if (exclusive) {
         const { error: banErr } = await supabaseAdmin.auth.admin.updateUserById(id, { ban_duration: '876000h' });
@@ -589,6 +593,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
         email: request.email, name: request.name,
         ...(isFirstTenant ? { tenant_id: tenantId, role: 'Member', system_role: 'user' } : {}),
       }).eq('id', request.user_id);
+      invalidateMembershipCache();
       if (profileErr) return res.status(500).json({ error: profileErr.message });
 
       await supabaseAdmin.from('join_requests').update({ status: 'approved', decided_at: new Date().toISOString(), decided_by: req.user.id }).eq('id', request.id);
