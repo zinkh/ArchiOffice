@@ -1,0 +1,257 @@
+{
+ "de_contest": {
+  "notice-identifier": "312b8efc-234e-4238-8a1f-73d28ad7f8fe",
+  "notice-type": "can-desg",
+  "publication-number": "6631-2025",
+  "winner-country": [
+   "DEU",
+   "DEU",
+   "DEU",
+   "DEU",
+   "DEU"
+  ],
+  "winner-city": [
+   "Fürth",
+   "Augsburg",
+   "Berlin",
+   "Stuttgart",
+   "München"
+  ],
+  "buyer-legal-type": [
+   "body-pl-la"
+  ],
+  "procedure-identifier": "60471e04-f46b-4cf2-ab97-a0adb3becd9c",
+  "buyer-country-sub": [
+   "DE27C"
+  ],
+  "winner-size": [
+   "small",
+   "small",
+   "small",
+   "small",
+   "small"
+  ],
+  "buyer-country": [
+   "DEU"
+  ],
+  "received-submissions-type-val": [
+   "21"
+  ],
+  "winner-email": [
+   "info@duerschinger-architekten.de",
+   "info@loehle-neubauer.de",
+   "post@studio-kubik.de",
+   "mail@dzpa.de",
+   "office@bhp-muenchen.com"
+  ],
+  "classification-cpv": [
+   "71221000",
+   "71222000",
+   "71221000",
+   "71222000"
+  ],
+  "publication-date": "2025-01-07+01:00",
+  "received-submissions-type-code": [
+   "tenders"
+  ],
+  "buyer-name": {
+   "deu": [
+    "Landkreis Unterallgäu"
+   ]
+  },
+  "winner-decision-date": [
+   "2024-12-12+01:00"
+  ],
+  "winner-name": {
+   "deu": [
+    "Dürschinger Architekten und Partner mbB",
+    "löhle neubauer architekten BDA pmbB",
+    "STUDIOKUBIK Architekten Fraunberg Güldenberg Part mbB",
+    "dasch zürn + partner Architekten partnerschaft mbB",
+    "Baumschlager Hutter München GmbH"
+   ]
+  },
+  "notice-title": {
+   "fra": "Allemagne – Services d'architecte pour les bâtiments – Nichtoffener Realisierungswettbewerb mit vorgeschaltetem Auswahl- / Losverfahren \"Erweiterung Landsratsamt Unterallgäu\"",
+   "eng": "Germany – Architectural services for buildings – Nichtoffener Realisierungswettbewerb mit vorgeschaltetem Auswahl- / Losverfahren \"Erweiterung Landsratsamt Unterallgäu\"",
+   "deu": "Deutschland – Dienstleistungen von Architekturbüros bei Gebäuden – Nichtoffener Realisierungswettbewerb mit vorgeschaltetem Auswahl- / Losverfahren \"Erweiterung Landsratsamt Unterallgäu\""
+  },
+  "buyer-city": {
+   "mul": [
+    "Mindelheim"
+   ]
+  }
+ },
+ "de_criteria": {
+  "notice-type": "can-desg",
+  "publication-number": "32955-2025",
+  "winner-country": [
+   "AUT",
+   "AUT"
+  ],
+  "procedure-identifier": "b6a9ffad-28d5-442e-af6f-81656d38e063",
+  "buyer-country-sub": [
+   "DE142"
+  ],
+  "winner-email": [
+   "office@hein-arch.at",
+   "office@xander.at"
+  ],
+  "award-criterion-number-lot": [
+   "50.0",
+   "20.0",
+   "15.0",
+   "15.0"
+  ],
+  "publication-date": "2025-01-17+01:00",
+  "received-submissions-type-code": [
+   "tenders"
+  ],
+  "winner-decision-date": [
+   "2024-12-02+01:00"
+  ],
+  "buyer-city": {
+   "mul": [
+    "Tübingen"
+   ]
+  },
+  "notice-identifier": "5e7d3b1a-b7f7-4317-a506-f9b3d6666118",
+  "winner-city": [
+   "Bregenz",
+   "Feldkirch"
+  ],
+  "award-criterion-type-lot": [
+   "quality",
+   "quality",
+   "quality",
+   "quality"
+  ],
+  "buyer-legal-type": [
+   "la"
+  ],
+  "award-criterion-name-lot": {
+   "deu": [
+    "Wettbewerbsergebnis",
+    "Wirtschaftliche Umsetzbarkeit",
+    "Weiterentwicklung Entwurf",
+    "Projektorganisation und Projektmanagement"
+   ]
+  },
+  "winner-size": [
+   "micro",
+   "micro"
+  ],
+  "buyer-country": [
+   "DEU"
+  ],
+  "received-submissions-type-val": [
+   "22"
+  ],
+  "award-criterion-number-weight-lot": [
+   "per-exa",
+   "per-exa",
+   "per-exa",
+   "per-exa"
+  ],
+  "classification-cpv": [
+   "71200000",
+   "71200000"
+  ],
+  "buyer-name": {
+   "deu": [
+    "Universitätsstadt Tübingen"
+   ]
+  },
+  "winner-name": {
+   "deu": [
+    "HEIN architekten",
+    "xander architektur"
+   ]
+  },
+  "notice-title": {
+   "fra": "Allemagne – Services d'architecture – Wettbewerb Carlo-Schmid-Gymnasium_Wettbewerbsphase",
+   "eng": "Germany – Architectural and related services – Wettbewerb Carlo-Schmid-Gymnasium_Wettbewerbsphase",
+   "deu": "Deutschland – Dienstleistungen von Architekturbüros – Wettbewerb Carlo-Schmid-Gymnasium_Wettbewerbsphase"
+  }
+ },
+ "fr": {
+  "notice-identifier": "e67d8ddf-d1b1-4465-9ce3-972b6cada85b",
+  "notice-type": "can-desg",
+  "publication-number": "10039-2026",
+  "winner-country": [
+   "FRA"
+  ],
+  "winner-city": [
+   "La Roche-Sur-Yon"
+  ],
+  "award-criterion-type-lot": [
+   "quality",
+   "quality",
+   "quality",
+   "price"
+  ],
+  "buyer-legal-type": [
+   "la"
+  ],
+  "procedure-identifier": "32f525f9-1893-4f26-850c-5afec0a70b46",
+  "buyer-country-sub": [
+   "FRG05"
+  ],
+  "winner-size": [
+   "sme"
+  ],
+  "buyer-country": [
+   "FRA"
+  ],
+  "received-submissions-type-val": [
+   "3",
+   "3"
+  ],
+  "award-criterion-number-weight-lot": [
+   "ord-imp",
+   "ord-imp",
+   "ord-imp",
+   "ord-imp"
+  ],
+  "award-criterion-number-lot": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "classification-cpv": [
+   "71221000",
+   "71221000",
+   "71221000",
+   "71221000"
+  ],
+  "publication-date": "2026-01-08+01:00",
+  "received-submissions-type-code": [
+   "tenders",
+   "t-sme"
+  ],
+  "buyer-name": {
+   "fra": [
+    "Département de la Vendée"
+   ]
+  },
+  "winner-decision-date": [
+   "2025-12-24+01:00"
+  ],
+  "winner-name": {
+   "fra": [
+    "PELLEAU ET ASSOCIES ARCHITECTES"
+   ]
+  },
+  "notice-title": {
+   "fra": "France – Services d'architecte pour les bâtiments – Maîtrise d'oeuvre pour la construction d'une Maison Départementale des sports à la Roche sur Yon",
+   "eng": "France – Architectural services for buildings – Maîtrise d'oeuvre pour la construction d'une Maison Départementale des sports à la Roche sur Yon",
+   "deu": "Frankreich – Dienstleistungen von Architekturbüros bei Gebäuden – Maîtrise d'oeuvre pour la construction d'une Maison Départementale des sports à la Roche sur Yon"
+  },
+  "buyer-city": {
+   "mul": [
+    "La Roche sur Yon"
+   ]
+  }
+ }
+}

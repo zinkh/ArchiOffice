@@ -113,6 +113,14 @@ Goal: starting a "Nouvelle discussion" with an agent should keep the previous on
 
 Évolution à réaliser : les outils MCP connectés permettent actuellement la création et l'enrichissement de brouillons, pas leur édition complète.
 
+### Veille concurrentielle : sélecteur d'appel d'offres dans l'écran Groupement — prévu
+
+⏳ Décidé le 10 décembre 2026, à faire seulement si le besoin se confirme. L'écran Groupement rédit l'argumentaire à partir de l'acheteur et du département saisis ; la route `POST /api/award-notices/group-proposal/argument` accepte déjà `tender_id` (outil `manage_award_notices` compris). Reste à ajouter dans l'écran un choix de l'appel d'offres, qui préremplit acheteur et département depuis la fiche et transmet `tender_id`.
+
+### Veille concurrentielle : DECP — prévu
+
+✅ Le BOAMP (lien et historique) et TED (avis étrangers, lien et historique par pays) sont lus par leurs API officielles. ⏳ Restent les DECP (données essentielles de la commande publique, data.gouv.fr) pour les montants, absents d'un avis de résultats : data.gouv.fr était inaccessible depuis l'environnement de développement, et une migration (colonnes de montants) sera nécessaire.
+
 ### Confrère invité : tous les ateliers du projet — prévu
 
 ⏳ Demandé le 10 novembre 2026. Permettre au confrère invité d'utiliser tous les ateliers de l'affaire partagée : **ESQ, APS, APD, PRO, ACT, chantier / DET, AOR et réception, GPA**.

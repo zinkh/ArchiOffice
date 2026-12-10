@@ -339,3 +339,77 @@ une adresse ou des coordonnées. Le texte « le site se situe dans l'isochrone d
 fois. Sur une fiche sans adresse mais avec un lieu exploitable, la carte PROPOSE de l'utiliser (rien n'est écrit sans clic). Sinon l'architecte saisit
 l'adresse à la main dans le même champ. BOAMP (`lieuExecutionOf`) donne « adresse, code postal ville » quand la rubrique le permet. `siteAddressOf` (adresse de la
 fiche, à défaut lieu exploitable) alimente le prompt de « Rédiger avec IA » de la note méthodologique ; toute nouvelle lecture de l'adresse du site passe par elle.
+
+### Veille concurrentielle : avis de résultats et d'attribution (plan Enterprise)
+
+Les avis de résultats du BOAMP (concours, attributions) alimentent l'analyse concurrentielle des appels d'offres et des
+statistiques sur plusieurs années. **Réservé au plan Enterprise, contrôlé côté serveur** : toutes les routes
+`/api/award-notices/*` passent par `requireEnterprise` (`server/requireEnterprise.ts`, 403 avec `code: 'ENTERPRISE_ONLY'`
+sinon). Migration `supabase/migrate_award_notices.sql`.
+
+- **Deux sortes d'avis** (`award_notices.tenant_id`) : **public** (nul, lu par le serveur depuis l'API officielle du BOAMP, source `boamp`) ou **privé** (déposé par un cabinet depuis un fichier, visible de lui seul). Un dépôt ne crée ni ne modifie jamais un
+  avis public : si le numéro existe déjà en public, le cabinet y est relié et le contenu déposé est ignoré. Sans cela, un
+  faux avis fausserait les statistiques des autres cabinets. `award_notices`, `award_winners` et `award_group_members` n'ont
+  **aucune politique de lecture** : seul le serveur (clé de service) les lit, après contrôle du plan. Ne pas en ajouter.
+- **Lecture** : `server/awardNoticeParser.ts` (pur, déterministe, testé sur `tests/fixtures/avis-26-116815.txt`) lit le texte de
+  l'extrait PDF par libellés fixes. Le groupement lauréat est un texte libre : on ne coupe que sur les virgules (« Egis Industrie
+  Et Process » contient un « Et »), le rôle de chaque membre est une **estimation d'après le nom** (`classifyGroupMember`), que la
+  personne corrige avant d'enregistrer (`group_members` du corps de `POST /api/award-notices/import`, `sanitizeGroupMembers`).
+- **Ce que l'avis ne contient pas** : ni montant, ni noms des candidats non retenus, ni notes. Seul le lauréat est nommé : les
+  statistiques sont des **marchés remportés**, jamais un taux de réussite. Les autres offres restent anonymes (« 3 autres
+  offres non nommées »), rien n'est inventé. `coverage` (statistiques) dit sur quelle part des avis le groupement est lisible.
+- **Routes** (`server/routes/awardNotices.ts`) : `POST .../preview` (lit sans enregistrer), `POST .../import` (JSON `{ text }`
+  ou fichier `file`, 5 Mo), `GET .../` (filtres `from`, `to`, `department`), `GET .../stats` (déclarée AVANT `/:id`),
+  `GET .../:id` (avis, lauréats, groupement, appels d'offres suggérés), `POST .../:id/competitors` (ajoute le lauréat à
+  `tender_competitors` : `outcome = 'laureat'`, `award_notice_id`, rejouable sans doublon), `PUT .../:id/status`.
+- **Rapprochement** (`scoreTenderMatch`) : acheteur identique (40) et mots communs de l'intitulé (jusqu'à 60), seuil 40, rien
+  n'est lié sans validation. Ne pas confondre avec `tender_groupement_membres` (groupement retenu d'un appel d'offres du cabinet).
+- **Statistiques** (`server/awardNoticeStats.ts`, calcul pur) : par année, acheteur, lauréat, département, ville, bureaux
+  d'études par rôle (une fois par avis), liens acheteur vers lauréat, pondération technique moyenne.
+- **Écrans** : onglet « Veille concurrentielle » de `/appels-offres` (`src/components/awardNotices/TenderCompetitiveWatch.tsx`,
+  verrou pour les autres plans) : statistiques et schéma acheteurs vers titulaires, liste et détail des avis, groupement,
+  import avec aperçu et rôles modifiables avant enregistrement.
+- **Composition de groupement** (`server/awardGroupProposal.ts`, calcul pur sans IA, `GET /api/award-notices/group-proposal`
+  avant `/:id`) : par spécialité, candidats classés par score = marchés remportés + 3 par marché chez le maître d'ouvrage visé
+  + 2 par marché dans le département + marchés des 24 derniers mois ; spécialité « à prévoir » si elle figure dans au moins
+  un quart des groupements lus ; binômes retenus ensemble au moins deux fois ; candidat rapproché des contacts du cabinet par
+  nom d'entreprise normalisé. Pas d'avis lu ni de groupement : aucune proposition, jamais de taux de réussite.
+- **Argumentaire IA du groupement** (`POST /api/award-notices/group-proposal/argument`, `server/routes/awardGroupArgument.ts`,
+  prompt et chargeur dans `server/awardGroupArgument.ts`) : plan Enterprise, bouton explicite de l'écran Groupement (il
+  consomme des crédits IA, rappelé à l'écran). Même patron réserve, exécute, règle que `tenderAi.ts` (`endpointType:
+  'tender_ai'`, 402 `NO_TOKENS`, remboursement si le modèle échoue). Le serveur RECALCULE la proposition : le navigateur n'envoie
+  que le maître d'ouvrage, le département et un `tender_id` facultatif (cabinet vérifié, son client sert de maître d'ouvrage par
+  défaut). Sans groupement lu : 400, aucun modèle, rien de facturé. Le modèle ne reçoit que le classement (jamais de
+  coordonnées de contact), traité comme données ; le prompt interdit « meilleur », « taux de réussite » et toute invention, et
+  impose de dire sur combien de groupements repose chaque constat. Texte à relire, jamais enregistré ni envoyé seul.
+  Aussi exposé aux agents et au MCP par `manage_award_notices` (`group_argument`, confirmation en deux temps).
+  Test : `tests/awardGroupArgument.test.ts`.
+- **Lecture à l'API officielle du BOAMP** (`server/awardNoticeBoamp.ts`, jeu de données OpenDataSoft « boamp », sans clé, hôte
+  `boamp-datadila.opendatasoft.com`) : `POST /api/award-notices/preview` et `.../import` acceptent `url` (lien BOAMP) ou `idweb`
+  (« 26-116815 ») à la place du texte. Seul le NUMÉRO part vers l'API (`parseBoampReference`, domaine `boamp.fr` exigé, requête
+  `idweb="..."` construite par le serveur). Le contenu vient donc du serveur, jamais d'un cabinet : l'avis est enregistré en
+  **public** (`savePublicAwardNotice`, `source = 'boamp'`), partagé, jamais modifié par un cabinet (`group_members` ignoré) ; le
+  cabinet y est relié. Trois formats lus : eForms (racine `EFORMS` : acheteur, lauréat, offres, critères, groupement tiré de la
+  note « Le groupement lauréat est composé… » par `parseGroupMembers`, comme pour le PDF), ancien format (`IDENTITE`,
+  `ATTRIBUTION.DECISION[]`, groupement non détaillé, avertissement) et, à défaut, les champs à plat (`titulaire`).
+  Une version privée déposée avant la version publique ne compte plus deux fois (`listVisibleNotices` garde la publique).
+- **Reprise de l'historique** (`POST /api/award-notices/history`, `server/routes/awardNoticesBoamp.ts`) : avis de résultats de
+  maîtrise d'œuvre (`nature = ATTRIBUTION`, descripteur 197), UNE ANNÉE au plus par appel (366 jours, depuis 2015), 100 avis par
+  appel, `department` facultatif, `dry_run` pour compter sans écrire ; la réponse porte `next_offset` et `done`, le client
+  reprend jusqu'à la fin. Un seul import à la fois par cabinet (409), rejouable sans doublon (un numéro déjà public est ignoré,
+  un avis sans lauréat est listé dans `skipped`). Écran : « Reprendre l'historique du BOAMP » dans l'onglet d'import.
+  Tests : `tests/awardNoticeBoamp.test.ts` (formats, sur deux enregistrements réels : `tests/fixtures/boamp-26-116815.json`,
+  `boamp-21-55287.json`) et `tests/awardNoticesBoamp.test.ts` (routes, réseau simulé par `axios.get`).
+- **TED (avis étrangers)** : `server/awardNoticeTed.ts` lit l'API de recherche `POST https://api.ted.europa.eu/v3/notices/search`
+  (avis `can-standard` et `can-desg`, CPV 712*). Lien `ted.europa.eu/…/6631-2025` ou numéro `6631-2025` acceptés par
+  preview/import (BOAMP d'abord, puis TED) ; historique : `POST /api/award-notices/history` avec `source: 'ted'` et
+  `country` (ISO3 obligatoire). **La France est refusée** (ses avis sont déjà au BOAMP). Aucun code postal conservé (un
+  code allemand 87719 donnerait un faux département 87). Plusieurs lauréats : tous enregistrés avec un avertissement,
+  TED ne distingue pas groupement, accord-cadre et lauréats d'un concours, donc aucun groupement n'est inventé.
+  Source `ted`. Tests : `tests/awardNoticeTed.test.ts`, fixtures `tests/fixtures/ted-notices.json`.
+- **Pas encore fait** : DECP (montants, données consolidées de data.gouv.fr). Non lisible depuis l'environnement de
+  développement (tunnel data.gouv.fr fermé) ; il faudra aussi une migration pour les colonnes de montants. Les montants n'existent pas dans un avis de résultats. Pas d'export PDF ni Excel :
+  écarté par l'architecte.
+- **Agents et MCP** : `manage_award_notices` (`packages/archioffice-agents/src/server/awardNoticeTool.ts`, scope `tenders`),
+  voir `.claude/rules/agents-mcp.md`. Test : `tests/agentAwardNoticeTool.test.ts`.
+- Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`, `tests/awardGroupArgument.test.ts`.

@@ -5,6 +5,7 @@
 //   manage_project_notices    notices d'études et réglementaires (scope projects)
 //   manage_consultation       entreprises consultées du module ACT (scope projects)
 //   manage_visas              suivi VISA : fiches par lot et entreprise, documents, indices, récapitulatif (scope projects)
+//   manage_award_notices      veille concurrentielle : avis de résultats, statistiques, groupement proposé (scope tenders, plan Enterprise)
 //   create_invoice_from_note  facture brouillon d'une note d'honoraires (scope invoices)
 //   manage_accord_cadre       accords-cadres, marchés subséquents et remises en concurrence (scope marches_entreprises)
 //   manage_calendar           agenda : réunions, jalons, tâches et événements Google (scope meetings)
@@ -22,6 +23,7 @@ import { buildRecordUrl } from './recordLinks.js';
 import { createContactResolver, failure, makeRequest, norm, plural, text, type Json, type ToolRequest } from './toolRequest.js';
 import { manageOffresPostes } from './consultationPostes.js';
 import { VISA_SUIVI_TOOL, manageVisas } from './visaSuiviTool.js';
+import { AWARD_NOTICE_TOOL, manageAwardNotices } from './awardNoticeTool.js';
 
 type Result = { response: Json; summary?: string };
 
@@ -45,6 +47,7 @@ export const BUSINESS_TOOL_SCOPES: Record<string, string> = {
   manage_project_notices: 'projects',
   manage_consultation: 'projects',
   manage_visas: 'projects',
+  manage_award_notices: 'tenders',
   create_invoice_from_note: 'invoices',
   manage_calendar: 'meetings',
 };
@@ -58,6 +61,7 @@ const projectId = { type: 'string', description: "Identifiant de l'opération (s
 
 const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
   VISA_SUIVI_TOOL as FunctionDeclarationLike,
+  AWARD_NOTICE_TOOL as FunctionDeclarationLike,
   {
     name: 'manage_situations',
     description:
@@ -928,6 +932,7 @@ export async function executeBusinessTool(baseUrl: string, auth: InternalAuth, n
   try {
     if (name === 'create_invoice_from_note') return await invoiceFromNote(request, args);
     if (name === 'manage_calendar') return await manageCalendar(request, args);
+    if (name === 'manage_award_notices') return await manageAwardNotices(request, args);
     const pid = text(args.project_id);
     if (!pid) return failure('project_id est requis.');
     switch (name) {
