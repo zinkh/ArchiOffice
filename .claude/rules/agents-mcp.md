@@ -171,7 +171,7 @@ clé = identifiant ou nom ; le prix est calculé, la valeur technique reste `not
 (prix, critères, total, rang) par `consultationNotation.ts`, copie de `src/lib/actNotation.ts` (le paquet n'importe rien
 de `src/`, parité vérifiée par `tests/agentConsultationNotation.test.ts`). `set_analyse_lot` écrit
 `consultation.analyses_lots` (négociations, proposition de la maîtrise d'œuvre, décision de la commission) et `set_objet`
-écrit `consultation.marche.objet` ; `list` rend l'objet et la grille de critères.
+écrit `consultation.marche.objet` ; `list` rend l'objet et la grille de critères. `list` accepte `include_contact_details` (fiche contact : raison sociale, SIRET, adresse, département et région déduits du code postal, e-mail, téléphone), `include_geographic_analysis` et `local_radius_km` (défaut 50) : entreprises locales, extérieures et non géolocalisées, distance à vol d'oiseau entre le chantier et la fiche contact (géocodage BAN par `/api/address-search`, aucune coordonnée enregistrée en base, `consultationGeo.ts`), chaque entreprise comptée une fois (SIRET, puis contact, puis nom), ventilation par lot ; une adresse absente ou non géocodable n'est JAMAIS classée (`non_geolocalisee` avec sa raison). Une erreur de lecture rend un code (`ACCESS_DENIED`, `PROJECT_NOT_FOUND`, `CONSULTATION_READ_FAILED`), jamais une liste vide.
 `set_postes` (`consultationPostes.ts`, testé dans `tests/agentConsultationPostes.test.ts`) saisit le DÉTAIL d'un devis dans
 le DPGF de référence : `offres: [{lot, entreprise, postes: [{numero | id, prix_unitaire | pour_memoire: true}],
 postes_ajoutes?: [{numero?, designation, unite?, quantite?, prix_unitaire | pour_memoire}]}]`. Il écrit ce que l'écran écrit

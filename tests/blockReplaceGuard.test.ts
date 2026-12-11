@@ -88,7 +88,9 @@ describe('PUT /api/projects/:id/act', () => {
   });
 
   it('un projet sans ligne : lecture null puis première écriture (même vide) légitime', async () => {
-    const { token } = makeUser(makeTenant());
+    const tenantNeuf = makeTenant();
+    const { token } = makeUser(tenantNeuf);
+    fakeSupabaseAdmin.seed('projects', [{ id: 'p-act-neuf', tenant_id: tenantNeuf, name: 'Neuf', client: 'x', status: 'Planning' }]);
     const lu = await request(app).get('/api/projects/p-act-neuf/act').set(authHeader(token));
     expect(lu.status).toBe(200);
     expect(lu.body).toBeNull();

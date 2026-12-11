@@ -5,6 +5,7 @@ import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { refuseEmptyReplace, wouldEmptyBlock } from '../blockReplaceGuard';
 import { copieAvantRemplacement } from '../blockSnapshots';
+import { assertTenantEntity } from '../assertTenantEntity';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -66,6 +67,8 @@ export function registerActDataRoutes(app: Express, { supabaseAdmin, getTenantId
         }
         res.json(written[0]);
       } else {
+        // Création : l'affaire de l'URL doit être de ce cabinet (même réponse qu'elle soit étrangère ou inexistante).
+        if (!(await assertTenantEntity(supabaseAdmin, 'projects', req.params.projectId, tenantId))) return res.status(404).json({ error: 'Affaire introuvable pour ce cabinet.' });
         const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'act_data')
           .insert({ id: crypto.randomUUID(), project_id: req.params.projectId, ...payload })
           .select().single();

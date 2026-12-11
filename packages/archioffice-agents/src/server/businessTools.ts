@@ -22,6 +22,7 @@ import type { InternalAuth } from './internalApi.js';
 import { buildRecordUrl } from './recordLinks.js';
 import { createContactResolver, failure, makeRequest, norm, plural, text, type Json, type ToolRequest } from './toolRequest.js';
 import { manageOffresPostes } from './consultationPostes.js';
+import { DEFAULT_LOCAL_RADIUS_KM, adresseDuProjet, analyseGeographique, cleEntreprise, detailContact, type Geocoder } from './consultationGeo.js';
 import { VISA_SUIVI_TOOL, manageVisas } from './visaSuiviTool.js';
 import { AWARD_NOTICE_TOOL, manageAwardNotices } from './awardNoticeTool.js';
 
@@ -146,7 +147,8 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
     name: 'manage_consultation',
     description:
       "Suit les ENTREPRISES CONSULTÉES du module ACT d'une opération (tableau « Entreprises consultées ») : qui a reçu le DCE, qui est à relancer, qui a remis une offre. " +
-      "list : entreprises, statut déduit et couverture par lot (moins de 3 entreprises par lot = consultation à étoffer). " +
+      "list : entreprises, statut déduit et couverture par lot (moins de 3 entreprises par lot = consultation à étoffer) ; rend etat_lecture (ok, consultation_vide, consultation_absente) et nombre_entreprises, une erreur de lecture porte un code (ACCESS_DENIED, PROJECT_NOT_FOUND, CONSULTATION_READ_FAILED) et n'est jamais une liste vide. " +
+      "Pour les COORDONNÉES et la LOCALISATION des entreprises (« combien sont de la région de… », « entreprises locales »), appelle list avec include_contact_details et include_geographic_analysis : les adresses viennent des fiches contacts et le calcul est fait par l'outil (distance à vol d'oiseau, rayon local_radius_km). Ne cherche JAMAIS ces coordonnées sur Internet et ne classe pas une entreprise sans adresse : elle est « non géolocalisée ». " +
       "add : entreprises = [{contact_id|nom, lots?: [numéros de lot], email?, envoyer_dce?}] ; une entreprise déjà consultée reçoit seulement les lots en plus. " +
       "update : [{entreprise (nom, contact_id ou id), lots?, dce_transmis_le?, relance_le?, offre_recue_le?, ne_repond_pas?, envoyer_dce?}] ; dates en YYYY-MM-DD. " +
       "remove : [{entreprise}] avec confirmation en deux temps. Ne prétends jamais avoir ENVOYÉ le DCE : poser dce_transmis_le enregistre une date, l'envoi se fait depuis l'écran. " +
@@ -168,6 +170,9 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
         project_id: projectId,
         action: { type: 'string', enum: ['list', 'add', 'update', 'remove', 'list_offres', 'set_offre', 'set_postes', 'remove_offre', 'set_analyse_lot', 'set_objet'] },
         objet: { type: 'string', description: 'set_objet : objet du marché (vide pour effacer)' },
+        include_contact_details: { type: 'boolean', description: "list : ajoute par entreprise la fiche contact (raison sociale, SIRET, adresse, code postal, commune, département, région, e-mail, téléphone)" },
+        include_geographic_analysis: { type: 'boolean', description: "list : analyse géographique (entreprises locales, extérieures, non géolocalisées, distance à vol d'oiseau du chantier, ventilation par lot)" },
+        local_radius_km: { type: 'number', description: `list : rayon « local » en km autour du chantier (défaut ${DEFAULT_LOCAL_RADIUS_KM})` },
         analyses: {
           type: 'array', description: 'set_analyse_lot : analyse par lot pour le rapport détaillé',
           items: { type: 'object', properties: { lot: { type: 'string' }, negociations: { type: 'string' }, proposition_moe: { type: 'string', enum: ['attribution', 'negociation', 'relance', 'infructueux', 'autre'] }, proposition_moe_texte: { type: 'string' }, proposition_commission: { type: 'string' } } },
@@ -451,11 +456,15 @@ const EMPTY_CONSULTATION = { dce_documents: [], entreprises: [], criteres: [], p
 const ecrireConsultation = (request: ToolRequest, pid: string, consultation: Json, baseUpdatedAt?: string) =>
   request(`/api/projects/${encodeURIComponent(pid)}/act`, 'PUT', { consultation, ...(baseUpdatedAt ? { base_updated_at: baseUpdatedAt } : {}) });
 
-/** Dit POURQUOI une lecture a échoué : accès refusé, introuvable ou erreur, jamais confondu avec « vide ». */
-const motifLecture = (statut: number, objet: string): string =>
-  statut === 401 || statut === 403 ? `Accès refusé à ${objet} (HTTP ${statut}) : je ne modifie rien.`
-  : statut === 404 ? `${objet} introuvable (opération inconnue de cette agence ?) : je ne modifie rien.`
-  : `Lecture de ${objet} impossible (erreur HTTP ${statut}) : je ne modifie rien. Réessaie plus tard.`;
+/** Distingue accès refusé, introuvable et panne : une erreur de lecture n'est JAMAIS rendue comme une liste vide. */
+function erreurLecture(ar: Response, lr: Response, lots: unknown): { response: Json } | null {
+  const bad = !ar.ok ? ar : !lr.ok ? lr : null;
+  if (!bad && Array.isArray(lots)) return null;
+  const status = bad?.status ?? 502;
+  if (status === 401 || status === 403) return failure("Accès refusé à la consultation de cette opération (droits ou agence).", { code: 'ACCESS_DENIED', http_status: status });
+  if (status === 404) return failure('Opération introuvable dans cette agence : vérifie project_id et agence active.', { code: 'PROJECT_NOT_FOUND', http_status: status });
+  return failure('Lecture de la consultation impossible (erreur serveur). Ce n\'est PAS une consultation vide : réessaie, ne conclus rien.', { code: 'CONSULTATION_READ_FAILED', http_status: status });
+}
 
 async function manageConsultation(request: ToolRequest, pid: string, args: Json): Promise<Result> {
   const action = text(args.action);
@@ -464,9 +473,8 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
     request(`/api/projects/${encodeURIComponent(pid)}/lots`),
   ]);
   // Toute écriture de cet outil réécrit la consultation entière : si la lecture échoue, on ne continue JAMAIS.
-  if (!ar.ok) return failure(motifLecture(ar.status, 'la consultation'));
-  if (!lr.ok) return failure(motifLecture(lr.status, 'la liste des lots'));
-  if (!Array.isArray(lots)) return failure('La liste des lots est illisible : je ne modifie rien.');
+  const echec = erreurLecture(ar, lr, lots);
+  if (echec) return echec;
   // Pas de ligne (`null`) = première ouverture, consultation vide légitime. Une consultation PRÉSENTE mais illisible
   // (chaîne JSON invalide, tableau...) n'est jamais traitée comme vide : on la réécrirait par-dessus.
   let consultation: Json = {};
@@ -489,7 +497,7 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
     const objet = text(args.objet);
     const marche = { ...(consultation.marche && typeof consultation.marche === 'object' ? consultation.marche : {}), objet: objet || undefined };
     const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, marche }, baseUpdatedAt);
-    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`);
+    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
     return { response: { success: true, project_id: pid, objet: objet || null, record_url: recordUrl }, summary: objet ? "objet du marché enregistré" : 'objet du marché effacé' };
   }
   if (action === 'set_analyse_lot') {
@@ -510,10 +518,51 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
     }
     if (!changes.length) return failure("Aucune modification n'a pu être faite.", { non_traites });
     const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, analyses_lots: next }, baseUpdatedAt);
-    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`);
+    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
     return { response: { success: true, project_id: pid, enregistrees: changes, ...(non_traites.length ? { non_traites } : {}), record_url: recordUrl }, summary: plural(changes.length, 'analyse de lot enregistrée', 'analyses de lot enregistrées') };
   }
-  if (action === 'list') return { response: { project_id: pid, objet: consultation.marche?.objet || null, criteres: grille.map(c => ({ id: c.id, nom: c.nom, poids: c.poids, bareme: c.id === 'prix' ? null : baremeCritere(c) })), entreprises: current.map(view), couverture_par_lot: couverture(), minimum_par_lot: MIN_PER_LOT, record_url: recordUrl } };
+  if (action === 'list') {
+    const base: Json = { project_id: pid, objet: consultation.marche?.objet || null, criteres: grille.map(c => ({ id: c.id, nom: c.nom, poids: c.poids, bareme: c.id === 'prix' ? null : baremeCritere(c) })) };
+    const wantDetails = args.include_contact_details === true;
+    const wantGeo = args.include_geographic_analysis === true;
+    let contacts = new Map<string, Json>();
+    if (wantDetails || wantGeo) {
+      const { res: cr, json: cl } = await request('/api/contacts');
+      if (!cr.ok || !Array.isArray(cl)) return failure('Lecture des fiches contacts impossible : la liste des entreprises consultées est inchangée, réessaie.', { code: 'CONTACTS_READ_FAILED', http_status: cr.status });
+      contacts = new Map(cl.map((c: Json) => [String(c.id), c]));
+    }
+    const rayon = Number.isFinite(Number(args.local_radius_km)) && Number(args.local_radius_km) > 0 ? Number(args.local_radius_km) : DEFAULT_LOCAL_RADIUS_KM;
+    let geo: Awaited<ReturnType<typeof analyseGeographique>> | null = null;
+    if (wantGeo) {
+      const { res: pr, json: proj } = await request(`/api/projects/${encodeURIComponent(pid)}/full`);
+      if (!pr.ok) return failure("Lecture de l'affaire impossible : analyse géographique non calculée.", { code: 'PROJECT_READ_FAILED', http_status: pr.status });
+      const geocoder: Geocoder = async q => {
+        const { res, json } = await request(`/api/address-search?q=${encodeURIComponent(q)}`);
+        const f = res.ok ? json?.features?.[0] : null;
+        const c = f?.geometry?.coordinates;
+        if (!f || !Array.isArray(c) || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
+        const type = String(f.properties?.type || '');
+        return { lon: Number(c[0]), lat: Number(c[1]), score: Number(f.properties?.score ?? 0), label: f.properties?.label, precision: type === 'housenumber' || type === 'street' ? 'adresse' : 'commune' };
+      };
+      geo = await analyseGeographique({ entreprises: current, contacts, lotLabel: id => String(lotNum(id)), chantier: adresseDuProjet(proj), rayonKm: rayon, geocoder });
+    }
+    const viewList = current.map(e => {
+      const contact = text(e.contact_id) ? contacts.get(text(e.contact_id)) : undefined;
+      const offres = (Array.isArray(consultation.offres) ? consultation.offres : []).filter((o: Json) => String(o.entreprise_id) === String(e.id)).map((o: Json) => ({ lot: lotNum(String(o.lot_id)), montant_base_ht: o.montant_base ?? null }));
+      const g = geo?.parEntreprise.get(cleEntreprise(e, contact));
+      return {
+        ...view(e),
+        consultation_id: e.id,
+        observation: e.observation || null,
+        offres,
+        montant_offre_ht: offres.reduce((s: number, o: Json) => s + (Number(o.montant_base_ht) || 0), 0) || null,
+        ...(g ? { localisation: g.localisation, distance_km: g.distance_km, precision_geocodage: g.precision, ...(g.raison ? { raison_non_geolocalisee: g.raison } : {}) } : {}),
+        ...(wantDetails ? { contact: detailContact(contact), fiche_contact: contact ? 'liee' : (text(e.contact_id) ? 'introuvable' : 'absente') } : {}),
+      };
+    });
+    const etat = !act ? 'consultation_absente' : current.length ? 'ok' : 'consultation_vide';
+    return { response: { ...base, etat_lecture: etat, nombre_entreprises: current.length, entreprises: viewList, ...(geo ? { geographic_analysis: geo.analyse } : {}), couverture_par_lot: couverture(), minimum_par_lot: MIN_PER_LOT, record_url: recordUrl } };
+  }
   if (['list_offres', 'set_offre', 'remove_offre'].includes(action)) {
     return await manageOffres({ request, pid, action, args, consultation, current, lots, lotNum, recordUrl, baseUpdatedAt });
   }
@@ -587,7 +636,7 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
   if (!changes.length) return failure("Aucune modification n'a pu être faite.", { non_traites, entreprises: current.map(view) });
 
   const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, entreprises: next }, baseUpdatedAt);
-  if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`);
+  if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
   const verb = action === 'add' ? 'ajoutees' : action === 'update' ? 'modifiees' : 'retirees';
   const done = action === 'add' ? 'ajoutée' : action === 'update' ? 'modifiée' : 'retirée';
   return {
@@ -755,7 +804,7 @@ async function manageOffres(c: OffresCtx): Promise<Result> {
   if (!changes.length) return failure("Aucune modification n'a pu être faite.", { non_traites, aucune_modification: true });
 
   const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, entreprises: nextEnt, offres: next }, c.baseUpdatedAt);
-  if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`);
+  if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
   const done = action === 'set_offre' ? 'enregistrée' : 'retirée';
   return {
     response: {
@@ -933,7 +982,7 @@ async function manageAccordCadre(request: ToolRequest, pid: string, args: Json):
       if (i >= 0) offres[i] = { ...offres[i], ...nouvelle }; else offres.push(nouvelle);
     }
     const { res, json } = await request(`/api/accord-cadre-consultations/${encodeURIComponent(cid)}`, 'PUT', { offres });
-    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`);
+    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
     return { response: { success: true, consultation: resume(json) }, summary: 'Offres enregistrées' };
   }
   if (action === 'consult_award') {

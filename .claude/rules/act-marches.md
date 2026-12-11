@@ -154,6 +154,10 @@ migration).
      `?baseRev=` (409 `DOC_STALE`, sans migration, mise à jour conditionnelle sur `updated_at` en plus) ; planning,
      `updated_at` rendu avec la lecture et renvoyé en `?baseUpdatedAt=`. Écrans : `ProTab`, `PlanningChantierTab`.
   6. Tests : `tests/blockReplaceGuard.test.ts`, `tests/lectureGarantie.test.ts`, `tests/blockSnapshots.test.ts`.
+  7. **Apports de #816 conservés** : la création d'une ligne ACT vérifie que l'affaire est du cabinet (404) ; `manage_consultation list` rend
+     `include_contact_details`, `include_geographic_analysis` et des codes d'erreur de lecture distincts (`ACCESS_DENIED`,
+     `PROJECT_NOT_FOUND`, `CONSULTATION_READ_FAILED`) ; une question d'entreprise prévient aussi par e-mail. Le garde de vidage
+     est `server/blockReplaceGuard.ts` (409 `EMPTY_REPLACE_REFUSED`, `?confirmEmpty=1`), pas `actConsultationGuard.ts`, retiré.
 - `MultiSelectDropdown` (cases à cocher dans un popover) sert aux corps d'état
   et aux lots ; son `triggerContent` en fait aussi le menu de la pastille.
 
@@ -532,7 +536,7 @@ restent lisibles par le cabinet.
   migration `supabase/migrate_consultation_depot_questions.sql`) : la question arrive dans la boîte de réception
   `consultation_depot_questions` (jamais publiée d'office, jamais dans la consultation par la route), 2000 caractères
   au plus, 20 par entreprise, lot contrôlé, refusée après `consultation.date_limite_questions` (jsonb, réglée sous
-  « Questions / Réponses »). `ACTModule` reprend chaque question dans `consultation.questions` à l'ouverture et au
+  « Questions / Réponses »). **Chaque question prévient aussi PAR E-MAIL** les personnes de l'affaire (membres et administrateurs ; SMTP du cabinet, repli plateforme ; `envoyerMailQuestion`, `server/consultationDepot/notifications.ts`, texte de l'entreprise échappé, meilleur effort : une panne SMTP ne fait jamais perdre la question), en plus de la notification dans l'application. `ACTModule` reprend chaque question dans `consultation.questions` à l'ouverture et au
   retour sur l'onglet, par IDENTIFIANT (rejouable, `questionsAReprendre`) ; supprimer une question reprise la retire
   aussi de la boîte (`DELETE /api/projects/:id/depot/questions/:id`), sinon elle serait reprise. La réponse, saisie
   dans l'ACT, FAIT FOI et s'affiche sur la page de l'entreprise ; la case « Réponse communiquée à toutes les

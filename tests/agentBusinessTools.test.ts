@@ -180,7 +180,7 @@ describe('outils métier : situations, notices, consultation, facture, agenda', 
       const ajout = { project_id: 'p1', action: 'add', entreprises: [{ nom: 'Martin Charpente', lots: ['02'] }] };
       const aucunPut = (m: ReturnType<typeof stubStatut>) => expect(m.mock.calls.some(c => c[1]?.method === 'PUT')).toBe(false);
 
-      it.each([[500, /erreur HTTP 500/], [403, /Accès refusé/], [404, /introuvable/]])('lecture en %i : aucune écriture, motif distinct', async (statut, motif) => {
+      it.each([[500, /CONSULTATION_READ_FAILED/], [403, /Accès refusé/], [404, /introuvable/]])('lecture en %i : aucune écriture, motif distinct', async (statut, motif) => {
         const m = stubStatut(statut);
         const r = await run(['projects'], 'manage_consultation', ajout);
         expect(JSON.stringify(r.response)).toMatch(motif);

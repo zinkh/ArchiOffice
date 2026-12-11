@@ -566,7 +566,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
         setBlocage(null);
         // Une modification faite pendant l'écriture reste à enregistrer.
         if (editVersion.current === version) setDirty(false);
-      } catch (e) {
+      } catch (e: any) {
         console.error(e);
         const code = (e as { code?: string } | null)?.code;
         if (code === 'DOC_STALE') { setBlocage('stale'); setSaveError(true); }
@@ -1172,7 +1172,6 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   return (
     <div className="space-y-6">
       {dialogueMiseEnPage}
-
       {blocage && (
         <div role="alert" className="rounded-lg p-4 space-y-2 text-sm" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
           {blocage === 'stale' ? (
