@@ -134,6 +134,18 @@ migration).
   `editVersion` empêche une écriture en vol d'effacer l'état « à enregistrer »
   d'une modification arrivée entre-temps ; un échec relance une tentative
   après 5 s et le dernier état est écrit au démontage.
+  **Incident SELIA (11/12/2026)** : la consultation (80 entreprises, 10 offres, 23 documents DCE) avait été écrasée à vide
+  parce que l'écran se déclarait « chargé » même quand la lecture échouait. Règles qui en découlent, à ne pas défaire :
+  1. **Lecture garantie** : `useLectureGarantie` (`src/hooks/useLectureGarantie.ts`) ne passe à `pret` que sur une lecture
+     réussie, ou sur une 404 / un `null` (première ouverture légitime). Toute autre issue (réseau, 401, 403, 5xx, données
+     illisibles) affiche un écran d'erreur avec « Réessayer », sans autosave ni bouton « Sauvegarder » actifs. Jamais de
+     `catch` vide ni de `finally { setLoaded(true) }`.
+  2. **Serveur** : `PUT /api/projects/:id/act` lit l'existant (une lecture en erreur LÈVE) et refuse en 409
+     `EMPTY_REPLACE_REFUSED` de remplacer `consultation`, `companies` ou `lots` non vides par du vide, sauf
+     `?confirmEmpty=1` (`server/blockReplaceGuard.ts`, partagé avec DPGF, BPU et planning de chantier).
+  3. **Concurrence optimiste** : l'écran envoie `base_updated_at` ; si la ligne a changé, 409 `DOC_STALE`, rien n'est écrit,
+     l'écran propose de mettre sa version de côté (copie locale + téléchargement JSON) puis de recharger.
+  4. Tests : `tests/blockReplaceGuard.test.ts`, `tests/lectureGarantie.test.ts`.
 - `MultiSelectDropdown` (cases à cocher dans un popover) sert aux corps d'état
   et aux lots ; son `triggerContent` en fait aussi le menu de la pastille.
 

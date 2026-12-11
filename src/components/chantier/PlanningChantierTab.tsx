@@ -176,7 +176,10 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
       setEtat('envoi');
       try {
         // Le délai coupe une requête qui ne répond jamais : sans lui la chaîne d'écritures reste bloquée.
-        await apiFetch(base, { method: 'PUT', body: JSON.stringify(dernier.current), keepalive: true, signal: AbortSignal.timeout(30_000) });
+        // Le serveur refuse de vider un planning qui porte des tâches sans confirmation. Ici l'écran n'écrit qu'après une
+        // lecture réussie (`lu`) : un planning sans tâche est donc un vidage voulu par la personne, qu'on confirme.
+        const confirmer = dernier.current.taches.length === 0 ? '?confirmEmpty=1' : '';
+        await apiFetch(`${base}${confirmer}`, { method: 'PUT', body: JSON.stringify(dernier.current), keepalive: true, signal: AbortSignal.timeout(30_000) });
         enregistree.current = v;
         setEtat(version.current === v ? 'ok' : 'envoi');
       } catch {

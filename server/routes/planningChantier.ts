@@ -16,6 +16,7 @@ import multer from 'multer';
 import { randomUUID } from 'crypto';
 import { aiGenerationLimiter } from '../rateLimit';
 import { tenantScopedFrom } from '../tenantScopedFrom';
+import { refuseEmptyReplace } from '../blockReplaceGuard';
 import { lireTexteDepot } from '../consultationDepot/analyse';
 import {
   PLANNING_VIDE, cycleDependances, estDateIso, planningDepuisReponse, sanitizePlanning, type LotPlanifiable,
@@ -147,6 +148,12 @@ export function registerPlanningChantierRoutes(app: Express, deps: RouteDeps) {
       })) : [];
       if (cycleDependances(taches)) return res.status(400).json({ error: 'Une tâche ne peut pas dépendre d’elle-même ni former une dépendance circulaire.' });
       const planning = sanitizePlanning(req.body);
+      // Garde-fou « jamais écraser à vide » (incident SELIA) : un planning qui porte des tâches n'est remplacé par un
+      // planning sans tâche que sur confirmation explicite (`?confirmEmpty=1`). Une lecture en échec est une erreur.
+      const { data: existant, error: erreurLecture } = await tenantScopedFrom(supabaseAdmin, tenantId, 'project_chantier_planning')
+        .select('data').eq('project_id', req.params.projectId).maybeSingle();
+      if (erreurLecture && !isMissingTable(erreurLecture)) return res.status(500).json({ error: 'Lecture impossible : rien n’a été enregistré.' });
+      if (existant && refuseEmptyReplace(req, res, (existant as any).data?.taches, (planning as any).taches, 'le planning de chantier')) return;
       const updatedAt = new Date().toISOString();
       // project_id est la clé primaire et vient d'être vérifié dans le cabinet : le conflit ne peut viser qu'une ligne du cabinet.
       const { error } = await supabaseAdmin.from('project_chantier_planning').upsert(

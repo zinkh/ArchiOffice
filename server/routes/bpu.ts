@@ -11,6 +11,7 @@ import { withProjectLotTitles } from '../proLotTitles';
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { remonterPrixOffre } from '../articlePrices';
+import { refuseEmptyReplace } from '../blockReplaceGuard';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -55,6 +56,8 @@ export function registerBpuRoutes(app: Express, { supabaseAdmin, getTenantId, ge
       const payload = { document, updated_at: new Date().toISOString() };
 
       if (existing) {
+        // Un bordereau qui porte des lots n'est jamais remplacé par un bordereau vide sans confirmation explicite.
+        if (refuseEmptyReplace(req, res, (existing as any).document?.lots, (document as any).lots, 'le bordereau')) return;
         const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'bpu_data')
           .update(payload).eq('id', existing.id).select().single();
         if (error) throw error;

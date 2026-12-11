@@ -28,7 +28,7 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { AutosaveIndicator } from '../projectDetail/AutosaveIndicator';
 import { ProConflictBanner } from './ProConflictBanner';
 import { loadDPGF, saveDPGF, figerVersion, instantaneAutomatique, signalEnregistrement } from '../../lib/dpgfDocument';
-import { ProDraftBanner, ProSaveFailingBanner } from './ProSaveBanners';
+import { ProDraftBanner, ProSaveFailingBanner, ProLoadErrorPanel, ProEmptyRefusedBanner } from './ProSaveBanners';
 import { estamperModifications } from '../../lib/modifications';
 import type { AutosaveStatus } from '../../hooks/useProjectAutosave';
 import { ProToolbar } from './toolbar/ProToolbar';
@@ -95,8 +95,8 @@ const bpuLsKey = (projectId: string) => `archioffice_bpu_${projectId}`;
 
 const loadBpuRow = (projectId: string) => loadProDoc<BPURow>(`/api/projects/${projectId}/bpu`);
 
-const saveBpu = async (projectId: string, document: BPU): Promise<void> => {
-  await apiFetch(`/api/projects/${projectId}/bpu`, { method: 'PUT', body: JSON.stringify({ document }), signal: signalEnregistrement() });
+const saveBpu = async (projectId: string, document: BPU, opts?: { confirmEmpty?: boolean }): Promise<void> => {
+  await apiFetch(`/api/projects/${projectId}/bpu${opts?.confirmEmpty ? '?confirmEmpty=1' : ''}`, { method: 'PUT', body: JSON.stringify({ document }), signal: signalEnregistrement() });
 };
 
 // ── component ─────────────────────────────────────────────────────────────────
@@ -616,7 +616,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
   // « Enregistré » ne se dit que quand rien n'attend : une saisie dans le délai avant envoi est « en attente ».
   const indicatorStatus: AutosaveStatus = activeSubTab === 'LOTS' || !activeLoaded ? 'idle'
     : activeSaveStatus === 'idle' ? (activeDoc.dirty ? 'pending' : 'saved')
-    : activeSaveStatus === 'conflict' ? 'error' : activeSaveStatus;
+    : activeSaveStatus === 'conflict' || activeSaveStatus === 'empty-refused' ? 'error' : activeSaveStatus;
   const saveActive = isBpuTab ? handleBpuSave : handleSave;
 
   // Ctrl+S (⌘+S) enregistre tout de suite le document à l'écran.
@@ -791,6 +791,9 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
       {activeSubTab !== 'LOTS' && activeLoaded && activeSaveStatus === 'error' && activeDoc.failingSince !== null && (
         <ProSaveFailingBanner failingSince={activeDoc.failingSince} lastError={activeDoc.lastError} onRetry={saveActive} />
       )}
+      {activeSubTab !== 'LOTS' && activeLoaded && activeDoc.emptyRefused && (
+        <ProEmptyRefusedBanner onConfirm={activeDoc.confirmEmptySave} onReload={activeDoc.reload} />
+      )}
       {showExport && dpgf && (
         <ProExportDialog
           dpgf={dpgf}
@@ -902,7 +905,10 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
           </button>
         </div>
       )}
-      <div className="flex-1 overflow-hidden flex">
+      {activeSubTab !== 'LOTS' && activeDoc.loadError && (
+        <ProLoadErrorPanel erreur={activeDoc.loadError} onRetry={activeDoc.retryLoad} />
+      )}
+      <div className={activeSubTab !== 'LOTS' && activeDoc.loadError ? 'hidden' : 'flex-1 overflow-hidden flex'}>
 
         {/* LOTS */}
         {activeSubTab === 'LOTS' && (

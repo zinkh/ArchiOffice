@@ -26,11 +26,15 @@ import {
   type Brouillon,
 } from '../lib/proDraft';
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'conflict' | 'empty-refused';
 
 /** Code du serveur : le document stocké a changé depuis sa lecture, rien n'a été écrit. */
 export const DOC_STALE_CODE = 'DOC_STALE';
 const isStale = (e: unknown): boolean => (e as { code?: string } | null)?.code === DOC_STALE_CODE;
+
+/** Code du serveur : l'envoi viderait un document qui contient des éléments (voir server/blockReplaceGuard.ts). */
+export const EMPTY_REPLACE_CODE = 'EMPTY_REPLACE_REFUSED';
+const isEmptyRefused = (e: unknown): boolean => (e as { code?: string } | null)?.code === EMPTY_REPLACE_CODE;
 
 /** Code d'une erreur d'enregistrement : le serveur n'a pas répondu dans le délai. */
 export const SAVE_TIMEOUT_CODE = 'SAVE_TIMEOUT';
@@ -49,6 +53,17 @@ export interface AutosavedDoc<T> {
   doc: T | null;
   setDoc: (doc: T) => void;
   loading: boolean;
+  /**
+   * La LECTURE a échoué (réseau, serveur, accès refusé) : `doc` reste null, rien ne s'enregistre, aucun document vide
+   * n'est posé à la place. Distinct d'un document qui n'existe pas encore (`load` rend null : première ouverture).
+   */
+  loadError: SaveFailure | null;
+  /** Relance la lecture après un échec (bouton « Réessayer »). */
+  retryLoad: () => void;
+  /** Le serveur a refusé d'enregistrer un document VIDE par-dessus un document qui contient des éléments. */
+  emptyRefused: boolean;
+  /** La personne confirme avoir tout retiré : le document vide est alors envoyé avec la confirmation. */
+  confirmEmptySave: () => Promise<void>;
   saveStatus: SaveStatus;
   /** Saisie pas encore enregistrée sur le serveur (y compris pendant l'envoi). */
   dirty: boolean;
@@ -80,8 +95,8 @@ export interface UseAutosavedDocOptions<T> {
   key: string;
   /** Lecture API. Doit renvoyer null quand le document n'existe pas encore. */
   load: (key: string) => Promise<T | null>;
-  /** Écriture API. */
-  save: (key: string, doc: T) => Promise<void>;
+  /** Écriture API. `confirmEmpty` : la personne a confirmé que le document vide remplace un document non vide. */
+  save: (key: string, doc: T, opts?: { confirmEmpty?: boolean }) => Promise<void>;
   /** Document vierge, posé quand l'API ne renvoie rien. */
   empty: (key: string) => T;
   /** Clé de la copie locale, doublure hors ligne. */
@@ -148,6 +163,10 @@ export function useAutosavedDoc<T>({
   // Tant qu'un conflit n'est pas résolu : plus aucun enregistrement automatique (il échouerait à chaque
   // frappe), et le brouillon continue d'être écrit pour que rien ne se perde en quittant la page.
   const conflictRef = useRef(false);
+  // Tant que la personne n'a pas confirmé (ou rechargé) : plus d'enregistrement automatique d'un document vide.
+  const emptyRefusedRef = useRef(false);
+  const [loadError, setLoadError] = useState<SaveFailure | null>(null);
+  const [loadTick, setLoadTick] = useState(0);
   const enterConflict = () => { conflictRef.current = true; setSaveStatus('conflict'); };
 
   // JSON du dernier état persisté, pour ne pas sauvegarder à vide.
@@ -175,7 +194,11 @@ export function useAutosavedDoc<T>({
     retryTimer.current = null;
   };
 
-  const fetchDoc = useCallback(async (): Promise<{ data: T; atteint: boolean }> => {
+  // Échec de lecture : AUCUN document de remplacement (ni brouillon, ni copie locale, ni document vide) n'est rendu
+  // comme s'il avait été lu. L'ancien repli sur un document vide, déclaré chargé, puis enregistré par-dessus le vrai
+  // document est la cause de l'incident SELIA (ACT, 11/12/2026). Le brouillon local reste intact : il est proposé
+  // à la prochaine lecture réussie (`rapprocherBrouillons`).
+  const fetchDoc = useCallback(async (): Promise<{ data: T; atteint: true } | { data: null; atteint: false; erreur: unknown }> => {
     const storeKey = lsKey(key);
     try {
       const data = await load(key);
@@ -184,19 +207,25 @@ export function useAutosavedDoc<T>({
         return { data, atteint: true };
       }
       return { data: lsLoad<T>(storeKey) ?? empty(key), atteint: true };
-    } catch { /* API indisponible : on retombe sur le brouillon, puis sur la copie locale */ }
-    const brouillon = lireBrouillon<T>(cleBrouillon(storeKey));
-    return { data: brouillon?.doc ?? lsLoad<T>(storeKey) ?? empty(key), atteint: false };
+    } catch (erreur) {
+      return { data: null, atteint: false, erreur };
+    }
   }, [key, load, empty, lsKey]);
 
   /** Envoie le document ; l'état (enregistrement, échec, brouillon) est tenu ici, une seule fois pour tous les appelants. */
-  const persist = useCallback(async (docToSave: T, json: string): Promise<void> => {
+  const persist = useCallback(async (docToSave: T, json: string, opts?: { confirmEmpty?: boolean }): Promise<void> => {
     const { save: envoyer, lsKey: cleLocale, saveTimeoutMs: delai } = optsRef.current;
     setSaveStatus('saving');
     try {
-      await avecDelai(envoyer(key, docToSave), delai);
+      await avecDelai(opts?.confirmEmpty ? envoyer(key, docToSave, opts) : envoyer(key, docToSave), delai);
     } catch (e) {
       if (isStale(e)) { enterConflict(); throw e; }
+      if (isEmptyRefused(e)) {
+        // Pas de nouvel essai automatique : le serveur répondrait pareil. La saisie reste en brouillon local.
+        emptyRefusedRef.current = true;
+        setSaveStatus('empty-refused');
+        throw e;
+      }
       failures.current += 1;
       setFailingSince(prev => prev ?? Date.now());
       setLastError(enEchec(e));
@@ -207,6 +236,7 @@ export function useAutosavedDoc<T>({
     }
     lastSavedJson.current = json;
     failures.current = 0;
+    emptyRefusedRef.current = false;
     setFailingSince(null);
     setLastError(null);
     lsSave(cleLocale(key), docToSave);
@@ -223,7 +253,7 @@ export function useAutosavedDoc<T>({
   /** Envoie tout de suite une saisie en attente (onglet masqué, changement d'écran) ; l'échec relance les essais. */
   const flush = useCallback((): void => {
     const courant = docRef.current;
-    if (!courant || conflictRef.current || docKeyRef.current !== key) return;
+    if (!courant || conflictRef.current || emptyRefusedRef.current || docKeyRef.current !== key) return;
     const json = JSON.stringify(courant);
     if (json === lastSavedJson.current) return;
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
@@ -238,14 +268,26 @@ export function useAutosavedDoc<T>({
     lastSnapshotJson.current = null;
     docKeyRef.current = null;
     conflictRef.current = false;
+    emptyRefusedRef.current = false;
     failures.current = 0;
     clearRetry();
     setFailingSince(null);
     setLastError(null);
+    setLoadError(null);
     setDirty(false);
     setRecovered(null);
-    fetchDoc().then(async ({ data, atteint }) => {
+    fetchDoc().then(async (lecture) => {
       if (cancelled) return;
+      if (!lecture.atteint) {
+        // Lecture en échec : le document n'est ni vide ni « chargé ». `docKeyRef` reste nul, donc rien ne peut être
+        // écrit sous cette clé ; le document précédent (autre clé) est retiré de l'écran.
+        console.error('[useAutosavedDoc] lecture impossible', lecture.erreur);
+        setDoc(null);
+        setLoadError(enEchec(lecture.erreur));
+        setLoading(false);
+        return;
+      }
+      const { data, atteint } = lecture;
       const serveurJson = JSON.stringify(data);
       if (atteint) {
         // La saisie qu'une session précédente n'a pas pu envoyer : proposée, jamais écrasée.
@@ -287,7 +329,7 @@ export function useAutosavedDoc<T>({
     };
     // `flush` change avec `key`/`persist` : le nettoyage doit envoyer sous l'ancienne clé, celle de ce rendu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled, fetchDoc]);
+  }, [key, enabled, fetchDoc, loadTick]);
 
   useEffect(() => {
     if (!enabled || !doc || docKeyRef.current !== key) return;
@@ -297,7 +339,7 @@ export function useAutosavedDoc<T>({
 
     // Brouillon immédiat : rien n'est perdu si l'on quitte ou recharge la page.
     ecrireBrouillon(cleBrouillon(lsKey(key)), json);
-    if (conflictRef.current) return;
+    if (conflictRef.current || emptyRefusedRef.current) return;
 
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(() => {
@@ -360,11 +402,26 @@ export function useAutosavedDoc<T>({
     // Pas de nouvelle tentative pendant un conflit : le serveur le refuserait de la même façon.
     if (conflictRef.current) throw Object.assign(new Error('Conflit d\'enregistrement non résolu'), { code: DOC_STALE_CODE });
     // L'appelant (validerInstantane, etc.) doit pouvoir détecter l'échec : `persist` relève l'exception.
+    if (docKeyRef.current !== key) return; // rien de lu sous cette clé : rien à écrire
     await persist(current, JSON.stringify(current));
-  }, [persist]);
+  }, [persist, key]);
+
+  const confirmEmptySave = useCallback(async () => {
+    const current = docRef.current;
+    if (!current || docKeyRef.current !== key) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    emptyRefusedRef.current = false;
+    await persist(current, JSON.stringify(current), { confirmEmpty: true });
+  }, [persist, key]);
+
+  const retryLoad = useCallback(() => setLoadTick(n => n + 1), []);
 
   const reload = useCallback(async () => {
-    const { data } = await fetchDoc();
+    const lecture = await fetchDoc();
+    // Une relecture en échec ne remplace JAMAIS ce qui est à l'écran par un document de repli.
+    if (!lecture.atteint) throw (lecture.erreur instanceof Error ? lecture.erreur : new Error('Lecture du document impossible.'));
+    const { data } = lecture;
+    emptyRefusedRef.current = false;
     lastSavedJson.current = JSON.stringify(data);
     docKeyRef.current = key;
     // La version du serveur remplace l'état local : le brouillon ne décrit plus rien.
@@ -415,7 +472,7 @@ export function useAutosavedDoc<T>({
   }, [key, load, reload, saveNow]);
 
   return {
-    doc, setDoc, loading, saveStatus, dirty, failingSince, lastError, recovered,
+    doc, setDoc, loading, loadError, retryLoad, emptyRefused: saveStatus === 'empty-refused', confirmEmptySave, saveStatus, dirty, failingSince, lastError, recovered,
     restoreRecovered, discardRecovered, saveNow, reload, resolveConflict,
   };
 }

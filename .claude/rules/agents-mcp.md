@@ -345,6 +345,16 @@ base64 gonflerait le transfert d'un tiers pour rien. Le coût et le solde
 restant voyagent en en-têtes (`X-Cost-Eur-Cents`, `X-Remaining-Balance-Cents`)
 plutôt que dans un corps qui n'est déjà plus du JSON.
 
+### Lecture, modification, réécriture : jamais sur une lecture échouée
+
+Un outil qui lit un bloc entier puis le réécrit (`manage_consultation` : consultation ACT) applique les mêmes règles que les
+écrans (voir « Enregistrement automatique » dans `act-marches.md`) : (1) une lecture en échec arrête l'outil, avec un motif
+distinct (accès refusé 401/403, introuvable 404, erreur serveur) et SANS écriture ; une ligne absente (`null`) est la seule
+consultation « vide » légitime ; (2) une consultation présente mais illisible (chaîne JSON invalide) est refusée, jamais
+traitée comme `{}` ; (3) l'écriture envoie `base_updated_at` lu avec elle (409 `DOC_STALE` si la ligne a changé) ; (4) le
+serveur refuse de vider un bloc non vide (409 `EMPTY_REPLACE_REFUSED`) et l'outil ne passe jamais `confirmEmpty`. Un nouvel
+outil de ce genre reprend ce schéma et son test (`tests/agentBusinessTools.test.ts`, « jamais sur une lecture échouée »).
+
 ### Écritures d'agent : schéma, défauts, erreurs
 
 `AGENT_RESOURCES` (`packages/archioffice-agents/src/types.ts`) porte, pour

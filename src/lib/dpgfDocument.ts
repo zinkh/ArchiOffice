@@ -34,10 +34,12 @@ export async function loadDPGF(projectId: string): Promise<DPGF | null> {
   return document as DPGF;
 }
 
-export async function saveDPGF(projectId: string, data: DPGF): Promise<void> {
+export async function saveDPGF(projectId: string, data: DPGF, opts?: { confirmEmpty?: boolean }): Promise<void> {
   const rev = revisions.get(projectId);
+  // `confirmEmpty` : la personne a confirmé avoir tout retiré (le serveur refuse sinon de vider un DPGF non vide).
+  const params = [rev === undefined ? '' : `baseRev=${rev}`, opts?.confirmEmpty ? 'confirmEmpty=1' : ''].filter(Boolean).join('&');
   const saved = await apiFetch<{ _rev?: number }>(
-    `/api/projects/${projectId}/dpgf${rev === undefined ? '' : `?baseRev=${rev}`}`,
+    `/api/projects/${projectId}/dpgf${params ? `?${params}` : ''}`,
     { method: 'POST', body: JSON.stringify(data), signal: signalEnregistrement() },
   );
   if (typeof saved?._rev === 'number') revisions.set(projectId, saved._rev);
