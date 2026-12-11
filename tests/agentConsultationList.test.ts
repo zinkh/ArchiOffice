@@ -112,15 +112,15 @@ describe('manage_consultation écritures', () => {
   it('envoie base_updated_at et relaie le code 409 périmé', async () => {
     const puts: any[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: any) => {
-      if (init?.method === 'PUT') { puts.push(JSON.parse(init.body)); return { ok: false, status: 409, json: async () => ({ error: 'périmé', code: 'ACT_CONSULTATION_STALE' }) }; }
+      if (init?.method === 'PUT') { puts.push(JSON.parse(init.body)); return { ok: false, status: 409, json: async () => ({ error: 'périmé', code: 'DOC_STALE' }) }; }
       if (url.includes('/lots')) return { ok: true, status: 200, json: async () => lots };
       return { ok: true, status: 200, json: async () => ({ updated_at: '2026-12-11T10:00:00Z', consultation }) };
     }));
     const r = (await run({ project_id: 'p1', action: 'update', entreprises: [{ entreprise: 'SANS ADRESSE', relance_le: '2026-12-20' }] })).response;
     expect(puts[0].base_updated_at).toBe('2026-12-11T10:00:00Z');
-    expect(r).toMatchObject({ code: 'ACT_CONSULTATION_STALE' });
+    expect(r).toMatchObject({ code: 'DOC_STALE' });
   });
-  it('retirer la dernière entreprise confirmée passe confirm_vider', async () => {
+  it('retirer la dernière entreprise : l\'outil ne confirme jamais le vidage, le serveur tranche', async () => {
     const puts: any[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: any) => {
       if (init?.method === 'PUT') { puts.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({}) }; }
@@ -128,7 +128,7 @@ describe('manage_consultation écritures', () => {
       return { ok: true, status: 200, json: async () => ({ consultation: { entreprises: [ent('e1', 'SEULE', undefined, ['l1'])] } }) };
     }));
     await run({ project_id: 'p1', action: 'remove', entreprises: [{ entreprise: 'SEULE' }], confirm: true });
-    expect(puts[0].confirm_vider).toBe(true);
+    expect(puts[0].confirm_vider).toBeUndefined();
     expect(puts[0].consultation.entreprises).toHaveLength(0);
   });
 });

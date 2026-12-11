@@ -166,6 +166,53 @@ describe('outils métier : situations, notices, consultation, facture, agenda', 
       expect(sent(m, 'PUT', '/act')[0].consultation.entreprises[0]).toMatchObject({ dce_transmis_le: '2026-10-01', relance_le: '2026-10-05' });
     });
 
+    describe('lecture-modification-réécriture : jamais sur une lecture échouée', () => {
+      const stubStatut = (statut: number, actBody: any = {}) => {
+        const mock = vi.fn(async (url: string, init?: any) => {
+          const method = init?.method || 'GET';
+          if (method === 'GET' && url.includes('/act')) return { ok: statut < 400, status: statut, json: async () => actBody };
+          if (method === 'GET' && url.includes('/lots')) return { ok: true, status: 200, json: async () => lots };
+          return { ok: true, status: 200, json: async () => ({ id: 'a' }) };
+        });
+        vi.stubGlobal('fetch', mock);
+        return mock;
+      };
+      const ajout = { project_id: 'p1', action: 'add', entreprises: [{ nom: 'Martin Charpente', lots: ['02'] }] };
+      const aucunPut = (m: ReturnType<typeof stubStatut>) => expect(m.mock.calls.some(c => c[1]?.method === 'PUT')).toBe(false);
+
+      it.each([[500, /CONSULTATION_READ_FAILED/], [403, /Accès refusé/], [404, /introuvable/]])('lecture en %i : aucune écriture, motif distinct', async (statut, motif) => {
+        const m = stubStatut(statut);
+        const r = await run(['projects'], 'manage_consultation', ajout);
+        expect(JSON.stringify(r.response)).toMatch(motif);
+        aucunPut(m);
+      });
+
+      it('refuse de réécrire une consultation illisible (chaîne JSON invalide)', async () => {
+        const m = stubStatut(200, { consultation: '{pas du json', updated_at: '2026-12-10T10:00:00.000Z' });
+        const r = await run(['projects'], 'manage_consultation', ajout);
+        expect(JSON.stringify(r.response)).toMatch(/illisible/);
+        aucunPut(m);
+      });
+
+      it('lit une consultation stockée en chaîne JSON sans la traiter comme vide', async () => {
+        const m = stubStatut(200, { consultation: JSON.stringify({ offres: [{ id: 'o1' }], entreprises: [] }), updated_at: '2026-12-10T10:00:00.000Z' });
+        await run(['projects'], 'manage_consultation', ajout);
+        expect(sent(m as any, 'PUT', '/act')[0].consultation.offres).toEqual([{ id: 'o1' }]);
+      });
+
+      it('envoie base_updated_at (écriture conditionnelle)', async () => {
+        const m = stubStatut(200, { consultation: { entreprises: [], offres: [{ id: 'o1' }] }, updated_at: '2026-12-10T10:00:00.000Z' });
+        await run(['projects'], 'manage_consultation', ajout);
+        expect(sent(m as any, 'PUT', '/act')[0].base_updated_at).toBe('2026-12-10T10:00:00.000Z');
+      });
+
+      it('une consultation absente (null) reste une première ouverture légitime', async () => {
+        const m = stubStatut(200, null);
+        await run(['projects'], 'manage_consultation', ajout);
+        expect(sent(m as any, 'PUT', '/act')).toHaveLength(1);
+      });
+    });
+
     it('retire en deux temps', async () => {
       const m = stub({ 'GET /api/projects/p1/act': act, 'GET /api/projects/p1/lots': lots, 'PUT /api/projects/p1/act': { id: 'a' } });
       const first = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'remove', entreprises: [{ entreprise: 'Dupont SARL' }] });

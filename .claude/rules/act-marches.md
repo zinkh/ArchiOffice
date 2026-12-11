@@ -133,20 +133,31 @@ migration).
   consultation vide ; les écritures sont chaînées (`saveChain`) et
   `editVersion` empêche une écriture en vol d'effacer l'état « à enregistrer »
   d'une modification arrivée entre-temps ; un échec relance une tentative
-  après 5 s et le dernier état est écrit au démontage. **Quatre protections de plus** (incident SELIA du 11/12/2026 :
-  une lecture échouée a fait enregistrer une consultation vide par-dessus 80 entreprises, 10 offres et 23 pièces du DCE) :
-  (1) `loadError` : une lecture échouée n'ouvre JAMAIS l'écran sur un état vide (panneau « Réessayer », nouvel essai à 5 s,
-  « Sauvegarder » grisé tant que `!loaded`) ; (2) **le serveur refuse de vider** (`server/actConsultationGuard.ts`,
-  `PUT /api/projects/:id/act` : 409 `ACT_CONSULTATION_WOULD_BE_EMPTIED` si la consultation stockée a des entreprises et que
-  l'écriture n'en laisse aucune, sauf `confirm_vider: true`, posé par l'écran seulement quand la personne vient de retirer la
-  dernière, et par `manage_consultation remove` après sa confirmation) ; (3) **concurrence optimiste à la demande** : un client qui
-  envoie `base_updated_at` (le `updated_at` lu) voit son écriture refusée en 409 `ACT_CONSULTATION_STALE` si la ligne a changé
-  depuis ; l'écran (`baseUpdatedAt`, bandeau « Recharger », plus d'enregistrement automatique tant qu'il est périmé) et
-  `manage_consultation` l'envoient, un client qui ne l'envoie pas garde l'ancien comportement ; (4) **le MCP ne masque plus une
-  erreur de lecture par une liste vide** (`ACCESS_DENIED`, `PROJECT_NOT_FOUND`, `CONSULTATION_READ_FAILED`, et `etat_lecture` :
-  `ok`, `consultation_vide`, `consultation_absente`). La création d'une ligne ACT vérifie aussi que l'affaire est du cabinet (404).
-  Tests : `tests/actDataGuard.test.ts`, `tests/agentConsultationList.test.ts`. Les données d'une consultation perdue se retrouvent
-  dans `sync_log` (30 jours de rétention) : relire la dernière ligne `act_data` avant l'écrasement.
+  après 5 s et le dernier état est écrit au démontage.
+  **Incident SELIA (11/12/2026)** : la consultation (80 entreprises, 10 offres, 23 documents DCE) avait été écrasée à vide
+  parce que l'écran se déclarait « chargé » même quand la lecture échouait. Règles qui en découlent, à ne pas défaire :
+  1. **Lecture garantie** : `useLectureGarantie` (`src/hooks/useLectureGarantie.ts`) ne passe à `pret` que sur une lecture
+     réussie, ou sur une 404 / un `null` (première ouverture légitime). Toute autre issue (réseau, 401, 403, 5xx, données
+     illisibles) affiche un écran d'erreur avec « Réessayer », sans autosave ni bouton « Sauvegarder » actifs. Jamais de
+     `catch` vide ni de `finally { setLoaded(true) }`.
+  2. **Serveur** : `PUT /api/projects/:id/act` lit l'existant (une lecture en erreur LÈVE) et refuse en 409
+     `EMPTY_REPLACE_REFUSED` de remplacer `consultation`, `companies` ou `lots` non vides par du vide, sauf
+     `?confirmEmpty=1` (`server/blockReplaceGuard.ts`, partagé avec DPGF, BPU et planning de chantier).
+  3. **Concurrence optimiste** : l'écran envoie `base_updated_at` ; si la ligne a changé, 409 `DOC_STALE`, rien n'est écrit,
+     l'écran propose de mettre sa version de côté (copie locale + téléchargement JSON) puis de recharger.
+  4. **Instantanés** (`server/blockSnapshots.ts`, `server/routes/blockSnapshots.ts`, `supabase/migrate_block_snapshots.sql`) :
+     `protegerRemplacement` / `copieAvantRemplacement` copient l'ancien contenu dans `block_snapshots` avant une réduction
+     forte (`remplacement_fort`) ou un vidage confirmé (`vidage_confirme`) ; copie en échec = 500 `SNAPSHOT_FAILED`, rien
+     d'écrit ; table absente (instance non migrée) = ignorée avec un journal. 20 copies par (cabinet, affaire, bloc).
+     Routes de lecture `GET/POST /api/projects/:id/snapshots` ; aucune route de restauration, aucun écran de parcours.
+  5. **Verrous du BPU et du planning** : BPU, empreinte sha1 du document stocké rendue en `_rev` et renvoyée en
+     `?baseRev=` (409 `DOC_STALE`, sans migration, mise à jour conditionnelle sur `updated_at` en plus) ; planning,
+     `updated_at` rendu avec la lecture et renvoyé en `?baseUpdatedAt=`. Écrans : `ProTab`, `PlanningChantierTab`.
+  6. Tests : `tests/blockReplaceGuard.test.ts`, `tests/lectureGarantie.test.ts`, `tests/blockSnapshots.test.ts`.
+  7. **Apports de #816 conservés** : la création d'une ligne ACT vérifie que l'affaire est du cabinet (404) ; `manage_consultation list` rend
+     `include_contact_details`, `include_geographic_analysis` et des codes d'erreur de lecture distincts (`ACCESS_DENIED`,
+     `PROJECT_NOT_FOUND`, `CONSULTATION_READ_FAILED`) ; une question d'entreprise prévient aussi par e-mail. Le garde de vidage
+     est `server/blockReplaceGuard.ts` (409 `EMPTY_REPLACE_REFUSED`, `?confirmEmpty=1`), pas `actConsultationGuard.ts`, retiré.
 - `MultiSelectDropdown` (cases à cocher dans un popover) sert aux corps d'état
   et aux lots ; son `triggerContent` en fait aussi le menu de la pastille.
 
