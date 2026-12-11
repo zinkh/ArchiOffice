@@ -1,7 +1,8 @@
 // Espace de dépôt des offres : routes du cabinet (/api/projects/:id/depot*) et
 // portail public par jeton (/api/public/depot/*). Le drive du cabinet est le
 // fournisseur en mémoire ; fakeSupabaseAdmin n'a aucun Supabase Storage réel.
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import nodemailer from 'nodemailer';
 import request from 'supertest';
 import type { Express } from 'express';
 import {
@@ -826,6 +827,38 @@ describe('portail public : questions et confirmation de présence', () => {
     const [ligne] = questionsEn(c.projectId);
     expect(ligne).toMatchObject({ entreprise_id: 'e1', entreprise_nom: 'SARL Dupont', lot_id: c.lotA, objet: 'Cotes', question: 'Quelle est la cote du linteau ?' });
     expect(fakeSupabaseAdmin.getTable('act_data').find(a => a.project_id === c.projectId)!.consultation.questions).toEqual([]);
+  });
+
+  it('prévient par e-mail les personnes de l\'affaire, texte échappé, sans bloquer la question', async () => {
+    const envoyes: any[] = [];
+    const spy = vi.spyOn(nodemailer, 'createTransport').mockReturnValue({ sendMail: async (m: any) => { envoyes.push(m); } } as any);
+    Object.assign(process.env, { SMTP_HOST: 'smtp.test', SMTP_USER: 'noreply@test.fr', SMTP_PASS: 'x' });
+    try {
+      const c = cabinet();
+      consultation(c, { questions: [] });
+      const { jeton } = await inviter(c);
+      const r = await poser(jeton, { objet: '<b>Cotes</b>', question: 'Cote <script>alert(1)</script> ?', lot_id: c.lotA });
+      expect(r.status).toBe(201);
+      expect(envoyes).toHaveLength(1);
+      expect(envoyes[0].subject).toContain('SARL Dupont');
+      expect(envoyes[0].subject).toContain('Villa Martin');
+      expect(envoyes[0].html).toContain('Charpente');
+      expect(envoyes[0].html).not.toContain('<script>');
+      expect(envoyes[0].html).toContain('&lt;script&gt;');
+    } finally { spy.mockRestore(); }
+  });
+
+  it('une panne SMTP ne fait pas perdre la question', async () => {
+    const spy = vi.spyOn(nodemailer, 'createTransport').mockReturnValue({ sendMail: async () => { throw new Error('smtp down'); } } as any);
+    Object.assign(process.env, { SMTP_HOST: 'smtp.test', SMTP_USER: 'noreply@test.fr', SMTP_PASS: 'x' });
+    try {
+      const c = cabinet();
+      consultation(c, { questions: [] });
+      const { jeton } = await inviter(c);
+      const r = await poser(jeton, { objet: 'Cotes', question: 'Quelle est la cote du linteau ?' });
+      expect(r.status).toBe(201);
+      expect(questionsEn(c.projectId)).toHaveLength(1);
+    } finally { spy.mockRestore(); }
   });
 
   it('rend la question à l\'entreprise, en attente puis avec la réponse saisie par l\'architecte', async () => {
