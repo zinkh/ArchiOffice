@@ -329,6 +329,18 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   // (une saisie arrivée trop tôt écraserait la consultation enregistrée par
   // une consultation vide), et un échec relance une tentative plus tard.
   const [loaded, setLoaded] = useState(false);
+  /**
+   * La lecture a échoué (réseau, redémarrage du serveur, session expirée...). L'écran n'est alors PAS chargé :
+   * un état vide pris pour la consultation réelle serait réécrit par-dessus elle (incident SELIA, 11/12/2026).
+   */
+  const [loadError, setLoadError] = useState(false);
+  /** Le serveur a refusé un enregistrement qui aurait effacé toutes les entreprises (409) : plus de nouvel essai. */
+  const [refusVidage, setRefusVidage] = useState(false);
+  /** La personne a elle-même retiré la dernière entreprise : seul cas où l'écran confirme le vidage au serveur. */
+  const viderVoulu = useRef(false);
+  // `updated_at` de la ligne ACT tel que lu ou enregistré en dernier : le serveur refuse l'écriture si la ligne a changé depuis.
+  const baseUpdatedAt = useRef<string | null>(null);
+  const [perime, setPerime] = useState(false);
   /** Question dont la réponse publique est en cours de diffusion par mail. */
   const [diffusionPour, setDiffusionPour] = useState<string | null>(null);
   /** Fenêtre « demander la confirmation des quantités » ouverte. */
@@ -500,8 +512,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   // ── Load ──────────────────────────────────────────────────────────────────
 
   const load = useCallback(async () => {
+    setLoadError(false);
     try {
       const data = await apiFetch<any>(`/api/projects/${projectId}/act`);
+      baseUpdatedAt.current = data?.updated_at ?? null;
+      setPerime(false);
       if (data?.consultation && Object.keys(data.consultation).length > 0) {
         // Une consultation enregistrée avant le passage à plusieurs corps
         // d'état par entreprise ne porte que l'ancien champ singulier — migré
@@ -513,11 +528,24 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
         setConsultation({ ...EMPTY_CONSULTATION, ...data.consultation, entreprises });
       }
       if (data?.act_phase) setPhase(data.act_phase as Phase);
-    } catch { /* first load */ }
-    finally { setLoaded(true); }
+      // Une affaire sans ligne ACT répond 200 avec `null` : c'est une vraie première ouverture, l'état vide est juste.
+      setLoaded(true);
+    } catch (e) {
+      // Surtout pas `setLoaded(true)` : l'enregistrement automatique réécrirait la consultation enregistrée par
+      // une consultation vide. L'écran reste fermé et réessaie (voir l'effet ci-dessous).
+      console.error('Lecture de la consultation ACT impossible', e);
+      setLoadError(true);
+    }
   }, [projectId]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Lecture échouée : nouvel essai automatique, en plus du bouton « Réessayer ».
+  useEffect(() => {
+    if (!loadError || loaded) return;
+    const timer = setTimeout(() => { void load(); }, AUTOSAVE_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [loadError, loaded, load]);
 
   // Questions posées par les entreprises depuis la page de dépôt : reprises dans la consultation, où la
   // réponse est saisie. Comparées par identifiant, donc rejouables sans doublon ; reprises aussi au retour
@@ -550,19 +578,31 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     const run = async () => {
       setSaving(true);
       try {
-        await apiFetch(`/api/projects/${projectId}/act`, {
+        const ecrit = await apiFetch<any>(`/api/projects/${projectId}/act`, {
           method: 'PUT',
-          body: JSON.stringify({ consultation: c, act_phase: p }),
+          // `confirm_vider` : le serveur refuse d'effacer toutes les entreprises sans cet accord explicite, que
+          // seule la personne qui vient de retirer la dernière entreprise donne (jamais un état vide hérité).
+          body: JSON.stringify({ consultation: c, act_phase: p, ...(baseUpdatedAt.current ? { base_updated_at: baseUpdatedAt.current } : {}), ...(c.entreprises.length === 0 && viderVoulu.current ? { confirm_vider: true } : {}) }),
           // Une requête qui ne répond jamais finit en échec (nouvel essai), au lieu de bloquer la chaîne d'écritures.
           signal: AbortSignal.timeout(30_000),
         });
+        if (ecrit?.updated_at) baseUpdatedAt.current = ecrit.updated_at;
         setSaveError(false);
+        setRefusVidage(false);
         // Une modification faite pendant l'écriture reste à enregistrer.
-        if (editVersion.current === version) setDirty(false);
-      } catch (e) {
+        if (editVersion.current === version) { setDirty(false); viderVoulu.current = false; }
+      } catch (e: any) {
         console.error(e);
-        setSaveError(true);
-        setTimeout(() => setRetryTick(t => t + 1), AUTOSAVE_RETRY_MS);
+        if (e?.status === 409 && e?.code === 'ACT_CONSULTATION_STALE') {
+          // Modifiée ailleurs : plus d'enregistrement automatique, la personne choisit de recharger.
+          setPerime(true);
+        } else if (e?.status === 409 && e?.code === 'ACT_CONSULTATION_WOULD_BE_EMPTIED') {
+          // Rejouer ne servirait à rien : le serveur refusera tant que l'écran porte une liste vide.
+          setRefusVidage(true);
+        } else {
+          setSaveError(true);
+          setTimeout(() => setRetryTick(t => t + 1), AUTOSAVE_RETRY_MS);
+        }
       } finally { setSaving(false); }
     };
     saveChain.current = saveChain.current.then(run, run);
@@ -570,6 +610,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   }, [projectId]);
 
   const update = (c: Consultation) => {
+    // Retirer la dernière entreprise est un geste de la personne : lui seul autorise le vidage côté serveur.
+    if (c.entreprises.length === 0 && consultation.entreprises.length > 0) viderVoulu.current = true;
     editVersion.current += 1;
     setConsultation(c);
     setDirty(true);
@@ -578,10 +620,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   // Enregistrement automatique, quelques instants après la dernière modification :
   // ajouter une entreprise ou changer un lot n'exige plus d'appuyer sur « Sauvegarder ».
   useEffect(() => {
-    if (!dirty || !loaded) return;
+    if (!dirty || !loaded || perime) return;
     const timer = setTimeout(() => { void save(consultation, phase); }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [consultation, phase, dirty, loaded, retryTick, save]);
+  }, [consultation, phase, dirty, loaded, perime, retryTick, save]);
 
   // Fermer ou recharger la page avec une saisie non envoyée (délai de 1,2 s, ou échec en cours de nouvel
   // essai) : confirmation du navigateur. Le démontage ci-dessous ne s'exécute pas sur un rechargement.
@@ -593,11 +635,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   }, [dirty, saveError]);
 
   // Quitter l'onglet avant l'échéance du délai ne perd pas la dernière saisie.
-  const latest = useRef({ consultation, phase, dirty, loaded, save });
-  latest.current = { consultation, phase, dirty, loaded, save };
+  const latest = useRef({ consultation, phase, dirty, loaded, save, perime });
+  latest.current = { consultation, phase, dirty, loaded, save, perime };
   useEffect(() => () => {
-    const { consultation: c, phase: p, dirty: d, loaded: l, save: doSave } = latest.current;
-    if (d && l) void doSave(c, p);
+    const { consultation: c, phase: p, dirty: d, loaded: l, save: doSave, perime: pe } = latest.current;
+    if (d && l && !pe) void doSave(c, p);
   }, []);
 
   const updateEntreprise = (id: string, patch: Partial<EntrepriseConsultee>) => {
@@ -1105,9 +1147,34 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
 
   // ── RENDER ────────────────────────────────────────────────────────────────
 
+  // Lecture échouée : on n'affiche PAS une consultation vide (elle serait enregistrée par-dessus la vraie).
+  if (loadError && !loaded) {
+    return (
+      <div role="alert" className="card p-4 space-y-3">
+        <p className="text-sm font-bold text-[var(--tblr-text)]">La consultation n'a pas pu être chargée.</p>
+        <p className="text-sm text-[var(--tblr-muted)]">
+          Vos données ne sont pas modifiées. Rien n'est enregistré tant que la lecture n'a pas réussi, pour ne pas écraser la consultation existante.
+          Un nouvel essai est lancé automatiquement.
+        </p>
+        <button type="button" className="btn btn-primary" onClick={() => { void load(); }}>Réessayer</button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {dialogueMiseEnPage}
+      {perime && (
+        <div role="alert" className="card p-3 text-sm flex items-center justify-between gap-3 text-[var(--tblr-danger)]">
+          <span>Cette consultation a été modifiée ailleurs (autre onglet, agent ou validation d'une proposition). Vos dernières saisies ne sont pas enregistrées : rechargez la consultation avant de continuer.</span>
+          <button type="button" className="btn btn-primary" onClick={() => { editVersion.current += 1; setDirty(false); void load(); }}>Recharger</button>
+        </div>
+      )}
+      {refusVidage && (
+        <div role="alert" className="card p-3 text-sm text-[var(--tblr-danger)]">
+          Enregistrement refusé : il effacerait toutes les entreprises consultées. Rechargez la page pour retrouver la liste enregistrée.
+        </div>
+      )}
 
       {/* Stepper */}
       <div className="rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -1150,7 +1217,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             </span>
             <button
               onClick={() => save(consultation, phase)}
-              disabled={saving}
+              disabled={saving || !loaded}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 transition"
             >
               <IconCheck size={12} />

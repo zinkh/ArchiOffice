@@ -133,7 +133,20 @@ migration).
   consultation vide ; les écritures sont chaînées (`saveChain`) et
   `editVersion` empêche une écriture en vol d'effacer l'état « à enregistrer »
   d'une modification arrivée entre-temps ; un échec relance une tentative
-  après 5 s et le dernier état est écrit au démontage.
+  après 5 s et le dernier état est écrit au démontage. **Quatre protections de plus** (incident SELIA du 11/12/2026 :
+  une lecture échouée a fait enregistrer une consultation vide par-dessus 80 entreprises, 10 offres et 23 pièces du DCE) :
+  (1) `loadError` : une lecture échouée n'ouvre JAMAIS l'écran sur un état vide (panneau « Réessayer », nouvel essai à 5 s,
+  « Sauvegarder » grisé tant que `!loaded`) ; (2) **le serveur refuse de vider** (`server/actConsultationGuard.ts`,
+  `PUT /api/projects/:id/act` : 409 `ACT_CONSULTATION_WOULD_BE_EMPTIED` si la consultation stockée a des entreprises et que
+  l'écriture n'en laisse aucune, sauf `confirm_vider: true`, posé par l'écran seulement quand la personne vient de retirer la
+  dernière, et par `manage_consultation remove` après sa confirmation) ; (3) **concurrence optimiste à la demande** : un client qui
+  envoie `base_updated_at` (le `updated_at` lu) voit son écriture refusée en 409 `ACT_CONSULTATION_STALE` si la ligne a changé
+  depuis ; l'écran (`baseUpdatedAt`, bandeau « Recharger », plus d'enregistrement automatique tant qu'il est périmé) et
+  `manage_consultation` l'envoient, un client qui ne l'envoie pas garde l'ancien comportement ; (4) **le MCP ne masque plus une
+  erreur de lecture par une liste vide** (`ACCESS_DENIED`, `PROJECT_NOT_FOUND`, `CONSULTATION_READ_FAILED`, et `etat_lecture` :
+  `ok`, `consultation_vide`, `consultation_absente`). La création d'une ligne ACT vérifie aussi que l'affaire est du cabinet (404).
+  Tests : `tests/actDataGuard.test.ts`, `tests/agentConsultationList.test.ts`. Les données d'une consultation perdue se retrouvent
+  dans `sync_log` (30 jours de rétention) : relire la dernière ligne `act_data` avant l'écrasement.
 - `MultiSelectDropdown` (cases à cocher dans un popover) sert aux corps d'état
   et aux lots ; son `triggerContent` en fait aussi le menu de la pastille.
 
@@ -512,7 +525,7 @@ restent lisibles par le cabinet.
   migration `supabase/migrate_consultation_depot_questions.sql`) : la question arrive dans la boîte de réception
   `consultation_depot_questions` (jamais publiée d'office, jamais dans la consultation par la route), 2000 caractères
   au plus, 20 par entreprise, lot contrôlé, refusée après `consultation.date_limite_questions` (jsonb, réglée sous
-  « Questions / Réponses »). `ACTModule` reprend chaque question dans `consultation.questions` à l'ouverture et au
+  « Questions / Réponses »). **Chaque question prévient aussi PAR E-MAIL** les personnes de l'affaire (membres et administrateurs ; SMTP du cabinet, repli plateforme ; `envoyerMailQuestion`, `server/consultationDepot/notifications.ts`, texte de l'entreprise échappé, meilleur effort : une panne SMTP ne fait jamais perdre la question), en plus de la notification dans l'application. `ACTModule` reprend chaque question dans `consultation.questions` à l'ouverture et au
   retour sur l'onglet, par IDENTIFIANT (rejouable, `questionsAReprendre`) ; supprimer une question reprise la retire
   aussi de la boîte (`DELETE /api/projects/:id/depot/questions/:id`), sinon elle serait reprise. La réponse, saisie
   dans l'ACT, FAIT FOI et s'affiche sur la page de l'entreprise ; la case « Réponse communiquée à toutes les
