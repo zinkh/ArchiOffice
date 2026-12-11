@@ -102,6 +102,14 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
   const [disponible, setDisponible] = useState(true);
   const [erreurLecture, setErreurLecture] = useState<string | null>(null);
   const [etat, setEtat] = useState<EtatEnregistrement>('repos');
+  // Concurrence optimiste : `updated_at` lu avec le planning, renvoyé à l'enregistrement. Si le planning a changé ailleurs
+  // (autre onglet, autre personne), le serveur répond 409 DOC_STALE : on s'arrête, sans écraser, et on propose de mettre
+  // sa version de côté avant de recharger.
+  const baseMaj = useRef<string | null>(null);
+  const conflitRef = useRef(false);
+  const [conflit, setConflit] = useState(false);
+  const [rechargement, setRechargement] = useState(0);
+  const [erreurConflit, setErreurConflit] = useState<string | null>(null);
   const [tacheOuverte, setTacheOuverte] = useState<{ tache: TachePlanning; nouvelle: boolean } | null>(null);
   const [genererOuvert, setGenererOuvert] = useState(false);
   const [importerOuvert, setImporterOuvert] = useState(false);
@@ -171,19 +179,21 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
   const vider = useCallback((): Promise<void> => {
     if (minuteur.current) { clearTimeout(minuteur.current); minuteur.current = null; }
     chaine.current = chaine.current.then(async () => {
-      if (!luRef.current || !disponibleRef.current || enregistree.current === version.current) return;
+      if (!luRef.current || !disponibleRef.current || conflitRef.current || enregistree.current === version.current) return;
       const v = version.current;
       setEtat('envoi');
       try {
         // Le délai coupe une requête qui ne répond jamais : sans lui la chaîne d'écritures reste bloquée.
         // Le serveur refuse de vider un planning qui porte des tâches sans confirmation. Ici l'écran n'écrit qu'après une
         // lecture réussie (`lu`) : un planning sans tâche est donc un vidage voulu par la personne, qu'on confirme.
-        const confirmer = dernier.current.taches.length === 0 ? '?confirmEmpty=1' : '';
-        await apiFetch(`${base}${confirmer}`, { method: 'PUT', body: JSON.stringify(dernier.current), keepalive: true, signal: AbortSignal.timeout(30_000) });
+        const params = [baseMaj.current ? `baseUpdatedAt=${encodeURIComponent(baseMaj.current)}` : '', dernier.current.taches.length === 0 ? 'confirmEmpty=1' : ''].filter(Boolean).join('&');
+        const reponse = await apiFetch<{ updated_at?: string }>(`${base}${params ? `?${params}` : ''}`, { method: 'PUT', body: JSON.stringify(dernier.current), keepalive: true, signal: AbortSignal.timeout(30_000) });
+        if (typeof reponse?.updated_at === 'string') baseMaj.current = reponse.updated_at;
         enregistree.current = v;
         setEtat(version.current === v ? 'ok' : 'envoi');
-      } catch {
+      } catch (e: any) {
         setEtat('echec');
+        if (e?.code === 'DOC_STALE') { conflitRef.current = true; setConflit(true); return; } // jamais de nouvel essai : ce serait écraser
         minuteur.current = setTimeout(() => void vider(), 5000);
       }
     });
@@ -193,17 +203,29 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
   useEffect(() => {
     let annule = false;
     setLu(false); setErreurLecture(null);
-    apiFetch<{ available: boolean; planning: unknown; entreprises?: Record<string, string>; couleursAor?: Record<string, string> }>(base)
+    apiFetch<{ available: boolean; updated_at?: string | null; planning: unknown; entreprises?: Record<string, string>; couleursAor?: Record<string, string> }>(base)
       .then(r => {
         if (annule) return;
         const relu = sanitizePlanning(r.planning);
         dernier.current = relu; version.current = 0; enregistree.current = 0;
+        baseMaj.current = r.updated_at ?? null; conflitRef.current = false; setConflit(false); setErreurConflit(null);
         majHistorique(createHistory(relu)); // on n'annule pas au-delà de ce qui a été lu
         setCouleursAor(r.couleursAor ?? {}); setPlanning(relu); setDisponible(r.available !== false); setEntreprises(r.entreprises ?? {}); setLu(true);
       })
       .catch((e: any) => { if (!annule) setErreurLecture(e?.message || 'Lecture du planning impossible.'); });
     return () => { annule = true; void vider(); };
-  }, [base, vider]);
+  }, [base, vider, rechargement]);
+
+  /** Met ma version de côté (instantané serveur) puis recharge le planning à jour. Si la mise de côté échoue, rien ne change. */
+  const mettreDeCoteEtRecharger = async () => {
+    setErreurConflit(null);
+    try {
+      await apiFetch(`/api/projects/${encodeURIComponent(project.id)}/snapshots`, { method: 'POST', body: JSON.stringify({ block: 'project_chantier_planning', reason: 'conflit_version_locale', content: { data: dernier.current } }) });
+      setRechargement(n => n + 1);
+    } catch (e: any) {
+      setErreurConflit(e?.message || 'La mise de côté a échoué : votre version est conservée à l’écran.');
+    }
+  };
 
   // Une fermeture d'onglet envoie la modification en attente.
   useEffect(() => {
@@ -488,6 +510,14 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
             </button>
           </div>
         </div>
+        {conflit && (
+          <div role="alert" className="mt-2 rounded border border-[var(--tblr-border)] p-3 text-sm">
+            <p className="font-medium">Le planning a été modifié ailleurs depuis sa lecture.</p>
+            <p className="mt-1 text-[var(--tblr-muted)]">Votre dernière modification n’a pas été enregistrée, pour ne pas écraser l’autre version. Mettez votre version de côté, puis rechargez le planning à jour.</p>
+            {erreurConflit && <p className="mt-1 text-red-600">{erreurConflit}</p>}
+            <button type="button" className="btn btn-primary mt-2" onClick={() => void mettreDeCoteEtRecharger()}>Mettre ma version de côté et recharger</button>
+          </div>
+        )}
         {!disponible && (
           <p role="alert" className="mt-2 text-xs text-amber-700">Le planning n’est pas encore disponible sur cette instance (migration à appliquer) : il ne pourra pas être enregistré.</p>
         )}

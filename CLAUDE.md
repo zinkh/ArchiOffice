@@ -272,7 +272,8 @@ Tout écran ou hook qui lit un bloc entier (jsonb, document) puis le réécrit (
 
 1. **Rien n'est écrit tant que la lecture n'a pas réussi.** Utiliser `useLectureGarantie` ou `useAutosavedDoc`. Un échec de lecture = écran d'erreur + « Réessayer », autosave et « Sauvegarder » désactivés, jamais un état par défaut déclaré « chargé » (pas de `catch` vide, pas de `finally { setLoaded(true) }`). 404 ou `null` = première ouverture, distincte d'une erreur.
 2. **Le serveur refuse de remplacer un contenu non vide par du vide** (`server/blockReplaceGuard.ts`, `refuseEmptyReplace` : 409 `EMPTY_REPLACE_REFUSED`, confirmation explicite `?confirmEmpty=1`).
-3. **Concurrence optimiste** quand la table le permet (`updated_at` ou `revision` : 409 `DOC_STALE`), conflit = recharger ou mettre sa version de côté, jamais d'écrasement silencieux.
+3. **Concurrence optimiste** quand la table le permet (`updated_at` ou `revision` : 409 `DOC_STALE`), conflit = recharger ou mettre sa version de côté, jamais d'écrasement silencieux. Le BPU (empreinte `_rev` / `?baseRev=`, sans migration) et le planning de chantier (`?baseUpdatedAt=`) ont le même verrou.
+3 bis. **Instantané avant remplacement** (`server/blockSnapshots.ts`, table `block_snapshots`, `supabase/migrate_block_snapshots.sql`) : une copie de l'ancien contenu est prise AVANT toute réduction forte (moins d'un cinquième, bloc de 10 éléments ou plus) ou tout vidage confirmé d'ACT, BPU, DPGF et planning ; si la copie échoue, 500 `SNAPSHOT_FAILED` et rien n'est écrit. Vingt copies conservées par bloc.
 4. **Outils agents et MCP** en lecture, modification, réécriture : même règle, motif d'erreur distinct (accès refusé, introuvable, erreur, vide réel).
 5. Un test par écran (lecture en échec puis écriture refusée) et un test serveur du refus et de la confirmation. Détail : `.claude/rules/act-marches.md`.
 

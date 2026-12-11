@@ -8,6 +8,7 @@
 //
 // Ce que le garde ne fait PAS : il ne compare pas les révisions (voir `dpgfs.revision`, `act_data.updated_at`) et ne
 // juge pas une réduction partielle (voir `isStrongShrink`, proposé mais non branché).
+import { createHash } from 'crypto';
 import type { Request, Response } from 'express';
 
 /** Code renvoyé en 409 : le remplacement viderait un contenu existant et n'a pas été confirmé. */
@@ -71,3 +72,12 @@ export function refuseEmptyReplace(
   });
   return true;
 }
+
+/**
+ * Révision d'un bloc sans colonne de version : l'empreinte de son contenu stocké. Rendue à la lecture (`_rev`) et
+ * renvoyée à l'écriture (`?baseRev=`) : si le bloc a changé entre-temps, l'empreinte diffère (409 `DOC_STALE`).
+ * Calculée sur la valeur STOCKÉE (jamais sur une valeur enrichie à la lecture) ; le jsonb de Postgres rend ses clés
+ * dans un ordre stable, donc deux lectures d'un bloc inchangé donnent la même empreinte.
+ */
+export const revisionDuBloc = (value: unknown): string =>
+  createHash('sha1').update(JSON.stringify(value ?? null)).digest('hex').slice(0, 16);

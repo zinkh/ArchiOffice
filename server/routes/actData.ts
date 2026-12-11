@@ -3,7 +3,8 @@
 // Offres) ───" section.
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
-import { refuseEmptyReplace } from '../blockReplaceGuard';
+import { refuseEmptyReplace, wouldEmptyBlock } from '../blockReplaceGuard';
+import { copieAvantRemplacement } from '../blockSnapshots';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -38,10 +39,18 @@ export function registerActDataRoutes(app: Express, { supabaseAdmin, getTenantId
       if (readError) throw readError;
       if (existing) {
         const incoming: Record<string, unknown> = { consultation, companies, lots };
-        for (const [champ, valeur] of Object.entries(incoming)) {
-          if (valeur === undefined) continue; // champ absent : conservé tel quel par la mise à jour
+        const champs = Object.entries(incoming).filter(([, valeur]) => valeur !== undefined); // absent : conservé tel quel
+        for (const [champ, valeur] of champs) {
           if (refuseEmptyReplace(req, res, (existing as any)[champ], valeur, `la consultation (${champ})`)) return;
         }
+        // Copie de sécurité avant un remplacement qui réduit fortement la consultation ou la vide sur confirmation.
+        const arret = await copieAvantRemplacement({
+          req, res, supabaseAdmin, tenantId, projectId: req.params.projectId, block: 'act_data', label: 'la consultation',
+          existant: Object.fromEntries(champs.map(([champ]) => [champ, (existing as any)[champ]])),
+          entrant: Object.fromEntries(champs),
+          ligneExistante: existing,
+        }, champs.some(([champ, valeur]) => wouldEmptyBlock((existing as any)[champ], valeur)));
+        if (arret) return;
       }
       const payload = { companies, lots, scoring_criteria, weights, consultation, act_phase, updated_at: new Date().toISOString() };
       if (existing) {

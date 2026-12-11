@@ -1,4 +1,4 @@
-import { refuseEmptyReplace } from '../blockReplaceGuard';
+import { protegerRemplacement } from '../blockSnapshots';
 import { withProjectLotTitles } from '../proLotTitles';
 // Phase 7 extraction — moved verbatim out of server.ts's "─── DPGF Items
 // CRUD ───" and "─── DPGFs CRUD ───" sections (dpgf_items are children of a
@@ -130,7 +130,10 @@ export function registerDpgfRoutes(app: Express, { supabaseAdmin, getTenantId, g
         // (`?confirmEmpty=1`, posé par l'éditeur quand la personne vient de tout supprimer).
         try {
           const stocke = typeof existing.data === 'string' ? JSON.parse(existing.data) : existing.data;
-          if (refuseEmptyReplace(req, res, stocke?.lots, data.lots, 'le DPGF')) return;
+          if (await protegerRemplacement({
+            req, res, supabaseAdmin, tenantId, projectId, block: 'dpgfs', label: 'le DPGF',
+            existant: stocke?.lots, entrant: data.lots, ligneExistante: { data: existing.data },
+          })) return;
         } catch (e) { console.error('[POST /api/projects/:projectId/dpgf] contrôle du vidage', e); }
         // Dernière modification de chaque lot, chapitre et article : le serveur fait foi (sa date, le nom de la
         // personne authentifiée). Un élément inchangé garde l'estampille enregistrée, quoi que le client envoie.

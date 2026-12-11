@@ -93,11 +93,30 @@ const dpgfLsKey = (projectId: string) => `archioffice_dpgf_${projectId}`;
 
 const bpuLsKey = (projectId: string) => `archioffice_bpu_${projectId}`;
 
-const loadBpuRow = (projectId: string) => loadProDoc<BPURow>(`/api/projects/${projectId}/bpu`);
+// Empreinte du document BPU lu (`_rev`), tenue par affaire : l'enregistrement la renvoie en `?baseRev=`. Si le
+// document stocké a changé entre-temps (agent IA, autre onglet), le serveur répond 409 DOC_STALE et n'écrit rien.
+const bpuRevisions = new Map<string, string>();
+
+const loadBpuRow = async (projectId: string) => {
+  const row = await loadProDoc<BPURow & { _rev?: string }>(`/api/projects/${projectId}/bpu`);
+  if (row && typeof row._rev === 'string') bpuRevisions.set(projectId, row._rev); else bpuRevisions.delete(projectId);
+  return row;
+};
 
 const saveBpu = async (projectId: string, document: BPU, opts?: { confirmEmpty?: boolean }): Promise<void> => {
-  await apiFetch(`/api/projects/${projectId}/bpu${opts?.confirmEmpty ? '?confirmEmpty=1' : ''}`, { method: 'PUT', body: JSON.stringify({ document }), signal: signalEnregistrement() });
+  const rev = bpuRevisions.get(projectId);
+  const params = [rev === undefined ? '' : `baseRev=${encodeURIComponent(rev)}`, opts?.confirmEmpty ? 'confirmEmpty=1' : ''].filter(Boolean).join('&');
+  const saved = await apiFetch<{ _rev?: string }>(`/api/projects/${projectId}/bpu${params ? `?${params}` : ''}`, {
+    method: 'PUT', body: JSON.stringify({ document }), signal: signalEnregistrement(),
+  });
+  if (typeof saved?._rev === 'string') bpuRevisions.set(projectId, saved._rev);
 };
+
+// Conflit d'enregistrement du BPU : la version qui perd est mise de côté (`block_snapshots`) avant tout remplacement.
+const bpuBackupLocal = (projectId: string, mine: BPU) =>
+  apiFetch(`/api/projects/${projectId}/snapshots`, { method: 'POST', body: JSON.stringify({ block: 'bpu_data', reason: 'conflit_version_locale', content: { document: mine } }) }).then(() => undefined);
+const bpuBackupRemote = (projectId: string) =>
+  apiFetch(`/api/projects/${projectId}/snapshots`, { method: 'POST', body: JSON.stringify({ block: 'bpu_data', reason: 'conflit_version_stockee' }) }).then(() => undefined);
 
 // ── component ─────────────────────────────────────────────────────────────────
 
@@ -131,7 +150,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
     // Une copie du document affiché dans l'historique toutes les 10 minutes, enregistrée ou non.
     snapshot: instantaneAutomatique,
   });
-  const { doc: dpgf, setDoc: setDpgf, loading: dpgfLoading, saveStatus, saveNow: handleSave, resolveConflict } = dpgfDoc;
+  const { doc: dpgf, setDoc: setDpgf, loading: dpgfLoading, saveStatus, saveNow: handleSave } = dpgfDoc;
 
   // ── État du rapport de contrôle (remplace window.alert) ──────────────────
   // Volet latéral : les anomalies sont recalculées par le volet à chaque modification du document.
@@ -212,6 +231,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
       return row?.document && Object.keys(row.document).length ? row.document : null;
     }, []),
     save: saveBpu, empty: EMPTY_BPU, lsKey: bpuLsKey,
+    backupLocal: bpuBackupLocal, backupRemote: bpuBackupRemote,
     enabled: bpuTouched,
   });
   const { doc: bpu, setDoc: setBpu, loading: bpuLoading, saveStatus: bpuSaveStatus, saveNow: handleBpuSave } = bpuDoc;
@@ -771,10 +791,10 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
           />
         </div>
       </div>
-      {!isBpuTab && activeSubTab !== 'LOTS' && saveStatus === 'conflict' && <ProConflictBanner onResolve={async choice => {
-        await resolveConflict(choice);
+      {activeSubTab !== 'LOTS' && activeSaveStatus === 'conflict' && <ProConflictBanner onResolve={async choice => {
+        await activeDoc.resolveConflict(choice);
         // « Recharger » remplace le document par la version à jour : l'historique n'a plus de sens.
-        if (choice === 'reload') historiqueDpgf.vider();
+        if (choice === 'reload') (isBpuTab ? historiqueBpu : historiqueDpgf).vider();
       }} />}
       {activeSubTab !== 'LOTS' && activeLoaded && activeDoc.recovered && (
         <ProDraftBanner

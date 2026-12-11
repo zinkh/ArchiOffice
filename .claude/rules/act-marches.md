@@ -145,7 +145,15 @@ migration).
      `?confirmEmpty=1` (`server/blockReplaceGuard.ts`, partagé avec DPGF, BPU et planning de chantier).
   3. **Concurrence optimiste** : l'écran envoie `base_updated_at` ; si la ligne a changé, 409 `DOC_STALE`, rien n'est écrit,
      l'écran propose de mettre sa version de côté (copie locale + téléchargement JSON) puis de recharger.
-  4. Tests : `tests/blockReplaceGuard.test.ts`, `tests/lectureGarantie.test.ts`.
+  4. **Instantanés** (`server/blockSnapshots.ts`, `server/routes/blockSnapshots.ts`, `supabase/migrate_block_snapshots.sql`) :
+     `protegerRemplacement` / `copieAvantRemplacement` copient l'ancien contenu dans `block_snapshots` avant une réduction
+     forte (`remplacement_fort`) ou un vidage confirmé (`vidage_confirme`) ; copie en échec = 500 `SNAPSHOT_FAILED`, rien
+     d'écrit ; table absente (instance non migrée) = ignorée avec un journal. 20 copies par (cabinet, affaire, bloc).
+     Routes de lecture `GET/POST /api/projects/:id/snapshots` ; aucune route de restauration, aucun écran de parcours.
+  5. **Verrous du BPU et du planning** : BPU, empreinte sha1 du document stocké rendue en `_rev` et renvoyée en
+     `?baseRev=` (409 `DOC_STALE`, sans migration, mise à jour conditionnelle sur `updated_at` en plus) ; planning,
+     `updated_at` rendu avec la lecture et renvoyé en `?baseUpdatedAt=`. Écrans : `ProTab`, `PlanningChantierTab`.
+  6. Tests : `tests/blockReplaceGuard.test.ts`, `tests/lectureGarantie.test.ts`, `tests/blockSnapshots.test.ts`.
 - `MultiSelectDropdown` (cases à cocher dans un popover) sert aux corps d'état
   et aux lots ; son `triggerContent` en fait aussi le menu de la pastille.
 
