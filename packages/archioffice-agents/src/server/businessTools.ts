@@ -448,6 +448,14 @@ const statutEntreprise = (e: Json): string => {
 };
 const EMPTY_CONSULTATION = { dce_documents: [], entreprises: [], criteres: [], pieces_admin: [], questions: [], offres: [], attributions: [], comparatif: [] };
 
+/**
+ * Écrit la consultation ENTIÈRE (lecture, modification, réécriture). L'écriture est conditionnelle à `updated_at` lu avec
+ * elle (`base_updated_at`) : si la ligne a changé entre-temps (écran ouvert, autre agent), le serveur répond 409
+ * `DOC_STALE` et RIEN n'est écrit. Le serveur refuse aussi (409 `EMPTY_REPLACE_REFUSED`) de vider une consultation non vide.
+ */
+const ecrireConsultation = (request: ToolRequest, pid: string, consultation: Json, baseUpdatedAt?: string) =>
+  request(`/api/projects/${encodeURIComponent(pid)}/act`, 'PUT', { consultation, ...(baseUpdatedAt ? { base_updated_at: baseUpdatedAt } : {}) });
+
 /** Distingue accès refusé, introuvable et panne : une erreur de lecture n'est JAMAIS rendue comme une liste vide. */
 function erreurLecture(ar: Response, lr: Response, lots: unknown): { response: Json } | null {
   const bad = !ar.ok ? ar : !lr.ok ? lr : null;
@@ -464,9 +472,19 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
     request(`/api/projects/${encodeURIComponent(pid)}/act`),
     request(`/api/projects/${encodeURIComponent(pid)}/lots`),
   ]);
+  // Toute écriture de cet outil réécrit la consultation entière : si la lecture échoue, on ne continue JAMAIS.
   const echec = erreurLecture(ar, lr, lots);
   if (echec) return echec;
-  const consultation: Json = act?.consultation && typeof act.consultation === 'object' ? act.consultation : {};
+  // Pas de ligne (`null`) = première ouverture, consultation vide légitime. Une consultation PRÉSENTE mais illisible
+  // (chaîne JSON invalide, tableau...) n'est jamais traitée comme vide : on la réécrirait par-dessus.
+  let consultation: Json = {};
+  if (act?.consultation !== undefined && act?.consultation !== null) {
+    let lue: unknown = act.consultation;
+    if (typeof lue === 'string') { try { lue = JSON.parse(lue); } catch { lue = null; } }
+    if (!lue || typeof lue !== 'object' || Array.isArray(lue)) return failure('La consultation enregistrée est illisible : je ne la réécris pas pour ne rien écraser.');
+    consultation = lue as Json;
+  }
+  const baseUpdatedAt = typeof act?.updated_at === 'string' ? act.updated_at : undefined;
   const current: Json[] = Array.isArray(consultation.entreprises) ? consultation.entreprises : [];
   const lotNum = (id: string) => lots.find(l => String(l.id) === id)?.lot_number ?? id;
   const recordUrl = `${buildRecordUrl('projects', { id: pid })}?tab=ACT`;
@@ -478,7 +496,7 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
     if (args.objet === undefined) return failure('objet est requis (texte vide pour effacer).');
     const objet = text(args.objet);
     const marche = { ...(consultation.marche && typeof consultation.marche === 'object' ? consultation.marche : {}), objet: objet || undefined };
-    const { res, json } = await request(`/api/projects/${encodeURIComponent(pid)}/act`, 'PUT', { base_updated_at: act?.updated_at ?? undefined, consultation: { ...EMPTY_CONSULTATION, ...consultation, marche } });
+    const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, marche }, baseUpdatedAt);
     if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
     return { response: { success: true, project_id: pid, objet: objet || null, record_url: recordUrl }, summary: objet ? "objet du marché enregistré" : 'objet du marché effacé' };
   }
@@ -499,7 +517,7 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
       changes.push({ lot: lot.lot_number, ...patch });
     }
     if (!changes.length) return failure("Aucune modification n'a pu être faite.", { non_traites });
-    const { res, json } = await request(`/api/projects/${encodeURIComponent(pid)}/act`, 'PUT', { base_updated_at: act?.updated_at ?? undefined, consultation: { ...EMPTY_CONSULTATION, ...consultation, analyses_lots: next } });
+    const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, analyses_lots: next }, baseUpdatedAt);
     if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
     return { response: { success: true, project_id: pid, enregistrees: changes, ...(non_traites.length ? { non_traites } : {}), record_url: recordUrl }, summary: plural(changes.length, 'analyse de lot enregistrée', 'analyses de lot enregistrées') };
   }
@@ -546,12 +564,12 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
     return { response: { ...base, etat_lecture: etat, nombre_entreprises: current.length, entreprises: viewList, ...(geo ? { geographic_analysis: geo.analyse } : {}), couverture_par_lot: couverture(), minimum_par_lot: MIN_PER_LOT, record_url: recordUrl } };
   }
   if (['list_offres', 'set_offre', 'remove_offre'].includes(action)) {
-    return await manageOffres({ request, pid, action, args, consultation, current, lots, lotNum, recordUrl, baseUpdatedAt: act?.updated_at });
+    return await manageOffres({ request, pid, action, args, consultation, current, lots, lotNum, recordUrl, baseUpdatedAt });
   }
   if (action === 'set_postes') {
     return await manageOffresPostes({
       request, pid, args, consultation, entreprises: current, lots, lotNum, recordUrl,
-      ecrireConsultation: items => manageOffres({ request, pid, action: 'set_offre', args: { ...args, offres: items }, consultation, current, lots, lotNum, recordUrl, modePostes: true, baseUpdatedAt: act?.updated_at }),
+      ecrireConsultation: items => manageOffres({ request, pid, action: 'set_offre', args: { ...args, offres: items }, consultation, current, lots, lotNum, recordUrl, modePostes: true, baseUpdatedAt }),
     });
   }
   if (!['add', 'update', 'remove'].includes(action)) return failure('action doit valoir list, add, update, remove, list_offres, set_offre, set_postes, remove_offre, set_analyse_lot ou set_objet.');
@@ -617,8 +635,8 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
   }
   if (!changes.length) return failure("Aucune modification n'a pu être faite.", { non_traites, entreprises: current.map(view) });
 
-  const { res, json } = await request(`/api/projects/${encodeURIComponent(pid)}/act`, 'PUT', { base_updated_at: act?.updated_at ?? undefined, consultation: { ...EMPTY_CONSULTATION, ...consultation, entreprises: next }, ...(action === 'remove' ? { confirm_vider: true } : {}) });
-  if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code, entreprises_enregistrees: json.entreprises_enregistrees } : {});
+  const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, entreprises: next }, baseUpdatedAt);
+  if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
   const verb = action === 'add' ? 'ajoutees' : action === 'update' ? 'modifiees' : 'retirees';
   const done = action === 'add' ? 'ajoutée' : action === 'update' ? 'modifiée' : 'retirée';
   return {
@@ -632,10 +650,10 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
 interface OffresCtx {
   request: ToolRequest; pid: string; action: string; args: Json; consultation: Json;
   current: Json[]; lots: Json[]; lotNum: (id: string) => unknown; recordUrl: string;
+  /** `updated_at` lu avec la consultation : l'écriture est conditionnelle (voir `ecrireConsultation`). */
+  baseUpdatedAt?: string;
   /** Appel interne de `set_postes` : le total est calculé d'après les prix, le lot passe en « postes ». */
   modePostes?: boolean;
-  /** `updated_at` de la ligne ACT lue : l'écriture est refusée (409) si elle a changé depuis. */
-  baseUpdatedAt?: string;
 }
 
 /**
@@ -785,7 +803,7 @@ async function manageOffres(c: OffresCtx): Promise<Result> {
   }
   if (!changes.length) return failure("Aucune modification n'a pu être faite.", { non_traites, aucune_modification: true });
 
-  const { res, json } = await request(`/api/projects/${encodeURIComponent(pid)}/act`, 'PUT', { base_updated_at: c.baseUpdatedAt, consultation: { ...EMPTY_CONSULTATION, ...consultation, entreprises: nextEnt, offres: next } });
+  const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, entreprises: nextEnt, offres: next }, c.baseUpdatedAt);
   if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
   const done = action === 'set_offre' ? 'enregistrée' : 'retirée';
   return {
@@ -964,7 +982,7 @@ async function manageAccordCadre(request: ToolRequest, pid: string, args: Json):
       if (i >= 0) offres[i] = { ...offres[i], ...nouvelle }; else offres.push(nouvelle);
     }
     const { res, json } = await request(`/api/accord-cadre-consultations/${encodeURIComponent(cid)}`, 'PUT', { offres });
-    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`);
+    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
     return { response: { success: true, consultation: resume(json) }, summary: 'Offres enregistrées' };
   }
   if (action === 'consult_award') {

@@ -270,6 +270,17 @@ import { supabase } from '@/src/lib/supabase';
 import type { Project } from '@/src/types';
 ```
 
+### Écran à enregistrement automatique (règle générale)
+
+Tout écran ou hook qui lit un bloc entier (jsonb, document) puis le réécrit (autosave, démontage, bouton) respecte, depuis l'incident SELIA (consultation ACT écrasée à vide, 11/12/2026) :
+
+1. **Rien n'est écrit tant que la lecture n'a pas réussi.** Utiliser `useLectureGarantie` ou `useAutosavedDoc`. Un échec de lecture = écran d'erreur + « Réessayer », autosave et « Sauvegarder » désactivés, jamais un état par défaut déclaré « chargé » (pas de `catch` vide, pas de `finally { setLoaded(true) }`). 404 ou `null` = première ouverture, distincte d'une erreur.
+2. **Le serveur refuse de remplacer un contenu non vide par du vide** (`server/blockReplaceGuard.ts`, `refuseEmptyReplace` : 409 `EMPTY_REPLACE_REFUSED`, confirmation explicite `?confirmEmpty=1`).
+3. **Concurrence optimiste** quand la table le permet (`updated_at` ou `revision` : 409 `DOC_STALE`), conflit = recharger ou mettre sa version de côté, jamais d'écrasement silencieux. Le BPU (empreinte `_rev` / `?baseRev=`, sans migration) et le planning de chantier (`?baseUpdatedAt=`) ont le même verrou.
+3 bis. **Instantané avant remplacement** (`server/blockSnapshots.ts`, table `block_snapshots`, `supabase/migrate_block_snapshots.sql`) : une copie de l'ancien contenu est prise AVANT toute réduction forte (moins d'un cinquième, bloc de 10 éléments ou plus) ou tout vidage confirmé d'ACT, BPU, DPGF et planning ; si la copie échoue, 500 `SNAPSHOT_FAILED` et rien n'est écrit. Vingt copies conservées par bloc.
+4. **Outils agents et MCP** en lecture, modification, réécriture : même règle, motif d'erreur distinct (accès refusé, introuvable, erreur, vide réel).
+5. Un test par écran (lecture en échec puis écriture refusée) et un test serveur du refus et de la confirmation. Détail : `.claude/rules/act-marches.md`.
+
 ### Component Style
 
 - **Toujours suivre `DESIGN.md` (racine) pour toute interface** : couleurs en `var(--tblr-*)` (jamais `bg-zinc-*`, `bg-blue-600`, hex en dur, ni classes shadcn comme `bg-primary` ou `bg-card`, qui n'existent pas ici), classes `.btn-*`, `.card`, `.tblr-input`, deux rayons seulement (4 px, 8 px), pas de `shadow-lg` sur une carte, texte 11 px minimum en `rem`. Le relire avant de toucher à un écran.

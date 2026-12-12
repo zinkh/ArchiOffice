@@ -21,6 +21,7 @@ import { registerProjectTemplateRoutes } from "./server/routes/projectTemplates"
 import { registerActDataRoutes } from "./server/routes/actData";
 import { registerDpgfRoutes } from "./server/routes/dpgf";
 import { registerBpuRoutes } from "./server/routes/bpu";
+import { registerBlockSnapshotRoutes } from "./server/routes/blockSnapshots";
 import { registerPriceLibraryRoutes } from "./server/routes/priceLibrary";
 import { registerReferentielRoutes } from "./server/routes/referentiels";
 import { registerSituationRoutes } from "./server/routes/situations";
@@ -1250,6 +1251,7 @@ export async function createApp() {
   registerActDataRoutes(app, { supabaseAdmin, getTenantId });
   registerDpgfRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerBpuRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
+  registerBlockSnapshotRoutes(app, { supabaseAdmin, getTenantId });
   registerPriceLibraryRoutes(app, { supabaseAdmin, getTenantId });
   registerReferentielRoutes(app, { supabaseAdmin });
   registerSituationRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
