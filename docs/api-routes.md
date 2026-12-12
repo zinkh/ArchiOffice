@@ -8,7 +8,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1571](../server.ts#L1571) |
+| GET | `*` | [server.ts:1572](../server.ts#L1572) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -276,7 +276,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1126](../server.ts#L1126) |
+| GET | `/api/health` | [server.ts:1127](../server.ts#L1127) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -725,12 +725,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/rnb-buildings` | [server/routes/geoProxy.ts:945](../server/routes/geoProxy.ts#L945) |
 | GET | `/api/search` | [server/routes/globalSearch.ts:15](../server/routes/globalSearch.ts#L15) |
 | POST | `/api/send-email` | [server/routes/sendEmail.ts:32](../server/routes/sendEmail.ts#L32) |
-| GET | `/api/settings` | [server/routes/settings.ts:68](../server/routes/settings.ts#L68) |
-| PUT | `/api/settings` | [server/routes/settings.ts:99](../server/routes/settings.ts#L99) |
-| DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:287](../server/routes/settings.ts#L287) |
-| GET | `/api/settings/tenant-deletion` | [server/routes/settings.ts:259](../server/routes/settings.ts#L259) |
-| POST | `/api/settings/tenant-deletion` | [server/routes/settings.ts:270](../server/routes/settings.ts#L270) |
-| GET | `/api/settings/tenant-export` | [server/routes/settings.ts:243](../server/routes/settings.ts#L243) |
+| GET | `/api/settings` | [server/routes/settings.ts:70](../server/routes/settings.ts#L70) |
+| PUT | `/api/settings` | [server/routes/settings.ts:101](../server/routes/settings.ts#L101) |
+| DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:299](../server/routes/settings.ts#L299) |
+| GET | `/api/settings/tenant-deletion` | [server/routes/settings.ts:271](../server/routes/settings.ts#L271) |
+| POST | `/api/settings/tenant-deletion` | [server/routes/settings.ts:282](../server/routes/settings.ts#L282) |
+| GET | `/api/settings/tenant-export` | [server/routes/settings.ts:255](../server/routes/settings.ts#L255) |
 | GET | `/api/shared/projects` | [server/routes/projectShares.ts:344](../server/routes/projectShares.ts#L344) |
 | GET | `/api/shared/projects/:id` | [server/routes/projectShares.ts:369](../server/routes/projectShares.ts#L369) |
 | GET | `/api/shared/projects/:id/act` | [server/routes/projectShareChantier.ts:354](../server/routes/projectShareChantier.ts#L354) |
@@ -868,7 +868,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:180](../server/routes/tenderAi.ts#L180) |
 | POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:249](../server/routes/tenderAi.ts#L249) |
 | POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:336](../server/routes/tenderAi.ts#L336) |
-| POST | `/api/test-smtp` | [server/routes/settings.ts:299](../server/routes/settings.ts#L299) |
+| POST | `/api/test-smtp` | [server/routes/settings.ts:311](../server/routes/settings.ts#L311) |
 | GET | `/api/time_entries` | [server/routes/timeTracking.ts:109](../server/routes/timeTracking.ts#L109) |
 | POST | `/api/time_entries` | [server/routes/timeTracking.ts:125](../server/routes/timeTracking.ts#L125) |
 | DELETE | `/api/time_entries/:id` | [server/routes/timeTracking.ts:174](../server/routes/timeTracking.ts#L174) |
@@ -937,7 +937,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1548](../server.ts#L1548) |
+| GET | `/manifest.webmanifest` | [server.ts:1549](../server.ts#L1549) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |

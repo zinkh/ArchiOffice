@@ -10,6 +10,7 @@ import { assertTenantEntity } from '../assertTenantEntity';
 import { SETTINGS_SECRET_COLUMN_SET } from '../settingsSecrets';
 import { buildMailInboxAlias, isMailInboxConfigured, normalizeMailInboxDomain } from '../agentMailInbox';
 import { normaliserTheme } from '../../src/lib/documentTheme';
+import { parseRetentionDays, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS } from '../agentHistoryRetention';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -54,6 +55,7 @@ const toSnake: Record<string, string> = {
   defaultLeaveDaysRtt: 'default_leave_days_rtt',
   architectName: 'architect_name', oaNumber: 'oa_number',
   notificationArchiveDays: 'notification_archive_days',
+  agentHistoryRetentionDays: 'agent_history_retention_days',
   googleContactsSyncCategories: 'google_contacts_sync_categories',
   carddavSyncCategories: 'carddav_sync_categories',
   mailTriageAgentId: 'mail_triage_agent_id',
@@ -127,7 +129,7 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
         'chorus_pro_technical_login', 'chorus_pro_technical_password', 'chorus_pro_sandbox',
         'default_leave_days_conges_payes', 'default_leave_days_rtt',
         'architect_name', 'oa_number',
-        'notification_archive_days',
+        'notification_archive_days', 'agent_history_retention_days',
         'tender_boamp_enabled', 'tender_ted_enabled',
         'google_contacts_sync_categories', 'carddav_sync_categories',
         'mail_triage_agent_id', 'mail_inbox_domain',
@@ -162,6 +164,16 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
         const domain = normalizeMailInboxDomain(filteredData.mail_inbox_domain);
         if (domain === null) return res.status(400).json({ error: "Domaine de réception invalide (exemple : agents.moncabinet.fr)." });
         filteredData.mail_inbox_domain = domain || null;
+      }
+
+      // Durée de conservation de l'historique des agents : sans limite (vide) ou 7 à 3650 jours.
+      // Une valeur hors bornes est refusée, jamais arrondie : elle entraîne des suppressions.
+      if ('agent_history_retention_days' in filteredData) {
+        const days = parseRetentionDays(filteredData.agent_history_retention_days);
+        if (days === undefined) {
+          return res.status(400).json({ error: `La durée de conservation de l'historique doit être un nombre entier de jours entre ${MIN_RETENTION_DAYS} et ${MAX_RETENTION_DAYS}, ou vide pour une conservation sans limite.` });
+        }
+        filteredData.agent_history_retention_days = days;
       }
 
       // Durée de conservation des affaires archivées : de 1 à 50 ans, vide = 10 ans.

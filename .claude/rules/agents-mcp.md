@@ -816,8 +816,13 @@ pourront le réutiliser tel quel quand leur propre écran de détail existera.
 - **Un échange sans réponse n'est pas enregistré** (voir le tour vide dans `routes.ts`).
 - **Instance non migrée** : `findCurrentConversation` retombe sur l'ancienne règle (une ligne par agent et personne) et la mise à jour de
   l'historique se réduit à `updated_at` ; rien ne casse tant que la migration n'est pas jouée.
-- Ouvert : durée de conservation, et vérification explicite de l'export et de la purge du cabinet (`tenantExport.ts` couvre déjà les deux tables).
-- Tests : `tests/agentConversationHistory.test.ts`, `tests/agentChatHistoryClassify.test.ts`, `tests/conversationResetUi.test.ts`.
+- **Durée de conservation** : `settings.agent_history_retention_days` (`supabase/migrate_agent_history_retention.sql`, `NULL` = sans limite, défaut ;
+  7 à 3650 jours, hors bornes refusé en 400 par `PUT /api/settings`, `parseRetentionDays`). Réglée par un administrateur depuis `/agents/historique`
+  (confirmation « danger » : suppression irréversible), lisible par tous les membres. La purge quotidienne (`server/agentHistoryRetention.ts`,
+  `AGENT_HISTORY_RETENTION_INTERVAL_HOURS`, 24 h) supprime les discussions ARCHIVÉES dont `archived_at` dépasse la durée, messages d'abord (un échec
+  laisse la discussion entière) ; la conversation en cours n'est jamais purgée, et reprendre une archive la sort de la purge. Un cabinet sans durée n'est jamais touché.
+- Ouvert : vérification explicite de l'export et de la purge du cabinet (`tenantExport.ts` couvre déjà les deux tables).
+- Tests : `tests/agentConversationHistory.test.ts`, `tests/agentChatHistoryClassify.test.ts`, `tests/agentHistoryRetention.test.ts`, `tests/conversationResetUi.test.ts`.
 
 ### Chat des agents : pièces jointes, rappels, nouvelle discussion
 

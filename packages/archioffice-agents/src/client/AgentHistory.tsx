@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconArrowLeft, IconHistory, IconSearch, IconTrash, IconPlayerPlay, IconFolder } from '@tabler/icons-react';
 import { apiFetch } from '@/src/lib/api';
 import { useConfirmDialog } from '@/src/components/ui/ConfirmDialog';
+import { useUser } from '@/src/UserContext';
 
 interface HistoryRow {
   id: string;
@@ -25,6 +26,8 @@ interface AgentOption { id: string; name: string }
 interface HistoryMessage { id: string; role: 'user' | 'assistant'; content: string; created_at: string }
 
 const NO_PROJECT = 'none';
+// Durées proposées ; une valeur déjà enregistrée hors de cette liste reste affichée telle quelle.
+const RETENTION_CHOICES = [30, 90, 180, 365, 730, 1095];
 const surface = { background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)' };
 
 function formatDate(value: string): string {
@@ -55,6 +58,11 @@ export default function AgentHistory() {
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
+  const { currentUser } = useUser() as any;
+  const isAdmin = currentUser?.system_role === 'admin';
+  // undefined = pas encore lu (ou lecture échouée : aucune information affichée plutôt qu'une valeur inventée).
+  const [retention, setRetention] = useState<number | null | undefined>(undefined);
+  const [retentionSaving, setRetentionSaving] = useState(false);
   const [transcripts, setTranscripts] = useState<Record<string, HistoryMessage[] | 'error'>>({});
 
   // Recherche différée : une requête par pause de frappe, pas par touche.
@@ -65,6 +73,9 @@ export default function AgentHistory() {
 
   useEffect(() => {
     apiFetch('/api/projects').then((p: any) => setProjects(Array.isArray(p) ? p : [])).catch(() => setProjects([]));
+    apiFetch('/api/settings')
+      .then((s: any) => setRetention(typeof s?.agentHistoryRetentionDays === 'number' ? s.agentHistoryRetentionDays : null))
+      .catch(() => setRetention(undefined));
     apiFetch('/api/agents').then((a: any) => setAgents(Array.isArray(a) ? a.filter((x: any) => x.tenant_id) : [])).catch(() => setAgents([]));
   }, []);
 
@@ -127,6 +138,26 @@ export default function AgentHistory() {
     await run(() => apiFetch(`/api/agent-conversations/${encodeURIComponent(row.id)}`, { method: 'DELETE' }));
   };
 
+  const changeRetention = async (raw: string) => {
+    const days = raw === '' ? null : Number(raw);
+    if (days !== null) {
+      // Une durée réduite supprime pour de bon des discussions déjà archivées, à la prochaine purge.
+      const accepted = await confirm({
+        title: t('agent_history_retention_confirm_title'),
+        message: t('agent_history_retention_confirm_description', { days }),
+        confirmLabel: t('agent_history_retention_confirm'), cancelLabel: t('projectdetail_dialog_cancel'), tone: 'danger',
+      });
+      if (!accepted) return;
+    }
+    setRetentionSaving(true);
+    setActionError('');
+    try {
+      await apiFetch('/api/settings', { method: 'PUT', body: JSON.stringify({ agentHistoryRetentionDays: days }) });
+      setRetention(days);
+    } catch { setActionError(t('agent_history_action_failed')); }
+    finally { setRetentionSaving(false); }
+  };
+
   // Regroupement par affaire (« Sans affaire » en dernier), les plus récents d'abord à l'intérieur.
   const groups = useMemo(() => {
     const byKey = new Map<string, { key: string; label: string; rows: HistoryRow[] }>();
@@ -152,6 +183,28 @@ export default function AgentHistory() {
           <p className="text-[12px]" style={{ color: 'var(--tblr-muted)' }}>{t('agent_history_subtitle')}</p>
         </div>
       </div>
+
+      {retention !== undefined && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg border text-[12px]" style={surface}>
+          <span style={{ color: 'var(--tblr-muted)' }}>
+            {retention === null ? t('agent_history_retention_none') : t('agent_history_retention_days', { days: retention })}
+          </span>
+          {isAdmin && (
+            <label className="flex items-center gap-2" style={{ color: 'var(--tblr-text)' }}>
+              {t('agent_history_retention_label')}
+              <select
+                value={retention === null ? '' : String(retention)} disabled={retentionSaving}
+                onChange={e => void changeRetention(e.target.value)} className="tblr-input text-[12px]"
+              >
+                <option value="">{t('agent_history_retention_unlimited')}</option>
+                {[...new Set([...RETENTION_CHOICES, ...(retention ? [retention] : [])])].sort((a, b) => a - b).map(d => (
+                  <option key={d} value={d}>{t('agent_history_retention_option', { days: d })}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col sm:flex-row gap-2">
         <label className="relative flex-1">
