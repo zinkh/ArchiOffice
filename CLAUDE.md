@@ -125,6 +125,7 @@ There is **no ESLint, no Prettier, no commit hooks**. Keep code consistent with 
 | `REQUEST_WATCH_PER_MINUTE` / `REQUEST_WATCH_PER_HOUR` | Optional | Surveillance du volume de requêtes par personne ou jeton (`server/requestWatch.ts`, monté dans le middleware `/api` de `server.ts`) : plafonds par minute (défaut 600) et par heure (défaut 12 000), refus 429 `RATE_LIMITED_VOLUME` et alerte aux administrateurs de la plateforme et du cabinet (aussi dans `admin_audit_log`, action `security.*`). Une alerte « warning » part dès `REQUEST_WATCH_WARN_RATIO` du plafond (défaut 0,5), sans refus. Les appareils desktop ont un plafond multiplié par 5 |
 | `REQUEST_WATCH_DISTINCT_IDS_10MIN` | Optional | Détection d'énumération : nombre d'identifiants (UUID) distincts visités en 10 minutes par une même personne (défaut 1 500) |
 | `REQUEST_WATCH_AUTH_FAILURES` | Optional | Jetons invalides par IP en 15 minutes avant blocage 429 `AUTH_RATE_LIMITED` (défaut 30) |
+| `AGENT_HISTORY_RETENTION_INTERVAL_HOURS` | Optional | Cadence (heures, défaut 24) de la purge des discussions d'agents archivées plus anciennes que la durée réglée par le cabinet (`settings.agent_history_retention_days`, sans limite par défaut ; `server/agentHistoryRetention.ts`, voir `.claude/rules/agents-mcp.md`) |
 | `PORT` | Optional | Server port (default 8080 in Docker) |
 | `DISABLE_HMR` | Optional | Set `true` to disable Vite HMR |
 

@@ -204,6 +204,7 @@ import { startTenantPurge } from "./server/tenantPurge";
 import { startTenantBackups } from "./server/tenantBackup";
 import { startNotificationArchiver } from "./server/notificationArchiver";
 import { startSyncLogRetention } from "./server/syncLogRetention";
+import { startAgentHistoryRetention } from "./server/agentHistoryRetention";
 import { startLifecycleEmails } from "./server/lifecycleEmails";
 import { startPlanChanges } from "./server/planChanges";
 import { startDunning } from "./server/dunning";
@@ -1632,6 +1633,9 @@ async function startServer() {
     // Rétention de sync_log (30 jours par défaut, server/syncLogRetention.ts) : le déclencheur y recopie la
     // ligne entière à chaque écriture. Cloud ET Postgres local d'Electron (même remède, voir le module).
     startSyncLogRetention(supabaseAdmin);
+    // Durée de conservation de l'historique des échanges avec les agents (réglage du cabinet, sans limite par
+    // défaut ; server/agentHistoryRetention.ts).
+    startAgentHistoryRetention(supabaseAdmin);
     // Emails de cycle de vie — essai bientôt/déjà expiré, cabinets inactifs
     // (server/lifecycleEmails.ts).
     startLifecycleEmails(supabaseAdmin);
