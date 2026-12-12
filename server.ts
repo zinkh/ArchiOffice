@@ -197,6 +197,7 @@ import { registerAgentMailReviewRoutes } from "./server/routes/agentMailReview";
 import { notifyTenantAdmins, notifyPlatformAdmins } from "./server/mailer";
 import { createRequestWatch, describeAlert, type WatchAlert } from "./server/requestWatch";
 import { logAdminAction } from "./server/adminAudit";
+import { isMfaEnrollmentRequired, enrollmentAllowedPath, MFA_ENROLLMENT_REQUIRED_CODE, MFA_ENROLLMENT_REQUIRED_MESSAGE } from "./server/adminMfaPolicy";
 import { registerAgentAlertRoutes } from "./server/routes/agentAlerts";
 import { startTenantPurge } from "./server/tenantPurge";
 import { startTenantBackups } from "./server/tenantBackup";
@@ -1093,6 +1094,21 @@ export async function createApp() {
       }
     }
     req.activeTenantId = activeTenantId;
+    // Double authentification obligatoire pour les administrateurs (server/adminMfaPolicy.ts) :
+    // sans facteur vérifié, tout /api est refusé sauf ce dont l'écran d'inscription a besoin.
+    // Une lecture impossible refuse, comme aalGuard : un échec silencieux ouvrirait la porte.
+    try {
+      if (await isMfaEnrollmentRequired(supabaseAdmin, user.id, aalVerdict.noSecondFactor)) {
+        if (!enrollmentAllowedPath(pathOnly)) {
+          return res.status(403).json({ error: MFA_ENROLLMENT_REQUIRED_MESSAGE, code: MFA_ENROLLMENT_REQUIRED_CODE });
+        }
+        // /api/me le répète à l'interface, qui affiche l'inscription au lieu de l'application.
+        req.mfaEnrollmentRequired = true;
+      }
+    } catch (e: any) {
+      console.error('[adminMfaPolicy]', e?.message || e);
+      return res.status(503).json({ error: 'Vérification du double facteur impossible. Réessayez dans un instant.', code: 'MFA_CHECK_FAILED' });
+    }
     // `next()` (et toute la suite asynchrone de la requête) s'exécute dans ce
     // contexte : c'est ainsi que getTenantId() le retrouve sans que chaque
     // route ait à le transporter.

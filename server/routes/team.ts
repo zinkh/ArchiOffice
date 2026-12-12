@@ -122,6 +122,9 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
         // from system_role (see server/superAdminAuth.ts). Drives whether the
         // frontend renders the /admin back-office link at all.
         isSuperAdmin: await isSuperAdmin(supabaseAdmin, req.user),
+        // Administrateur sans second facteur : l'interface affiche l'inscription TOTP et rien d'autre
+        // (middleware de /api, server/adminMfaPolicy.ts).
+        mfaEnrollmentRequired: !!req.mfaEnrollmentRequired,
       });
     } catch (e: any) {
       console.error("[GET /api/me]", e); res.status(500).json({ error: "Failed to fetch profile" }); }

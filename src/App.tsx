@@ -35,6 +35,7 @@ import BackgroundSendTray from './components/BackgroundSendTray';
 import { MobileNavDrawer } from './components/MobileNavDrawer';
 import { apiFetch } from './lib/api';
 import { isOfflineBuild } from './lib/authToken';
+import MfaEnrollmentGate from './components/MfaEnrollmentGate';
 import { getSyncStatus, triggerSyncNow, SyncStatusResponse } from './lib/cloudSync';
 import { useSettings } from './hooks/useSettings';
 
@@ -580,6 +581,12 @@ function ProtectedLayout() {
       return <Landing />;
     }
     return <Navigate to="/login" replace />;
+  }
+
+  // Administrateur sans second facteur : le serveur refuse tout /api sauf /api/me, l'écran
+  // ne montre donc que l'inscription TOTP (server/adminMfaPolicy.ts). Jamais en build hors ligne.
+  if (!isOfflineBuild() && currentUser.mfaEnrollmentRequired) {
+    return <MfaEnrollmentGate />;
   }
 
   // Cloud accounts (OAuth signup, or a join-request awaiting approval) can
