@@ -164,6 +164,35 @@ export function buildMailTools(canSend: boolean): FunctionDeclarationLike[] {
         required: ['to', 'subject', 'body'],
       },
     },
+    {
+      name: 'list_drafts',
+      description:
+        "Liste les brouillons récents d'une messagerie connectée (id, destinataire, objet, extrait). À utiliser pour retrouver l'id d'un brouillon à corriger avec update_draft, notamment un brouillon créé plus tôt dans la conversation.",
+      parametersJsonSchema: {
+        type: 'object',
+        properties: {
+          compte: { type: 'string', description: COMPTE_PARAM_DESCRIPTION },
+        },
+        required: [],
+      },
+    },
+    {
+      name: 'update_draft',
+      description:
+        "Modifie un brouillon EXISTANT (id renvoyé par create_draft ou list_drafts) au lieu d'en créer un second : corrige un destinataire, l'objet ou le corps. Seuls les champs fournis changent, les autres sont conservés. Ne l'envoie jamais. Pour corriger une adresse, retrouve d'abord la bonne dans les contacts ou les échanges de mails, puis appelle cet outil.",
+      parametersJsonSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Identifiant du brouillon, tel que renvoyé par create_draft ou list_drafts' },
+          to: { type: 'string', description: 'Nouveau(x) destinataire(s), séparés par des virgules (remplace les précédents)' },
+          cc: { type: 'string', description: 'Nouvelle copie (remplace la précédente ; chaîne vide pour la retirer)' },
+          subject: { type: 'string', description: 'Nouvel objet' },
+          body: { type: 'string', description: 'Nouveau corps du message, texte brut (remplace le précédent en entier)' },
+          compte: { type: 'string', description: "Le même compte que celui du brouillon (list_drafts rend le compte utilisé)." },
+        },
+        required: ['id'],
+      },
+    },
   ];
 
   if (canSend) {
@@ -361,7 +390,7 @@ export async function executeMailTool(
       const json: any = await res.json().catch(() => ({}));
       if (!res.ok) return { response: { error: json?.error || `Échec de la création du brouillon (HTTP ${res.status}).` } };
       return {
-        response: { success: true, compte: account.email, to, subject },
+        response: { success: true, compte: account.email, to, subject, id: json?.id ?? null },
         summary: `Brouillon créé dans ${account.email} à destination de ${to} — « ${subject} »`,
       };
     } catch (e: any) {
@@ -369,7 +398,65 @@ export async function executeMailTool(
     }
   }
 
+  if (name === 'list_drafts') {
+    const drafts = await getJson(baseUrl, `/api/mail/drafts?account_id=${encodeURIComponent(account.id)}`, auth);
+    if (!Array.isArray(drafts)) return { response: { error: 'La lecture des brouillons a échoué.' } };
+    return {
+      response: { compte: account.email, count: drafts.length, drafts },
+      summary: `Brouillons consultés (${account.email}) : ${drafts.length}`,
+    };
+  }
+
+  if (name === 'update_draft') {
+    const id = String(args.id || '').trim();
+    if (!id) return { response: { error: 'id est requis (voir list_drafts).' } };
+    const fields = ['to', 'cc', 'subject', 'body'].filter(k => args[k] !== undefined && args[k] !== null);
+    if (fields.length === 0) return { response: { error: 'Rien à modifier : fournis au moins to, cc, subject ou body.' } };
+    // Relire l'existant : la route réécrit destinataires, objet ET corps, un
+    // champ non fourni doit donc être repris tel quel, jamais effacé.
+    let current: any;
+    try {
+      const res = await fetch(`${baseUrl}/api/mail/drafts/${encodeURIComponent(id)}?account_id=${encodeURIComponent(account.id)}`, { headers: internalHeaders(auth) });
+      current = await res.json().catch(() => null);
+      if (!res.ok || !current) {
+        return { response: { error: res.status === 404 ? 'Brouillon introuvable (id périmé ?). Utilise list_drafts pour retrouver le bon.' : (current?.error || `Lecture du brouillon impossible (HTTP ${res.status}).`) } };
+      }
+    } catch (e: any) {
+      return { response: { error: e?.message || 'Lecture du brouillon impossible.' } };
+    }
+    const to = args.to !== undefined ? String(args.to).trim() : String(current.to || '').trim();
+    const cc = args.cc !== undefined ? String(args.cc).trim() : String(current.cc || '').trim();
+    const subject = args.subject !== undefined ? String(args.subject).trim() : String(current.subject || '').trim();
+    const bodyText = args.body !== undefined ? String(args.body) : String(current.text || '');
+    if (!to || !subject) return { response: { error: 'Le brouillon doit garder un destinataire et un objet.' } };
+    if (/[\r\n]/.test(to) || /[\r\n]/.test(subject) || /[\r\n]/.test(cc)) {
+      return { response: { error: "Caractères invalides (retour à la ligne) dans le destinataire, la copie ou l'objet." } };
+    }
+    try {
+      const res = await fetch(`${baseUrl}/api/mail/drafts/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: internalHeaders(auth, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, account_id: account.id }),
+      });
+      const json: any = await res.json().catch(() => ({}));
+      if (!res.ok) return { response: { error: json?.error || `Échec de la modification du brouillon (HTTP ${res.status}).` } };
+      return {
+        response: {
+          success: true, compte: account.email,
+          // L'identifiant peut changer (IMAP réécrit le message) : le rendre pour la suite.
+          id: json?.id ?? id,
+          avant: { to: current.to, cc: current.cc, subject: current.subject },
+          apres: { to, cc, subject },
+          modifies: fields,
+        },
+        summary: `Brouillon modifié dans ${account.email} (${fields.join(', ')}) : à ${to} — « ${subject} »`,
+      };
+    } catch (e: any) {
+      return { response: { error: e?.message || 'Échec de la modification du brouillon.' } };
+    }
+  }
+
   return { response: { error: `Fonction messagerie inconnue : ${name}` } };
 }
 
-export const MAIL_TOOL_NAMES = ['search_emails', 'list_emails', 'read_email', 'send_email', 'create_draft'];
+export const MAIL_TOOL_NAMES = ['search_emails', 'list_emails', 'read_email', 'send_email', 'create_draft', 'list_drafts', 'update_draft'];
