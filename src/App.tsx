@@ -99,7 +99,7 @@ const DocumentTemplates = lazy(() => import('./pages/DocumentTemplates'));
 // Agent UI — @zinkh/archioffice-agents (licence propriétaire)
 import ProjectTabsBar from './components/ProjectTabsBar';
 import { projectIdFromPath, useOpenProjectTabs } from './lib/openProjectTabs';
-import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentChatPage } from '@zinkh/archioffice-agents/client';
+import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentHistory, AgentChatPage } from '@zinkh/archioffice-agents/client';
 import ActiveRecordingBanner from './components/ActiveRecordingBanner';
 import AgentPendingToasts from './components/agents/AgentPendingToasts';
 
@@ -786,6 +786,7 @@ export default function App() {
               <Route path="/agents/:id/edit" element={<AgentConfig />} />
               <Route path="/agents/alertes" element={<AgentAlerts />} />
               <Route path="/agents/apprentissage" element={<AgentLearning />} />
+              <Route path="/agents/historique" element={<AgentHistory />} />
               <Route path="/agents/missions" element={<AgentMissions />} />
               <Route path="/admin" element={<RequireSuperAdmin><AdminDashboard /></RequireSuperAdmin>} />
               <Route path="/admin/tenants/:id" element={<RequireSuperAdmin><AdminTenantDetail /></RequireSuperAdmin>} />

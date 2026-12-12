@@ -798,6 +798,27 @@ générique : liste/dépose/supprime les pièces jointes d'une fiche donnée
 (`ProjectDetail.tsx`, ligne dépliable). Les autres ressources attachables
 pourront le réutiliser tel quel quand leur propre écran de détail existera.
 
+### Historique des échanges avec les agents, classé par affaire
+
+`supabase/migrate_agent_conversation_history.sql` ajoute à `agent_conversations` : `project_id` (affaire, `ON DELETE SET NULL`), `archived_at`,
+`message_count`, `last_message_preview`. La conversation COURANTE d'un agent est celle dont `archived_at` est NULL (index unique partiel
+`(agent_id, user_id)`) ; une personne peut donc avoir autant d'archives qu'elle veut par agent. Code : `server/conversationHistory.ts`
+(routes et `findCurrentConversation`), écran `client/AgentHistory.tsx` (`/agents/historique`, lien dans `/agents` et dans l'en-tête du chat).
+
+- **« Nouvelle discussion » archive** (`POST /api/agents/:id/conversation/new`) au lieu de supprimer ; une conversation vide est simplement retirée.
+  `DELETE /api/agents/:id/conversation` ne vise plus que la conversation courante (écran de configuration de l'agent).
+- **Classement par affaire** : posé d'office par la première affaire ouverte à l'écran (`active_project_id` du chat, déjà revérifié dans le
+  cabinet), JAMAIS écrasé ensuite ; modifiable par `PATCH /api/agent-conversations/:id` (`project_id`, ou `null` = sans affaire ; affaire d'un
+  autre cabinet : 400). Titre automatique = début du premier message.
+- **Routes** (`/api/agent-conversations`) : liste (`project_id` ou `none`, `agent_id`, `q` sur titre, aperçu ET texte des messages), lecture
+  d'une discussion, `PATCH`, `POST :id/resume` (la courante est archivée, l'archive devient courante), `DELETE :id` (définitif, messages compris).
+  Toujours limitées à la personne ET au cabinet actif : jamais l'échange d'un autre, même du même cabinet.
+- **Un échange sans réponse n'est pas enregistré** (voir le tour vide dans `routes.ts`).
+- **Instance non migrée** : `findCurrentConversation` retombe sur l'ancienne règle (une ligne par agent et personne) et la mise à jour de
+  l'historique se réduit à `updated_at` ; rien ne casse tant que la migration n'est pas jouée.
+- Ouvert : durée de conservation, et vérification explicite de l'export et de la purge du cabinet (`tenantExport.ts` couvre déjà les deux tables).
+- Tests : `tests/agentConversationHistory.test.ts`, `tests/agentChatHistoryClassify.test.ts`, `tests/conversationResetUi.test.ts`.
+
 ### Chat des agents : pièces jointes, rappels, nouvelle discussion
 
 Panneau (`AgentChat.tsx`) et page (`AgentChatPage.tsx`) partagent les mêmes briques. Règles à garder :
@@ -806,7 +827,7 @@ Panneau (`AgentChat.tsx`) et page (`AgentChatPage.tsx`) partagent les mêmes bri
 - **Coller une image (Ctrl+V)** dans le champ de saisie, panneau et page : `imagesFromClipboard` (`chatUpload.ts`, testé dans `tests/chatPasteImages.test.ts`) extrait les images du presse-papiers, les renomme `capture-AAAAMMJJ-HHMMSS.png` (une capture arrive toujours sous « image.png ») et les téléverse comme le trombone (`uploadChatDocument`, pastille de pièce jointe). Un collage de texte n'est jamais intercepté.
 - **Contrôles de saisie à 44 px** (trombone, micro, champ, envoi) sur un même axe ; libellé du champ « Votre message… » (16 px au doigt, donc on raccourcit le texte plutôt que la police).
 - **Rappels IA repliés** derrière une ligne d'alerte avec une flèche (état mémorisé dans `localStorage`, `agent_chat_suggestions_open`) ; cliquer « Rédiger un rappel » referme la liste et remplit le champ.
-- **« Nouvelle discussion »** (clé `agent_chat_clear`, bouton d'en-tête ; **icône seule dans le panneau flottant** (libellé en infobulle `title` et en `aria-label`, zone de touche de 44 px), **icône et texte dans la page `/agents/:id/chat`**) **supprime** la conversation en cours après confirmation : l'historique des discussions n'existe pas encore (voir ROADMAP.md, « Saved conversation history »). Ne pas laisser croire à un archivage.
+- **« Nouvelle discussion »** (clé `agent_chat_clear`, bouton d'en-tête ; **icône seule dans le panneau flottant** (libellé en infobulle `title` et en `aria-label`, zone de touche de 44 px), **icône et texte dans la page `/agents/:id/chat`**) **archive** la conversation en cours après confirmation (elle part dans l'historique, voir « Historique des échanges avec les agents, classé par affaire »).
 - **Bouton « Arrêter »** (`ChatRequestStatus`) : petite pastille, zone de touche de 44 px par `before:-inset-2`.
 - **Le bouton flottant « Assistants IA » est masqué sur `/agents/:id/chat`** (il recouvrait l'envoi). Le panneau se tient 88 px au-dessus du bas, au-dessus de la pastille mobile de 60 px (`MobileShortcutBar`, boutons de 48 px).
 

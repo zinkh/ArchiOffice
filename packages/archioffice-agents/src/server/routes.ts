@@ -1,4 +1,5 @@
 import { SourceCorpus } from './provenance.js';
+import { registerConversationHistoryRoutes, findCurrentConversation, titleFromMessage, oneLine, PREVIEW_MAX } from './conversationHistory.js';
 import express from 'express';
 import * as Sentry from '@sentry/node';
 import type { AgentRow } from '../types.js';
@@ -127,6 +128,8 @@ export function registerAgentRoutes(
   billing?: BillingHelpers,
   requireRole?: RequireRole
 ): void {
+  registerConversationHistoryRoutes(app, supabaseAdmin, getTenantId);
+
   // Valider une proposition d'apprentissage change durablement le prompt de
   // l'agent pour tout le cabinet : réservé aux administrateurs. Sans garde
   // injectée, la route se ferme plutôt que de s'ouvrir à tous.
@@ -391,7 +394,7 @@ export function registerAgentRoutes(
       const { data: agent } = await supabaseAdmin.from('agents').select('id').eq('id', agentId).eq('tenant_id', tenantId).single();
       if (!agent) return res.status(404).json({ error: 'Agent not found' });
 
-      let { data: conv } = await supabaseAdmin.from('agent_conversations').select('*').eq('agent_id', agentId).eq('user_id', userId).single();
+      let conv = await findCurrentConversation(supabaseAdmin, agentId, userId);
       if (!conv) {
         const { data: newConv, error: cErr } = await supabaseAdmin.from('agent_conversations').insert({ tenant_id: tenantId, agent_id: agentId, user_id: userId }).select().single();
         if (cErr) throw cErr;
@@ -408,8 +411,8 @@ export function registerAgentRoutes(
     try {
       const tenantId = await getTenantId(req.user.id);
       const { id: agentId } = req.params;
-      const { data: conv, error: readError } = await supabaseAdmin.from('agent_conversations').select('id').eq('agent_id', agentId).eq('user_id', req.user.id).eq('tenant_id', tenantId).maybeSingle();
-      if (readError) throw readError;
+      // Seule la conversation COURANTE : les archives de l'historique ont leur propre suppression.
+      const conv = await findCurrentConversation(supabaseAdmin, agentId, req.user.id, tenantId);
       if (conv) {
         const { error: deleteError } = await supabaseAdmin.from('agent_messages').delete().eq('conversation_id', (conv as any).id).eq('tenant_id', tenantId);
         if (deleteError) throw deleteError;
@@ -625,7 +628,7 @@ export function registerAgentRoutes(
       const { data: agent, error: agentErr } = await supabaseAdmin.from('agents').select('*').eq('id', agentId).eq('tenant_id', tenantId).eq('is_active', true).single();
       if (agentErr || !agent) return res.status(404).json({ error: 'Agent introuvable ou inactif' });
 
-      let { data: conv } = await supabaseAdmin.from('agent_conversations').select('*').eq('agent_id', agentId).eq('user_id', req.user.id).single();
+      let conv = await findCurrentConversation(supabaseAdmin, agentId, req.user.id);
       if (!conv) {
         const { data: newConv, error: cErr } = await supabaseAdmin.from('agent_conversations').insert({ tenant_id: tenantId, agent_id: agentId, user_id: req.user.id }).select().single();
         if (cErr) throw cErr;
@@ -979,7 +982,20 @@ export function registerAgentRoutes(
         ]);
       }
 
-      await supabaseAdmin.from('agent_conversations').update({ updated_at: new Date().toISOString() }).eq('id', convId);
+      const now = new Date().toISOString();
+      const { error: histErr } = await supabaseAdmin.from('agent_conversations').update({
+        updated_at: now,
+        // Historique : compteur, aperçu, titre automatique (premier message) et classement
+        // d'office dans l'affaire ouverte à l'écran, tant que la personne n'en a pas choisi une.
+        ...(noAnswer ? {} : {
+          message_count: ((conv as any).message_count ?? 0) + 2,
+          last_message_preview: oneLine(reply, PREVIEW_MAX),
+          ...((conv as any).title ? {} : { title: titleFromMessage(message) }),
+        }),
+        ...(!(conv as any).project_id && ctx.activeProject ? { project_id: ctx.activeProject.id } : {}),
+      }).eq('id', convId);
+      // Instance dont la migration n'est pas jouée : au moins la date, comme avant.
+      if (histErr) await supabaseAdmin.from('agent_conversations').update({ updated_at: now }).eq('id', convId);
 
       console.log(`[agent chat] done in ${Date.now() - chatRequestStart}ms conv=${convId} agent=${agentId} llmCalls=${llmCallCount} rounds=${round} tokens=${inputTokens + outputTokens}`);
 

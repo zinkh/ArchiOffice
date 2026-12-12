@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import {
   IconArrowLeft, IconRobot, IconChevronDown, IconAlertTriangle, IconSend, IconDownload,
   IconFileSpreadsheet, IconFileText, IconFileTypeCsv, IconFileTypePdf, IconX, IconMicrophone,
-  IconPlayerStopFilled, IconMessagePlus,
+  IconPlayerStopFilled, IconMessagePlus, IconHistory,
 } from '@tabler/icons-react';
 import { AttachedDocChips } from './AttachedDocChips.js';
 import { apiFetch } from '@/src/lib/api';
@@ -386,6 +386,15 @@ export default function AgentChatPage() {
             {t('agent_chat_credits', { amount: (tokenBalance / 100).toFixed(2) })}
           </div>
         )}
+        <Link
+          to="/agents/historique"
+          className="min-h-11 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[0.75rem] shrink-0 hover:bg-[var(--tblr-surface-2)] transition-colors"
+          style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-muted)' }}
+          title={t('agent_history_title') as string}
+          aria-label={t('agent_history_title') as string}
+        >
+          <IconHistory size={15} /> <span className="hidden sm:inline">{t('agent_history_link')}</span>
+        </Link>
         <button
           onClick={resetConversation}
           disabled={loading || loadingHistory || resetBusy}

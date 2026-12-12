@@ -73,7 +73,7 @@ Model calls go through one provider-neutral layer, `packages/archioffice-agents/
 | "Latest" / "Default" model alias per provider (Gemini, Mistral, Claude) | ⏳ | Planned, not built. Today every selectable model is a pinned id in `MODEL_CATALOG`, so following a provider's new release means a code change. See "Latest and default model aliases" below. |
 | BYOK (tenants bringing their own API key) | ⏳ | Designed, not built — see below. |
 | Speech synthesis (TTS) native per provider | ⏳ | Always Gemini today, regardless of the tenant's active chat provider — see below. |
-| Saved conversation history per agent | ⏳ | Planned, not built. "Nouvelle discussion" deletes the current conversation for good; there is no list of past discussions. See "Saved conversation history" below. |
+| Saved conversation history per agent | ✅ | "Nouvelle discussion" archives the conversation; `/agents/historique` lists past discussions filed by project (search, resume, reclassify, delete). See "Saved conversation history" below. Retention period and tenant export/purge checks still open. |
 
 ### Latest and default model aliases — planned
 
@@ -86,9 +86,9 @@ Goal: let the operator (and later a tenant) pick "Latest" or "Default" for Gemin
 - **Admin UI.** Add "Latest" and "Default" entries to the model picker of **Fournisseur IA** in `/admin`, with a short note that "Latest" can change behaviour and cost without a deployment.
 - **Open question.** Whether `latest` should be allowed for a tenant-level choice, or stay a platform operator setting only, given its effect on billing.
 
-### Saved conversation history — planned
+### Saved conversation history — built (retention still open)
 
-Goal: starting a "Nouvelle discussion" with an agent should keep the previous one, so the architect can find an earlier exchange (a proposal drafted, a decision, a figure) instead of losing it. Today there is one conversation per person and agent, and **"Nouvelle discussion" deletes it irreversibly** (`DELETE /api/agents/:id/conversation`, after a confirmation that says so). Nothing is built.
+Goal: starting a "Nouvelle discussion" with an agent should keep the previous one, so the architect can find an earlier exchange (a proposal drafted, a decision, a figure) instead of losing it. Today there is one conversation per person and agent, and **"Nouvelle discussion" deletes it irreversibly** (`DELETE /api/agents/:id/conversation`, after a confirmation that says so). Built: archive, history screen, project filing, search, resume, delete (`supabase/migrate_agent_conversation_history.sql`, `server/conversationHistory.ts`, `AgentHistory.tsx`). Still open: the retention period and the explicit tenant export/purge check. Original design notes:
 
 - **Archive instead of delete.** Starting a new discussion closes the current conversation (an archived state, with a date and an automatic title taken from the first message) and opens an empty one. The confirmation dialog can then drop the "irreversible" warning.
 - **A history screen.** A list of past discussions per agent in the chat panel and on `/agents/:id/chat` (date, title, number of messages), read-only by default, with "reprendre cette discussion" to continue one. Search by keyword across a person's own discussions.
