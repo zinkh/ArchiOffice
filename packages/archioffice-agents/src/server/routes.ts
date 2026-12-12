@@ -843,6 +843,26 @@ export function registerAgentRoutes(
       const rawText = result.text;
 
       let { cleanText, spec } = parseArtifactFromText(rawText);
+      // Un tour totalement vide (ni texte, ni appel d'outil) est le plus souvent
+      // un raté passager du fournisseur (appel d'outil mal formé, filtre, réponse
+      // tronquée) : on rejoue le même échange une fois avant de conclure. Sans
+      // cela, une simple demande de correction (« l'adresse n'est pas la bonne »)
+      // tombait directement dans le message générique, deux fois de suite.
+      if (!cleanText.trim() && result.toolCalls.length === 0) {
+        console.warn(`[agent chat] blank model turn, retrying once conv=${convId} agent=${agentId} provider=${provider.id}/${provider.model} rounds=${round}`);
+        try {
+          const retry = await timedChat();
+          inputTokens += retry.usage.inputTokens;
+          outputTokens += retry.usage.outputTokens;
+          const retried = parseArtifactFromText(retry.text);
+          if (retried.cleanText.trim()) {
+            cleanText = retried.cleanText;
+            spec = retried.spec;
+          }
+        } catch (retryErr: any) {
+          console.warn(`[agent chat] blank-turn retry failed conv=${convId}: ${retryErr?.code || retryErr?.message}`);
+        }
+      }
       // Gemini sometimes ends a function-calling turn (e.g. after a few
       // fetch_url/search_records reads) with no tool calls left AND no
       // text — often because it read enough to conclude an action can't be
@@ -877,11 +897,15 @@ export function registerAgentRoutes(
           outputTokens += clarify.usage.outputTokens;
           const clarifyText = parseArtifactFromText(clarify.text).cleanText;
           if (clarifyText.trim()) cleanText = clarifyText;
-        } catch {
+        } catch (clarifyErr: any) {
           // Network/timeout on the clarification round — fall through to the
           // generic message below rather than failing the whole request.
+          console.warn(`[agent chat] clarification round failed conv=${convId} agent=${agentId}: ${clarifyErr?.code || clarifyErr?.message}`);
         }
       }
+      // Vrai quand aucune réponse n'a pu être produite : l'échange n'est alors
+      // pas gardé dans l'historique (voir plus bas).
+      const noAnswer = !cleanText.trim() && actionSummaries.length === 0;
       const finalText = cleanText.trim() || (actionSummaries.length > 0
         ? "Je me suis arrêtée après ces étapes sans pouvoir conclure, et je n'ai pas réussi à préciser pourquoi. Pouvez-vous reformuler votre demande ?"
         : "Je n'ai pas pu produire de réponse. Pouvez-vous reformuler votre demande ?");
@@ -945,10 +969,15 @@ export function registerAgentRoutes(
         });
       }
 
-      await supabaseAdmin.from('agent_messages').insert([
-        { conversation_id: convId, tenant_id: tenantId, role: 'user', content: message },
-        { conversation_id: convId, tenant_id: tenantId, role: 'assistant', content: reply },
-      ]);
+      // Un échange sans réponse n'est pas enregistré : relu au tour suivant, le
+      // message générique d'échec servirait d'exemple au modèle, qui répondrait
+      // à nouveau dans le vide à la même demande reformulée.
+      if (!noAnswer) {
+        await supabaseAdmin.from('agent_messages').insert([
+          { conversation_id: convId, tenant_id: tenantId, role: 'user', content: message },
+          { conversation_id: convId, tenant_id: tenantId, role: 'assistant', content: reply },
+        ]);
+      }
 
       await supabaseAdmin.from('agent_conversations').update({ updated_at: new Date().toISOString() }).eq('id', convId);
 
