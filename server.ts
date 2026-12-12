@@ -195,7 +195,10 @@ import { startAgentMissions } from "./server/agentMissions";
 import { startRagIndexing } from "./server/rag/worker";
 import { registerRagRoutes } from "./server/routes/rag";
 import { registerAgentMailReviewRoutes } from "./server/routes/agentMailReview";
-import { notifyTenantAdmins } from "./server/mailer";
+import { notifyTenantAdmins, notifyPlatformAdmins } from "./server/mailer";
+import { createRequestWatch, describeAlert, type WatchAlert } from "./server/requestWatch";
+import { logAdminAction } from "./server/adminAudit";
+import { isMfaEnrollmentRequired, enrollmentAllowedPath, MFA_ENROLLMENT_REQUIRED_CODE, MFA_ENROLLMENT_REQUIRED_MESSAGE } from "./server/adminMfaPolicy";
 import { registerAgentAlertRoutes } from "./server/routes/agentAlerts";
 import { startTenantPurge } from "./server/tenantPurge";
 import { startTenantBackups } from "./server/tenantBackup";
@@ -853,6 +856,29 @@ export async function createApp() {
 
   // The local-auth routes are only ever registered when OFFLINE_MODE=true (see
   // above), so these entries are inert in the normal cloud deployment.
+  // Surveillance du volume de requêtes par identité (server/requestWatch.ts) : plafond et
+  // alerte, pour qu'un compte ou un jeton compromis ne puisse pas aspirer les données
+  // sans que personne ne soit prévenu. Chaque franchissement est journalisé, puis envoyé
+  // aux administrateurs de la plateforme (et du cabinet concerné) sans jamais bloquer
+  // la requête si l'envoi échoue.
+  const requestWatch = createRequestWatch({
+    onAlert: (a: WatchAlert) => {
+      console.warn('[requestWatch]', JSON.stringify(a));
+      void (async () => {
+        try {
+          await logAdminAction(supabaseAdmin, { id: a.subject.startsWith('ip:') ? undefined : a.subject }, `security.${a.kind}.${a.level}`, a.tenantId, {
+            subject: a.subject, count: a.count, limit: a.limit, path: a.path,
+          });
+          const { subject, html } = describeAlert(a);
+          await notifyPlatformAdmins(supabaseAdmin, subject, html);
+          if (a.tenantId) await notifyTenantAdmins(supabaseAdmin, a.tenantId, subject, html);
+        } catch (e: any) {
+          console.error('[requestWatch] alert delivery failed:', e?.message || e);
+        }
+      })();
+    },
+  });
+
   const AUTH_EXEMPT = [
     "/api/health", "/api/public", "/api/billing/webhook",
     "/api/auth/local-status", "/api/auth/local-setup", "/api/auth/local-login",
@@ -907,7 +933,20 @@ export async function createApp() {
     // jetons MCP, Telegram, relais mail, clé d'automatisation) — voir
     // server/tenantSuspension.ts. `humanUser` n'est fourni que pour une session
     // humaine, ce qui laisse au superadmin l'accès à un cabinet suspendu.
-    const proceed = async (userId: string, tenantId: string | null, humanUser?: any) => {
+    const proceed = async (userId: string, tenantId: string | null, humanUser?: any, tokenKind?: string) => {
+      // Plafond de volume par personne : refus 429 et alerte avant tout traitement.
+      // Un appareil de synchronisation desktop fait légitimement bien plus de requêtes.
+      const verdict = requestWatch.record({
+        subject: userId, tenantId, path: pathOnly,
+        multiplier: tokenKind === 'desktop' ? 5 : 1,
+      });
+      if (!verdict.allowed) {
+        res.setHeader('Retry-After', String(verdict.retryAfterSeconds ?? 60));
+        return res.status(429).json({
+          error: "Trop de requêtes en peu de temps. L'activité de ce compte est limitée, veuillez réessayer plus tard.",
+          code: 'RATE_LIMITED_VOLUME',
+        });
+      }
       const suspension = await suspensionFor(supabaseAdmin, {
         userId, tenantId, user: humanUser, method: req.method, pathOnly,
       });
@@ -919,6 +958,12 @@ export async function createApp() {
 
     const token = req.headers.authorization?.split(" ")[1];
     if (!token) return res.status(401).json({ error: "Authentification requise" });
+    const clientIp = req.ip || 'inconnue';
+    const authBlock = requestWatch.isAuthBlocked(`ip:${clientIp}`);
+    if (!authBlock.allowed) {
+      res.setHeader('Retry-After', String(authBlock.retryAfterSeconds ?? 900));
+      return res.status(429).json({ error: "Trop de tentatives d'authentification. Veuillez réessayer plus tard.", code: 'AUTH_RATE_LIMITED' });
+    }
     const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
     if (error || !user) {
       // Pas un JWT Supabase — peut être un jeton MCP (voir
@@ -1007,7 +1052,7 @@ export async function createApp() {
           req.user = { id: resolved.userId };
           req.deviceId = resolved.deviceId;
           req.activeTenantId = deviceTenantId;
-          return proceed(resolved.userId, deviceTenantId);
+          return proceed(resolved.userId, deviceTenantId, undefined, 'desktop');
         }
       }
       // Clé d'automatisation (n8n, ou tout appelant HTTP externe) — voir
@@ -1022,6 +1067,7 @@ export async function createApp() {
           return proceed(resolved.userId, resolved.tenantId);
         }
       }
+      requestWatch.recordAuthFailure(`ip:${clientIp}`, pathOnly);
       return res.status(401).json({ error: "Token invalide" });
     }
     // Second facteur : une session aal1 d'un compte protégé par TOTP n'ouvre
@@ -1049,6 +1095,21 @@ export async function createApp() {
       }
     }
     req.activeTenantId = activeTenantId;
+    // Double authentification obligatoire pour les administrateurs (server/adminMfaPolicy.ts) :
+    // sans facteur vérifié, tout /api est refusé sauf ce dont l'écran d'inscription a besoin.
+    // Une lecture impossible refuse, comme aalGuard : un échec silencieux ouvrirait la porte.
+    try {
+      if (await isMfaEnrollmentRequired(supabaseAdmin, user.id, aalVerdict.noSecondFactor)) {
+        if (!enrollmentAllowedPath(pathOnly)) {
+          return res.status(403).json({ error: MFA_ENROLLMENT_REQUIRED_MESSAGE, code: MFA_ENROLLMENT_REQUIRED_CODE });
+        }
+        // /api/me le répète à l'interface, qui affiche l'inscription au lieu de l'application.
+        req.mfaEnrollmentRequired = true;
+      }
+    } catch (e: any) {
+      console.error('[adminMfaPolicy]', e?.message || e);
+      return res.status(503).json({ error: 'Vérification du double facteur impossible. Réessayez dans un instant.', code: 'MFA_CHECK_FAILED' });
+    }
     // `next()` (et toute la suite asynchrone de la requête) s'exécute dans ce
     // contexte : c'est ainsi que getTenantId() le retrouve sans que chaque
     // route ait à le transporter.

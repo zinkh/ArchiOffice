@@ -73,7 +73,8 @@ describe('checkSessionAal', () => {
 
   it('laisse passer une session aal1 d\'un compte sans second facteur', async () => {
     const { client } = fakeAdmin(async () => SANS_MFA);
-    expect(await checkSessionAal(client, 'u1', jwtWith('aal1'))).toEqual({ ok: true });
+    // `noSecondFactor` permet à adminMfaPolicy.ts d'exiger l'inscription d'un administrateur.
+    expect(await checkSessionAal(client, 'u1', jwtWith('aal1'))).toEqual({ ok: true, noSecondFactor: true });
   });
 
   it('met en cache « pas de second facteur » pour 60 s, puis réinterroge', async () => {
@@ -98,7 +99,7 @@ describe('checkSessionAal', () => {
   it('le cache d\'une personne ne profite pas à une autre', async () => {
     const answers = [SANS_MFA, PROTEGE];
     const { client } = fakeAdmin(async () => answers.shift()!);
-    expect(await checkSessionAal(client, 'u1', jwtWith('aal1'))).toEqual({ ok: true });
+    expect(await checkSessionAal(client, 'u1', jwtWith('aal1'))).toEqual({ ok: true, noSecondFactor: true });
     expect(await checkSessionAal(client, 'u2', jwtWith('aal1'))).toMatchObject({ ok: false, status: 403 });
   });
 
@@ -123,7 +124,7 @@ describe('checkSessionAal', () => {
     ];
     const { client } = fakeAdmin(async () => answers.shift()!());
     expect(await checkSessionAal(client, 'u1', jwtWith('aal1'))).toMatchObject({ ok: false, status: 503 });
-    expect(await checkSessionAal(client, 'u1', jwtWith('aal1'))).toEqual({ ok: true });
+    expect(await checkSessionAal(client, 'u1', jwtWith('aal1'))).toEqual({ ok: true, noSecondFactor: true });
   });
 
   it('une session qui passe en aal2 n\'est plus interrogée, même après un refus', async () => {

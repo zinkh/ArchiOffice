@@ -164,6 +164,7 @@ async function loadFullProfile(session: MinimalSession): Promise<UserProfile> {
       // offline builds have no /api/me tenantId field, so this stays undefined there.
       tenantId: profile.tenantId ?? null,
       isSuperAdmin: profile.isSuperAdmin ?? false,
+      mfaEnrollmentRequired: profile.mfaEnrollmentRequired === true,
       tenants: Array.isArray(profile.tenants) ? profile.tenants : [],
     };
   } catch {
@@ -372,7 +373,9 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       setTrialEndsAt(billing.trial_ends_at);
       setIsTrialExpired(billing.is_expired);
 
-      if (user.tenantId !== undefined) {
+      // Un administrateur qui doit encore s'inscrire à la double authentification ne laisse
+      // aucune identité de secours : elle rouvrirait l'application hors ligne sans le second facteur.
+      if (user.tenantId !== undefined && !user.mfaEnrollmentRequired) {
         saveOfflineAuthSnapshot({
           user,
           aal: aal?.currentLevel === 'aal2' ? 'aal2' : 'aal1',

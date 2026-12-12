@@ -911,14 +911,34 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   tracée dans le journal d'activité (« Réinitialisation de la double authentification de ... ») et la personne prévenue par
   e-mail. Écran : action « Réinitialiser la double authentification » de `/team`, avec `useConfirmDialog`. **Pas encore fait** :
   réinitialisation de son PROPRE compte (un administrateur unique qui perd son application doit passer par le support),
-  codes de récupération, MFA obligatoire pour les administrateurs.
+  codes de récupération.
+- **Obligatoire pour les administrateurs** (`server/adminMfaPolicy.ts`, `tests/adminMfaEnrollment.test.ts`) : une personne qui est
+  administrateur (`systemRole === 'admin'` dans AU MOINS UN de ses cabinets : la double authentification protège le COMPTE, pas un
+  cabinet) et qui n'a aucun facteur vérifié reçoit 403 `MFA_ENROLLMENT_REQUIRED` sur tout `/api`, sauf `/api/me` et `/api/health`.
+  Le middleware de `/api` (`server.ts`, après la résolution du cabinet actif) lit `noSecondFactor`, que `checkSessionAal` ne pose
+  QUE si Supabase a confirmé l'absence de facteur : aucun appel de plus, et une personne non administratrice ne coûte rien (adhésions
+  déjà en cache). `GET /api/me` répond `mfaEnrollmentRequired: true`, ce qui affiche `MfaEnrollmentGate.tsx` (plein écran, inscription
+  TOTP directement auprès de Supabase Auth, rechargement de la page une fois le premier code validé) à la place de l'application ;
+  aucune identité hors ligne n'est enregistrée tant que l'inscription n'est pas faite. Une lecture des adhésions impossible
+  refuse (503 `MFA_CHECK_FAILED`), comme `aalGuard`. **Interrupteur de secours** : `MFA_REQUIRED_FOR_ADMINS=false`. À ne pas défaire :
+  - **Un jeton qui n'est pas un JWT de session (mcp_at_, ds_at_, auto_at_, tg_at_, mail_at_) n'est pas jugé** : en créer un exige une
+    session, donc le second facteur, et chacun a sa propre révocation. Un jeton créé AVANT l'obligation continue de fonctionner.
+  - **Pas de délai de grâce** : la règle s'applique dès le déploiement. Un administrateur qui se connecte sans facteur passe tout de
+    suite par l'inscription.
+  - **Un administrateur unique qui perd son application n'a pas de parcours de secours** (voir « À faire » 1) : `reset-mfa` refuse la
+    réinitialisation de soi-même. Le support passe par l'interrupteur de secours, puis par `auth.admin.mfa.deleteFactor`.
+  - **Les administrateurs de la plateforme** qui ne sont administrateurs d'aucun cabinet ne sont pas visés (lire `platform_admins` à
+    chaque requête coûterait un appel de plus).
+  - **Client de bureau** : la liaison au cloud d'un administrateur sans facteur n'y inscrit pas : les appels /api répondront
+    `MFA_ENROLLMENT_REQUIRED` jusqu'à ce que la personne s'inscrive depuis le navigateur.
 
 - **À faire lors d'une prochaine session (double authentification)** :
   1. *Réinitialisation de son propre compte* : un administrateur unique qui perd son application doit passer par le support.
      Prévoir un parcours de récupération (codes de secours générés à l'activation, ou réinitialisation par e-mail vérifié).
   2. *Compte partagé entre cabinets* : `reset-mfa` répond 409 `MFA_RESET_SHARED_ACCOUNT`. Définir qui peut décider (support,
      ou accord d'un administrateur de chaque cabinet).
-  3. *MFA obligatoire pour les administrateurs* d'un cabinet (réglage du cabinet, relance à la connexion, délai de grâce).
+  3. *MFA obligatoire pour les administrateurs* : FAIT (voir plus haut). Reste à décider : réglage par cabinet (aujourd'hui un
+     interrupteur d'instance), délai de grâce, et extension aux rôles `manager` si le besoin se présente.
   4. *Lecture publique de `uploads`* : la politique « Anyone can read uploads » (rôle `public`) et les URL publiques d'un bucket
      public ne passent pas par `aal2_required`. Décider s'il faut passer le bucket en privé avec URL signées.
   5. *Nouvelles tables* : `aal2_required` n'est pas ajoutée automatiquement. Rejouer le bloc `do $$` de
