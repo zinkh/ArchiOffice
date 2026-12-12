@@ -51,3 +51,30 @@ describe('GET /api/settings/tenant-export', () => {
     expect(body.includes('Villa Autre Cabinet')).toBe(false);
   });
 });
+
+describe('export du cabinet : historique des échanges avec les agents', () => {
+  it('reprend les tables et les colonnes de l\'historique, sans mélanger les cabinets', async () => {
+    const { EXPORT_TABLES, fetchAllRows, redact } = await import('../server/tenantExport');
+    expect(EXPORT_TABLES).toContain('agent_conversations');
+    expect(EXPORT_TABLES).toContain('agent_messages');
+    expect(EXPORT_TABLES).toContain('settings');
+
+    const tenantId = makeTenant();
+    const otherTenantId = makeTenant();
+    fakeSupabaseAdmin.seed('agent_conversations', [
+      {
+        id: 'conv-1', tenant_id: tenantId, agent_id: 'a1', user_id: 'u1', title: 'Villa',
+        project_id: 'proj-1', archived_at: '2026-12-01T10:00:00Z', message_count: 4, last_message_preview: 'Merci',
+      },
+      { id: 'conv-2', tenant_id: otherTenantId, agent_id: 'a2', user_id: 'u2', project_id: null, archived_at: null },
+    ]);
+    fakeSupabaseAdmin.seed('settings', [{ id: 's-hist', tenant_id: tenantId, agent_history_retention_days: 90 }]);
+
+    const convs = await fetchAllRows(fakeSupabaseAdmin as any, 'agent_conversations', tenantId);
+    expect(convs).toHaveLength(1);
+    expect(convs[0]).toMatchObject({ project_id: 'proj-1', archived_at: '2026-12-01T10:00:00Z', message_count: 4, last_message_preview: 'Merci' });
+
+    const settings = redact('settings', await fetchAllRows(fakeSupabaseAdmin as any, 'settings', tenantId));
+    expect(settings[0].agent_history_retention_days).toBe(90);
+  });
+});

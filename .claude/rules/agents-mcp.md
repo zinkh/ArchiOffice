@@ -821,7 +821,7 @@ pourront le réutiliser tel quel quand leur propre écran de détail existera.
   (confirmation « danger » : suppression irréversible), lisible par tous les membres. La purge quotidienne (`server/agentHistoryRetention.ts`,
   `AGENT_HISTORY_RETENTION_INTERVAL_HOURS`, 24 h) supprime les discussions ARCHIVÉES dont `archived_at` dépasse la durée, messages d'abord (un échec
   laisse la discussion entière) ; la conversation en cours n'est jamais purgée, et reprendre une archive la sort de la purge. Un cabinet sans durée n'est jamais touché.
-- Ouvert : vérification explicite de l'export et de la purge du cabinet (`tenantExport.ts` couvre déjà les deux tables).
+- Export et purge du cabinet vérifiés : `tenantExport.ts` lit `select(*)` sur `agent_conversations`, `agent_messages` et `settings` (les nouvelles colonnes et la durée sont donc exportées, test dans `tests/tenantExport.test.ts`) ; la purge supprime le cabinet et tout part en cascade (`tenant_id ON DELETE CASCADE`, `project_id` en `SET NULL` sans effet).
 - Tests : `tests/agentConversationHistory.test.ts`, `tests/agentChatHistoryClassify.test.ts`, `tests/agentHistoryRetention.test.ts`, `tests/conversationResetUi.test.ts`.
 
 ### Chat des agents : pièces jointes, rappels, nouvelle discussion
