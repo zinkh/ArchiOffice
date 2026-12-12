@@ -13,6 +13,7 @@ import { isYesNoQuestion } from './confirmationQuestion.js';
 import { QuickReplyButtons } from './QuickReplyButtons.js';
 import { ChatRequestStatus, ConsultedAgentLinks, type AgentConsultation } from './ChatRequestStatus.js';
 import { useConversationReset } from './useConversationReset.js';
+import { AgentHistorySidebar } from './AgentHistorySidebar.js';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -326,7 +327,13 @@ export default function AgentChatPage() {
   if (!agentId) return null;
 
   return (
-    <div className="flex flex-col lg:h-full">
+    <div className="flex lg:h-full">
+      <AgentHistorySidebar
+        currentAgentId={agentId}
+        refreshKey={messages.length}
+        onOpen={(id, sameAgent) => { if (sameAgent) void loadConversation(id); else navigate(`/agents/${id}/chat`); }}
+      />
+    <div className="flex flex-col lg:h-full flex-1 min-w-0">
       {resetDialog}
       {/* Topbar — même traitement que ProjectDetail.tsx (bouton retour, identité, actions) */}
       <div
@@ -526,6 +533,7 @@ export default function AgentChatPage() {
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }
