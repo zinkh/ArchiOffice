@@ -175,6 +175,8 @@ export function useAutosavedDoc<T>({
   const lastSnapshotJson = useRef<string | null>(null);
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Retour à « idle » deux secondes après un enregistrement : annulé au démontage, sinon il se déclenche sur un composant disparu. */
+  const savedResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failures = useRef(0);
   // Le document courant, pour que saveNow ne dépende pas de l'état capturé.
   const docRef = useRef<T | null>(null);
@@ -247,7 +249,11 @@ export function useAutosavedDoc<T>({
       setDirty(false);
     }
     setSaveStatus('saved');
-    setTimeout(() => setSaveStatus(s => (s === 'saved' ? 'idle' : s)), 2000);
+    if (savedResetTimer.current) clearTimeout(savedResetTimer.current);
+    savedResetTimer.current = setTimeout(() => {
+      savedResetTimer.current = null;
+      setSaveStatus(s => (s === 'saved' ? 'idle' : s));
+    }, 2000);
   }, [key]);
 
   /** Envoie tout de suite une saisie en attente (onglet masqué, changement d'écran) ; l'échec relance les essais. */
@@ -393,7 +399,11 @@ export function useAutosavedDoc<T>({
     };
   }, [flush]);
 
-  useEffect(() => () => { clearRetry(); }, []);
+  useEffect(() => () => {
+    clearRetry();
+    if (savedResetTimer.current) clearTimeout(savedResetTimer.current);
+    savedResetTimer.current = null;
+  }, []);
 
   const saveNow = useCallback(async () => {
     const current = docRef.current;
