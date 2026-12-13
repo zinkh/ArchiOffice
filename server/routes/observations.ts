@@ -67,11 +67,18 @@ async function readContactTargets(supabaseAdmin: any, tenantId: string, body: an
 }
 
 /** Instance dont la migration des lots multiples n'est pas jouée : l'écriture se rejoue sans ces colonnes. */
-const MULTI_LOT_COLUMNS = /\b(lot_ids|tce|contact_ids)\b/i;
-const withoutMultiLotColumns = <T extends Record<string, unknown>>(row: T): Omit<T, 'lot_ids' | 'tce' | 'contact_ids'> => {
-  const { lot_ids: _ids, tce: _tce, contact_ids: _contacts, ...rest } = row;
+const MULTI_LOT_COLUMNS = /\b(lot_ids|tce|contact_ids|pour_agence)\b/i;
+const withoutMultiLotColumns = <T extends Record<string, unknown>>(row: T): Omit<T, 'lot_ids' | 'tce' | 'contact_ids' | 'pour_agence'> => {
+  const { lot_ids: _ids, tce: _tce, contact_ids: _contacts, pour_agence: _agence, ...rest } = row;
   return rest;
 };
+
+/**
+ * Observation adressée à l'agence (maîtrise d'œuvre) : elle devient une tâche de l'onglet Tâches
+ * (server/taskSync.ts, supabase/migrate_tasks_sources.sql). `{}` quand le corps n'en parle pas.
+ */
+const readPourAgence = (body: any): { pour_agence?: boolean } =>
+  typeof body?.pour_agence === 'boolean' ? { pour_agence: body.pour_agence } : {};
 
 // Verrou par opération (un seul processus) : sérialise l'attribution du numéro d'observation.
 const numberLocks = new Map<string, Promise<unknown>>();
@@ -180,6 +187,7 @@ export function registerObservationRoutes(app: Express, { supabaseAdmin, getTena
           batiment_id: batimentId || null, phase_id: phaseId || null,
           ...targets.fields,
           ...contactTargets.fields,
+          ...readPourAgence(req.body),
         };
         let { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'observations').insert(row).select().single();
         if (error && MULTI_LOT_COLUMNS.test(String(error.message))) {
@@ -234,6 +242,7 @@ export function registerObservationRoutes(app: Express, { supabaseAdmin, getTena
       const contactTargets = await readContactTargets(supabaseAdmin, tenantId, req.body);
       if (contactTargets.error) return res.status(400).json({ error: contactTargets.error });
       Object.assign(update, contactTargets.fields);
+      Object.assign(update, readPourAgence(req.body));
       let { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'observations').update(update).eq('id', id);
       if (error && MULTI_LOT_COLUMNS.test(String(error.message))) {
         // Migration des lots multiples non jouée : on n'écrit que le reste, sans mentir sur l'attribution TCE / multi-lots.

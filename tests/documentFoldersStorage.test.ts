@@ -103,4 +103,51 @@ describe('dossiers libres et espace de stockage du cabinet', () => {
     expect(paths.length).toBeGreaterThanOrEqual(1);
     expect(paths.every(p => p.startsWith('ArchiOffice/26014 - Villa Martin/PRO/Plans/'))).toBe(true);
   });
+
+  const rename = (token: string, id: string, name: string) =>
+    request(app).put(`/api/document-folders/${id}`).set(authHeader(token)).send({ name });
+
+  it('renommer un dossier déplace les fichiers du dossier et de ses sous-dossiers chez le fournisseur', async () => {
+    const { token, folder, upload } = setup();
+    const plans = await folder({ phase: 'PRO', name: 'Plans' });
+    const structure = await folder({ phase: 'PRO', parent_id: plans.id, name: 'Structure' });
+    const a = await upload({ folder_id: plans.id });
+    const b = await upload({ folder_id: structure.id });
+    const loose = await upload();
+
+    const res = await rename(token, plans.id, 'Plans PRO');
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe('Plans PRO');
+    expect(memoryDrive.livePaths().sort()).toEqual([
+      'ArchiOffice/26014 - Villa Martin/PRO/Plans PRO/Structure/plan.pdf',
+      'ArchiOffice/26014 - Villa Martin/PRO/Plans PRO/plan.pdf',
+      'ArchiOffice/26014 - Villa Martin/PRO/plan.pdf',
+    ].sort());
+    // Les références en base suivent, et le fichier hors dossier ne bouge pas.
+    const docs = fakeSupabaseAdmin.getTable('documents');
+    const url = (id: string) => docs.find((d: any) => d.id === id)!.file_url;
+    expect(url(a.body.id)).not.toBe(url(loose.body.id));
+    expect(memoryDrive.moveCalls).toBe(2);
+    expect(url(b.body.id)).toBeTruthy();
+  });
+
+  it('si le fournisseur refuse, ni le nom du dossier ni les fichiers ne changent', async () => {
+    const { token, folder, upload } = setup();
+    const plans = await folder({ phase: 'PRO', name: 'Plans' });
+    await upload({ folder_id: plans.id });
+    memoryDrive.failNextMoveWith(new Error('drive injoignable'));
+
+    const res = await rename(token, plans.id, 'Autres plans');
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(res.body.error).toMatch(/n'a pas été renommé/);
+    expect(fakeSupabaseAdmin.getTable('document_folders').find((f: any) => f.id === plans.id)!.name).toBe('Plans');
+    expect(memoryDrive.livePaths()).toEqual(['ArchiOffice/26014 - Villa Martin/PRO/Plans/plan.pdf']);
+  });
+
+  it('un dossier vide ou sans fichier externe se renomme sans rien déplacer', async () => {
+    const { token, folder } = setup();
+    const plans = await folder({ phase: 'PRO', name: 'Plans' });
+    expect((await rename(token, plans.id, 'Pièces')).status).toBe(200);
+    expect(memoryDrive.moveCalls).toBe(0);
+  });
 });

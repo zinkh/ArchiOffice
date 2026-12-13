@@ -13,6 +13,15 @@ import { texteSurCouleur } from '../lib/reserveCouleurs';
 // of unpkg.com availability or version drift with the installed pdfjs-dist.
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
+/** Bornes du zoom (boutons et pincement à deux doigts). Au-delà de 4 x, la page d'un A0 dépasse ce qu'un canvas d'iPad accepte. */
+const SCALE_MIN = 0.5;
+const SCALE_MAX = 4;
+/** Si la page ne reprend pas la taille attendue dans ce délai après un pincement, on recale quand même. */
+const PINCH_SETTLE_MS = 800;
+
+const clampScale = (value: number) => Math.min(SCALE_MAX, Math.max(SCALE_MIN, value));
+const distanceDeuxDoigts = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+
 interface Marker {
   id: string;
   x: number;
@@ -63,6 +72,100 @@ export const PlanAnnotator: React.FC<PlanAnnotatorProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+
+  // Zoom à deux doigts. Pendant le geste, seule une transformation CSS du plan suit les doigts (pas de nouveau rendu du
+  // PDF à chaque image) ; au relâché, le vrai zoom est appliqué puis la vue est recalée pour que le point pincé reste
+  // sous les doigts. `touch-action: pan-x pan-y` sur la zone empêche le navigateur de zoomer toute la page à la place.
+  useEffect(() => {
+    const zone = scrollRef.current;
+    if (!zone) return;
+    type Pincement = { distance: number; echelle: number; ratio: number; fx: number; fy: number; midX: number; midY: number; largeur: number };
+    let pincement: Pincement | null = null;
+    let attente: { fx: number; fy: number; midX: number; midY: number; largeur: number; minuteur: number; observer: ResizeObserver | null } | null = null;
+
+    const plan = () => containerRef.current;
+    const milieu = (a: Touch, b: Touch) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+
+    const finirAttente = () => {
+      const a = attente;
+      const el = plan();
+      if (!a) return;
+      window.clearTimeout(a.minuteur);
+      a.observer?.disconnect();
+      attente = null;
+      if (!el) return;
+      el.style.transform = '';
+      el.style.transformOrigin = '';
+      el.style.willChange = '';
+      const rect = el.getBoundingClientRect();
+      zone.scrollLeft += rect.left + a.fx * rect.width - a.midX;
+      zone.scrollTop += rect.top + a.fy * rect.height - a.midY;
+    };
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      const el = plan();
+      if (!el) return;
+      finirAttente();
+      const [a, b] = [e.touches[0], e.touches[1]];
+      const rect = el.getBoundingClientRect();
+      const m = milieu(a, b);
+      const fx = Math.min(1, Math.max(0, (m.x - rect.left) / rect.width));
+      const fy = Math.min(1, Math.max(0, (m.y - rect.top) / rect.height));
+      pincement = { distance: distanceDeuxDoigts(a, b), echelle: scaleRef.current, ratio: 1, fx, fy, midX: m.x, midY: m.y, largeur: rect.width };
+      el.style.transformOrigin = `${fx * 100}% ${fy * 100}%`;
+      el.style.willChange = 'transform';
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (!pincement || e.touches.length !== 2) return;
+      e.preventDefault();
+      const el = plan();
+      if (!el) return;
+      const [a, b] = [e.touches[0], e.touches[1]];
+      const m = milieu(a, b);
+      pincement.midX = m.x;
+      pincement.midY = m.y;
+      pincement.ratio = clampScale(pincement.echelle * (distanceDeuxDoigts(a, b) / pincement.distance)) / pincement.echelle;
+      el.style.transform = `scale(${pincement.ratio})`;
+    };
+
+    const onEnd = (e: TouchEvent) => {
+      if (!pincement || e.touches.length >= 2) return;
+      const p = pincement;
+      pincement = null;
+      const el = plan();
+      const nouvelle = clampScale(p.echelle * p.ratio);
+      if (!el || Math.abs(nouvelle - p.echelle) < 0.005) {
+        if (el) { el.style.transform = ''; el.style.transformOrigin = ''; el.style.willChange = ''; }
+        return;
+      }
+      // La transformation reste jusqu'à ce que la page ait pris sa nouvelle taille : pas de saut visible.
+      const attendue = p.largeur * p.ratio;
+      const verifier = () => {
+        // offsetWidth ignore la transformation : c'est la largeur de mise en page réelle.
+        if (Math.abs(el.offsetWidth - attendue) <= 3) finirAttente();
+      };
+      const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(verifier) : null;
+      obs?.observe(el);
+      attente = { fx: p.fx, fy: p.fy, midX: p.midX, midY: p.midY, largeur: attendue, observer: obs, minuteur: window.setTimeout(finirAttente, PINCH_SETTLE_MS) };
+      setScale(nouvelle);
+    };
+
+    zone.addEventListener('touchstart', onStart, { passive: true });
+    zone.addEventListener('touchmove', onMove, { passive: false });
+    zone.addEventListener('touchend', onEnd);
+    zone.addEventListener('touchcancel', onEnd);
+    return () => {
+      zone.removeEventListener('touchstart', onStart);
+      zone.removeEventListener('touchmove', onMove);
+      zone.removeEventListener('touchend', onEnd);
+      zone.removeEventListener('touchcancel', onEnd);
+      finirAttente();
+    };
+  }, []);
 
   // Largeur utile de la zone défilante, suivie quand la fenêtre ou le volet change de taille.
   useEffect(() => {
@@ -159,9 +262,9 @@ export const PlanAnnotator: React.FC<PlanAnnotatorProps> = ({
             </>
           )}
           <div className="flex items-center gap-2">
-            <button onClick={() => setScale(prev => Math.max(0.5, prev - 0.1))} className="text-xs px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded">-</button>
+            <button onClick={() => setScale(prev => clampScale(prev - 0.1))} className="text-xs px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded">-</button>
             <span className="text-xs font-medium">{Math.round(scale * 100)}%</span>
-            <button onClick={() => setScale(prev => Math.min(3, prev + 0.1))} className="text-xs px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded">+</button>
+            <button onClick={() => setScale(prev => clampScale(prev + 0.1))} className="text-xs px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded">+</button>
           </div>
         </div>
         {isAddingMode && (
@@ -171,7 +274,7 @@ export const PlanAnnotator: React.FC<PlanAnnotatorProps> = ({
         )}
       </div>
 
-      <div ref={scrollRef} className={cn('flex-1 min-h-0 overflow-auto flex items-start relative bg-zinc-200 dark:bg-zinc-900/50', compact ? 'p-2' : 'p-8')}>
+      <div ref={scrollRef} style={{ touchAction: 'pan-x pan-y' }} className={cn('flex-1 min-h-0 overflow-auto flex items-start relative bg-zinc-200 dark:bg-zinc-900/50', compact ? 'p-2' : 'p-8')}>
         {/* mx-auto plutôt que justify-center : un plan zoomé plus large que la zone reste atteignable à gauche. */}
         <div
           ref={containerRef}

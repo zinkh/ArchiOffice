@@ -6,6 +6,7 @@ import { assertTenantEntity } from '../assertTenantEntity';
 import { findMembership } from '../tenantMemberships';
 import { validateBody } from '../../src/lib/validateRequest';
 import { createTaskSchema, updateTaskSchema } from '../../src/schemas/task.schema';
+import { syncProjectTasks } from '../taskSync';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -48,15 +49,27 @@ export function registerTaskRoutes(app: Express, { supabaseAdmin, getTenantId, g
   app.get("/api/tasks", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const { project_id, status, assignee_id } = req.query;
-      const query = tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').select('*');
-      // `project_id=none` cible les tâches hors projet — celles que les
-      // agents créent sans rattachement, et qui n'étaient visibles nulle part.
-      if (project_id === 'none') query.is('project_id', null);
-      else if (project_id) query.eq('project_id', project_id as string);
-      if (status) query.eq('status', status as string);
-      if (assignee_id) query.eq('assignee_id', assignee_id as string);
-      const { data, error } = await query;
+      const { project_id, status, assignee_id, exclude_auto } = req.query;
+      // Tâches automatiques (supabase/migrate_tasks_sources.sql) : une tâche masquée par
+      // l'utilisateur n'est jamais rendue ; `exclude_auto=1` (Planning Gantt global) écarte
+      // toutes les tâches nées du chantier. Instance non migrée : la requête est rejouée sans
+      // ces filtres.
+      const build = (withSourceFilters: boolean) => {
+        const query = tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').select('*');
+        // `project_id=none` cible les tâches hors projet — celles que les
+        // agents créent sans rattachement, et qui n'étaient visibles nulle part.
+        if (project_id === 'none') query.is('project_id', null);
+        else if (project_id) query.eq('project_id', project_id as string);
+        if (status) query.eq('status', status as string);
+        if (assignee_id) query.eq('assignee_id', assignee_id as string);
+        if (withSourceFilters) {
+          query.is('dismissed_at', null);
+          if (exclude_auto === '1' || exclude_auto === 'true') query.is('source_key', null);
+        }
+        return query;
+      };
+      let { data, error } = await build(true);
+      if (error && /dismissed_at|source_key/i.test(String(error.message || ''))) ({ data, error } = await build(false));
       if (error) throw error;
       res.json((data || []).map(serializeTask));
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to fetch tasks" }); }
@@ -135,13 +148,35 @@ export function registerTaskRoutes(app: Express, { supabaseAdmin, getTenantId, g
     try {
       const tenantId = await getTenantId(req.user.id);
       const { id } = req.params;
-      const { data: task } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').select('title').eq('id', id).maybeSingle();
-      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').delete().eq('id', id);
-      if (error) throw error;
+      const { data: task } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').select('*').eq('id', id).maybeSingle();
       const title = (task as any)?.title || '';
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
+      // Tâche née du chantier : elle est masquée et non effacée, sinon la synchronisation
+      // suivante la recréerait depuis sa source.
+      if ((task as any)?.source_key) {
+        const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').update({ dismissed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
+        if (error) throw error;
+        logActivity(tenantId, req.user.id, userName, `Tâche automatique masquée "${title}"`, title, id, 'task', 'Tâches');
+        return res.json({ success: true, dismissed: true });
+      }
+      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').delete().eq('id', id);
+      if (error) throw error;
       logActivity(tenantId, req.user.id, userName, `Suppression de la tâche "${title}"`, title, id, 'task', 'Tâches');
       res.json({ success: true });
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to delete task" }); }
+  });
+
+  // Synchronise les tâches automatiques d'une affaire (CR, OPR, GPA, planning, VISA) avant
+  // l'affichage de son onglet Tâches. Voir server/taskSync.ts.
+  app.post("/api/projects/:projectId/tasks/sync", async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { projectId } = req.params;
+      if (!(await assertTenantEntity(supabaseAdmin, 'projects', projectId, tenantId))) {
+        return res.status(404).json({ error: "Projet introuvable." });
+      }
+      const result = await syncProjectTasks(supabaseAdmin, tenantId, projectId, req.user.id);
+      res.json(result);
+    } catch (e: any) { console.error('[POST /api/projects/:projectId/tasks/sync]', e); res.status(500).json({ error: "Échec de la synchronisation des tâches" }); }
   });
 }

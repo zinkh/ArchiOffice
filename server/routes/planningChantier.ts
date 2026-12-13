@@ -16,6 +16,7 @@ import multer from 'multer';
 import { randomUUID } from 'crypto';
 import { aiGenerationLimiter } from '../rateLimit';
 import { tenantScopedFrom } from '../tenantScopedFrom';
+import { protegerRemplacement } from '../blockSnapshots';
 import { lireTexteDepot } from '../consultationDepot/analyse';
 import {
   PLANNING_VIDE, cycleDependances, estDateIso, planningDepuisReponse, sanitizePlanning, type LotPlanifiable,
@@ -147,13 +148,41 @@ export function registerPlanningChantierRoutes(app: Express, deps: RouteDeps) {
       })) : [];
       if (cycleDependances(taches)) return res.status(400).json({ error: 'Une tâche ne peut pas dépendre d’elle-même ni former une dépendance circulaire.' });
       const planning = sanitizePlanning(req.body);
+      // Garde-fous « jamais écraser » (incident SELIA) : la lecture de l'existant doit réussir ; un planning qui porte des
+      // tâches n'est remplacé par un planning sans tâche que sur confirmation explicite (`?confirmEmpty=1`) ; une
+      // réduction forte ou un vidage confirmé est d'abord mis de côté (`block_snapshots`) ; `baseUpdatedAt` (la date
+      // lue avec le planning) rend l'écriture conditionnelle : si le planning a changé ailleurs, 409 DOC_STALE.
+      const { data: existant, error: erreurLecture } = await tenantScopedFrom(supabaseAdmin, tenantId, 'project_chantier_planning')
+        .select('data, updated_at').eq('project_id', req.params.projectId).maybeSingle();
+      if (erreurLecture && !isMissingTable(erreurLecture)) return res.status(500).json({ error: 'Lecture impossible : rien n’a été enregistré.' });
+      const base = typeof req.query?.baseUpdatedAt === 'string' && req.query.baseUpdatedAt ? req.query.baseUpdatedAt : undefined;
+      if (existant && base !== undefined && (existant as any).updated_at !== base) {
+        return res.status(409).json({ error: 'Le planning a été modifié ailleurs depuis sa lecture : rien n’a été enregistré.', code: 'DOC_STALE' });
+      }
+      if (existant && await protegerRemplacement({
+        req, res, supabaseAdmin, tenantId, projectId: req.params.projectId, block: 'project_chantier_planning', label: 'le planning de chantier',
+        existant: (existant as any).data?.taches, entrant: (planning as any).taches, ligneExistante: existant,
+      })) return;
       const updatedAt = new Date().toISOString();
-      // project_id est la clé primaire et vient d'être vérifié dans le cabinet : le conflit ne peut viser qu'une ligne du cabinet.
-      const { error } = await supabaseAdmin.from('project_chantier_planning').upsert(
-        { project_id: req.params.projectId, tenant_id: tenantId, data: planning, updated_by: req.user.id, updated_at: updatedAt },
-        { onConflict: 'project_id' },
-      );
-      if (error) return isMissingTable(error)
+      const ligne = { data: planning, updated_by: req.user.id, updated_at: updatedAt };
+      let erreurEcriture: any = null;
+      if (existant && base !== undefined) {
+        // Écriture conditionnelle à la date lue : un écrivain passé entre la lecture et ici n'est pas écrasé.
+        const { data: ecrites, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'project_chantier_planning')
+          .update(ligne).eq('project_id', req.params.projectId).eq('updated_at', base).select('project_id');
+        erreurEcriture = error;
+        if (!error && !ecrites?.length) {
+          return res.status(409).json({ error: 'Le planning a été modifié ailleurs pendant l’enregistrement : rien n’a été écrit. Rechargez-le.', code: 'DOC_STALE' });
+        }
+      } else {
+        // project_id est la clé primaire et vient d'être vérifié dans le cabinet : le conflit ne peut viser qu'une ligne du cabinet.
+        const { error } = await supabaseAdmin.from('project_chantier_planning').upsert(
+          { project_id: req.params.projectId, tenant_id: tenantId, ...ligne },
+          { onConflict: 'project_id' },
+        );
+        erreurEcriture = error;
+      }
+      if (erreurEcriture) return isMissingTable(erreurEcriture)
         ? res.status(503).json({ error: MIGRATION_MISSING })
         : res.status(500).json({ error: 'Enregistrement impossible.' });
       res.json({ available: true, planning, updated_at: updatedAt });

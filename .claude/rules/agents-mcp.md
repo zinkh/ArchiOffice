@@ -64,6 +64,32 @@ l'envoi du document entier. L'outil n'est qu'un client de `POST /api/projects/:i
 - **Suppressions** : `remove_ligne` et `remove_fiche` passent par `needs_confirmation` puis `confirm: true`.
 - Test : `tests/agentVisaTool.test.ts`.
 
+### Veille concurrentielle : avis de résultats (agents et MCP : `manage_award_notices`)
+
+`manage_award_notices` (`awardNoticeTool.ts`, scope `tenders`, branché dans `businessTools.ts` hors de la voie `project_id`, donc
+exposé au MCP par `buildAgentTools(MCP_CAPS)`) est un simple client de `/api/award-notices/**` (`server/routes/awardNotices.ts`) :
+même jeton, même cabinet, même réservation au plan Enterprise que l'écran (le 403 `ENTERPRISE_ONLY` est relayé tel quel). Voir
+`.claude/rules/propositions-ao.md` pour le modèle de données.
+
+- **Actions** : `stats` (filtres `du`, `au`, `department`), `list`, `get` (lauréats, groupement, appels d'offres rapprochés),
+  `group_proposal` (`buyer`, `department`), `group_argument` (argumentaire rédigé par l'IA, voir ci-dessous), `preview` (lit un avis sans rien enregistrer : `text` ou `url`, lien BOAMP ou numéro d'annonce), `import` (idempotent ; `group_members`
+  facultatif pour corriger les rôles d'un texte, ignoré pour un avis lu par `url`, qui devient public), `history` (reprise de l'historique
+  du BOAMP, voir ci-dessous), `add_competitors` (`notice_id` + `tender_id`), `set_status` (`nouveau` ou `ignore`).
+- **Jamais un taux de réussite** : seul le lauréat est nommé dans un avis. Les réponses de `stats` et `group_proposal` portent un
+  `rappel`, la description de l'outil et le prompt (`systemPrompts.ts`) imposent de dire sur combien d'avis et de groupements lus
+  reposent les chiffres.
+- **`group_argument` consomme des crédits IA** (`POST /api/award-notices/group-proposal/argument`, `buyer`, `department`, `tender_id`
+  facultatifs ; le serveur recalcule le classement) : premier appel sans `confirm` rend `needs_confirmation` (sans appeler le
+  serveur), `confirm: true` seulement après l'accord explicite de l'utilisateur, jamais de la propre initiative de l'agent. La
+  réponse porte `argumentaire`, `fondee_sur` et un rappel de relecture ; 400 sans groupement lu, 402 crédit épuisé, relayés tels quels.
+- **`history` ajoute des avis PUBLICS** partagés entre cabinets (`POST /api/award-notices/history`) : une année au plus par appel,
+  100 avis par appel (`du`, `au`, `department`, `offset`). `source: 'ted'` + `country` (ISO3 étranger, jamais FRA) lit TED au lieu du BOAMP ; `url` accepte aussi un lien TED. `dry_run: true` compte sans rien écrire et se passe de confirmation ;
+  sinon premier appel sans `confirm` (`needs_confirmation`), `confirm: true` après l'accord explicite de l'utilisateur, jamais de
+  l'initiative de l'agent. La réponse rend `suite` (reprendre avec `offset = suite` tant que `fini` est faux) et `ignores`.
+- **PDF** : un PDF se lit par l'écran « Importer un avis » ; l'agent fournit le texte de l'avis ou, mieux, le lien BOAMP (`url`).
+- Aucune suppression d'avis n'existe côté API : pas de `confirm`. Rejouer `import` ne crée rien de plus ; un avis public n'est jamais modifié.
+- Test : `tests/agentAwardNoticeTool.test.ts`.
+
 ### Intervenants d'une affaire (agents et MCP)
 
 Les intervenants (`project_stakeholders`, liste « Intervenants » de la fiche) ne sont pas une
@@ -145,7 +171,7 @@ clé = identifiant ou nom ; le prix est calculé, la valeur technique reste `not
 (prix, critères, total, rang) par `consultationNotation.ts`, copie de `src/lib/actNotation.ts` (le paquet n'importe rien
 de `src/`, parité vérifiée par `tests/agentConsultationNotation.test.ts`). `set_analyse_lot` écrit
 `consultation.analyses_lots` (négociations, proposition de la maîtrise d'œuvre, décision de la commission) et `set_objet`
-écrit `consultation.marche.objet` ; `list` rend l'objet et la grille de critères.
+écrit `consultation.marche.objet` ; `list` rend l'objet et la grille de critères. `list` accepte `include_contact_details` (fiche contact : raison sociale, SIRET, adresse, département et région déduits du code postal, e-mail, téléphone), `include_geographic_analysis` et `local_radius_km` (défaut 50) : entreprises locales, extérieures et non géolocalisées, distance à vol d'oiseau entre le chantier et la fiche contact (géocodage BAN par `/api/address-search`, aucune coordonnée enregistrée en base, `consultationGeo.ts`), chaque entreprise comptée une fois (SIRET, puis contact, puis nom), ventilation par lot ; une adresse absente ou non géocodable n'est JAMAIS classée (`non_geolocalisee` avec sa raison). Une erreur de lecture rend un code (`ACCESS_DENIED`, `PROJECT_NOT_FOUND`, `CONSULTATION_READ_FAILED`), jamais une liste vide.
 `set_postes` (`consultationPostes.ts`, testé dans `tests/agentConsultationPostes.test.ts`) saisit le DÉTAIL d'un devis dans
 le DPGF de référence : `offres: [{lot, entreprise, postes: [{numero | id, prix_unitaire | pour_memoire: true}],
 postes_ajoutes?: [{numero?, designation, unite?, quantite?, prix_unitaire | pour_memoire}]}]`. Il écrit ce que l'écran écrit
@@ -318,6 +344,16 @@ La route répond en binaire (`audio/wav`), pas en JSON : un fichier encodé en
 base64 gonflerait le transfert d'un tiers pour rien. Le coût et le solde
 restant voyagent en en-têtes (`X-Cost-Eur-Cents`, `X-Remaining-Balance-Cents`)
 plutôt que dans un corps qui n'est déjà plus du JSON.
+
+### Lecture, modification, réécriture : jamais sur une lecture échouée
+
+Un outil qui lit un bloc entier puis le réécrit (`manage_consultation` : consultation ACT) applique les mêmes règles que les
+écrans (voir « Enregistrement automatique » dans `act-marches.md`) : (1) une lecture en échec arrête l'outil, avec un motif
+distinct (accès refusé 401/403, introuvable 404, erreur serveur) et SANS écriture ; une ligne absente (`null`) est la seule
+consultation « vide » légitime ; (2) une consultation présente mais illisible (chaîne JSON invalide) est refusée, jamais
+traitée comme `{}` ; (3) l'écriture envoie `base_updated_at` lu avec elle (409 `DOC_STALE` si la ligne a changé) ; (4) le
+serveur refuse de vider un bloc non vide (409 `EMPTY_REPLACE_REFUSED`) et l'outil ne passe jamais `confirmEmpty`. Un nouvel
+outil de ce genre reprend ce schéma et son test (`tests/agentBusinessTools.test.ts`, « jamais sur une lecture échouée »).
 
 ### Écritures d'agent : schéma, défauts, erreurs
 
@@ -762,6 +798,33 @@ générique : liste/dépose/supprime les pièces jointes d'une fiche donnée
 (`ProjectDetail.tsx`, ligne dépliable). Les autres ressources attachables
 pourront le réutiliser tel quel quand leur propre écran de détail existera.
 
+### Historique des échanges avec les agents, classé par affaire
+
+`supabase/migrate_agent_conversation_history.sql` ajoute à `agent_conversations` : `project_id` (affaire, `ON DELETE SET NULL`), `archived_at`,
+`message_count`, `last_message_preview`. La conversation COURANTE d'un agent est celle dont `archived_at` est NULL (index unique partiel
+`(agent_id, user_id)`) ; une personne peut donc avoir autant d'archives qu'elle veut par agent. Code : `server/conversationHistory.ts`
+(routes et `findCurrentConversation`), écran `client/AgentHistory.tsx` (`/agents/historique`, lien dans `/agents` et dans l'en-tête du chat).
+
+- **« Nouvelle discussion » archive** (`POST /api/agents/:id/conversation/new`) au lieu de supprimer ; une conversation vide est simplement retirée.
+  `DELETE /api/agents/:id/conversation` ne vise plus que la conversation courante (écran de configuration de l'agent).
+- **Classement par affaire** : posé d'office par la première affaire ouverte à l'écran (`active_project_id` du chat, déjà revérifié dans le
+  cabinet), JAMAIS écrasé ensuite ; modifiable par `PATCH /api/agent-conversations/:id` (`project_id`, ou `null` = sans affaire ; affaire d'un
+  autre cabinet : 400). Titre automatique = début du premier message.
+- **Routes** (`/api/agent-conversations`) : liste (`project_id` ou `none`, `agent_id`, `q` sur titre, aperçu ET texte des messages), lecture
+  d'une discussion, `PATCH`, `POST :id/resume` (la courante est archivée, l'archive devient courante), `DELETE :id` (définitif, messages compris).
+  Toujours limitées à la personne ET au cabinet actif : jamais l'échange d'un autre, même du même cabinet.
+- **Un échange sans réponse n'est pas enregistré** (voir le tour vide dans `routes.ts`).
+- **Instance non migrée** : `findCurrentConversation` retombe sur l'ancienne règle (une ligne par agent et personne) et la mise à jour de
+  l'historique se réduit à `updated_at` ; rien ne casse tant que la migration n'est pas jouée.
+- **Durée de conservation** : `settings.agent_history_retention_days` (`supabase/migrate_agent_history_retention.sql`, `NULL` = sans limite, défaut ;
+  7 à 3650 jours, hors bornes refusé en 400 par `PUT /api/settings`, `parseRetentionDays`). Réglée par un administrateur depuis `/agents/historique`
+  (confirmation « danger » : suppression irréversible), lisible par tous les membres. La purge quotidienne (`server/agentHistoryRetention.ts`,
+  `AGENT_HISTORY_RETENTION_INTERVAL_HOURS`, 24 h) supprime les discussions ARCHIVÉES dont `archived_at` dépasse la durée, messages d'abord (un échec
+  laisse la discussion entière) ; la conversation en cours n'est jamais purgée, et reprendre une archive la sort de la purge. Un cabinet sans durée n'est jamais touché.
+- Export et purge du cabinet vérifiés : `tenantExport.ts` lit `select(*)` sur `agent_conversations`, `agent_messages` et `settings` (les nouvelles colonnes et la durée sont donc exportées, test dans `tests/tenantExport.test.ts`) ; la purge supprime le cabinet et tout part en cascade (`tenant_id ON DELETE CASCADE`, `project_id` en `SET NULL` sans effet).
+- **Colonne d'historique dans le chat** (`client/AgentHistorySidebar.tsx`, `tests/agentHistorySidebar.test.ts`) : à gauche de `/agents/:id/chat`, visible à partir de `lg`, toutes les discussions de la personne (tous agents) regroupées par ancienneté, recherche différée, lien « Gérer » vers `/agents/historique`. Cliquer une archive appelle `POST .../resume` puis relit la discussion (ou ouvre le chat de l'autre agent) ; la discussion en cours du même agent n'appelle rien ; une lecture en échec affiche « Réessayer », jamais « aucune discussion ». Pas encore vérifié dans un navigateur.
+- Tests : `tests/agentConversationHistory.test.ts`, `tests/agentChatHistoryClassify.test.ts`, `tests/agentHistoryRetention.test.ts`, `tests/conversationResetUi.test.ts`.
+
 ### Chat des agents : pièces jointes, rappels, nouvelle discussion
 
 Panneau (`AgentChat.tsx`) et page (`AgentChatPage.tsx`) partagent les mêmes briques. Règles à garder :
@@ -770,7 +833,7 @@ Panneau (`AgentChat.tsx`) et page (`AgentChatPage.tsx`) partagent les mêmes bri
 - **Coller une image (Ctrl+V)** dans le champ de saisie, panneau et page : `imagesFromClipboard` (`chatUpload.ts`, testé dans `tests/chatPasteImages.test.ts`) extrait les images du presse-papiers, les renomme `capture-AAAAMMJJ-HHMMSS.png` (une capture arrive toujours sous « image.png ») et les téléverse comme le trombone (`uploadChatDocument`, pastille de pièce jointe). Un collage de texte n'est jamais intercepté.
 - **Contrôles de saisie à 44 px** (trombone, micro, champ, envoi) sur un même axe ; libellé du champ « Votre message… » (16 px au doigt, donc on raccourcit le texte plutôt que la police).
 - **Rappels IA repliés** derrière une ligne d'alerte avec une flèche (état mémorisé dans `localStorage`, `agent_chat_suggestions_open`) ; cliquer « Rédiger un rappel » referme la liste et remplit le champ.
-- **« Nouvelle discussion »** (clé `agent_chat_clear`, bouton d'en-tête ; **icône seule dans le panneau flottant** (libellé en infobulle `title` et en `aria-label`, zone de touche de 44 px), **icône et texte dans la page `/agents/:id/chat`**) **supprime** la conversation en cours après confirmation : l'historique des discussions n'existe pas encore (voir ROADMAP.md, « Saved conversation history »). Ne pas laisser croire à un archivage.
+- **« Nouvelle discussion »** (clé `agent_chat_clear`, bouton d'en-tête ; **icône seule dans le panneau flottant** (libellé en infobulle `title` et en `aria-label`, zone de touche de 44 px), **icône et texte dans la page `/agents/:id/chat`**) **archive** la conversation en cours après confirmation (elle part dans l'historique, voir « Historique des échanges avec les agents, classé par affaire »).
 - **Bouton « Arrêter »** (`ChatRequestStatus`) : petite pastille, zone de touche de 44 px par `before:-inset-2`.
 - **Le bouton flottant « Assistants IA » est masqué sur `/agents/:id/chat`** (il recouvrait l'envoi). Le panneau se tient 88 px au-dessus du bas, au-dessus de la pastille mobile de 60 px (`MobileShortcutBar`, boutons de 48 px).
 

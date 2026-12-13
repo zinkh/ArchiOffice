@@ -26,7 +26,10 @@ export const AAL_CACHE_TTL_MS = 60_000;
 const AAL_CACHE_MAX_ENTRIES = 5_000;
 
 export type AalVerdict =
-  | { ok: true }
+  // `noSecondFactor` : Supabase a confirmé que le compte n'a AUCUN facteur vérifié
+  // (jamais posé pour un jeton qui n'est pas un JWT de session). C'est ce que lit
+  // adminMfaPolicy.ts pour exiger l'inscription d'un administrateur.
+  | { ok: true; noSecondFactor?: boolean }
   | { ok: false; status: number; body: { error: string; code: string } };
 
 // Personne -> fin de validité de « pas de second facteur à passer ».
@@ -66,7 +69,7 @@ export async function checkSessionAal(
 
   const now = Date.now();
   const cachedUntil = noSecondFactorUntil.get(userId);
-  if (cachedUntil !== undefined && cachedUntil > now) return { ok: true };
+  if (cachedUntil !== undefined && cachedUntil > now) return { ok: true, noSecondFactor: true };
 
   let data: { currentLevel: string | null; nextLevel: string | null } | null = null;
   let failed = false;
@@ -95,7 +98,7 @@ export async function checkSessionAal(
   }
 
   remember(userId, now);
-  return { ok: true };
+  return { ok: true, noSecondFactor: true };
 }
 
 /** Pour les tests : vide le cache. */

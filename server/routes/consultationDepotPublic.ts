@@ -29,7 +29,7 @@ import { resoudreInvitation, type InvitationDepot } from '../consultationDepot/i
 import { verifierOctets } from '../consultationDepot/fileRules';
 import { deposerFichierConsultation } from '../consultationDepot/storeDepotFile';
 import { buildConsultationFolderPath, nomFichierDepot } from '../consultationDepot/folderPath';
-import { envoyerAccuse, notifierDepot } from '../consultationDepot/notifications';
+import { envoyerAccuse, envoyerMailQuestion, notifierDepot } from '../consultationDepot/notifications';
 import { parseExternalRef, isExternalRef } from '../externalStorage/externalRef';
 import { signExternalTicket } from '../externalStorage/externalTicket';
 import { getConnectionById } from '../externalStorage/externalConnection';
@@ -599,6 +599,17 @@ export function registerConsultationDepotPublicRoutes(app: Express, deps: RouteD
       await notifierDepot(supabaseAdmin, inv.tenant_id, inv.project_id, {
         titre: 'Question d\'une entreprise',
         corps: `${inv.entreprise_nom} a posé une question pour ${project.name || "l'opération"}.`,
+      }).catch(() => {});
+      // Et par e-mail, pour que la question ne reste pas inaperçue : même meilleur effort.
+      let lotRef: any = null;
+      if (lot.lotId) {
+        const { data: l } = await supabaseAdmin.from('project_lots').select('lot_number, lot_title').eq('id', lot.lotId).eq('tenant_id', inv.tenant_id).maybeSingle();
+        lotRef = l;
+      }
+      await envoyerMailQuestion(supabaseAdmin, inv.tenant_id, inv.project_id, {
+        entreprise: inv.entreprise_nom, operation: project.name || "l'opération", objet: controle.objet || '', question: controle.question,
+        lot: lotRef ? [lotRef.lot_number, lotRef.lot_title].filter(Boolean).join(' ') : null,
+        url: `${(process.env.APP_URL || '').replace(/\/$/, '')}/projects/${inv.project_id}?tab=ACT`,
       }).catch(() => {});
       res.status(201).json({ question: { id, objet: controle.objet, question: controle.question, lot_id: lot.lotId, envoyee_le: creeLe } });
     } catch (e: any) {

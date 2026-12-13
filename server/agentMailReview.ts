@@ -417,9 +417,18 @@ export async function executeMailReview(
           const original = mails.find(m => m.id === item.id && m.accountEmail === item.accountEmail);
           if (!original) continue;
           try {
+            const { mailBelongsToOtherCabinet } = await import('./missionScope');
+            if (await mailBelongsToOtherCabinet(supabaseAdmin, review.user_id, review.tenant_id, original.id)) continue;
+            // Un échange déjà rattaché à UNE affaire donne son périmètre à la mission :
+            // l'agent ne consulte alors que les documents de cette affaire.
+            const { findMessageLinks } = await import('./mailMessageLinks');
+            const links = await findMessageLinks(supabaseAdmin, review.tenant_id, { externalMessageId: original.id })
+              .catch(() => []);
+            const projectIds = [...new Set(links.filter(l => l.local_type === 'project').map(l => l.local_id))];
             await enqueueAgentMission(supabaseAdmin, {
               tenantId: review.tenant_id, userId: review.user_id,
               agentId: review.agent_id, sourceType: 'forwarded_email',
+              projectId: projectIds.length === 1 ? projectIds[0] : null,
               sourceRef: 'review:' + (original.accountEmail || '') + ':' + original.id,
               sourceExcerpt: [
                 'De : ' + original.from,

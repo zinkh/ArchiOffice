@@ -98,3 +98,46 @@ export function ProSaveFailingBanner({ failingSince, lastError, onRetry }: {
     </div>
   );
 }
+
+/**
+ * Lecture du document impossible (réseau, serveur, accès refusé). Aucun document vide n'est affiché ni enregistré à
+ * sa place : rien ne peut s'écrire tant que la lecture n'a pas réussi. Ne pas confondre avec un document qui n'existe
+ * pas encore (première ouverture), qui s'ouvre vide normalement.
+ */
+export function ProLoadErrorPanel({ erreur, onRetry }: { erreur: SaveFailure; onRetry: () => void }) {
+  const { t } = useTranslation();
+  const raison = motif(erreur, t);
+  return (
+    <div role="alert" className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
+      <p className="font-bold text-[var(--tblr-text)]">{t('pro_load_error_title')}</p>
+      <p className="max-w-xl text-sm text-[var(--tblr-muted)]">{t('pro_load_error_body')}</p>
+      {raison && <p className="text-xs text-[var(--tblr-muted)]">{raison}</p>}
+      <button type="button" onClick={onRetry} className={boutonPlein}>{t('pro_load_error_retry')}</button>
+    </div>
+  );
+}
+
+/**
+ * Le serveur a refusé d'enregistrer un document VIDE par-dessus un document qui contient des éléments. Le plus
+ * souvent la lecture était incomplète : recharger. Si la personne a vraiment tout retiré, elle le confirme.
+ */
+export function ProEmptyRefusedBanner({ onConfirm, onReload }: { onConfirm: () => Promise<void>; onReload: () => Promise<void> }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true); setError(null);
+    try { await action(); } catch (e: any) { setError(e?.message || t('pro_empty_refused_error')); } finally { setBusy(false); }
+  };
+  return (
+    <div role="alert" className={boite} style={styleBoite}>
+      <p className="font-bold text-[var(--tblr-text)]">{t('pro_empty_refused_title')}</p>
+      <p className="text-[var(--tblr-muted)]">{t('pro_empty_refused_body')}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => { void run(onReload); }} disabled={busy} className={boutonPlein}>{t('pro_empty_refused_reload')}</button>
+        <button type="button" onClick={() => { void run(onConfirm); }} disabled={busy} className={boutonSimple}>{t('pro_empty_refused_confirm')}</button>
+      </div>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}

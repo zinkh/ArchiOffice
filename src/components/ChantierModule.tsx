@@ -987,12 +987,13 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
     setReportObservations(prev => prev.map(o => (o.id === obsId ? {
       ...o, lot_id: choice.lot_id ?? undefined, lot_ids: choice.lot_ids, tce: choice.tce, contact_id: choice.contact_id ?? undefined,
       ...(choice.contact_ids ? { contact_ids: choice.contact_ids } : {}),
+      pour_agence: choice.pour_agence,
       lot: lot ? { id: lot.id, lot_number: lot.lot_number, lot_title: lot.lot_title } : undefined,
     } : o)));
     try {
       await queuedJsonRequest({
         entity: 'observation', id: crypto.randomUUID(), method: 'PUT', url: `/api/observations/${obsId}`,
-        body: { lot_id: choice.lot_id, lot_ids: choice.lot_ids, tce: choice.tce, contact_id: choice.contact_id, ...(choice.contact_ids ? { contact_ids: choice.contact_ids } : {}) },
+        body: { lot_id: choice.lot_id, lot_ids: choice.lot_ids, tce: choice.tce, contact_id: choice.contact_id, ...(choice.contact_ids ? { contact_ids: choice.contact_ids } : {}), pour_agence: choice.pour_agence },
       });
       setSaveError(false);
     } catch (err) {

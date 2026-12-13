@@ -26,7 +26,8 @@ describe('confirmed conversation reset', () => {
     await act(async () => button('reset').click());
     expect(mocks.request).not.toHaveBeenCalled();
     expect(container.querySelector('[role="alertdialog"]')).not.toBeNull();
-    expect(document.activeElement).toBe(button('projectdetail_dialog_cancel'));
+    // Archiver n'est plus destructif (la discussion part dans l'historique) : confirmation neutre, focus sur « valider ».
+    expect(document.activeElement).toBe(button('agent_chat_clear'));
     await act(async () => button('projectdetail_dialog_cancel').click());
     expect(mocks.request).not.toHaveBeenCalled(); expect(mocks.cleared).not.toHaveBeenCalled();
   });

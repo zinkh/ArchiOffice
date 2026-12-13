@@ -12,7 +12,7 @@ import {
   IconClipboardList,
   IconMail,
   IconFileInvoice,
-  IconDots,
+  IconFolder,
   IconEdit,
   IconBuilding,
   IconCalendarEvent,
@@ -29,6 +29,7 @@ import { getTaskStatus, taskDeadline } from '../tasks/taskDisplay';
 import { projectIntervenants, type IntervenantLine } from '../../lib/projectIntervenants';
 import type { Contact, Project, Milestone, Permit, ProjectPhaseHistoryEntry, DocumentPhase } from '../../types';
 import type { PhaseNotesApi } from '../../hooks/usePhaseNotes';
+import { ActionTile } from './ActionTile';
 import { PhaseJournal } from './PhaseJournal';
 import { StakeholdersEditor } from './StakeholdersEditor';
 
@@ -145,13 +146,15 @@ export interface ProjectOverviewProps {
   journalPhases: string[];
   /** Archivage de l'affaire (placé dans le plan d'actions : seul endroit de la fiche). */
   archiveControl?: React.ReactNode;
+  /** Bouton de partage avec un confrère (administrateurs et managers), à côté de l'archivage. */
+  shareControl?: React.ReactNode;
 }
 
 export function ProjectOverview({
   project, setProject, phaseHistory, projectActivity, projectMembers, contacts, onSaveStakeholders, permits, milestones,
   onOpenFullEditor, onAddMilestone, onToggleMilestone,
   newMilestoneTitle, setNewMilestoneTitle, newMilestoneDate, setNewMilestoneDate,
-  isAddingMilestone, setIsAddingMilestone, onGoToInvoices, notePhase, phaseNotes, journalPhases, archiveControl,
+  isAddingMilestone, setIsAddingMilestone, onGoToInvoices, notePhase, phaseNotes, journalPhases, archiveControl, shareControl,
 }: ProjectOverviewProps) {
   const navigate = useNavigate();
   const [panneauOpen, setPanneauOpen] = useState(false);
@@ -210,6 +213,14 @@ export function ProjectOverview({
 
   return (
     <div className="flex flex-col xl:h-full xl:flex-row overflow-visible xl:overflow-hidden" style={{ background: 'var(--tblr-bg)' }}>
+
+      {/* Partager et archiver en tête sous 1280 px : la colonne « Plan d'actions » est alors la dernière de la page. */}
+      {(shareControl || archiveControl) && (
+        <div className="xl:hidden grid grid-cols-2 gap-2 p-4 border-b empty:hidden" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+          {shareControl}
+          {archiveControl}
+        </div>
+      )}
 
       {/* ── Column A — identity / admin ───────────────────────────── */}
       <div
@@ -468,73 +479,29 @@ export function ProjectOverview({
               consommé par ChantierModule). Seulement en mission de chantier : sans elle,
               l'onglet DET n'existe pas. */}
           {project.is_chantier && (
-            <button
-              type="button"
-              onClick={() => navigate(`/projects/${encodeURIComponent(project.id)}?tab=DET&newReport=1`)}
-              className="flex flex-col items-center gap-1.5 py-2.5 px-1.5 rounded-lg border text-center transition-colors hover:bg-[var(--tblr-surface-2)]"
-              style={{ borderColor: 'var(--tblr-border)' }}
-            >
-              <IconClipboardList size={17} style={{ color: 'var(--tblr-muted)' }} />
-              <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_overview_action_site_meeting')}</span>
-            </button>
+            <ActionTile tone="sarcelle" icon={<IconClipboardList size={20} />} label={t('project_overview_action_site_meeting')}
+              onClick={() => navigate(`/projects/${encodeURIComponent(project.id)}?tab=DET&newReport=1`)} />
           )}
-          <button
-            type="button"
-            onClick={() => navigate(`/document_templates?project=${encodeURIComponent(project.id)}`)}
-            className="flex flex-col items-center gap-1.5 py-2.5 px-1.5 rounded-lg border text-center transition-colors hover:bg-[var(--tblr-surface-2)]"
-            style={{ borderColor: 'var(--tblr-border)' }}
-          >
-            <IconMail size={17} style={{ color: 'var(--tblr-muted)' }} />
-            <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_overview_action_letter')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/reunions?parent=project:${encodeURIComponent(project.id)}&new=1`)}
-            className="flex flex-col items-center gap-1.5 py-2.5 px-1.5 rounded-lg border text-center transition-colors hover:bg-[var(--tblr-surface-2)]"
-            style={{ borderColor: 'var(--tblr-border)' }}
-          >
-            <IconCalendarEvent size={17} style={{ color: 'var(--tblr-muted)' }} />
-            <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_overview_action_meeting')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/appels?new=1&project=${encodeURIComponent(project.id)}`)}
-            className="flex flex-col items-center gap-1.5 py-2.5 px-1.5 rounded-lg border text-center transition-colors hover:bg-[var(--tblr-surface-2)]"
-            style={{ borderColor: 'var(--tblr-border)' }}
-          >
-            <IconPhone size={17} style={{ color: 'var(--tblr-muted)' }} />
-            <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_overview_action_call')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onGoToInvoices}
-            title={t('project_overview_action_fees_title')}
-            className="flex flex-col items-center gap-1.5 py-2.5 px-1.5 rounded-lg border text-center transition-colors hover:bg-[var(--tblr-surface-2)]"
-            style={{ borderColor: 'var(--tblr-border)' }}
-          >
-            <IconFileInvoice size={17} style={{ color: 'var(--tblr-muted)' }} />
-            <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_overview_action_fees')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/documents')}
-            className="flex flex-col items-center gap-1.5 py-2.5 px-1.5 rounded-lg border text-center transition-colors hover:bg-[var(--tblr-surface-2)]"
-            style={{ borderColor: 'var(--tblr-border)' }}
-          >
-            <IconDots size={17} style={{ color: 'var(--tblr-muted)' }} />
-            <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_overview_action_documents')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPanneauOpen(true)}
-            title={t('project_overview_action_panel_title')}
-            className="col-span-2 flex items-center justify-center gap-2 py-2.5 px-1.5 rounded-lg border text-center transition-colors hover:bg-[var(--tblr-surface-2)]"
-            style={{ borderColor: 'var(--tblr-border)' }}
-          >
-            <IconSignRight size={17} style={{ color: 'var(--tblr-muted)' }} />
-            <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_overview_action_panel')}</span>
-          </button>
-          {archiveControl && <div className="col-span-2 flex flex-col items-stretch gap-2">{archiveControl}</div>}
+          <ActionTile tone="bleu" icon={<IconMail size={20} />} label={t('project_overview_action_letter')}
+            onClick={() => navigate(`/document_templates?project=${encodeURIComponent(project.id)}`)} />
+          <ActionTile tone="violet" icon={<IconCalendarEvent size={20} />} label={t('project_overview_action_meeting')}
+            onClick={() => navigate(`/reunions?parent=project:${encodeURIComponent(project.id)}&new=1`)} />
+          <ActionTile tone="ciel" icon={<IconPhone size={20} />} label={t('project_overview_action_call')}
+            onClick={() => navigate(`/appels?new=1&project=${encodeURIComponent(project.id)}`)} />
+          <ActionTile tone="ocre" icon={<IconFileInvoice size={20} />} label={t('project_overview_action_fees')}
+            title={t('project_overview_action_fees_title')} onClick={onGoToInvoices} />
+          <ActionTile tone="brun" icon={<IconFolder size={20} />} label={t('project_overview_action_documents')}
+            onClick={() => navigate(`/projects/${encodeURIComponent(project.id)}?tab=DOCS`)} />
+          {/* Sans compte-rendu, le panneau complète la grille ; avec, il prend sa propre ligne. */}
+          <ActionTile tone="olive" icon={<IconSignRight size={20} />} label={t('project_overview_action_panel')}
+            title={t('project_overview_action_panel_title')} onClick={() => setPanneauOpen(true)}
+            className={project.is_chantier ? 'col-span-2' : undefined} />
+          {(shareControl || archiveControl) && (
+            <div className="col-span-2 hidden xl:grid grid-cols-2 gap-2 mt-1 pt-3 border-t empty:hidden" style={{ borderColor: 'var(--tblr-border)' }}>
+              {shareControl}
+              {archiveControl}
+            </div>
+          )}
         </div>
 
         <AnimatePresence>

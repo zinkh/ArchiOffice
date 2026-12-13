@@ -16,6 +16,8 @@ export type LotChoice = LotSelectionFields & {
   contact_id: string | null;
   /** Autres intervenants désignés (fiches contact). Absent : la liste enregistrée n'est pas modifiée. */
   contact_ids?: string[];
+  /** L'agence (maîtrise d'œuvre) doit agir : l'observation devient une tâche de l'onglet Tâches. */
+  pour_agence: boolean;
 };
 
 /** Intervenant de l'opération (hors entreprises de lot) auquel une observation peut être adressée. */
@@ -43,11 +45,13 @@ export function ObservationLotPicker({ obs, lots, onApply, className }: {
   const [query, setQuery] = useState('');
   const [intervenants, setIntervenants] = useState<PickerIntervenant[] | null>(null);
   const [selectedContacts, setSelectedContacts] = useState<Set<string>>(new Set());
+  const [pourAgence, setPourAgence] = useState(false);
 
   const openPicker = () => {
     setTce(!!obs.tce);
     setSelected(new Set(observationSelectedLotIds(obs)));
     setSelectedContacts(new Set(obs.contact_ids ?? []));
+    setPourAgence(!!obs.pour_agence);
     setQuery('');
     setOpen(true);
     // Intervenants de l'opération ayant une fiche contact : lecture en ligne seulement, sans elle la section
@@ -91,7 +95,7 @@ export function ObservationLotPicker({ obs, lots, onApply, className }: {
   const apply = () => {
     const fields = selectionToFields([...selected], lots, tce);
     const only = !fields.tce && fields.lot_ids.length === 0 ? lots.find(l => l.id === fields.lot_id) : undefined;
-    onApply({ ...fields, contact_id: only?.contact_id ?? null, ...(intervenants ? { contact_ids: [...selectedContacts] } : {}) });
+    onApply({ ...fields, contact_id: only?.contact_id ?? null, ...(intervenants ? { contact_ids: [...selectedContacts] } : {}), pour_agence: pourAgence });
     setOpen(false);
   };
 
@@ -112,7 +116,7 @@ export function ObservationLotPicker({ obs, lots, onApply, className }: {
         )}
       >
         <IconBuilding size={13} aria-hidden="true" className="shrink-0 text-[var(--tblr-muted)]" />
-        <span className="truncate">{scope}{current && !obs.tce ? ` · ${current}` : ''}</span>
+        <span className="truncate">{scope}{current && !obs.tce ? ` · ${current}` : ''}{obs.pour_agence ? ' · Agence' : ''}</span>
         <IconChevronDown size={12} aria-hidden="true" className="shrink-0 text-[var(--tblr-muted)]" />
       </button>
       <AnimatePresence>
@@ -160,6 +164,13 @@ export function ObservationLotPicker({ obs, lots, onApply, className }: {
                 ))}
               </fieldset>
               {!tce && selected.size === 0 && <p className="text-xs text-[var(--tblr-muted)]">Sans lot coché, l'observation n'est rattachée à aucun lot.</p>}
+              <label className={cn('flex items-start gap-3 rounded-lg border px-3 py-2.5 cursor-pointer', pourAgence ? 'border-[var(--tblr-primary)]' : 'border-[var(--tblr-border)]')}>
+                <input type="checkbox" className="mt-1 size-4" checked={pourAgence} onChange={e => setPourAgence(e.target.checked)} />
+                <span>
+                  <span className="block font-bold">Agence (maîtrise d'œuvre)</span>
+                  <span className="block text-xs text-[var(--tblr-muted)]">L'agence doit agir : l'observation devient une tâche dans l'onglet Tâches de l'affaire, fermée quand elle est levée.</span>
+                </span>
+              </label>
               {intervenants && intervenants.length > 0 && (
                 <fieldset className="space-y-1 border-t border-[var(--tblr-border)] pt-3">
                   <legend className="mb-1 text-xs font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Autres intervenants destinataires</legend>

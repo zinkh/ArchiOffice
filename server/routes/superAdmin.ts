@@ -19,7 +19,7 @@ import {
   listTenantBackups,
   restoreTenantBackup,
 } from '../tenantBackup';
-import { addMembership, findMembership, listTenantAdminIds, listTenantMemberIds, listTenantProfiles, listUsersOnlyIn, updateMembership } from '../tenantMemberships';
+import { addMembership, findMembership, invalidateMembershipCache, listTenantAdminIds, listTenantMemberIds, listTenantProfiles, listUsersOnlyIn, updateMembership } from '../tenantMemberships';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -310,6 +310,7 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
       // instances sans adhésions) : le filtre évite de promouvoir la personne
       // dans un autre cabinet.
       const { error } = await supabaseAdmin.from('profiles').update({ system_role: 'admin' }).eq('id', userId).eq('tenant_id', tenantId);
+      invalidateMembershipCache();
       if (error) throw error;
 
       await logAdminAction(supabaseAdmin, req.user, 'tenant.admin_appointed', tenantId, {

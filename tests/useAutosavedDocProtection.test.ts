@@ -259,3 +259,31 @@ describe('changement de document', () => {
     expect(get().doc).toEqual({ titre: 'stocké p2' });
   });
 });
+
+describe('minuterie de retour au repos', () => {
+  it('annule au démontage la minuterie de 2 s posée après un enregistrement', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { get } = await mount({ save });
+    const vraiSetTimeout = globalThis.setTimeout;
+    const vraiClearTimeout = globalThis.clearTimeout;
+    const retours: unknown[] = [];
+    const annules: unknown[] = [];
+    globalThis.setTimeout = ((fn: () => void, ms?: number, ...args: unknown[]) => {
+      const h = vraiSetTimeout(fn, ms, ...args);
+      if (ms === 2000) retours.push(h);
+      return h;
+    }) as typeof setTimeout;
+    globalThis.clearTimeout = ((h: never) => { annules.push(h); return vraiClearTimeout(h); }) as typeof clearTimeout;
+    try {
+      await act(async () => { get().setDoc({ titre: 'ma saisie' }); });
+      await attendre(40);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(retours).toHaveLength(1);
+      await act(async () => root.unmount());
+    } finally {
+      globalThis.setTimeout = vraiSetTimeout;
+      globalThis.clearTimeout = vraiClearTimeout;
+    }
+    expect(annules).toContain(retours[0]);
+  });
+});

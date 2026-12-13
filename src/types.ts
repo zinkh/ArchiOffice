@@ -1,3 +1,4 @@
+import type { TaskSourceRef, TaskSourceType } from './lib/taskSync';
 import type { CroquisScene } from './types/croquis';
 
 export type DocumentPhase = 'ESQ' | 'APS' | 'APD' | 'PC' | 'PRO' | 'DCE' | 'ACT' | 'VISA' | 'DET' | 'AOR' | 'Général';
@@ -248,6 +249,10 @@ export interface Task {
   assignee_id?: string | null;
   created_at?: string;
   created_by?: string | null;
+  /** Tâche née du chantier (supabase/migrate_tasks_sources.sql, src/lib/taskSync.ts). NULL : saisie à la main. */
+  source_type?: TaskSourceType | null;
+  source_key?: string | null;
+  source_ref?: TaskSourceRef | null;
   // `completed` a été retiré : la colonne n'a jamais existé en base et le
   // serveur la jetait à chaque écriture. Utiliser `status === 'done'`.
 }
@@ -728,6 +733,11 @@ export interface TeamMember {
   // server/superAdminAuth.ts). Only ever set on the current user's own
   // profile via GET /api/me, never on other TeamMember rows.
   isSuperAdmin?: boolean;
+  /**
+   * Administrateur sans second facteur : le serveur refuse tout /api sauf /api/me
+   * (server/adminMfaPolicy.ts) et l'interface n'affiche que l'inscription TOTP.
+   */
+  mfaEnrollmentRequired?: boolean;
   /**
    * Les cabinets où cette personne exerce — servi par GET /api/me pour le
    * seul compte courant, jamais sur les autres lignes d'équipe. Presque
@@ -1559,6 +1569,8 @@ export interface Observation {
   tce?: boolean | null;
   /** Autres intervenants (fiches contact) qui reçoivent l'observation à la diffusion, en plus des entreprises des lots. */
   contact_ids?: string[] | null;
+  /** Adressée à l'agence (maîtrise d'œuvre) : devient une tâche de l'onglet Tâches (server/taskSync.ts). */
+  pour_agence?: boolean | null;
   texte: string;
   statut: 'À faire' | 'En cours' | 'Levée' | 'Urgent' | 'Refusée';
   due_date?: string;

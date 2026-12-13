@@ -21,6 +21,7 @@ import { registerProjectTemplateRoutes } from "./server/routes/projectTemplates"
 import { registerActDataRoutes } from "./server/routes/actData";
 import { registerDpgfRoutes } from "./server/routes/dpgf";
 import { registerBpuRoutes } from "./server/routes/bpu";
+import { registerBlockSnapshotRoutes } from "./server/routes/blockSnapshots";
 import { registerPriceLibraryRoutes } from "./server/routes/priceLibrary";
 import { registerReferentielRoutes } from "./server/routes/referentiels";
 import { registerSituationRoutes } from "./server/routes/situations";
@@ -38,6 +39,7 @@ import { registerProjectPhaseHistoryRoutes } from "./server/routes/projectPhaseH
 import { registerProjectPhaseNotesRoutes } from "./server/routes/projectPhaseNotes";
 import { registerProjectArchiveRoutes } from "./server/routes/projectArchive";
 import { archivedProjectGuard } from "./server/archivedProjectGuard";
+import { taskSyncTrigger } from "./server/taskSync";
 import { registerChantierDecoupageRoutes } from "./server/routes/chantierDecoupage";
 import { registerProjectNoticeRoutes } from "./server/routes/projectNotices";
 import { registerDiagReportRoutes } from "./server/routes/diagReports";
@@ -66,6 +68,9 @@ import { registerLeaveRoutes } from "./server/routes/leave";
 import { registerTenderRoutes } from "./server/routes/tenders";
 import { registerTenderRssRoutes } from "./server/routes/tenderRss";
 import { registerTenderCompetitorRoutes } from "./server/routes/tenderCompetitors";
+import { registerAwardNoticeRoutes } from "./server/routes/awardNotices";
+import { registerAwardBoampRoutes } from "./server/routes/awardNoticesBoamp";
+import { registerAwardGroupArgumentRoutes } from "./server/routes/awardGroupArgument";
 import { registerTenderPieceRoutes } from "./server/routes/tenderPieces";
 import { registerTenderReferenceRoutes } from "./server/routes/tenderReferences";
 import { registerTenderMethodologyRoutes } from "./server/routes/tenderMethodology";
@@ -77,6 +82,7 @@ import { registerOffresRecuesRoutes } from "./server/routes/offresRecues";
 import { registerConsultationDepotPublicRoutes } from "./server/routes/consultationDepotPublic";
 import { registerProposalFeasibilityRoutes } from "./server/routes/proposalFeasibility";
 import { registerProposalFeasibilityAiRoutes } from "./server/routes/proposalFeasibilityAi";
+import { registerProposalRevisionRoutes } from "./server/routes/proposalRevisions";
 import { loadFeasibilitySiteData } from "./server/feasibilitySiteData";
 import { registerCctpGenerationRoutes } from "./server/routes/cctpGeneration";
 import { registerPlanningChantierRoutes } from "./server/routes/planningChantier";
@@ -191,12 +197,16 @@ import { startAgentMissions } from "./server/agentMissions";
 import { startRagIndexing } from "./server/rag/worker";
 import { registerRagRoutes } from "./server/routes/rag";
 import { registerAgentMailReviewRoutes } from "./server/routes/agentMailReview";
-import { notifyTenantAdmins } from "./server/mailer";
+import { notifyTenantAdmins, notifyPlatformAdmins } from "./server/mailer";
+import { createRequestWatch, describeAlert, type WatchAlert } from "./server/requestWatch";
+import { logAdminAction } from "./server/adminAudit";
+import { isMfaEnrollmentRequired, enrollmentAllowedPath, MFA_ENROLLMENT_REQUIRED_CODE, MFA_ENROLLMENT_REQUIRED_MESSAGE } from "./server/adminMfaPolicy";
 import { registerAgentAlertRoutes } from "./server/routes/agentAlerts";
 import { startTenantPurge } from "./server/tenantPurge";
 import { startTenantBackups } from "./server/tenantBackup";
 import { startNotificationArchiver } from "./server/notificationArchiver";
 import { startSyncLogRetention } from "./server/syncLogRetention";
+import { startAgentHistoryRetention } from "./server/agentHistoryRetention";
 import { startLifecycleEmails } from "./server/lifecycleEmails";
 import { startPlanChanges } from "./server/planChanges";
 import { startDunning } from "./server/dunning";
@@ -854,6 +864,29 @@ export async function createApp() {
 
   // The local-auth routes are only ever registered when OFFLINE_MODE=true (see
   // above), so these entries are inert in the normal cloud deployment.
+  // Surveillance du volume de requêtes par identité (server/requestWatch.ts) : plafond et
+  // alerte, pour qu'un compte ou un jeton compromis ne puisse pas aspirer les données
+  // sans que personne ne soit prévenu. Chaque franchissement est journalisé, puis envoyé
+  // aux administrateurs de la plateforme (et du cabinet concerné) sans jamais bloquer
+  // la requête si l'envoi échoue.
+  const requestWatch = createRequestWatch({
+    onAlert: (a: WatchAlert) => {
+      console.warn('[requestWatch]', JSON.stringify(a));
+      void (async () => {
+        try {
+          await logAdminAction(supabaseAdmin, { id: a.subject.startsWith('ip:') ? undefined : a.subject }, `security.${a.kind}.${a.level}`, a.tenantId, {
+            subject: a.subject, count: a.count, limit: a.limit, path: a.path,
+          });
+          const { subject, html } = describeAlert(a);
+          await notifyPlatformAdmins(supabaseAdmin, subject, html);
+          if (a.tenantId) await notifyTenantAdmins(supabaseAdmin, a.tenantId, subject, html);
+        } catch (e: any) {
+          console.error('[requestWatch] alert delivery failed:', e?.message || e);
+        }
+      })();
+    },
+  });
+
   const AUTH_EXEMPT = [
     "/api/health", "/api/public", "/api/billing/webhook",
     "/api/auth/local-status", "/api/auth/local-setup", "/api/auth/local-login",
@@ -908,7 +941,20 @@ export async function createApp() {
     // jetons MCP, Telegram, relais mail, clé d'automatisation) — voir
     // server/tenantSuspension.ts. `humanUser` n'est fourni que pour une session
     // humaine, ce qui laisse au superadmin l'accès à un cabinet suspendu.
-    const proceed = async (userId: string, tenantId: string | null, humanUser?: any) => {
+    const proceed = async (userId: string, tenantId: string | null, humanUser?: any, tokenKind?: string) => {
+      // Plafond de volume par personne : refus 429 et alerte avant tout traitement.
+      // Un appareil de synchronisation desktop fait légitimement bien plus de requêtes.
+      const verdict = requestWatch.record({
+        subject: userId, tenantId, path: pathOnly,
+        multiplier: tokenKind === 'desktop' ? 5 : 1,
+      });
+      if (!verdict.allowed) {
+        res.setHeader('Retry-After', String(verdict.retryAfterSeconds ?? 60));
+        return res.status(429).json({
+          error: "Trop de requêtes en peu de temps. L'activité de ce compte est limitée, veuillez réessayer plus tard.",
+          code: 'RATE_LIMITED_VOLUME',
+        });
+      }
       const suspension = await suspensionFor(supabaseAdmin, {
         userId, tenantId, user: humanUser, method: req.method, pathOnly,
       });
@@ -920,6 +966,12 @@ export async function createApp() {
 
     const token = req.headers.authorization?.split(" ")[1];
     if (!token) return res.status(401).json({ error: "Authentification requise" });
+    const clientIp = req.ip || 'inconnue';
+    const authBlock = requestWatch.isAuthBlocked(`ip:${clientIp}`);
+    if (!authBlock.allowed) {
+      res.setHeader('Retry-After', String(authBlock.retryAfterSeconds ?? 900));
+      return res.status(429).json({ error: "Trop de tentatives d'authentification. Veuillez réessayer plus tard.", code: 'AUTH_RATE_LIMITED' });
+    }
     const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
     if (error || !user) {
       // Pas un JWT Supabase — peut être un jeton MCP (voir
@@ -1008,7 +1060,7 @@ export async function createApp() {
           req.user = { id: resolved.userId };
           req.deviceId = resolved.deviceId;
           req.activeTenantId = deviceTenantId;
-          return proceed(resolved.userId, deviceTenantId);
+          return proceed(resolved.userId, deviceTenantId, undefined, 'desktop');
         }
       }
       // Clé d'automatisation (n8n, ou tout appelant HTTP externe) — voir
@@ -1023,6 +1075,7 @@ export async function createApp() {
           return proceed(resolved.userId, resolved.tenantId);
         }
       }
+      requestWatch.recordAuthFailure(`ip:${clientIp}`, pathOnly);
       return res.status(401).json({ error: "Token invalide" });
     }
     // Second facteur : une session aal1 d'un compte protégé par TOTP n'ouvre
@@ -1050,6 +1103,21 @@ export async function createApp() {
       }
     }
     req.activeTenantId = activeTenantId;
+    // Double authentification obligatoire pour les administrateurs (server/adminMfaPolicy.ts) :
+    // sans facteur vérifié, tout /api est refusé sauf ce dont l'écran d'inscription a besoin.
+    // Une lecture impossible refuse, comme aalGuard : un échec silencieux ouvrirait la porte.
+    try {
+      if (await isMfaEnrollmentRequired(supabaseAdmin, user.id, aalVerdict.noSecondFactor)) {
+        if (!enrollmentAllowedPath(pathOnly)) {
+          return res.status(403).json({ error: MFA_ENROLLMENT_REQUIRED_MESSAGE, code: MFA_ENROLLMENT_REQUIRED_CODE });
+        }
+        // /api/me le répète à l'interface, qui affiche l'inscription au lieu de l'application.
+        req.mfaEnrollmentRequired = true;
+      }
+    } catch (e: any) {
+      console.error('[adminMfaPolicy]', e?.message || e);
+      return res.status(503).json({ error: 'Vérification du double facteur impossible. Réessayez dans un instant.', code: 'MFA_CHECK_FAILED' });
+    }
     // `next()` (et toute la suite asynchrone de la requête) s'exécute dans ce
     // contexte : c'est ainsi que getTenantId() le retrouve sans que chaque
     // route ait à le transporter.
@@ -1062,6 +1130,8 @@ export async function createApp() {
   // seul /api/shared lui est ouvert (server/guestAccessGuard.ts). Avant toute route.
   app.use("/api", guestAccessGuard({ supabaseAdmin, getTenantId }));
   app.use("/api", archivedProjectGuard({ supabaseAdmin, getTenantId }));
+  // Tâches automatiques d'une affaire : resynchronisées après l'écriture d'une source (server/taskSync.ts).
+  app.use("/api", taskSyncTrigger({ supabaseAdmin, getTenantId }));
 
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
@@ -1191,6 +1261,7 @@ export async function createApp() {
   registerActDataRoutes(app, { supabaseAdmin, getTenantId });
   registerDpgfRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerBpuRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
+  registerBlockSnapshotRoutes(app, { supabaseAdmin, getTenantId });
   registerPriceLibraryRoutes(app, { supabaseAdmin, getTenantId });
   registerReferentielRoutes(app, { supabaseAdmin });
   registerSituationRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
@@ -1235,6 +1306,9 @@ export async function createApp() {
   registerTenderRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, captureWithContext });
   registerTenderRssRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerTenderCompetitorRoutes(app, { supabaseAdmin, getTenantId });
+  registerAwardNoticeRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan });
+  registerAwardBoampRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan });
+  registerAwardGroupArgumentRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerTenderPieceRoutes(app, { supabaseAdmin, getTenantId });
   registerTenderReferenceRoutes(app, { supabaseAdmin, getTenantId });
   registerTenderMethodologyRoutes(app, { supabaseAdmin, getTenantId });
@@ -1248,6 +1322,7 @@ export async function createApp() {
   registerConsultationDepotPublicRoutes(app, { supabaseAdmin, getTenantPlan });
   registerProposalFeasibilityRoutes(app, { supabaseAdmin, getTenantId, loadSiteData: loadFeasibilitySiteData });
   registerProposalFeasibilityAiRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents, loadSiteData: loadFeasibilitySiteData });
+  registerProposalRevisionRoutes(app, { supabaseAdmin, getTenantId });
   registerCctpGenerationRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerPlanningChantierRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerTenderPartnerSolicitationRoutes(app, { supabaseAdmin, getTenantId });
@@ -1305,11 +1380,11 @@ export async function createApp() {
   registerProjectRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, captureWithContext, requireRole });
   registerPlanRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
   registerDocumentRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole, getSystemRole });
-  registerDocumentFolderRoutes(app, { supabaseAdmin, getTenantId });
+  registerDocumentFolderRoutes(app, { supabaseAdmin, getTenantId, relocateBusinessFile });
   registerKnowledgeBaseRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   // Synchronisation desktop (Explorateur Windows, Finder macOS) : /api/desktop/v1.
   registerDesktopAiRoutes(app, { supabaseAdmin, getTenantId, maybeRefreshMonthlyCredits, reserveAiCredit, refundAiCredit, estimateReserveCents, settleAiCredit });
-  registerDesktopSyncRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, getSystemRole });
+  registerDesktopSyncRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, getSystemRole });
   // Client de bureau seulement (répond 404 ailleurs) : ouverture d'un fichier dans
   // l'Explorateur et migration vers l'arborescence lisible.
   registerDesktopStorageRoutes(app, {
@@ -1568,6 +1643,9 @@ async function startServer() {
     // Rétention de sync_log (30 jours par défaut, server/syncLogRetention.ts) : le déclencheur y recopie la
     // ligne entière à chaque écriture. Cloud ET Postgres local d'Electron (même remède, voir le module).
     startSyncLogRetention(supabaseAdmin);
+    // Durée de conservation de l'historique des échanges avec les agents (réglage du cabinet, sans limite par
+    // défaut ; server/agentHistoryRetention.ts).
+    startAgentHistoryRetention(supabaseAdmin);
     // Emails de cycle de vie — essai bientôt/déjà expiré, cabinets inactifs
     // (server/lifecycleEmails.ts).
     startLifecycleEmails(supabaseAdmin);

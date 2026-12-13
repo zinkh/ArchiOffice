@@ -118,8 +118,14 @@ There is **no ESLint, no Prettier, no commit hooks**. Keep code consistent with 
 | `AGENT_MAIL_INBOX_FOLDER` / `AGENT_MAIL_INBOX_POLL_MINUTES` | Optional | IMAP folder polled (default `INBOX`) and poll cadence in minutes (default 3) |
 | `DOE_REMINDERS_INTERVAL_HOURS` | Optional | Cadence du cycle des relances automatiques de l'atelier DOE (défaut 6 h) |
 | `SYNC_LOG_RETENTION_DAYS` / `SYNC_LOG_RETENTION_INTERVAL_HOURS` | Optional | Rétention de `sync_log` (`server/syncLogRetention.ts`) : durée de conservation (défaut 30 jours) et cadence de la purge (défaut 24 h). Cloud et Postgres local d'Electron. Voir `.claude/rules/plateforme-pwa-electron.md` |
+| `MEMBERSHIP_CACHE_TTL_MS` | Optional | Durée (ms) du cache des adhésions et rôles par personne (`server/tenantMemberships.ts`, défaut 30 000 ; `0` le désactive). Réduit les requêtes API Supabase, donc les journaux facturés. Un changement fait par CE processus vide le cache aussitôt ; un changement fait par une autre instance ou à la main en base s'applique au plus tard à l'expiration. Voir `.claude/rules/equipe-tenants.md` |
 | `DESKTOP_MAX_UPLOAD_MB` / `DESKTOP_UPLOAD_DIR` | Optional | Synchronisation desktop : taille maximale d'un fichier déposé par morceaux (défaut 200 Mo, le fichier est relu en mémoire à la fin) et dossier temporaire des morceaux (défaut : dossier temporaire du système) |
 | `VITE_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Optional | Cloudflare Turnstile sur connexion, inscription et mot de passe oublié. Clé de site (frontend, injectée au build) et clé secrète (backend, `server/turnstile.ts`). Sans elles, aucun captcha. La même clé secrète se saisit aussi dans Supabase (Authentication > Attack Protection) pour la connexion par mot de passe. Le client Electron (lien au cloud, reconnexion, bascule : `server/cloudLinkRoutes.ts`, `server/localCloudUpgrade.ts`) relaie le jeton du widget à Supabase : son build doit donc embarquer `VITE_TURNSTILE_SITE_KEY`, et le widget doit autoriser le nom d'hôte `127.0.0.1` |
+| `MFA_REQUIRED_FOR_ADMINS` | Optional | Double authentification (TOTP) obligatoire pour les administrateurs (`server/adminMfaPolicy.ts`, middleware `/api`) : active par défaut, `false` la coupe (interrupteur de secours). Un administrateur sans facteur vérifié reçoit 403 `MFA_ENROLLMENT_REQUIRED` partout sauf `/api/me` et `/api/health`, et l'interface affiche l'inscription. Voir `.claude/rules/equipe-tenants.md` |
+| `REQUEST_WATCH_PER_MINUTE` / `REQUEST_WATCH_PER_HOUR` | Optional | Surveillance du volume de requêtes par personne ou jeton (`server/requestWatch.ts`, monté dans le middleware `/api` de `server.ts`) : plafonds par minute (défaut 600) et par heure (défaut 12 000), refus 429 `RATE_LIMITED_VOLUME` et alerte aux administrateurs de la plateforme et du cabinet (aussi dans `admin_audit_log`, action `security.*`). Une alerte « warning » part dès `REQUEST_WATCH_WARN_RATIO` du plafond (défaut 0,5), sans refus. Les appareils desktop ont un plafond multiplié par 5 |
+| `REQUEST_WATCH_DISTINCT_IDS_10MIN` | Optional | Détection d'énumération : nombre d'identifiants (UUID) distincts visités en 10 minutes par une même personne (défaut 1 500) |
+| `REQUEST_WATCH_AUTH_FAILURES` | Optional | Jetons invalides par IP en 15 minutes avant blocage 429 `AUTH_RATE_LIMITED` (défaut 30) |
+| `AGENT_HISTORY_RETENTION_INTERVAL_HOURS` | Optional | Cadence (heures, défaut 24) de la purge des discussions d'agents archivées plus anciennes que la durée réglée par le cabinet (`settings.agent_history_retention_days`, sans limite par défaut ; `server/agentHistoryRetention.ts`, voir `.claude/rules/agents-mcp.md`) |
 | `PORT` | Optional | Server port (default 8080 in Docker) |
 | `DISABLE_HMR` | Optional | Set `true` to disable Vite HMR |
 
@@ -264,6 +270,17 @@ The `@` alias maps to the repository root in both TypeScript and Vite:
 import { supabase } from '@/src/lib/supabase';
 import type { Project } from '@/src/types';
 ```
+
+### Écran à enregistrement automatique (règle générale)
+
+Tout écran ou hook qui lit un bloc entier (jsonb, document) puis le réécrit (autosave, démontage, bouton) respecte, depuis l'incident SELIA (consultation ACT écrasée à vide, 11/12/2026) :
+
+1. **Rien n'est écrit tant que la lecture n'a pas réussi.** Utiliser `useLectureGarantie` ou `useAutosavedDoc`. Un échec de lecture = écran d'erreur + « Réessayer », autosave et « Sauvegarder » désactivés, jamais un état par défaut déclaré « chargé » (pas de `catch` vide, pas de `finally { setLoaded(true) }`). 404 ou `null` = première ouverture, distincte d'une erreur.
+2. **Le serveur refuse de remplacer un contenu non vide par du vide** (`server/blockReplaceGuard.ts`, `refuseEmptyReplace` : 409 `EMPTY_REPLACE_REFUSED`, confirmation explicite `?confirmEmpty=1`).
+3. **Concurrence optimiste** quand la table le permet (`updated_at` ou `revision` : 409 `DOC_STALE`), conflit = recharger ou mettre sa version de côté, jamais d'écrasement silencieux. Le BPU (empreinte `_rev` / `?baseRev=`, sans migration) et le planning de chantier (`?baseUpdatedAt=`) ont le même verrou.
+3 bis. **Instantané avant remplacement** (`server/blockSnapshots.ts`, table `block_snapshots`, `supabase/migrate_block_snapshots.sql`) : une copie de l'ancien contenu est prise AVANT toute réduction forte (moins d'un cinquième, bloc de 10 éléments ou plus) ou tout vidage confirmé d'ACT, BPU, DPGF et planning ; si la copie échoue, 500 `SNAPSHOT_FAILED` et rien n'est écrit. Vingt copies conservées par bloc.
+4. **Outils agents et MCP** en lecture, modification, réécriture : même règle, motif d'erreur distinct (accès refusé, introuvable, erreur, vide réel).
+5. Un test par écran (lecture en échec puis écriture refusée) et un test serveur du refus et de la confirmation. Détail : `.claude/rules/act-marches.md`.
 
 ### Component Style
 

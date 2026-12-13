@@ -10,7 +10,7 @@ export default function AgentMissions() {
   const missionId = params.get('mission') || undefined;
 
   return (
-    <div className="space-y-5 max-w-5xl">
+    <div className="space-y-5 max-w-6xl">
       <div className="pb-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
         <h1 className="text-xl font-bold" style={{ color: 'var(--tblr-text)' }}>{t('agent_pending_page_title')}</h1>
         <p className="text-[0.75rem] mt-0.5" style={{ color: 'var(--tblr-muted)' }}>{t('agent_pending_banner_hint')}</p>
