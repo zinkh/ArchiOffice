@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { IconSearch, IconUser, IconPlus } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Contact } from '../types';
 import { cn } from '../lib/utils';
 
@@ -17,7 +18,9 @@ interface ContactAutocompleteProps {
   addNewLabel?: string;
 }
 
-export function ContactAutocomplete({ contacts, value, onChange, onAddNew, placeholder, className, inputClassName, addNewLabel = "Add New Contact" }: ContactAutocompleteProps) {
+export function ContactAutocomplete({ contacts, value, onChange, onAddNew, placeholder, className, inputClassName, addNewLabel }: ContactAutocompleteProps) {
+  const { t } = useTranslation();
+  const addLabel = addNewLabel || (t('contactauto_add') as string);
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -82,11 +85,11 @@ export function ContactAutocomplete({ contacts, value, onChange, onAddNew, place
   }).slice(0, 10);
 
   return (
-    <div className={`relative ${className}`} ref={wrapperRef}>
+    <div className={`relative ${className ?? ''}`} ref={wrapperRef}>
       <div className="relative">
         <input
           type="text"
-          className={cn("w-full px-3 py-1.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm text-zinc-900 dark:text-white pl-8 pr-8", inputClassName)}
+          className={cn("tblr-input pl-8 pr-8", inputClassName)}
           value={query}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
             setQuery(e.target.value);
@@ -94,9 +97,9 @@ export function ContactAutocomplete({ contacts, value, onChange, onAddNew, place
             if (!e.target.value) onChange('');
           }}
           onFocus={() => setShowSuggestions(true)}
-          placeholder={placeholder || "Search contact..."}
+          placeholder={placeholder || (t('contactauto_search') as string)}
         />
-        <IconSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
+        <IconSearch className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--tblr-muted)' }} size={14} aria-hidden="true" />
         {onAddNew && (
           <button
             type="button"
@@ -104,8 +107,10 @@ export function ContactAutocomplete({ contacts, value, onChange, onAddNew, place
               e.stopPropagation();
               onAddNew(query);
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 p-1 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors"
-            title={addNewLabel}
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded transition-colors hover:bg-[var(--tblr-primary-lt)]"
+            style={{ color: 'var(--tblr-primary)' }}
+            title={addLabel}
+            aria-label={addLabel}
           >
             <IconPlus size={14} />
           </button>
@@ -115,54 +120,54 @@ export function ContactAutocomplete({ contacts, value, onChange, onAddNew, place
       {showSuggestions && dropdownPos && createPortal(
         <div
           ref={dropdownRef}
-          style={{ position: 'fixed', top: dropdownPos.top, left: dropdownPos.left, width: dropdownPos.width, zIndex: 9999 }}
-          className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-xl max-h-60 overflow-y-auto"
+          style={{ position: 'fixed', top: dropdownPos.top, left: dropdownPos.left, width: dropdownPos.width, zIndex: 9999, background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)', color: 'var(--tblr-text)' }}
+          className="rounded-lg max-h-60 overflow-y-auto"
         >
           {onAddNew && (
             <button
               type="button"
               onClick={() => { onAddNew(query); setShowSuggestions(false); }}
-              className="w-full text-left px-3 py-2.5 text-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 flex items-center gap-2 transition-colors border-b border-zinc-100 dark:border-zinc-700 text-blue-600 dark:text-blue-400 font-bold sticky top-0 bg-white dark:bg-zinc-800 z-10"
+              className="w-full text-left px-3 py-2.5 text-sm hover:bg-[var(--tblr-primary-lt)] flex items-center gap-2 transition-colors font-semibold sticky top-0 z-10"
+              style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-surface)', borderBottom: '1px solid var(--tblr-border)' }}
             >
-              <div className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center">
-                <IconPlus size={12} />
-              </div>
-              {addNewLabel}
+              <IconPlus size={14} aria-hidden="true" />
+              {addLabel}
             </button>
           )}
 
           {filteredContacts.map((contact) => (
             <button
               key={contact.id}
-              className="w-full text-left px-3 py-2 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 flex items-center gap-2 transition-colors"
+              className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--tblr-surface-2)] flex items-center gap-2 transition-colors"
               onClick={() => { onChange(contact.id); setShowSuggestions(false); }}
               type="button"
             >
-              <IconUser className="shrink-0 text-zinc-400" size={14} />
+              <IconUser className="shrink-0" style={{ color: 'var(--tblr-muted)' }} size={14} aria-hidden="true" />
               <div className="truncate text-left">
-                <p className="font-medium text-zinc-900 dark:text-white truncate">
+                <p className="font-medium truncate" style={{ color: 'var(--tblr-text)' }}>
                   {contact.first_name} {contact.last_name}
                 </p>
                 {contact.company_name && (
-                  <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400 truncate">{contact.company_name}</p>
+                  <p className="text-[0.6875rem] truncate" style={{ color: 'var(--tblr-muted)' }}>{contact.company_name}</p>
                 )}
               </div>
             </button>
           ))}
 
           {filteredContacts.length === 0 && !onAddNew && (
-            <div className="px-3 py-4 text-center text-zinc-500 text-xs italic">
-              No contacts found
+            <div className="px-3 py-4 text-center text-xs italic" style={{ color: 'var(--tblr-muted)' }}>
+              {t('contactauto_none')}
             </div>
           )}
 
           {!onAddNew && (
             <Link
               to="/contacts"
-              className="w-full text-left px-3 py-2 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 flex items-center gap-2 transition-colors border-t border-zinc-100 dark:border-zinc-700 text-blue-600 dark:text-blue-400 font-medium sticky bottom-0 bg-white dark:bg-zinc-800"
+              className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--tblr-primary-lt)] flex items-center gap-2 transition-colors font-medium sticky bottom-0"
+              style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-surface)', borderTop: '1px solid var(--tblr-border)' }}
             >
-              <IconPlus size={14} />
-              {addNewLabel}
+              <IconPlus size={14} aria-hidden="true" />
+              {addLabel}
             </Link>
           )}
         </div>,

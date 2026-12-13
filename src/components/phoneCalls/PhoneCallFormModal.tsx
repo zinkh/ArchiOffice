@@ -172,7 +172,7 @@ export function PhoneCallFormModal({ initial, projects, team, contacts, onClose,
 
           <div>
             <span className={labelCls} style={labelStyle}>{t('phonecalls_field_contact')}</span>
-            <ContactAutocomplete contacts={allContacts} value={contactId} onChange={pickContact} onAddNew={query => setCreateWith(query)} addNewLabel="Créer un nouveau contact" placeholder={t('phonecalls_contact_none') as string} />
+            <ContactAutocomplete contacts={allContacts} value={contactId} onChange={pickContact} onAddNew={query => setCreateWith(query)} placeholder={t('phonecalls_contact_none') as string} />
             <ContactModal
               isOpen={createWith !== null}
               onClose={() => setCreateWith(null)}

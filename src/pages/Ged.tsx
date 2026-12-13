@@ -479,10 +479,9 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
       }
     } finally { setUploading(false); if (fileInput.current) fileInput.current.value = ''; }
     await refresh();
-    const s = (n: number) => (n > 1 ? 's' : '');
     flash(failed === 0, failed === 0
-      ? `${list.length} document${s(list.length)} importé${s(list.length)}.`
-      : `${failed} fichier${s(failed)} sur ${list.length} n'${failed > 1 ? 'ont' : 'a'} pas pu être importé${s(failed)}.`);
+      ? t('gedf_imported', { count: list.length }) as string
+      : t('gedf_import_failed', { count: failed, total: list.length }) as string);
   };
 
   // Dossiers libres sous les phases.
@@ -504,8 +503,8 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
       setExpanded(prev => new Set(prev).add(folderForm.project));
       setFolderForm(null);
       go({ kind: 'folder', project: created.project_id, value: created.phase, folder: created.id });
-      flash(true, 'Dossier créé.');
-    } catch (e: any) { flash(false, e?.message || 'Le dossier n’a pas pu être créé.'); }
+      flash(true, t('gedf_created') as string);
+    } catch (e: any) { flash(false, e?.message || (t('gedf_create_error') as string)); }
     finally { setFolderBusy(false); }
   };
   const canRestrict = ['admin', 'manager', 'pm'].includes(String((currentUser as any)?.system_role || ''));
@@ -515,8 +514,8 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
     try {
       await apiFetch(`/api/document-folders/${folder.id}/restricted`, { method: 'PUT', body: JSON.stringify({ restricted: !folder.restricted }) });
       await refreshFolders();
-      flash(true, folder.restricted ? 'Dossier rouvert à toute l’équipe.' : 'Dossier réservé au gérant, aux managers et aux chefs de projet.');
-    } catch (e: any) { flash(false, e?.message || 'L’accès du dossier n’a pas pu être modifié.'); }
+      flash(true, t(folder.restricted ? 'gedf_reopened' : 'gedf_restricted_done') as string);
+    } catch (e: any) { flash(false, e?.message || (t('gedf_access_error') as string)); }
     finally { setFolderBusy(false); }
   };
   const applyTemplate = async () => {
@@ -525,8 +524,8 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
     try {
       const r = await apiFetch<{ created: number }>(`/api/projects/${projectId}/document-folders/apply-template`, { method: 'POST', body: JSON.stringify({}) });
       await refreshFolders();
-      flash(true, r.created > 0 ? `${r.created} dossier${r.created > 1 ? 's' : ''} créé${r.created > 1 ? 's' : ''}.` : 'Tous les dossiers du modèle existent déjà.');
-    } catch (e: any) { flash(false, e?.message || 'Le modèle n’a pas pu être appliqué.'); }
+      flash(true, r.created > 0 ? t('gedf_template_created', { count: r.created }) as string : t('gedf_template_nothing') as string);
+    } catch (e: any) { flash(false, e?.message || (t('gedf_template_error') as string)); }
     finally { setFolderBusy(false); }
   };
   const renameFolder = async (id: string, name: string) => {
@@ -536,8 +535,8 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
       await apiFetch(`/api/document-folders/${id}`, { method: 'PUT', body: JSON.stringify({ name }) });
       await refreshFolders();
       setRenaming(null);
-      flash(true, 'Dossier renommé.');
-    } catch (e: any) { flash(false, e?.message || 'Le dossier n’a pas pu être renommé.'); }
+      flash(true, t('gedf_renamed') as string);
+    } catch (e: any) { flash(false, e?.message || (t('gedf_rename_error') as string)); }
     finally { setFolderBusy(false); }
   };
   const deleteFolder = async (folder: DocFolder) => {
@@ -548,8 +547,8 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
       await refreshFolders();
       setConfirmDelete(false);
       go({ kind: 'project', project: folder.project_id, value: folder.phase });
-      flash(true, 'Dossier supprimé.');
-    } catch (e: any) { setConfirmDelete(false); flash(false, e?.message || 'Le dossier n’a pas pu être supprimé.'); }
+      flash(true, t('gedf_deleted') as string);
+    } catch (e: any) { setConfirmDelete(false); flash(false, e?.message || (t('gedf_delete_error') as string)); }
     finally { setFolderBusy(false); }
   };
   const folderDocCount = (id: string) => {
@@ -649,12 +648,12 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
             phase: nav.value && PHASES.includes(nav.value) ? nav.value : 'PRO',
             parent: nav.kind === 'folder' ? nav.folder || '' : '', name: '',
           })}>
-          <IconFolderPlus size={16} aria-hidden="true" />Nouveau dossier
+          <IconFolderPlus size={16} aria-hidden="true" />{t('gedf_new')}
         </button>
         {projectId && (
           <button type="button" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm min-h-9" style={controlStyle}
             disabled={folderBusy} onClick={() => void applyTemplate()}>
-            Appliquer le modèle
+            {t('gedf_apply_template')}
           </button>
         )}
         {!projectId && <Link to="/settings" className="text-xs underline" style={muted}>Réglages du partage et du lecteur</Link>}
@@ -669,37 +668,37 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
       )}
 
       {folderForm && (
-        <form aria-label="Nouveau dossier" className="flex flex-wrap items-end gap-2 rounded-xl p-3" style={surface}
+        <form aria-label={t('gedf_new') as string} className="flex flex-wrap items-end gap-2 rounded-lg p-3" style={surface}
           onSubmit={e => { e.preventDefault(); void createFolder(); }}>
-          <label className="text-xs space-y-1 block" style={muted}>Affaire
+          <label className="text-xs space-y-1 block" style={muted}>{t('gedf_project')}
             <select className={`${control} block`} style={controlStyle} value={folderForm.project}
               onChange={e => setFolderForm({ ...folderForm, project: e.target.value, parent: '' })}>
-              <option value="" disabled>Choisir…</option>
+              <option value="" disabled>{t('gedf_choose')}</option>
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
-          <label className="text-xs space-y-1 block" style={muted}>Phase
+          <label className="text-xs space-y-1 block" style={muted}>{t('gedf_phase')}
             <select className={`${control} block`} style={controlStyle} value={folderForm.phase}
               onChange={e => setFolderForm({ ...folderForm, phase: e.target.value, parent: '' })}>
               {PHASES.map(p => <option key={p}>{p}</option>)}
             </select>
           </label>
-          <label className="text-xs space-y-1 block" style={muted}>Dans
+          <label className="text-xs space-y-1 block" style={muted}>{t('gedf_in')}
             <select className={`${control} block`} style={controlStyle} value={folderForm.parent}
               onChange={e => setFolderForm({ ...folderForm, parent: e.target.value })}>
-              <option value="">Racine de la phase</option>
+              <option value="">{t('gedf_phase_root')}</option>
               {folderChoices(folderForm.project, folderForm.phase, folders).map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
           </label>
-          <label className="text-xs space-y-1 block flex-1 min-w-[12rem]" style={muted}>Nom du dossier
+          <label className="text-xs space-y-1 block flex-1 min-w-[12rem]" style={muted}>{t('gedf_name')}
             <input autoFocus required maxLength={80} className={`${control} block w-full`} style={controlStyle} value={folderForm.name}
-              onChange={e => setFolderForm({ ...folderForm, name: e.target.value })} placeholder="Plans, Pièces écrites…" />
+              onChange={e => setFolderForm({ ...folderForm, name: e.target.value })} placeholder={t('gedf_name_placeholder') as string} />
           </label>
           <button type="submit" disabled={folderBusy || !folderForm.project || !folderForm.name.trim()}
             className="rounded-lg px-3 py-2 text-sm font-semibold min-h-9 disabled:opacity-50" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
-            {folderBusy ? 'Création…' : 'Créer le dossier'}
+            {folderBusy ? t('gedf_creating') : t('gedf_create')}
           </button>
-          <button type="button" className="text-sm underline min-h-9" style={muted} onClick={() => setFolderForm(null)}>Annuler</button>
+          <button type="button" className="text-sm underline min-h-9" style={muted} onClick={() => setFolderForm(null)}>{t('gedf_cancel')}</button>
         </form>
       )}
 
@@ -737,7 +736,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                         <NavButton indent={2} active={isNav('project', p.id, phase)} onClick={() => go({ kind: 'project', project: p.id, value: phase })} count={n}>{phase}</NavButton>
                       </div>
                       {p.id !== NO_PROJECT && (
-                        <button type="button" aria-label={`Nouveau dossier dans ${phase}`} title="Nouveau dossier"
+                        <button type="button" aria-label={t('gedf_new_in', { phase }) as string} title={t('gedf_new') as string}
                           onClick={() => setFolderForm({ project: p.id, phase, parent: '', name: '' })}
                           className="p-1.5 rounded hover:bg-[var(--tblr-surface-2)]" style={muted}><IconPlus size={14} aria-hidden="true" /></button>
                       )}
@@ -790,29 +789,29 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
             <div className="flex flex-wrap items-center gap-2 px-4 pt-1">
               {renaming !== null ? (
                 <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); void renameFolder(currentFolder.id, renaming); }}>
-                  <input autoFocus aria-label="Nouveau nom du dossier" maxLength={80} className={control} style={controlStyle} value={renaming} onChange={e => setRenaming(e.target.value)} />
-                  <button type="submit" disabled={folderBusy || !renaming.trim()} className={control} style={controlStyle}>Enregistrer</button>
-                  <button type="button" className="text-xs underline" style={muted} onClick={() => setRenaming(null)}>Annuler</button>
+                  <input autoFocus aria-label={t('gedf_new_name') as string} maxLength={80} className={control} style={controlStyle} value={renaming} onChange={e => setRenaming(e.target.value)} />
+                  <button type="submit" disabled={folderBusy || !renaming.trim()} className={control} style={controlStyle}>{t('gedf_save')}</button>
+                  <button type="button" className="text-xs underline" style={muted} onClick={() => setRenaming(null)}>{t('gedf_cancel')}</button>
                 </form>
               ) : (
                 <>
-                  <button type="button" className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle} onClick={() => setRenaming(currentFolder.name)}><IconPencil size={14} aria-hidden="true" />Renommer</button>
+                  <button type="button" className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle} onClick={() => setRenaming(currentFolder.name)}><IconPencil size={14} aria-hidden="true" />{t('gedf_rename')}</button>
                   <button type="button" className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle}
-                    onClick={() => setFolderForm({ project: currentFolder.project_id, phase: currentFolder.phase, parent: currentFolder.id, name: '' })}><IconFolderPlus size={14} aria-hidden="true" />Sous-dossier</button>
+                    onClick={() => setFolderForm({ project: currentFolder.project_id, phase: currentFolder.phase, parent: currentFolder.id, name: '' })}><IconFolderPlus size={14} aria-hidden="true" />{t('gedf_subfolder')}</button>
                   {canRestrict && (
                     <button type="button" disabled={folderBusy} className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle} onClick={() => void toggleRestricted(currentFolder)}>
                       {currentFolder.restricted ? <IconLockOpen size={14} aria-hidden="true" /> : <IconLock size={14} aria-hidden="true" />}
-                      {currentFolder.restricted ? 'Rouvrir l’accès' : 'Restreindre l’accès'}
+                      {t(currentFolder.restricted ? 'gedf_reopen_access' : 'gedf_restrict_access')}
                     </button>
                   )}
                   {confirmDelete ? (
                     <>
-                      <span className="text-xs" style={muted}>Supprimer ce dossier ? Il doit être vide.</span>
-                      <button type="button" disabled={folderBusy} className="text-xs rounded-lg px-2.5 py-1.5 font-semibold" style={{ background: 'var(--tblr-danger, #d63939)', color: '#fff' }} onClick={() => void deleteFolder(currentFolder)}>Confirmer</button>
-                      <button type="button" className="text-xs underline" style={muted} onClick={() => setConfirmDelete(false)}>Annuler</button>
+                      <span className="text-xs" style={muted}>{t('gedf_delete_confirm')}</span>
+                      <button type="button" disabled={folderBusy} className="text-xs rounded-lg px-2.5 py-1.5 font-semibold" style={{ background: 'var(--tblr-danger)', color: '#fff' }} onClick={() => void deleteFolder(currentFolder)}>{t('gedf_confirm')}</button>
+                      <button type="button" className="text-xs underline" style={muted} onClick={() => setConfirmDelete(false)}>{t('gedf_cancel')}</button>
                     </>
                   ) : (
-                    <button type="button" className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle} onClick={() => setConfirmDelete(true)}><IconTrash size={14} aria-hidden="true" />Supprimer</button>
+                    <button type="button" className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle} onClick={() => setConfirmDelete(true)}><IconTrash size={14} aria-hidden="true" />{t('gedf_delete')}</button>
                   )}
                 </>
               )}

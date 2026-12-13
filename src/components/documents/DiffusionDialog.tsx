@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { IconX, IconSend, IconCheck, IconEye } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
 import { ContactAutocomplete } from '../ContactAutocomplete';
@@ -16,6 +17,8 @@ const card = { background: 'var(--tblr-surface-2)', border: '1px solid var(--tbl
  * Partagé par la vue Documents d'une affaire et par la GED générale.
  */
 export function DiffusionDialog({ doc, onClose, onChanged }: { doc: Document; onClose: () => void; onChanged?: () => void }) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language?.startsWith('fr') ? 'fr-FR' : 'en-GB';
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [chosen, setChosen] = useState<Contact[]>([]);
   const [diffusions, setDiffusions] = useState<DocumentDiffusion[] | null>(null);
@@ -70,19 +73,19 @@ export function DiffusionDialog({ doc, onClose, onChanged }: { doc: Document; on
         });
         if (sendMail) {
           if (created.email?.sent) { if (created.email.mode === 'link') byLink += 1; else attached += 1; }
-          else notSent.push(`${contactDiffusionName(c)} (${created.email?.error || 'pas d’adresse e-mail'})`);
+          else notSent.push(`${contactDiffusionName(c)} (${created.email?.error || t('diffusion_no_address')})`);
         }
       }
       if (sendMail) {
-        const parts = [attached ? `${attached} envoi${attached > 1 ? 's' : ''} avec pièce jointe` : '', byLink ? `${byLink} envoi${byLink > 1 ? 's' : ''} par lien (fichier volumineux)` : ''].filter(Boolean);
+        const parts = [attached ? t('diffusion_result_attached', { count: attached }) : '', byLink ? t('diffusion_result_link', { count: byLink }) : ''].filter(Boolean);
         setResult(parts.length ? `${parts.join(', ')}.` : null);
-        if (notSent.length) setError(`Diffusion enregistrée, mais l’e-mail n’est pas parti pour : ${notSent.join(' ; ')}.`);
+        if (notSent.length) setError(t('diffusion_mail_failed', { list: notSent.join(' ; ') }) as string);
       }
       setChosen([]);
       await loadDiffusions();
       onChanged?.();
     } catch (e: any) {
-      setError(e?.message || 'La diffusion n\'a pas pu être enregistrée.');
+      setError(e?.message || (t('diffusion_save_error') as string));
     } finally { setBusy(false); }
   };
 
@@ -91,58 +94,58 @@ export function DiffusionDialog({ doc, onClose, onChanged }: { doc: Document; on
       await apiFetch(`/api/documents/${doc.id}/diffusions/${id}/acknowledge`, { method: 'PATCH' });
       await loadDiffusions();
       onChanged?.();
-    } catch (e: any) { setError(e?.message || 'Action impossible.'); }
+    } catch (e: any) { setError(e?.message || (t('diffusion_action_error') as string)); }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label="Diffusion maîtrisée">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label={t('diffusion_title') as string}>
       <div className="p-6 rounded-lg w-full max-w-lg max-h-[90dvh] overflow-y-auto" style={{ background: 'var(--tblr-surface)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}>
         <div className="flex justify-between items-center mb-4">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold">Diffusion maîtrisée</h2>
+            <h2 className="text-lg font-bold">{t('diffusion_title')}</h2>
             <p className="text-xs mt-0.5 truncate" style={muted}>{doc.name} · Ind. {doc.indice || 'A'}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Fermer" className="p-2 rounded-lg" style={muted}><IconX size={20} /></button>
+          <button type="button" onClick={onClose} aria-label={t('diffusion_close') as string} className="p-2 rounded-lg" style={muted}><IconX size={20} /></button>
         </div>
 
         <div className="p-3 rounded-lg mb-4" style={card}>
-          <p className="text-xs font-bold mb-2 uppercase" style={muted}>Ajouter un destinataire</p>
+          <p className="text-xs font-bold mb-2 uppercase" style={muted}>{t('diffusion_add_recipient')}</p>
           <ContactAutocomplete
             key={pickerKey}
             contacts={available}
             value=""
             onChange={choose}
             onAddNew={query => setCreateWith(query)}
-            placeholder="Rechercher un contact de l'agence…"
-            addNewLabel="Créer un nouveau contact"
+            placeholder={t('diffusion_search_placeholder') as string}
+            addNewLabel={t('contactauto_add') as string}
           />
           {chosen.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Destinataires choisis">
+            <ul className="mt-3 flex flex-wrap gap-2" aria-label={t('diffusion_chosen') as string}>
               {chosen.map(c => (
                 <li key={c.id} className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2 py-1" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
                   <span className="font-semibold">{contactDiffusionName(c)}</span>
-                  <span style={muted}>{c.email || 'sans e-mail'}</span>
-                  <button type="button" aria-label={`Retirer ${contactDiffusionName(c)}`} onClick={() => setChosen(prev => prev.filter(x => x.id !== c.id))} style={muted}><IconX size={12} /></button>
+                  <span style={muted}>{c.email || t('diffusion_no_email')}</span>
+                  <button type="button" aria-label={t('diffusion_remove', { name: contactDiffusionName(c) }) as string} onClick={() => setChosen(prev => prev.filter(x => x.id !== c.id))} style={muted}><IconX size={12} /></button>
                 </li>
               ))}
             </ul>
           )}
           <label className="flex items-center gap-2 text-xs mt-3" style={muted}>
             <input type="checkbox" checked={sendMail} onChange={e => setSendMail(e.target.checked)} />
-            Envoyer aussi par e-mail (pièce jointe, ou lien valable 7 jours au-delà de 10 Mo)
+            {t('diffusion_send_mail')}
           </label>
           <button type="button" onClick={() => void submit()} disabled={!chosen.length || busy}
             className="btn btn-primary w-full mt-3 disabled:opacity-40">
             <IconSend size={14} className="inline mr-1.5" aria-hidden="true" />
-            {busy ? 'Envoi…' : `${sendMail ? 'Diffuser et envoyer' : 'Enregistrer la diffusion'}${chosen.length > 1 ? ` (${chosen.length})` : ''}`}
+            {busy ? t('diffusion_sending') : `${sendMail ? t('diffusion_submit_send') : t('diffusion_submit_save')}${chosen.length > 1 ? ` (${chosen.length})` : ''}`}
           </button>
           {result && <p role="status" className="text-xs mt-2" style={muted}>{result}</p>}
-          {error && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--tblr-danger, #d63939)' }}>{error}</p>}
+          {error && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--tblr-danger)' }}>{error}</p>}
         </div>
 
-        <p className="text-[0.6875rem] font-bold uppercase tracking-wider mb-2" style={muted}>Historique des diffusions ({diffusions?.length ?? 0})</p>
-        {diffusions === null ? <p className="text-sm text-center py-6" style={muted}>Chargement…</p>
-          : diffusions.length === 0 ? <p className="text-sm text-center py-6" style={muted}>Aucune diffusion enregistrée</p>
+        <p className="text-[0.6875rem] font-bold uppercase tracking-wider mb-2" style={muted}>{t('diffusion_history', { count: diffusions?.length ?? 0 })}</p>
+        {diffusions === null ? <p className="text-sm text-center py-6" style={muted}>{t('diffusion_loading')}</p>
+          : diffusions.length === 0 ? <p className="text-sm text-center py-6" style={muted}>{t('diffusion_empty')}</p>
             : (
               <div className="space-y-2">
                 {diffusions.map(d => (
@@ -154,12 +157,12 @@ export function DiffusionDialog({ doc, onClose, onChanged }: { doc: Document; on
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold truncate">{d.contact_name}</p>
                       <p className="text-[0.6875rem]" style={muted}>
-                        Envoyé le {new Date(d.sent_at).toLocaleDateString('fr-FR')}
-                        {d.acknowledged_at && ` · AR le ${new Date(d.acknowledged_at).toLocaleDateString('fr-FR')}`}
+                        {t('diffusion_sent_on', { date: new Date(d.sent_at).toLocaleDateString(locale) })}
+                        {d.acknowledged_at && ` · ${t('diffusion_ack_on', { date: new Date(d.acknowledged_at).toLocaleDateString(locale) })}`}
                       </p>
                     </div>
                     {!d.acknowledged_at && (
-                      <button type="button" onClick={() => void acknowledge(d.id)} className="text-[0.6875rem] font-bold px-2 py-1 rounded-lg shrink-0" style={{ background: '#d3f9d8', color: '#2f9e44' }}>Marquer AR</button>
+                      <button type="button" onClick={() => void acknowledge(d.id)} className="text-[0.6875rem] font-bold px-2 py-1 rounded-lg shrink-0" style={{ background: '#d3f9d8', color: '#2f9e44' }}>{t('diffusion_mark_ack')}</button>
                     )}
                   </div>
                 ))}

@@ -47,7 +47,7 @@ export function ContactRecipientPicker({ onPick, placeholder = 'Choisir dans les
         onChange={id => { const c = contacts.find(x => x.id === id); if (c) pick(c); }}
         onAddNew={query => setCreateWith(query)}
         placeholder={placeholder}
-        addNewLabel="Créer un nouveau contact"
+       
       />
       <ContactModal
         isOpen={createWith !== null}

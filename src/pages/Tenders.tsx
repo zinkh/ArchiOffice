@@ -811,7 +811,7 @@ export default function Tenders() {
                         }
                       }}
                       onAddNew={() => { setContactModalCategory(CONTACT_CATEGORY_CLIENT); setIsContactModalOpen(true); }}
-                      addNewLabel="Add New Client"
+                      addNewLabel={t('contactauto_add') as string}
                     />
                   </div>
                   <div>
