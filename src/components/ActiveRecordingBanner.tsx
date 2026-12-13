@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconMicrophone, IconPlayerStop } from '@tabler/icons-react';
+import { IconPlayerStop } from '@tabler/icons-react';
 import { useUser } from '../UserContext';
 import { stopRecording, useActiveRecording } from '../lib/activeRecording';
 
@@ -28,12 +28,14 @@ export default function ActiveRecordingBanner() {
 
   if (!active || active.attached) return null;
   const seconds = Math.max(0, Math.floor((now - active.startedAt) / 1000));
+  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  // Une petite pastille dans le coin, pas un bandeau : elle ne pousse rien et reste hors du contenu.
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 sm:px-6 py-1.5 text-sm border-b" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}>
-      <IconMicrophone size={16} />
-      <span className="font-medium">● Enregistrement en cours · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
-      <button type="button" className="underline" onClick={() => navigate(active.href)}>Retourner à la réunion</button>
-      <button type="button" className="inline-flex items-center gap-1 underline" onClick={stopRecording}><IconPlayerStop size={14} /> Arrêter</button>
+    <div role="status" className="fixed right-3 bottom-20 md:bottom-3 z-40 inline-flex items-center gap-1.5 rounded border px-2 py-1 text-xs"
+      style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)', color: 'var(--tblr-muted)' }}>
+      <span aria-hidden className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: 'var(--tblr-red, #d63939)' }} />
+      <button type="button" className="tabular-nums hover:underline" title="Retourner à la réunion" aria-label={`Enregistrement en cours, ${time}. Retourner à la réunion`} onClick={() => navigate(active.href)}>{time}</button>
+      <button type="button" className="inline-flex items-center" title="Arrêter l’enregistrement" aria-label="Arrêter l’enregistrement" onClick={stopRecording}><IconPlayerStop size={14} /></button>
       {active.error && <span role="alert" className="text-red-600">{active.error}</span>}
     </div>
   );

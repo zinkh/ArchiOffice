@@ -104,3 +104,49 @@ describe('executeMailTool — send_email', () => {
     expect((outcome.response as any).error).toMatch(/pas activé/i);
   });
 });
+
+describe('executeMailTool — update_draft / list_drafts', () => {
+  const auth = { authorization: 'Bearer t' };
+  const current = { id: 'd1', to: 'service.urbanisme@nancy.fr', cc: '', subject: 'Demande de rendez-vous', text: 'Bonjour,\nCorps initial.' };
+
+  it('ne change que le destinataire et reprend objet et corps existants', async () => {
+    let put: any = null;
+    stubAccountsFetch(ACCOUNTS, (u, opts) => {
+      if (u.includes('/api/mail/drafts/d1') && opts?.method === 'PUT') { put = JSON.parse(opts.body); return { ok: true, json: async () => ({ success: true, id: 'd1' }) }; }
+      if (u.includes('/api/mail/drafts/d1')) return { ok: true, json: async () => current };
+    });
+    const out = await executeMailTool('http://local', auth, 'update_draft', { id: 'd1', to: 'urbanisme@nancy.fr' }, false);
+    expect(out.response.success).toBe(true);
+    expect(put).toMatchObject({ to: 'urbanisme@nancy.fr', subject: current.subject, text: current.text, account_id: 'acc-agence' });
+    expect(out.response.apres).toMatchObject({ to: 'urbanisme@nancy.fr' });
+  });
+
+  it("refuse sans id, sans champ à modifier, et sur retour à la ligne, sans rien écrire", async () => {
+    stubAccountsFetch();
+    expect((await executeMailTool('http://local', auth, 'update_draft', {}, false)).response.error).toMatch(/id/);
+    expect((await executeMailTool('http://local', auth, 'update_draft', { id: 'd1' }, false)).response.error).toMatch(/Rien à modifier/);
+    stubAccountsFetch(ACCOUNTS, (u, opts) => {
+      if (opts?.method === 'PUT') throw new Error('ne doit pas écrire');
+      if (u.includes('/api/mail/drafts/d1')) return { ok: true, json: async () => current };
+    });
+    const out = await executeMailTool('http://local', auth, 'update_draft', { id: 'd1', to: 'a@b.fr\nbcc: x@y.fr' }, false);
+    expect(out.response.error).toMatch(/Caractères invalides/);
+  });
+
+  it('rend un message clair quand le brouillon est introuvable, sans écrire', async () => {
+    stubAccountsFetch(ACCOUNTS, (u, opts) => {
+      if (opts?.method === 'PUT') throw new Error('ne doit pas écrire');
+      if (u.includes('/api/mail/drafts/zz')) return { ok: false, status: 404, json: async () => ({ error: 'Brouillon introuvable' }) };
+    });
+    const out = await executeMailTool('http://local', auth, 'update_draft', { id: 'zz', subject: 'x' }, false);
+    expect(String(out.response.error)).toMatch(/list_drafts/);
+  });
+
+  it('list_drafts rend les brouillons du compte résolu', async () => {
+    let url = '';
+    stubAccountsFetch(ACCOUNTS, (u) => { if (u.includes('/api/mail/drafts?')) { url = u; return { ok: true, json: async () => [{ id: 'd1', to: 'a@b.fr', subject: 'S', snippet: '', date: null }] }; } });
+    const out = await executeMailTool('http://local', auth, 'list_drafts', {}, false);
+    expect(url).toContain('account_id=acc-agence');
+    expect(out.response.count).toBe(1);
+  });
+});

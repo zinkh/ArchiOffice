@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconMapPin, IconArrowUpRight } from '@tabler/icons-react';
+import { IconMapPin, IconArrowUpRight, IconList, IconX } from '@tabler/icons-react';
 import { cn } from '../../lib/utils';
 import { PlanAnnotator } from '../PlanAnnotator';
 import type { Plan } from '../../types';
 import { type ReserveLike, type ReserveStatus, StatusSelect, parseJsonList, reserveOverdueDays } from './reserveShared';
 import { couleurDe } from '../../lib/reserveCouleurs';
 import { libelleGroupe } from '../../lib/reserveTri';
+
+const VOLET_ID = 'reserve-plan-volet';
 
 export interface PlanMarker { id: string; x: number; y: number; number?: number; title?: string; couleur?: string }
 
@@ -39,9 +41,10 @@ interface ReservePlanViewProps {
 }
 
 /**
- * Visualisation par plan : le plan occupe toute la largeur disponible, et les réserves repérées dessus sont
- * listées dans un volet à droite (sous le plan sur téléphone), rangées par numéro de lot. Choisir une réserve
- * dans le volet centre le plan sur son repère ; toucher un repère met sa réserve en évidence dans le volet.
+ * Visualisation par plan : le plan occupe TOUTE la largeur disponible. Les réserves repérées dessus sont listées
+ * dans un volet qui se déplie à droite, par-dessus le plan, à la demande (bouton « Réserves ») et de lui-même quand
+ * on touche un repère. Elles sont rangées par numéro de lot. Choisir une réserve dans le volet centre le plan sur
+ * son repère ; toucher un repère met sa réserve en évidence dans le volet.
  */
 export function ReservePlanView({
   plans, planId, onPlanChange, rows, markers, countsByPlan, unplacedCount, couleurs, numeros, selectedId,
@@ -50,6 +53,10 @@ export function ReservePlanView({
   const { t } = useTranslation();
   const plan = plans.find(p => p.id === planId) || null;
   const listRef = useRef<HTMLUListElement>(null);
+  const [volet, setVolet] = useState(false);
+
+  // Toucher un repère déplie le volet sur sa réserve (le premier appui la situe, le second ouvre sa fiche).
+  useEffect(() => { if (selectedId) setVolet(true); }, [selectedId]);
 
   // La réserve choisie sur le plan est ramenée au milieu du volet (calcul à la main : pas de défilement de la page).
   useEffect(() => {
@@ -76,7 +83,7 @@ export function ReservePlanView({
   }, [rows, numeros]);
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_24rem] border-t border-[var(--tblr-border)]">
+    <div className="border-t border-[var(--tblr-border)]">
       <div className="min-w-0 p-3 sm:p-4 space-y-2">
         <div className="flex items-center gap-2 flex-wrap text-xs font-medium text-[var(--tblr-muted)]">
           <select
@@ -97,8 +104,18 @@ export function ReservePlanView({
           ) : (
             <span>{t('reserve_plan_hint')}</span>
           )}
+          <button
+            type="button"
+            onClick={() => setVolet(v => !v)}
+            aria-expanded={volet}
+            aria-controls={VOLET_ID}
+            className="ml-auto inline-flex items-center gap-1.5 px-3 py-2 pointer-coarse:min-h-11 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-sm font-bold text-[var(--tblr-text)]"
+          >
+            <IconList size={16} />
+            {t(volet ? 'reserve_plan_panel_hide' : 'reserve_plan_panel_show', { count: rows.length })}
+          </button>
         </div>
-        <div className="h-[60dvh] lg:h-[calc(100dvh-14rem)] lg:min-h-[32rem]">
+        <div className="relative overflow-hidden h-[60dvh] lg:h-[calc(100dvh-14rem)] lg:min-h-[32rem]">
           {plan && (
             <PlanAnnotator
               key={plan.id}
@@ -113,17 +130,32 @@ export function ReservePlanView({
               isAddingMode
             />
           )}
-        </div>
-      </div>
 
-      <aside
-        className="min-w-0 flex flex-col border-t lg:border-t-0 lg:border-l border-[var(--tblr-border)] max-h-[70dvh] lg:max-h-none lg:h-[calc(100dvh-10rem)] lg:min-h-[36rem]"
-        aria-label={t('reserve_plan_panel_label')}
-      >
-        <div className="px-4 py-3 border-b border-[var(--tblr-border)] shrink-0">
-          <div className="text-sm font-bold text-[var(--tblr-text)]">{t('reserve_plan_panel_title', { count: rows.length })}</div>
-          {unplacedCount > 0 && <div className="text-xs text-[var(--tblr-muted)]">{t('reserve_plan_unplaced', { count: unplacedCount })}</div>}
-        </div>
+          <aside
+            id={VOLET_ID}
+            inert={!volet}
+            aria-hidden={!volet}
+            className={cn(
+              'absolute inset-y-0 right-0 z-20 flex w-[min(26rem,92%)] flex-col min-w-0 border-l border-[var(--tblr-border)] bg-[var(--tblr-surface)] transition-transform duration-200 ease-out motion-reduce:transition-none',
+              volet ? 'translate-x-0' : 'translate-x-full',
+            )}
+            aria-label={t('reserve_plan_panel_label')}
+          >
+            <div className="flex items-start gap-2 px-4 py-3 border-b border-[var(--tblr-border)] shrink-0">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-bold text-[var(--tblr-text)]">{t('reserve_plan_panel_title', { count: rows.length })}</div>
+                {unplacedCount > 0 && <div className="text-xs text-[var(--tblr-muted)]">{t('reserve_plan_unplaced', { count: unplacedCount })}</div>}
+              </div>
+              <button
+                type="button"
+                onClick={() => setVolet(false)}
+                className="p-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-lg text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)] hover:text-[var(--tblr-text)]"
+                title={t('reserve_plan_panel_close')}
+                aria-label={t('reserve_plan_panel_close')}
+              >
+                <IconX size={16} />
+              </button>
+            </div>
         <ul ref={listRef} className="relative flex-1 min-h-0 overflow-y-auto list-none m-0 p-0">
           {rows.length === 0 && (
             <li className="px-4 py-8 text-center text-sm italic text-[var(--tblr-muted)]">{t('reserve_plan_empty')}</li>
@@ -185,8 +217,10 @@ export function ReservePlanView({
             </li>
           ))}
         </ul>
-        <p className="px-4 py-2 border-t border-[var(--tblr-border)] text-xs text-[var(--tblr-muted)] shrink-0">{t('reserve_plan_panel_hint')}</p>
-      </aside>
+            <p className="px-4 py-2 border-t border-[var(--tblr-border)] text-xs text-[var(--tblr-muted)] shrink-0">{t('reserve_plan_panel_hint')}</p>
+          </aside>
+        </div>
+      </div>
     </div>
   );
 }

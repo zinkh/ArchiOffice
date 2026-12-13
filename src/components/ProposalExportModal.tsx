@@ -1,6 +1,8 @@
 import { SendProposalSignature } from './proposal/SendProposalSignature';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { apiFetch } from '../lib/api';
+import type { FeasibilitySection } from '../lib/feasibilityBlocks';
 import {
   IconX, IconDownload, IconSend, IconEdit, IconSettings, IconLayout, IconLayoutRows, IconPalette, IconLetterCase, IconLayoutSidebar,
   IconZoomIn, IconZoomOut,
@@ -1133,6 +1135,10 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPreparingMail, setIsPreparingMail] = useState(false);
   const [mailFile, setMailFile] = useState<File | null>(null);
+  const [mailExtraFiles, setMailExtraFiles] = useState<File[]>([]);
+  // Étude de faisabilité : proposée en pièce jointe seulement si elle a des rubriques.
+  const [feasSections, setFeasSections] = useState<FeasibilitySection[]>([]);
+  const [attachFeasibility, setAttachFeasibility] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<HTMLDivElement>(null);
@@ -1152,6 +1158,15 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
   useEffect(() => {
     saveStoredTemplate(template);
   }, [template]);
+
+  useEffect(() => {
+    if (!proposal.id || intent === 'sign') return;
+    let alive = true;
+    apiFetch<FeasibilitySection[]>(`/api/proposals/${proposal.id}/feasibility`)
+      .then(list => { if (alive && Array.isArray(list)) setFeasSections(list); })
+      .catch(() => { /* pas d'étude lisible : l'option n'est simplement pas proposée */ });
+    return () => { alive = false; };
+  }, [proposal.id, intent]);
 
   const mafCost = useMafCost({
     project: proposal,
@@ -1260,6 +1275,16 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
     setIsPreparingMail(true);
     try {
       const { blob, filename } = await withFullScale(() => exportProposalPdf(previewRef.current!, data, { download: false }));
+      const extra: File[] = [];
+      if (attachFeasibility && feasSections.length > 0 && intent !== 'sign') {
+        const { exportFeasibilityPdf } = await import('../lib/feasibilityExport');
+        const feas = await exportFeasibilityPdf(
+          proposal as any, feasSections, (settings || {}) as any,
+          { indice: proposal.feasibility_indice || 'A', issueDate: proposal.feasibility_issue_date?.slice(0, 10), download: false },
+        );
+        extra.push(new File([feas.blob], feas.filename, { type: 'application/pdf' }));
+      }
+      setMailExtraFiles(extra);
       setMailFile(new File([blob], filename, { type: 'application/pdf' }));
     } catch (err) {
       console.error('PDF Generation Error:', err);
@@ -1401,6 +1426,18 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
                 <span className="hidden sm:inline">{t('proposals_edit_from_export')}</span>
               </button>
             )}
+            {feasSections.length > 0 && intent !== 'sign' && (
+              <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={attachFeasibility}
+                  onChange={e => setAttachFeasibility(e.target.checked)}
+                  disabled={isPreparingMail}
+                />
+                <span className="hidden sm:inline">{t('proposals_send_attach_feasibility')}</span>
+                <span className="sm:hidden">{t('proposals_send_attach_feasibility_short')}</span>
+              </label>
+            )}
             <button
               onClick={handleSend}
               aria-label={t(intent === 'sign' ? 'proposal_sign_send' : 'proposals_send_to_client')}
@@ -1523,6 +1560,7 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
       {mailFile && intent !== 'sign' && (
         <SendProposalMail
           file={mailFile}
+          extraFiles={mailExtraFiles}
           to={clientEmail}
           reference={data.reference}
           title={data.titre}

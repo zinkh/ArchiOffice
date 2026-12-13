@@ -729,6 +729,11 @@ export interface TeamMember {
   // profile via GET /api/me, never on other TeamMember rows.
   isSuperAdmin?: boolean;
   /**
+   * Administrateur sans second facteur : le serveur refuse tout /api sauf /api/me
+   * (server/adminMfaPolicy.ts) et l'interface n'affiche que l'inscription TOTP.
+   */
+  mfaEnrollmentRequired?: boolean;
+  /**
    * Les cabinets où cette personne exerce — servi par GET /api/me pour le
    * seul compte courant, jamais sur les autres lignes d'équipe. Presque
    * toujours un seul élément ; plusieurs pour un architecte associé à

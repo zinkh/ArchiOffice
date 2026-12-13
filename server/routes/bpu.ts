@@ -11,6 +11,8 @@ import { withProjectLotTitles } from '../proLotTitles';
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { remonterPrixOffre } from '../articlePrices';
+import { revisionDuBloc } from '../blockReplaceGuard';
+import { protegerRemplacement } from '../blockSnapshots';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -33,7 +35,9 @@ export function registerBpuRoutes(app: Express, { supabaseAdmin, getTenantId, ge
     try {
       const tenantId = await getTenantId(req.user.id);
       const row = await loadRow(supabaseAdmin, tenantId, req.params.projectId);
-      res.json(row ? { ...row, document: await withProjectLotTitles(supabaseAdmin, tenantId, req.params.projectId, row.document) } : null);
+      // `_rev` : l'empreinte du document STOCKÉ (avant les titres de lots ajoutés à la lecture), à renvoyer avec
+      // la sauvegarde (`?baseRev=`) pour qu'un autre écrivain ne soit pas écrasé en silence.
+      res.json(row ? { ...row, document: await withProjectLotTitles(supabaseAdmin, tenantId, req.params.projectId, row.document), _rev: revisionDuBloc(row.document) } : null);
     } catch (e: any) {
       console.error('[GET /api/projects/:projectId/bpu]', e);
       res.status(500).json({ error: 'Failed to fetch BPU' });
@@ -55,10 +59,28 @@ export function registerBpuRoutes(app: Express, { supabaseAdmin, getTenantId, ge
       const payload = { document, updated_at: new Date().toISOString() };
 
       if (existing) {
-        const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'bpu_data')
-          .update(payload).eq('id', existing.id).select().single();
+        // Concurrence optimiste : `baseRev` est l'empreinte du document lu par l'éditeur. Si le document stocké a
+        // changé depuis (agent IA, autre onglet, autre personne), 409 et rien n'est écrit. Sans `baseRev` (autres
+        // appelants), l'écriture reste celle d'avant.
+        const baseRev = typeof req.query?.baseRev === 'string' ? req.query.baseRev : undefined;
+        if (baseRev !== undefined && baseRev !== revisionDuBloc((existing as any).document)) {
+          return res.status(409).json({ error: 'Le bordereau a été modifié ailleurs depuis sa lecture : rien n\'a été enregistré.', code: 'DOC_STALE' });
+        }
+        // Un bordereau qui porte des lots n'est jamais remplacé par un bordereau vide sans confirmation explicite
+        // (409), et une réduction forte ou un vidage confirmé est d'abord mis de côté (`block_snapshots`).
+        if (await protegerRemplacement({
+          req, res, supabaseAdmin, tenantId, projectId, block: 'bpu_data', label: 'le bordereau',
+          existant: (existing as any).document?.lots, entrant: (document as any).lots, ligneExistante: existing,
+        })) return;
+        let update = tenantScopedFrom(supabaseAdmin, tenantId, 'bpu_data').update(payload).eq('id', existing.id);
+        // Les offres reçues écrivent la même ligne par d'autres routes : on ne remplace que la ligne lue.
+        if (baseRev !== undefined && (existing as any).updated_at) update = update.eq('updated_at', (existing as any).updated_at);
+        const { data: written, error } = await update.select();
         if (error) throw error;
-        return res.json(data);
+        if (!written?.length) {
+          return res.status(409).json({ error: 'Le bordereau a été modifié ailleurs pendant l\'enregistrement : rien n\'a été écrit. Réessayez.', code: 'DOC_STALE' });
+        }
+        return res.json({ ...written[0], _rev: revisionDuBloc(written[0].document) });
       }
 
       const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'bpu_data')
@@ -72,7 +94,7 @@ export function registerBpuRoutes(app: Express, { supabaseAdmin, getTenantId, ge
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
       logActivity(tenantId, req.user.id, userName, `Création du BPU du projet "${projectName}"`, projectName, data.id, 'bpu', 'BPU/DQE');
 
-      res.status(201).json(data);
+      res.status(201).json({ ...data, _rev: revisionDuBloc(data.document) });
     } catch (e: any) {
       console.error('[PUT /api/projects/:projectId/bpu]', e);
       res.status(500).json({ error: 'Failed to save BPU: ' + e.message });

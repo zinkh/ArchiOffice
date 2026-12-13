@@ -124,3 +124,5 @@ passe de mise en page de Chromium — reproductible de façon fiable, et pas
 seulement en tests headless. `flex: 0 0 84px` (une base explicite, plutôt que
 `flex-basis:auto` dérivé de `height`) lève l'ambiguïté dès cette première
 passe.
+
+**`meetings` dans `SYNC_TABLES`.** La table des réunions est synchronisée (journal `sync_log`, import initial avec une passe de reprise pour les clés étrangères en avant). `supabase/migrate_meetings_sync.sql` complète `updated_at` et attache `trg_touch_updated_at` et `trg_log_sync_change` ; sans elle, les réunions ne remontent pas dans le journal.

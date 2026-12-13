@@ -4,6 +4,8 @@ import { resolveKnowledgeLibraryId } from '../knowledge/mistralLibrary';
 export interface RagReference {
   source: 'cabinet' | 'mutualized';
   document_id?: string;
+  /** Affaire du document (null : document du cabinet, hors affaire). */
+  project_id?: string | null;
   document_name: string;
   version?: number;
   chunk_id?: string;
@@ -57,6 +59,7 @@ export async function retrieveRag(db: any, opts: RagQuery): Promise<{
   if (error) throw error;
   const results: RagReference[] = (data || []).map((row: any) => ({
     source: 'cabinet', document_id: row.document_id,
+    project_id: row.project_id ?? null,
     document_name: row.document_name, version: row.document_version,
     chunk_id: row.chunk_id, ordinal: row.ordinal,
     page_number: row.page_number, section_title: row.section_title,
@@ -104,6 +107,7 @@ export function formatRagForAgent(results: RagReference[]): string {
 export function minimalRagReferences(items: RagReference[]): Array<Record<string, unknown>> {
   return items.slice(0, 6).map(r => ({
     source: r.source, document_id: r.document_id,
+    project_id: r.project_id ?? null,
     document_name: r.document_name, version: r.version,
     chunk_id: r.chunk_id, page_number: r.page_number,
     section_title: r.section_title, remote_document_id: r.remote_document_id,
