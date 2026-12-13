@@ -38,6 +38,7 @@ import CorrespondenceTab from '../components/CorrespondenceTab';
 import LinkedMeetings from '../components/LinkedMeetings';
 import { ResourceAttachments } from '../components/ResourceAttachments';
 import { FeasibilityStudy } from '../components/proposal/FeasibilityStudy';
+import { IndiceHistory } from '../components/proposal/IndiceHistory';
 import { ProposalIllustrations } from '../components/proposal/ProposalIllustrations';
 import { parseProposalIllustrations, serializeProposalIllustrations, type ProposalIllustration } from '../lib/proposalIllustrations';
 import { Pagination } from '../components/ui/Pagination';
@@ -1082,6 +1083,14 @@ export default function Proposals() {
                     </div>
                     <FormField label={t('prop_f_status')} type="select" options={['Draft', 'Sent', 'Accepted', 'Rejected'].map(s => ({ id: s, name: statusLabel(s) }))} value={newProposal.status} onChange={(v: any) => setNewProposal(prev => ({...prev, status: v}))} />
                     <FormField label={t('prop_f_index')} value={newProposal.ind} onChange={(v: any) => setNewProposal(prev => ({...prev, ind: v}))} />
+                    {editingProposal && (
+                      <div className="flex items-end">
+                        <IndiceHistory
+                          proposalId={editingProposal.id} kind="proposition" currentIndice={newProposal.ind || 'A'} proposal={editingProposal as any}
+                          onRestored={() => { setIsModalOpen(false); setEditingProposal(null); void fetchProposals(); }}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 

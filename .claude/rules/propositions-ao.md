@@ -426,4 +426,4 @@ dans `proposal_revisions` (`supabase/migrate_proposal_revisions.sql`, appliquée
   signature en cours ou proposition archivée ; statut, signature, suivi et archivage ne sont jamais réécrits.
 - **Envoi au client** : `ProposalExportModal` propose « Joindre l'étude de faisabilité » (seulement si l'étude a des rubriques, jamais pour
   la signature) ; le PDF de l'étude (`exportFeasibilityPdf(..., { download: false })`) rejoint le message en pièce jointe.
-- Pas encore fait : écran « Historique des indices » (liste, lecture seule, réexport, bouton Restaurer).
+- **Écran** : `IndiceHistory.tsx` (bouton « Historique des indices » dans le formulaire de la proposition et dans l'étude de faisabilité) : liste, ouverture en lecture seule, motif, PDF de l'ancien indice de l'étude, « Restaurer cet indice » (confirmation, nouvel indice). Pas encore fait : réexport PDF d'un ancien indice de la proposition (il exige l'aperçu rendu). Pas vérifié dans un navigateur.

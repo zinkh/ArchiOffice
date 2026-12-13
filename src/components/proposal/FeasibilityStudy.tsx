@@ -12,6 +12,7 @@ import {
   IconFileTypePdf, IconFileTypeDocx, IconAlertTriangle, IconChevronDown, IconX, IconLoader2, IconPhoto, IconLink,
 } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
+import { IndiceHistory } from './IndiceHistory';
 import { startPressDrag } from '../../lib/pressDrag';
 import { getAccessToken } from '../../lib/authToken';
 import {
@@ -59,6 +60,7 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
   const [notice, setNotice] = useState<string | null>(null);
   const [indice, setIndice] = useState(proposal.feasibility_indice || 'A');
   const [issueDate, setIssueDate] = useState(proposal.feasibility_issue_date?.slice(0, 10) || new Date().toISOString().slice(0, 10));
+  const [reloadKey, setReloadKey] = useState(0);
   const metaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Indice et date de diffusion sont enregistrés avec la proposition, 0,8 s après la dernière saisie.
@@ -100,7 +102,7 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
       .catch(err => { if (!cancelled) setError(err?.message || t('feas_error_generic')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [proposalId, t]);
+  }, [proposalId, t, reloadKey]);
 
   const patchLocal = (id: string, patch: Partial<FeasibilitySection>) =>
     setSections(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s)));
@@ -338,6 +340,16 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
           <input type="date" value={issueDate} onChange={e => { setIssueDate(e.target.value); saveMeta(indice, e.target.value); }}
             className="px-2 py-1 rounded-lg text-xs" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)', color: 'var(--tblr-text)' }} />
         </label>
+        <IndiceHistory
+          proposalId={proposalId} kind="faisabilite" currentIndice={indice} proposal={proposal as any}
+          onRestored={newIndice => {
+            if (metaTimer.current) clearTimeout(metaTimer.current);
+            setIndice(newIndice);
+            setIssueDate(new Date().toISOString().slice(0, 10));
+            setReloadKey(k => k + 1);
+            setNotice(t('indice_history_restored', { indice: newIndice }) as string);
+          }}
+        />
         <button type="button" onClick={prefill} disabled={prefilling}
           className="flex items-center gap-1.5 text-xs font-bold uppercase px-3 py-1.5 rounded-lg disabled:opacity-60"
           style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }}>
