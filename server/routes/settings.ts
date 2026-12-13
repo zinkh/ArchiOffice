@@ -1,6 +1,7 @@
 // Phase 7 extraction — moved out of server.ts's Settings section, plus the
 // neighboring POST /api/test-smtp (SMTP config verification, thematically
 // part of Settings even though it never touches the settings table itself).
+import { normalizeFolderTemplate } from '../../src/lib/gedFolderTemplate';
 import type { Express } from 'express';
 import nodemailer from 'nodemailer';
 import rateLimit from 'express-rate-limit';
@@ -63,6 +64,7 @@ const toSnake: Record<string, string> = {
   crMailSubjectTemplate: 'cr_mail_subject_template',
   crMailBodyTemplate: 'cr_mail_body_template',
   documentTheme: 'document_theme',
+  gedFolderTemplate: 'ged_folder_template',
 };
 const toCamel: Record<string, string> = Object.fromEntries(Object.entries(toSnake).map(([k, v]) => [v, k]));
 
@@ -135,6 +137,7 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
         'mail_triage_agent_id', 'mail_inbox_domain',
         'cr_mail_subject_template', 'cr_mail_body_template',
         'document_theme',
+        'ged_folder_template',
       ]);
       const numericCols = new Set(['maf_taux_contrat_permil', 'maf_declaration_year', 'default_leave_days_conges_payes', 'default_leave_days_rtt', 'num_affaire_digits', 'invoice_payment_terms_days', 'archive_retention_years']);
       const filteredData: any = Object.fromEntries(
@@ -156,6 +159,11 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
       // caractère de contrôle). Un thème vide ou null rétablit la charte sobre.
       if ('document_theme' in filteredData) {
         filteredData.document_theme = filteredData.document_theme == null ? null : normaliserTheme(filteredData.document_theme);
+      }
+
+      // Modèle de dossiers de la GED : jamais enregistré tel que reçu (phases connues, noms valides, 3 niveaux).
+      if ('ged_folder_template' in filteredData) {
+        filteredData.ged_folder_template = filteredData.ged_folder_template == null ? null : normalizeFolderTemplate(filteredData.ged_folder_template);
       }
 
       // Domaine de l'alias de courrier entrant : saisi par le cabinet, donc

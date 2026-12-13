@@ -7,6 +7,7 @@ import { tenantScopedFrom } from '../tenantScopedFrom';
 import {
   DOCUMENT_PHASES, FOLDER_MAX_DEPTH, folderAndDescendantIds, folderDepth, folderNameKey, folderPath, normalizeFolderName, type DocFolder,
 } from '../../src/lib/gedFolders';
+import { normalizeFolderTemplate, templatePaths } from '../../src/lib/gedFolderTemplate';
 import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
 import type { RelocateBusinessFile } from '../externalStorage/storeBusinessFile';
@@ -182,7 +183,44 @@ export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFil
     return ok({ success: true });
   }
 
-  return { loadAll, create, rename, remove };
+  /** Crée les dossiers du modèle du cabinet qui manquent encore sur l'affaire. Idempotent, ne supprime ni ne déplace rien. */
+  async function applyTemplate(tenantId: string, userId: string, projectId: string, onlyPhase?: string): Promise<FolderResult> {
+    const { data: project } = await tenantScopedFrom(supabaseAdmin, tenantId, 'projects').select('id').eq('id', projectId).maybeSingle();
+    if (!project) return fail(404, 'Affaire introuvable.');
+    const { data: settings, error: settingsError } = await supabaseAdmin.from('settings').select('ged_folder_template').eq('tenant_id', tenantId).maybeSingle();
+    if (settingsError && !/ged_folder_template/.test(String(settingsError.message || ''))) throw settingsError;
+    const template = normalizeFolderTemplate(settings?.ged_folder_template);
+    const phases = Object.keys(template).filter(ph => !onlyPhase || ph === onlyPhase);
+    if (phases.length === 0) return fail(409, "Aucun modèle de dossiers n'est défini pour le cabinet (Paramètres, Documents).", 'NO_FOLDER_TEMPLATE');
+    const { rows, error: readError } = await loadAll(tenantId, projectId);
+    if (readError) {
+      if (isMissingFoldersTable(readError)) return UNAVAILABLE();
+      throw readError;
+    }
+    const known = new Map<string, string>(); // « phase|parent|clé du nom » -> id
+    for (const f of rows || []) known.set(`${f.phase}|${f.parent_id || ''}|${folderNameKey(f.name)}`, f.id);
+    let created = 0;
+    for (const phase of phases) {
+      for (const segments of templatePaths(template, phase)) {
+        let parent = '';
+        for (let depth = 0; depth < segments.length; depth += 1) {
+          const key = `${phase}|${parent}|${folderNameKey(segments[depth])}`;
+          let id = known.get(key);
+          if (!id) {
+            const r = await create(tenantId, userId, { name: segments[depth], phase, project_id: projectId, parent_id: parent || undefined });
+            if (r.status >= 400) return r;
+            id = r.body.id as string;
+            known.set(key, id);
+            created += 1;
+          }
+          parent = id;
+        }
+      }
+    }
+    return ok({ created });
+  }
+
+  return { loadAll, create, rename, remove, applyTemplate };
 }
 
 export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getTenantId, relocateBusinessFile }: RouteDeps) {
@@ -212,6 +250,18 @@ export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getT
     } catch (e: any) {
       console.error('[POST /api/document-folders]', e);
       res.status(500).json({ error: 'Impossible de créer le dossier.' });
+    }
+  });
+
+  app.post('/api/projects/:id/document-folders/apply-template', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const phase = typeof (req.body || {}).phase === 'string' ? req.body.phase : undefined;
+      const r = await service.applyTemplate(tenantId, req.user.id, req.params.id, phase);
+      res.status(r.status).json(r.body);
+    } catch (e: any) {
+      console.error('[POST /api/projects/:id/document-folders/apply-template]', e);
+      res.status(500).json({ error: "Impossible d'appliquer le modèle de dossiers." });
     }
   });
 

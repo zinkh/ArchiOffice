@@ -508,6 +508,16 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
     } catch (e: any) { flash(false, e?.message || 'Le dossier n’a pas pu être créé.'); }
     finally { setFolderBusy(false); }
   };
+  const applyTemplate = async () => {
+    if (!projectId || folderBusy) return;
+    setFolderBusy(true);
+    try {
+      const r = await apiFetch<{ created: number }>(`/api/projects/${projectId}/document-folders/apply-template`, { method: 'POST', body: JSON.stringify({}) });
+      await refreshFolders();
+      flash(true, r.created > 0 ? `${r.created} dossier${r.created > 1 ? 's' : ''} créé${r.created > 1 ? 's' : ''}.` : 'Tous les dossiers du modèle existent déjà.');
+    } catch (e: any) { flash(false, e?.message || 'Le modèle n’a pas pu être appliqué.'); }
+    finally { setFolderBusy(false); }
+  };
   const renameFolder = async (id: string, name: string) => {
     if (folderBusy) return;
     setFolderBusy(true);
@@ -630,6 +640,12 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
           })}>
           <IconFolderPlus size={16} aria-hidden="true" />Nouveau dossier
         </button>
+        {projectId && (
+          <button type="button" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm min-h-9" style={controlStyle}
+            disabled={folderBusy} onClick={() => void applyTemplate()}>
+            Appliquer le modèle
+          </button>
+        )}
         {!projectId && <Link to="/settings" className="text-xs underline" style={muted}>Réglages du partage et du lecteur</Link>}
       </div>
 

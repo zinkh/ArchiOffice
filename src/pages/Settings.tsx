@@ -3,6 +3,7 @@ import { DriveAccessPanel } from '../components/DriveAccessPanel';
 import { KnowledgeSharingSettings } from '../components/KnowledgeSharingSettings';
 import { DeleteProjectCard } from '../components/settings/DeleteProjectCard';
 import { DocumentThemeCard } from '../components/settings/DocumentThemeCard';
+import { GedFolderTemplateCard } from '../components/settings/GedFolderTemplateCard';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../db';
@@ -345,6 +346,7 @@ export default function Settings() {
   const [settings, setSettings] = useState({
     id: 'general',
     documentTheme: null as unknown,
+    gedFolderTemplate: null as unknown,
     agencyName: '',
     address: '',
     phone: '',
@@ -2869,6 +2871,9 @@ export default function Settings() {
               desktopLockMode: settings.desktopLockMode ?? 'advisory',
             }))}
           </div>
+
+          {/* ── Modèle de dossiers de la GED par phase ── */}
+          <GedFolderTemplateCard key={JSON.stringify(settings.gedFolderTemplate ?? null)} value={settings.gedFolderTemplate} />
 
           {/* Bibliothèque de notes méthodologiques — action immédiate
               (dépôt/suppression de fichiers), pas de formulaire via

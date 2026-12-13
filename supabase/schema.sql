@@ -871,6 +871,8 @@ CREATE TABLE IF NOT EXISTS settings (
   seller_iban TEXT, seller_bic TEXT,
   -- Apparence des documents générés (voir migrate_add_document_theme.sql) ; NULL = charte sobre en gris.
   document_theme JSONB,
+  -- Modèle de dossiers par phase pour la GED (voir migrate_ged_folder_template.sql) ; NULL = aucun modèle.
+  ged_folder_template JSONB,
   smtp_host TEXT, smtp_port TEXT, smtp_user TEXT, smtp_pass TEXT,
   zoho_client_id TEXT, zoho_client_secret TEXT, zoho_org_id TEXT,
   zoho_data_center TEXT, zoho_refresh_token TEXT,

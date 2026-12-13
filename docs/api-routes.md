@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-950 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+951 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -205,10 +205,10 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/document_templates/:id/duplicate` | [server/routes/documentTemplates.ts:97](../server/routes/documentTemplates.ts#L97) |
 | POST | `/api/document_templates/:id/generate` | [server/routes/documentTemplates.ts:134](../server/routes/documentTemplates.ts#L134) |
 | POST | `/api/document_templates/:id/set-default` | [server/routes/documentTemplates.ts:120](../server/routes/documentTemplates.ts#L120) |
-| GET | `/api/document-folders` | [server/routes/documentFolders.ts:191](../server/routes/documentFolders.ts#L191) |
-| POST | `/api/document-folders` | [server/routes/documentFolders.ts:207](../server/routes/documentFolders.ts#L207) |
-| DELETE | `/api/document-folders/:id` | [server/routes/documentFolders.ts:229](../server/routes/documentFolders.ts#L229) |
-| PUT | `/api/document-folders/:id` | [server/routes/documentFolders.ts:218](../server/routes/documentFolders.ts#L218) |
+| GET | `/api/document-folders` | [server/routes/documentFolders.ts:229](../server/routes/documentFolders.ts#L229) |
+| POST | `/api/document-folders` | [server/routes/documentFolders.ts:245](../server/routes/documentFolders.ts#L245) |
+| DELETE | `/api/document-folders/:id` | [server/routes/documentFolders.ts:279](../server/routes/documentFolders.ts#L279) |
+| PUT | `/api/document-folders/:id` | [server/routes/documentFolders.ts:268](../server/routes/documentFolders.ts#L268) |
 | GET | `/api/documents` | [server/routes/documents.ts:114](../server/routes/documents.ts#L114) |
 | POST | `/api/documents` | [server/routes/documents.ts:136](../server/routes/documents.ts#L136) |
 | DELETE | `/api/documents/:id` | [server/routes/documents.ts:305](../server/routes/documents.ts#L305) |
@@ -516,6 +516,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/projects/:id/diag-reports/:rid` | [server/routes/diagReports.ts:134](../server/routes/diagReports.ts#L134) |
 | PUT | `/api/projects/:id/diag-reports/:rid` | [server/routes/diagReports.ts:116](../server/routes/diagReports.ts#L116) |
 | POST | `/api/projects/:id/diag-reports/ai-write` | [server/routes/diagReports.ts:148](../server/routes/diagReports.ts#L148) |
+| POST | `/api/projects/:id/document-folders/apply-template` | [server/routes/documentFolders.ts:256](../server/routes/documentFolders.ts#L256) |
 | GET | `/api/projects/:id/full` | [server/routes/projects.ts:79](../server/routes/projects.ts#L79) |
 | GET | `/api/projects/:id/members` | [server/routes/projectMembers.ts:34](../server/routes/projectMembers.ts#L34) |
 | POST | `/api/projects/:id/members` | [server/routes/projectMembers.ts:43](../server/routes/projectMembers.ts#L43) |
@@ -729,12 +730,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/rnb-buildings` | [server/routes/geoProxy.ts:945](../server/routes/geoProxy.ts#L945) |
 | GET | `/api/search` | [server/routes/globalSearch.ts:15](../server/routes/globalSearch.ts#L15) |
 | POST | `/api/send-email` | [server/routes/sendEmail.ts:32](../server/routes/sendEmail.ts#L32) |
-| GET | `/api/settings` | [server/routes/settings.ts:70](../server/routes/settings.ts#L70) |
-| PUT | `/api/settings` | [server/routes/settings.ts:101](../server/routes/settings.ts#L101) |
-| DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:299](../server/routes/settings.ts#L299) |
-| GET | `/api/settings/tenant-deletion` | [server/routes/settings.ts:271](../server/routes/settings.ts#L271) |
-| POST | `/api/settings/tenant-deletion` | [server/routes/settings.ts:282](../server/routes/settings.ts#L282) |
-| GET | `/api/settings/tenant-export` | [server/routes/settings.ts:255](../server/routes/settings.ts#L255) |
+| GET | `/api/settings` | [server/routes/settings.ts:72](../server/routes/settings.ts#L72) |
+| PUT | `/api/settings` | [server/routes/settings.ts:103](../server/routes/settings.ts#L103) |
+| DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:307](../server/routes/settings.ts#L307) |
+| GET | `/api/settings/tenant-deletion` | [server/routes/settings.ts:279](../server/routes/settings.ts#L279) |
+| POST | `/api/settings/tenant-deletion` | [server/routes/settings.ts:290](../server/routes/settings.ts#L290) |
+| GET | `/api/settings/tenant-export` | [server/routes/settings.ts:263](../server/routes/settings.ts#L263) |
 | GET | `/api/shared/projects` | [server/routes/projectShares.ts:344](../server/routes/projectShares.ts#L344) |
 | GET | `/api/shared/projects/:id` | [server/routes/projectShares.ts:369](../server/routes/projectShares.ts#L369) |
 | GET | `/api/shared/projects/:id/act` | [server/routes/projectShareChantier.ts:354](../server/routes/projectShareChantier.ts#L354) |
@@ -872,7 +873,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:180](../server/routes/tenderAi.ts#L180) |
 | POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:249](../server/routes/tenderAi.ts#L249) |
 | POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:336](../server/routes/tenderAi.ts#L336) |
-| POST | `/api/test-smtp` | [server/routes/settings.ts:311](../server/routes/settings.ts#L311) |
+| POST | `/api/test-smtp` | [server/routes/settings.ts:319](../server/routes/settings.ts#L319) |
 | GET | `/api/time_entries` | [server/routes/timeTracking.ts:109](../server/routes/timeTracking.ts#L109) |
 | POST | `/api/time_entries` | [server/routes/timeTracking.ts:125](../server/routes/timeTracking.ts#L125) |
 | DELETE | `/api/time_entries/:id` | [server/routes/timeTracking.ts:174](../server/routes/timeTracking.ts#L174) |
