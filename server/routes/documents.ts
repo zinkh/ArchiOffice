@@ -24,6 +24,7 @@ import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
 import { resolveFolderForDocument } from './documentFolders';
 import { blockedFolderIds, isDocumentBlocked } from '../folderRestrictions';
+import { diffusionMailContent, prepareDiffusionFile, sendDiffusionMail } from '../documentDiffusionMail';
 import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 
 // Ressources auxquelles une pièce jointe peut se rattacher au-delà d'un
@@ -71,6 +72,8 @@ export function normalizeWebLink(raw: unknown): string | null {
     return parsed.toString();
   } catch { return null; }
 }
+
+const isValidEmailAddress = (v: unknown): v is string => typeof v === 'string' && /^[^\s@,;<>\r\n]+@[^\s@,;<>\r\n]+\.[^\s@,;<>\r\n]+$/.test(v.trim());
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -523,7 +526,29 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       const diffusion = { id: crypto.randomUUID(), tenant_id: tenantId, document_id: id, contact_name, contact_email: contact_email || null, sent_at: new Date().toISOString(), notes: notes || null };
       const { error } = await supabaseAdmin.from('document_diffusions').insert(diffusion);
       if (error) throw error;
-      res.status(201).json(diffusion);
+
+      // Envoi réel par e-mail (facultatif) : petit fichier en pièce jointe, gros fichier par lien temporaire. La diffusion
+      // reste enregistrée même si l'envoi échoue : la réponse dit ce qui s'est passé.
+      let email: { sent: boolean; mode?: 'attachment' | 'link'; via?: string; error?: string } | undefined;
+      if (req.body.send === true) {
+        try {
+          if (!isValidEmailAddress(contact_email)) throw new Error("Cette personne n'a pas d'adresse e-mail valide.");
+          const { data: doc } = await supabaseAdmin.from('documents').select('name, file_url, mime_type, size_bytes, indice').eq('id', id).eq('tenant_id', tenantId).maybeSingle();
+          if (!doc?.file_url) throw new Error("Ce document n'a pas de fichier à envoyer (lien externe).");
+          const [{ data: settings }, { data: profile }] = await Promise.all([
+            supabaseAdmin.from('settings').select('agency_name').eq('tenant_id', tenantId).maybeSingle(),
+            supabaseAdmin.from('profiles').select('name').eq('id', req.user.id).maybeSingle(),
+          ]);
+          const file = await prepareDiffusionFile(supabaseAdmin, tenantId, doc);
+          const content = diffusionMailContent({ recipient: contact_name, documentName: doc.name, indice: doc.indice, agencyName: settings?.agency_name, senderName: profile?.name, notes, file });
+          const sent = await sendDiffusionMail(supabaseAdmin, { tenantId, userId: req.user.id, to: contact_email, ...content, file });
+          email = { sent: true, mode: file.kind, via: sent.via };
+        } catch (mailError: any) {
+          console.error('[POST /api/documents/:id/diffusions] envoi impossible', mailError);
+          email = { sent: false, error: mailError?.message || "L'e-mail n'a pas pu être envoyé." };
+        }
+      }
+      res.status(201).json(email ? { ...diffusion, email } : diffusion);
     } catch (e: any) { console.error(e); res.status(500).json({ error: e.message }); }
   });
 

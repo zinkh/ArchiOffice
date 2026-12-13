@@ -23,6 +23,8 @@ export function DiffusionDialog({ doc, onClose, onChanged }: { doc: Document; on
   const [createWith, setCreateWith] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sendMail, setSendMail] = useState(true);
+  const [result, setResult] = useState<string | null>(null);
 
   const loadDiffusions = async () => {
     try {
@@ -55,13 +57,26 @@ export function DiffusionDialog({ doc, onClose, onChanged }: { doc: Document; on
     if (!chosen.length) return;
     setBusy(true);
     setError(null);
+    setResult(null);
     try {
+      const notSent: string[] = [];
+      let byLink = 0;
+      let attached = 0;
       for (const c of chosen) {
-        await apiFetch(`/api/documents/${doc.id}/diffusions`, {
+        const created = await apiFetch<{ email?: { sent: boolean; mode?: 'attachment' | 'link'; error?: string } }>(`/api/documents/${doc.id}/diffusions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contact_name: contactDiffusionName(c), contact_email: c.email || null }),
+          body: JSON.stringify({ contact_name: contactDiffusionName(c), contact_email: c.email || null, send: sendMail && !!c.email }),
         });
+        if (sendMail) {
+          if (created.email?.sent) { if (created.email.mode === 'link') byLink += 1; else attached += 1; }
+          else notSent.push(`${contactDiffusionName(c)} (${created.email?.error || 'pas d’adresse e-mail'})`);
+        }
+      }
+      if (sendMail) {
+        const parts = [attached ? `${attached} envoi${attached > 1 ? 's' : ''} avec pièce jointe` : '', byLink ? `${byLink} envoi${byLink > 1 ? 's' : ''} par lien (fichier volumineux)` : ''].filter(Boolean);
+        setResult(parts.length ? `${parts.join(', ')}.` : null);
+        if (notSent.length) setError(`Diffusion enregistrée, mais l’e-mail n’est pas parti pour : ${notSent.join(' ; ')}.`);
       }
       setChosen([]);
       await loadDiffusions();
@@ -112,11 +127,16 @@ export function DiffusionDialog({ doc, onClose, onChanged }: { doc: Document; on
               ))}
             </ul>
           )}
+          <label className="flex items-center gap-2 text-xs mt-3" style={muted}>
+            <input type="checkbox" checked={sendMail} onChange={e => setSendMail(e.target.checked)} />
+            Envoyer aussi par e-mail (pièce jointe, ou lien valable 7 jours au-delà de 10 Mo)
+          </label>
           <button type="button" onClick={() => void submit()} disabled={!chosen.length || busy}
             className="btn btn-primary w-full mt-3 disabled:opacity-40">
             <IconSend size={14} className="inline mr-1.5" aria-hidden="true" />
-            {busy ? 'Enregistrement…' : `Enregistrer la diffusion${chosen.length > 1 ? ` (${chosen.length})` : ''}`}
+            {busy ? 'Envoi…' : `${sendMail ? 'Diffuser et envoyer' : 'Enregistrer la diffusion'}${chosen.length > 1 ? ` (${chosen.length})` : ''}`}
           </button>
+          {result && <p role="status" className="text-xs mt-2" style={muted}>{result}</p>}
           {error && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--tblr-danger, #d63939)' }}>{error}</p>}
         </div>
 
