@@ -214,6 +214,14 @@ export function ProjectOverview({
   return (
     <div className="flex flex-col xl:h-full xl:flex-row overflow-visible xl:overflow-hidden" style={{ background: 'var(--tblr-bg)' }}>
 
+      {/* Partager et archiver en tête sous 1280 px : la colonne « Plan d'actions » est alors la dernière de la page. */}
+      {(shareControl || archiveControl) && (
+        <div className="xl:hidden grid grid-cols-2 gap-2 p-4 border-b empty:hidden" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+          {shareControl}
+          {archiveControl}
+        </div>
+      )}
+
       {/* ── Column A — identity / admin ───────────────────────────── */}
       <div
         className="w-full xl:w-[280px] xl:shrink-0 border-b xl:border-b-0 xl:border-r overflow-visible xl:overflow-y-auto p-4"
@@ -489,7 +497,7 @@ export function ProjectOverview({
             title={t('project_overview_action_panel_title')} onClick={() => setPanneauOpen(true)}
             className={project.is_chantier ? 'col-span-2' : undefined} />
           {(shareControl || archiveControl) && (
-            <div className="col-span-2 grid grid-cols-2 gap-2 mt-1 pt-3 border-t empty:hidden" style={{ borderColor: 'var(--tblr-border)' }}>
+            <div className="col-span-2 hidden xl:grid grid-cols-2 gap-2 mt-1 pt-3 border-t empty:hidden" style={{ borderColor: 'var(--tblr-border)' }}>
               {shareControl}
               {archiveControl}
             </div>
