@@ -6,8 +6,9 @@
 // spécifique à chacun.
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
-import { createDraftViaAccount, listDraftsViaAccount, getDraftViaAccount, updateDraftViaAccount } from '../mailDraft';
-import { sendEmailLimiter } from '../rateLimit';
+import { createDraftViaAccount, listDraftsViaAccount, getDraftViaAccount, updateDraftViaAccount, replaceDraftViaAccount, deleteDraftViaAccount } from '../mailDraft';
+import { sendEmailLimiter, mailDraftLimiter } from '../rateLimit';
+import { sanitizeEmailAttachments } from '../emailAttachments';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -65,14 +66,22 @@ export function registerMailDraftRoutes(app: Express, { supabaseAdmin, getTenant
     }
   });
 
-  app.post('/api/mail/drafts', sendEmailLimiter, async (req: any, res: any) => {
+  // POST /api/mail/drafts : crée un brouillon dans la boîte (jamais envoyé).
+  // Depuis la fenêtre de rédaction : pièces jointes (base64, mêmes règles que
+  // /api/send-email), en-têtes de réponse, et `replaces_id` pour remplacer la
+  // version précédente du même brouillon au lieu d'en créer un second.
+  // Limiteur propre : enregistrer un brouillon ne doit pas consommer le quota d'envoi.
+  app.post('/api/mail/drafts', mailDraftLimiter, async (req: any, res: any) => {
     try {
-      const { to, cc, subject, text, account_id } = req.body || {};
+      const { to, cc, subject, text, account_id, in_reply_to, references, thread_id, reply_to_message_id, replaces_id } = req.body || {};
       const hasCrlf = (v: unknown) => typeof v === 'string' && /[\r\n]/.test(v);
-      if (hasCrlf(to) || hasCrlf(subject) || hasCrlf(cc)) {
+      if ([to, subject, cc, in_reply_to, references, thread_id, reply_to_message_id, replaces_id].some(hasCrlf)) {
         return res.status(400).json({ error: 'Caractères invalides (retour à la ligne).' });
       }
       if (!to || !subject) return res.status(400).json({ error: 'to et subject sont requis.' });
+      const safe = sanitizeEmailAttachments(req.body?.attachments);
+      if (!safe.ok) return res.status(400).json({ error: safe.error });
+      const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
       const tenantId = await getTenantId(req.user.id);
       const query = tenantScopedFrom(supabaseAdmin, tenantId, 'email_connections')
@@ -84,10 +93,33 @@ export function registerMailDraftRoutes(app: Express, { supabaseAdmin, getTenant
         return res.status(400).json({ error: "Aucune messagerie connectée ne permet de créer un brouillon (voir Réglages → Mes boîtes mail)." });
       }
 
-      const result = await createDraftViaAccount(supabaseAdmin, account, { to, cc, subject, text });
-      res.json({ success: true, id: result.id, via: account.provider, compte: account.external_account_email });
+      const params = {
+        to, cc, subject, text,
+        attachments: safe.attachments,
+        inReplyTo: str(in_reply_to),
+        references: str(references),
+        threadId: str(thread_id),
+        replyToMessageId: str(reply_to_message_id),
+      };
+      const replacesId = str(replaces_id);
+      const result = replacesId
+        ? await replaceDraftViaAccount(supabaseAdmin, account, replacesId, params)
+        : await createDraftViaAccount(supabaseAdmin, account, params);
+      res.json({ success: true, id: result.id, account_id: account.id, via: account.provider, compte: account.external_account_email });
     } catch (e: any) {
-      res.status(500).json({ error: e.message || 'Échec de la création du brouillon.' });
+      res.status(e.status === 404 ? 404 : e.status === 400 ? 400 : 500).json({ error: e.message || 'Échec de la création du brouillon.' });
+    }
+  });
+
+  // DELETE /api/mail/drafts/:id?account_id= : supprime un brouillon (par exemple une fois envoyé).
+  app.delete('/api/mail/drafts/:id', mailDraftLimiter, async (req: any, res: any) => {
+    try {
+      const account = await loadAccount(req, req.query.account_id);
+      if (!account) return res.status(400).json({ error: 'Compte de messagerie introuvable.' });
+      await deleteDraftViaAccount(supabaseAdmin, account, req.params.id);
+      res.json({ success: true });
+    } catch (e: any) {
+      res.status(e.status === 404 ? 404 : e.status === 400 ? 400 : 500).json({ error: e.message || 'Échec de la suppression du brouillon.' });
     }
   });
 }

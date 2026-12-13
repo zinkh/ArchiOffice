@@ -968,7 +968,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
       {!onAgentChatPage && (
         <button
           onClick={() => setIsOpen(o => !o)}
-          className="hidden md:flex fixed bottom-6 right-6 z-40 items-center gap-2 px-4 py-2.5 rounded-full shadow-lg font-medium text-[13px] transition-transform hover:scale-105 active:scale-95"
+          className="agent-chat-layer hidden md:flex fixed bottom-6 right-6 z-40 items-center gap-2 px-4 py-2.5 rounded-full shadow-lg font-medium text-[13px] transition-transform hover:scale-105 active:scale-95"
           style={{ background: 'var(--tblr-primary)', color: 'white' }}
           title={toReview > 0
             ? t('agent_pending_badge_title', { count: toReview })
@@ -1009,7 +1009,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
             animate={{ opacity: 1, transform: 'translateX(0px)' }}
             exit={{ opacity: 0, transform: 'translateX(40px)' }}
             transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-            className="fixed right-3 md:right-6 z-50 flex flex-col shadow-2xl rounded-xl overflow-hidden"
+            className="agent-chat-layer fixed right-3 md:right-6 z-50 flex flex-col shadow-2xl rounded-xl overflow-hidden"
             style={expanded ? {
               bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
               width: 'min(900px, calc(100vw - 24px))',

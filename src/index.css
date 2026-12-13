@@ -830,3 +830,8 @@ button, [role="button"], [role="tab"], .btn {
   .diffusion-fill-active, .diffusion-plane { animation: none; }
   .diffusion-fill-indeterminate { animation: none; width: 100%; opacity: 0.45; }
 }
+
+/* Fenêtre de rédaction d'un e-mail ouverte (MailComposeModal) : le bouton et le panneau
+   des agents passent au-dessus de son voile, pour interroger les données de l'affaire
+   pendant l'écriture sans fermer le message. */
+body.mail-compose-open .agent-chat-layer { z-index: 70; }

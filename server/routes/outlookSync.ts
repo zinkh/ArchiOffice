@@ -466,7 +466,15 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
       const tenantId = await getTenantId(req.user.id);
       const connection = await getConnection(tenantId, req.user.id, req.query.accountId || req.body?.accountId);
       if (!connection) return res.status(400).json({ error: 'Outlook non connecté.' });
-      const { comment, replyAll } = req.body;
+      const { comment, replyAll, to, cc, subject } = req.body;
+      // Destinataires ou objet modifiés dans la fenêtre « Répondre » : la réponse passe
+      // par createReply (le fil est conservé), modifiée avant l'envoi.
+      const recipients = (v: unknown) => String(v || '').split(/[,;]/).map(a => a.trim()).filter(Boolean).map(address => ({ emailAddress: { address } }));
+      const overrides: Record<string, unknown> = {};
+      if (typeof to === 'string' && to.trim()) overrides.toRecipients = recipients(to);
+      // Cc présent mais vide : la personne a retiré les copies d'origine (réponse à tous).
+      if (typeof cc === 'string') overrides.ccRecipients = recipients(cc);
+      if (typeof subject === 'string' && subject.trim()) overrides.subject = subject.trim();
 
       const files = (req.files || []) as Express.Multer.File[];
       const totalSize = files.reduce((sum, f) => sum + f.size, 0);
@@ -476,7 +484,7 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
 
       const accessToken = await getAccessToken(connection);
       const endpoint = replyAll === 'true' || replyAll === true ? 'replyAll' : 'reply';
-      if (files.length === 0) {
+      if (files.length === 0 && Object.keys(overrides).length === 0) {
         // Simple case: Graph's reply/replyAll accepts a plain { comment }.
         const resp = await fetch(`${GRAPH_BASE}/me/messages/${req.params.id}/${endpoint}`, {
           method: 'POST',
@@ -488,8 +496,8 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
           return respondToOutlookError(res, resp.status, data, 'Échec de la réponse');
         }
       } else {
-        // With attachments, Graph requires the createReply → patch
-        // attachments → send flow instead of the one-shot reply endpoint.
+        // With attachments or edited recipients/subject, Graph requires the createReply → patch
+        // → attachments → send flow instead of the one-shot reply endpoint.
         const createResp = await fetch(`${GRAPH_BASE}/me/messages/${req.params.id}/${endpoint === 'replyAll' ? 'createReplyAll' : 'createReply'}`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
@@ -497,6 +505,18 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
         });
         const draft: any = await createResp.json();
         if (!createResp.ok) return respondToOutlookError(res, createResp.status, draft, 'Échec de la réponse');
+
+        if (Object.keys(overrides).length > 0) {
+          const patchResp = await fetch(`${GRAPH_BASE}/me/messages/${draft.id}`, {
+            method: 'PATCH',
+            headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(overrides),
+          });
+          if (!patchResp.ok) {
+            const data: any = await patchResp.json().catch(() => ({}));
+            return respondToOutlookError(res, patchResp.status, data, 'Échec de la réponse');
+          }
+        }
 
         for (const f of files) {
           await fetch(`${GRAPH_BASE}/me/messages/${draft.id}/attachments`, {

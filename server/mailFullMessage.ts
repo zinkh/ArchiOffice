@@ -35,6 +35,8 @@ export interface FullMailMessage {
   bodyHtml: string | null; // déjà assaini
   bodyText: string | null;
   attachments: MailAttachmentMeta[];
+  /** Brouillon (libellé DRAFT de Gmail, isDraft d'Outlook, drapeau \\Draft ou dossier Brouillons en IMAP) : il se reprend dans la fenêtre de rédaction. */
+  isDraft?: boolean;
 }
 
 function gmailHeader(headers: Array<{ name: string; value: string }> | undefined, name: string): string {
@@ -91,12 +93,13 @@ export async function fetchGmailFullMessage(accessToken: string, messageId: stri
     bodyHtml: collect.html !== null ? sanitizeMailHtml(collect.html) : null,
     bodyText: collect.text,
     attachments: collect.attachments,
+    isDraft: Array.isArray(data.labelIds) && data.labelIds.includes('DRAFT'),
   };
 }
 
 export async function fetchOutlookFullMessage(accessToken: string, messageId: string): Promise<FullMailMessage> {
   const url = new URL(`https://graph.microsoft.com/v1.0/me/messages/${messageId}`);
-  url.searchParams.set('$select', 'subject,from,toRecipients,ccRecipients,receivedDateTime,body,internetMessageId');
+  url.searchParams.set('$select', 'subject,from,toRecipients,ccRecipients,receivedDateTime,body,internetMessageId,isDraft');
   url.searchParams.set('$expand', 'attachments');
   const resp = await fetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });
   const data: any = await resp.json();
@@ -127,10 +130,13 @@ export async function fetchOutlookFullMessage(accessToken: string, messageId: st
     bodyHtml: html !== null ? sanitizeMailHtml(html) : null,
     bodyText: text,
     attachments,
+    isDraft: data.isDraft === true,
   };
 }
 
 const IMAP_FETCH_TIMEOUT_MS = 15000;
+// Dossier Brouillons d'un client qui n'y pose pas le drapeau \\Draft (même repli que server/mailDraft.ts).
+const IMAP_DRAFTS_FOLDER = /^(drafts|brouillons|inbox\.drafts|inbox\/drafts)$/i;
 
 export interface ImapConnectionRow {
   imap_host: string;
@@ -144,7 +150,7 @@ export interface ImapConnectionRow {
 // per-attachment downloads are deliberately re-fetched from scratch rather
 // than cached (see the module comment above) so this is the one place that
 // logic lives.
-async function withParsedImapMessage<T>(connection: ImapConnectionRow, folder: string, uid: number, handler: (parsed: import('mailparser').ParsedMail) => T): Promise<T> {
+async function withParsedImapMessage<T>(connection: ImapConnectionRow, folder: string, uid: number, handler: (parsed: import('mailparser').ParsedMail, flags: Set<string>) => T): Promise<T> {
   const password = decryptSecret(connection.imap_password_encrypted);
   const client = new ImapFlow({
     host: connection.imap_host,
@@ -164,10 +170,10 @@ async function withParsedImapMessage<T>(connection: ImapConnectionRow, folder: s
     (async () => {
       await client.connect();
       await client.mailboxOpen(folder);
-      const msg = await client.fetchOne(uid, { source: true, envelope: true }, { uid: true });
+      const msg = await client.fetchOne(uid, { source: true, envelope: true, flags: true }, { uid: true });
       if (!msg || !msg.source) throw new Error('Message introuvable');
       const parsed = await simpleParser(msg.source);
-      resolve(handler(parsed));
+      resolve(handler(parsed, msg.flags || new Set()));
     })()
       .catch(reject)
       .finally(async () => {
@@ -184,7 +190,7 @@ function imapAddr(a?: { text: string } | { text: string }[]): string {
 }
 
 export async function fetchImapFullMessage(connection: ImapConnectionRow, folder: string, uid: number): Promise<FullMailMessage> {
-  return withParsedImapMessage(connection, folder, uid, parsed => {
+  return withParsedImapMessage(connection, folder, uid, (parsed, flags) => {
     const attachments: MailAttachmentMeta[] = (parsed.attachments || [])
       .filter(a => !a.related) // déjà intégrées dans le HTML en data: URI par mailparser
       .map(a => ({ id: a.cid || a.checksum, filename: a.filename || 'pièce jointe', mimeType: a.contentType, size: a.size || 0 }));
@@ -201,6 +207,7 @@ export async function fetchImapFullMessage(connection: ImapConnectionRow, folder
       bodyHtml: parsed.html ? sanitizeMailHtml(parsed.html) : null,
       bodyText: parsed.text || null,
       attachments,
+      isDraft: flags.has('\\Draft') || IMAP_DRAFTS_FOLDER.test(folder),
     };
   });
 }
