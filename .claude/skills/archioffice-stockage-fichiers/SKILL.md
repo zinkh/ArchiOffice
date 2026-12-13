@@ -292,8 +292,9 @@ une instance non migrée répond 503 `DESKTOP_SYNC_UNAVAILABLE` sur ce préfixe 
 - **Dossiers libres chez le fournisseur** : le chemin d'un fichier est `<racine>/<code> - <affaire>/<phase>/<dossier>/<sous-dossier>/<fichier>` (`buildDocumentFolderPath(project, phase, folderNames)`, noms lus par `loadFolderNames`). Dépôt, nouvelle version et classement (`PUT /api/documents/:id`, `folder_id`) y passent ; changer de dossier déplace le fichier comme changer de phase (`relocateBusinessFile`), un changement de phase sort le document de son dossier, la migration vers l'arborescence lisible (`storageTreeMigration.ts`) en tient compte. **Renommer un dossier déplace les fichiers du dossier et de ses sous-dossiers** (`PUT /api/document-folders/:id` : tout est déplacé AVANT d'écrire le nom ; si le fournisseur refuse, les fichiers déjà déplacés sont remis et le nom ne change pas ; la référence du document et celle de sa version courante suivent, pas les anciennes versions). L'ancien dossier vide reste chez le fournisseur (aucune suppression). Supprimer un dossier ne déplace rien : un dossier non vide ne se supprime pas. Tests : `tests/documentFoldersStorage.test.ts`.
 - **Arborescence calculée par le serveur** (`server/desktop/nodes.ts`, mêmes chemins que le stockage externe) : le
   client ne calcule aucun chemin. Les noms sont valides pour Windows et macOS (`safeNodeName`) et uniques par dossier
-  sans tenir compte de la casse (`uniqueSiblingNames`, suffixe ` (2)`). Un renommage ou un changement de phase ne
-  déplace PAS le fichier chez le fournisseur (WebDAV : l'identifiant est le chemin relatif).
+  sans tenir compte de la casse (`uniqueSiblingNames`, suffixe ` (2)`). Un renommage ne renomme PAS le fichier
+  chez le fournisseur. Un déplacement (phase, dossier : `PATCH /nodes/doc:<id>`) le déplace (`relocateBusinessFile`, refus du
+  fournisseur = `STORAGE_MOVE_FAILED` sans rien changer, déplacement annulé si l'écriture en base échoue). Test : `tests/desktopSyncRelocate.test.ts`.
 - **Dépôt par morceaux** sur le disque temporaire du serveur (`DESKTOP_UPLOAD_DIR`, 24 h, purge opportuniste),
   `complete` idempotent ; limite actuelle de 200 Mo (`DESKTOP_MAX_UPLOAD_MB`) parce que `storeBusinessFile` exige un
   `Buffer`.
