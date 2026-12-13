@@ -23,6 +23,7 @@ import { peutGererStagiaires, RESOURCE_TYPE_STAGIAIRES } from '../../src/lib/sta
 import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
 import { resolveFolderForDocument } from './documentFolders';
+import { blockedFolderIds, isDocumentBlocked } from '../folderRestrictions';
 import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 
 // Ressources auxquelles une pièce jointe peut se rattacher au-delà d'un
@@ -93,13 +94,21 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
     return peutGererStagiaires(await getSystemRole(tenantId, userId));
   }
 
+  /** Dossiers restreints interdits à l'appelant (vide pour la direction et sans rôle connu : la restriction ne joue que si elle existe). */
+  const blockedFor = async (tenantId: string, userId: string) =>
+    blockedFolderIds(supabaseAdmin, tenantId, getSystemRole ? await getSystemRole(tenantId, userId) : null);
+
   // Toute route d'un document précis : une pièce de stagiaire n'existe pas (404) pour les autres rôles.
   app.use('/api/documents/:id', async (req: any, res: any, next: any) => {
     try {
       if (!req.user) return next();
       const tenantId = await getTenantId(req.user.id);
-      const { data: doc } = await supabaseAdmin.from('documents').select('resource_type').eq('id', req.params.id).eq('tenant_id', tenantId).maybeSingle();
+      const { data: doc } = await supabaseAdmin.from('documents').select('resource_type, folder_id').eq('id', req.params.id).eq('tenant_id', tenantId).maybeSingle();
       if (doc?.resource_type === RESOURCE_TYPE_STAGIAIRES && !(await peutVoirStagiaires(tenantId, req.user.id))) {
+        return res.status(404).json({ error: 'Document introuvable.' });
+      }
+      // Un document d'un dossier restreint n'existe pas non plus pour les rôles sans accès.
+      if (doc?.folder_id && isDocumentBlocked(doc, await blockedFor(tenantId, req.user.id))) {
         return res.status(404).json({ error: 'Document introuvable.' });
       }
       next();
@@ -129,7 +138,8 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       const { data, error } = await query;
       if (error) throw error;
       const visible = (await peutVoirStagiaires(tenantId, req.user.id)) ? data : (data || []).filter((d: any) => d.resource_type !== RESOURCE_TYPE_STAGIAIRES);
-      res.json(visible);
+      const blocked = await blockedFor(tenantId, req.user.id);
+      res.json(blocked.size ? (visible || []).filter((d: any) => !isDocumentBlocked(d, blocked)) : visible);
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to fetch documents" }); }
   });
 
@@ -192,7 +202,7 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       const folderIdVal: string | null = req.body.folder_id || null;
       if (folderIdVal) {
         const resolved = await resolveFolderForDocument(supabaseAdmin, tenantId, folderIdVal, projectIdVal, phaseVal);
-        if (resolved.error) return res.status(400).json({ error: resolved.error });
+        if (resolved.error || (await blockedFor(tenantId, req.user.id)).has(folderIdVal)) return res.status(400).json({ error: resolved.error || 'Dossier introuvable pour ce cabinet.' });
       }
       const id = crypto.randomUUID();
       const phaseSegment = phaseVal ? `${safeSegment(phaseVal)}/` : '';
@@ -411,7 +421,7 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
             const requested = req.body.folder_id !== undefined ? (req.body.folder_id || null) : undefined;
             if (requested) {
               const resolved = await resolveFolderForDocument(supabaseAdmin, tenantId, requested, nextProject || null, nextPhase || null);
-              if (resolved.error) return res.status(400).json({ error: resolved.error });
+              if (resolved.error || (await blockedFor(tenantId, req.user.id)).has(requested)) return res.status(400).json({ error: resolved.error || 'Dossier introuvable pour ce cabinet.' });
               updateFields.folder_id = requested;
             } else if (requested === null) {
               if (current.folder_id) updateFields.folder_id = null;

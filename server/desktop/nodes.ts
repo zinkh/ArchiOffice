@@ -37,7 +37,12 @@ export interface NodeContext {
   /** Rôle de la personne dans CE cabinet (admin, manager, pm, user), ou null. */
   role: string | null;
   lockMode: LockMode;
+  /** Dossiers libres restreints interdits à ce rôle (server/folderRestrictions.ts) : leurs documents n'existent pas pour lui. */
+  blockedFolders?: ReadonlySet<string>;
 }
+
+const blockedIn = (ctx: NodeContext, doc: { [key: string]: any }): boolean =>
+  !!doc.folder_id && !!ctx.blockedFolders?.has(doc.folder_id);
 
 export interface DesktopNode {
   id: string;
@@ -135,7 +140,7 @@ export async function loadDocument(
   if (!options.includeDeleted) q = q.is('deleted_at', null);
   const { data, error } = await q.maybeSingle();
   if (error) throw error;
-  return (data as DocRow) || null;
+  return data && !blockedIn(ctx, data as DocRow) ? (data as DocRow) : null;
 }
 
 /** Les documents vivants portant ces identifiants (ceux d'un autre cabinet ou supprimés sont absents). */
@@ -145,7 +150,7 @@ export async function loadDocuments(ctx: NodeContext, ids: readonly string[]): P
   for (let i = 0; i < unique.length; i += 200) {
     const { data, error } = await documentsOf(ctx).is('deleted_at', null).in('id', unique.slice(i, i + 200));
     if (error) throw error;
-    rows.push(...((data || []) as DocRow[]));
+    rows.push(...((data || []) as DocRow[]).filter(d => !blockedIn(ctx, d)));
   }
   return rows;
 }
@@ -159,10 +164,11 @@ const isMissingFolderColumn = (e: any): boolean =>
 /** Les dossiers libres du cabinet (ou d'une affaire). Sans la migration, il n'y en a aucun : l'arbre reste celui d'avant. */
 export async function loadFolders(ctx: NodeContext, projectId?: string): Promise<DocFolder[]> {
   try {
-    return await fetchAll(() => {
+    const rows = await fetchAll(() => {
       const q = ctx.db.from('document_folders').select('id, project_id, phase, parent_id, name').eq('tenant_id', ctx.tenantId).order('id');
       return projectId ? q.eq('project_id', projectId) : q;
     }) as DocFolder[];
+    return ctx.blockedFolders?.size ? rows.filter(f => !ctx.blockedFolders!.has(f.id)) : rows;
   } catch (e) {
     if (isMissingFoldersTable(e)) return [];
     throw e;
@@ -182,7 +188,7 @@ async function folderSiblings(ctx: NodeContext, projectId: string | null, code: 
     if (code === DEFAULT_PHASE_CODE) return q.or(`phase.is.null,phase.eq.${DEFAULT_PHASE_CODE},phase.eq.`);
     return q.eq('phase', code);
   }) as Promise<DocRow[]>;
-  try { return await run(true); } catch (e) {
+  try { return (await run(true)).filter(d => !blockedIn(ctx, d)); } catch (e) {
     if (isMissingFolderColumn(e)) return run(false);
     throw e;
   }
@@ -387,7 +393,7 @@ export async function listChildren(
     case 'prj': {
       const project = await loadProject(ctx, parsed.projectId);
       if (!project) throw new DesktopError(404, 'NODE_NOT_FOUND', 'Nœud introuvable.');
-      const rows = await fetchAll(() => documentsOf(ctx).is('deleted_at', null).eq('project_id', project.id).order('id'));
+      const rows = (await fetchAll(() => documentsOf(ctx).is('deleted_at', null).eq('project_id', project.id).order('id'))).filter((r: any) => !blockedIn(ctx, r));
       // Une phase qui n'a que des dossiers libres (encore vides) apparaît aussi.
       const libres = await loadFolders(ctx, project.id);
       const codes = [...new Set([...rows.map((r: any) => phaseCode(r.phase)), ...libres.map(f => phaseCode(f.phase))])].sort(comparePhaseCodes);

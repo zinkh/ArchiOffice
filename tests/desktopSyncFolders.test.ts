@@ -239,3 +239,25 @@ describe('Noms identiques entre fichier et dossier', () => {
     expect(names(res.body).sort()).toEqual(['Plans', 'plans (2)']);
   });
 });
+
+describe('Dossiers restreints sur le poste', () => {
+  it('cache dossier et documents restreints aux rôles sans accès, pas à la direction', async () => {
+    const tenantId = makeTenant();
+    const boss = await makeActor(app, tenantId, 'pm');
+    const staff = await makeActor(app, tenantId, 'user');
+    seedProject(tenantId, 'p1');
+    fakeSupabaseAdmin.seed('document_folders', [
+      { id: 'f-priv', tenant_id: tenantId, project_id: 'p1', phase: 'PRO', parent_id: null, name: 'Honoraires', restricted: true },
+      { id: 'f-sub', tenant_id: tenantId, project_id: 'p1', phase: 'PRO', parent_id: 'f-priv', name: 'Détail', restricted: false },
+    ]);
+    seedDocument(tenantId, { id: 'd-sub', project_id: 'p1', phase: 'PRO', name: 'Secret.pdf', folder_id: 'f-sub' });
+    seedDocument(tenantId, { id: 'd-open', project_id: 'p1', phase: 'PRO', name: 'Notice.pdf' });
+
+    expect(names((await get(boss, '/nodes/phase:p1:PRO/children')).body)).toEqual(['Honoraires', 'Notice.pdf']);
+    expect(names((await get(staff, '/nodes/phase:p1:PRO/children')).body)).toEqual(['Notice.pdf']);
+    expect((await get(staff, '/nodes/fld:f-sub')).status).toBe(404);
+    expect((await get(staff, '/nodes/doc:d-sub')).status).toBe(404);
+    expect((await get(boss, '/nodes/doc:d-sub')).status).toBe(200);
+    expect((await request(app).delete(`${API}/nodes/fld:f-priv`).set(staff.headers)).status).toBe(403);
+  });
+});

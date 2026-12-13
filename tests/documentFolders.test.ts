@@ -99,3 +99,41 @@ describe('Dossiers de la GED', () => {
     expect((await del(parent.id)).status).toBe(200);
   });
 });
+
+describe('Dossiers à accès restreint', () => {
+  const setupRoles = () => {
+    const tenantId = makeTenant();
+    const boss = makeUser(tenantId, 'pm');
+    const staff = makeUser(tenantId, 'user');
+    fakeSupabaseAdmin.seed('projects', [{ id: `pr-${tenantId}`, tenant_id: tenantId, name: 'Villa', client: 'X', status: 'Planning' }]);
+    return { tenantId, projectId: `pr-${tenantId}`, boss: authHeader(boss.token), staff: authHeader(staff.token) };
+  };
+
+  it('réserve le réglage à la direction, puis cache dossier, sous-dossiers et documents aux autres rôles', async () => {
+    const { tenantId, projectId, boss, staff } = setupRoles();
+    const mk = (body: object) => request(app).post('/api/document-folders').set(boss).send(body);
+    const paie = (await mk({ project_id: projectId, phase: 'PRO', name: 'Honoraires' })).body;
+    const sub = (await mk({ project_id: projectId, phase: 'PRO', name: 'Détail', parent_id: paie.id })).body;
+    const open = (await mk({ project_id: projectId, phase: 'PRO', name: 'Plans' })).body;
+    fakeSupabaseAdmin.seed('documents', [
+      { id: 'd-secret', tenant_id: tenantId, project_id: projectId, phase: 'PRO', name: 'Secret.pdf', folder_id: sub.id, resource_type: 'projects', file_url: 'x' },
+      { id: 'd-plan', tenant_id: tenantId, project_id: projectId, phase: 'PRO', name: 'Plan.pdf', folder_id: open.id, resource_type: 'projects', file_url: 'y' },
+    ]);
+
+    expect((await request(app).put(`/api/document-folders/${paie.id}/restricted`).set(staff).send({ restricted: true })).status).toBe(403);
+    expect((await request(app).put(`/api/document-folders/${paie.id}/restricted`).set(boss).send({ restricted: true })).status).toBe(200);
+
+    const bossFolders = await request(app).get(`/api/document-folders?project_id=${projectId}`).set(boss);
+    const staffFolders = await request(app).get(`/api/document-folders?project_id=${projectId}`).set(staff);
+    expect(bossFolders.body.map((f: any) => f.name).sort()).toEqual(['Détail', 'Honoraires', 'Plans']);
+    expect(staffFolders.body.map((f: any) => f.name)).toEqual(['Plans']);
+
+    const staffDocs = await request(app).get(`/api/documents?project_id=${projectId}`).set(staff);
+    expect(staffDocs.body.map((d: any) => d.id)).toEqual(['d-plan']);
+    expect((await request(app).get(`/api/documents?project_id=${projectId}`).set(boss)).body).toHaveLength(2);
+    expect((await request(app).get('/api/documents/d-secret/versions').set(staff)).status).toBe(404);
+    expect((await request(app).get('/api/documents/d-secret/versions').set(boss)).status).not.toBe(404);
+    expect((await request(app).put(`/api/document-folders/${sub.id}`).set(staff).send({ name: 'X' })).status).toBe(404);
+    expect((await request(app).delete(`/api/document-folders/${sub.id}`).set(staff)).status).toBe(404);
+  });
+});

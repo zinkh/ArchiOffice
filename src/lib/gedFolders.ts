@@ -14,6 +14,8 @@ export interface DocFolder {
   phase: string;
   parent_id?: string | null;
   name: string;
+  /** Accès réservé aux rôles de direction ; vaut aussi pour les sous-dossiers. */
+  restricted?: boolean | null;
 }
 
 export interface FolderNode extends DocFolder { children: FolderNode[]; depth: number }
@@ -104,4 +106,18 @@ export function folderChoices(projectId: string | null | undefined, phase: strin
   return scope
     .map(f => ({ id: f.id, label: folderPath(f.id, scope).join(' / ') }))
     .sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true }));
+}
+
+/** Les dossiers dont l'accès est restreint, sous-dossiers compris (un dossier hérite de la restriction de ses parents). */
+export function restrictedFolderIds(folders: readonly DocFolder[]): Set<string> {
+  const byId = new Map(folders.map(f => [f.id, f]));
+  const result = new Set<string>();
+  for (const folder of folders) {
+    const seen = new Set<string>();
+    for (let cur: DocFolder | undefined = folder; cur && !seen.has(cur.id); cur = cur.parent_id ? byId.get(cur.parent_id) : undefined) {
+      seen.add(cur.id);
+      if (cur.restricted) { result.add(folder.id); break; }
+    }
+  }
+  return result;
 }

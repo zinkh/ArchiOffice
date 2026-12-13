@@ -29,6 +29,7 @@ import { signExternalTicket } from '../externalStorage/externalTicket';
 import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
 import { createDocumentFolderService } from './documentFolders';
+import { blockedFolderIds } from '../folderRestrictions';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
 import { folderPath } from '../../src/lib/gedFolders';
 import { parseStorageRef } from '../storagePaths';
@@ -87,7 +88,7 @@ export function registerDesktopSyncRoutes(app: Express, deps: DesktopRouteDeps) 
       deps.getSystemRole(tenantId, req.user.id),
       getLockMode(db, tenantId),
     ]);
-    return { db, tenantId, userId: req.user.id, role, lockMode };
+    return { db, tenantId, userId: req.user.id, role, lockMode, blockedFolders: await blockedFolderIds(db, tenantId, role) };
   }
 
   function handle(fn: (req: any, res: any) => Promise<void>) {
@@ -431,7 +432,7 @@ export function registerDesktopSyncRoutes(app: Express, deps: DesktopRouteDeps) 
     if (await isProjectArchived(db, ctx.tenantId, projectId)) {
       throw new DesktopError(409, 'PROJECT_ARCHIVED', 'Affaire archivée : rouvrez-la pour la modifier.');
     }
-    const r = await folderService.create(ctx.tenantId, ctx.userId, { name: req.body?.name, phase, project_id: projectId, parent_id: parentFolderId });
+    const r = await folderService.create(ctx.tenantId, ctx.userId, { name: req.body?.name, phase, project_id: projectId, parent_id: parentFolderId }, ctx.blockedFolders);
     if (r.status >= 400) throw folderFailure(r);
     const node = await getNode(ctx, folderNodeId(r.body.id));
     res.status(201).json(node);
@@ -449,7 +450,7 @@ export function registerDesktopSyncRoutes(app: Express, deps: DesktopRouteDeps) 
       if (await isProjectArchived(db, ctx.tenantId, folder.project_id)) {
         throw new DesktopError(409, 'PROJECT_ARCHIVED', 'Affaire archivée : rouvrez-la pour la modifier.');
       }
-      const r = await folderService.rename(ctx.tenantId, folder.id, req.body.name);
+      const r = await folderService.rename(ctx.tenantId, folder.id, req.body.name, ctx.blockedFolders);
       if (r.status >= 400) throw folderFailure(r);
       res.json(await getNode(ctx, folderNodeId(folder.id)));
       return;
@@ -586,7 +587,7 @@ export function registerDesktopSyncRoutes(app: Express, deps: DesktopRouteDeps) 
     const target = parseNodeId(String(req.params.id));
     if (target?.kind === 'fld') {
       if (!canDeleteRole(ctx.role)) throw new DesktopError(403, 'FORBIDDEN', 'Votre rôle ne permet pas de supprimer un dossier.');
-      const r = await folderService.remove(ctx.tenantId, target.folderId);
+      const r = await folderService.remove(ctx.tenantId, target.folderId, ctx.blockedFolders);
       if (r.status >= 400) throw folderFailure(r);
       res.json({ success: true });
       return;

@@ -1372,7 +1372,7 @@ export async function createApp() {
   registerProjectRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, captureWithContext, requireRole });
   registerPlanRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
   registerDocumentRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole, getSystemRole });
-  registerDocumentFolderRoutes(app, { supabaseAdmin, getTenantId, relocateBusinessFile });
+  registerDocumentFolderRoutes(app, { supabaseAdmin, getTenantId, relocateBusinessFile, getSystemRole });
   registerKnowledgeBaseRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   // Synchronisation desktop (Explorateur Windows, Finder macOS) : /api/desktop/v1.
   registerDesktopAiRoutes(app, { supabaseAdmin, getTenantId, maybeRefreshMonthlyCredits, reserveAiCredit, refundAiCredit, estimateReserveCents, settleAiCredit });

@@ -8,6 +8,7 @@ import {
   DOCUMENT_PHASES, FOLDER_MAX_DEPTH, folderAndDescendantIds, folderDepth, folderNameKey, folderPath, normalizeFolderName, type DocFolder,
 } from '../../src/lib/gedFolders';
 import { normalizeFolderTemplate, templatePaths } from '../../src/lib/gedFolderTemplate';
+import { blockedFolderIds, canSeeRestrictedFolders } from '../folderRestrictions';
 import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
 import type { RelocateBusinessFile } from '../externalStorage/storeBusinessFile';
@@ -17,6 +18,8 @@ export interface RouteDeps {
   getTenantId: (userId: string) => Promise<string>;
   /** Déplace un fichier chez le fournisseur de stockage externe (null : fichier hébergé ailleurs). */
   relocateBusinessFile?: RelocateBusinessFile;
+  /** Rôle de l'appelant dans le cabinet : sans lui, les dossiers restreints sont invisibles et intouchables. */
+  getSystemRole?: (tenantId: string, userId: string) => Promise<string | null>;
 }
 
 /** Table absente : instance dont la base n'a pas encore joué la migration. */
@@ -54,13 +57,13 @@ export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFil
   const { loadFolderProject } = createDocumentFolderResolver(supabaseAdmin);
 
   const loadAll = async (tenantId: string, projectId?: string): Promise<{ rows?: DocFolder[]; error?: any }> => {
-    let query = tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders').select('id, project_id, phase, parent_id, name');
+    let query = tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders').select('id, project_id, phase, parent_id, name, restricted');
     if (projectId) query = query.eq('project_id', projectId);
     const { data, error } = await query;
     return error ? { error } : { rows: (data || []) as DocFolder[] };
   };
 
-  async function create(tenantId: string, userId: string, body: any): Promise<FolderResult> {
+  async function create(tenantId: string, userId: string, body: any, blocked: ReadonlySet<string> = new Set()): Promise<FolderResult> {
     const { name, error: invalidName } = normalizeFolderName(body.name);
     if (invalidName) return fail(400, invalidName);
     if (!(DOCUMENT_PHASES as readonly string[]).includes(body.phase)) return fail(400, 'Phase inconnue.');
@@ -78,7 +81,7 @@ export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFil
     const parentId: string | null = body.parent_id || null;
     if (parentId) {
       const parent = siblings.find(f => f.id === parentId);
-      if (!parent) return fail(404, 'Dossier parent introuvable.');
+      if (!parent || blocked.has(parent.id)) return fail(404, 'Dossier parent introuvable.');
       if (parent.phase !== body.phase) return fail(400, 'Le dossier parent est dans une autre phase.');
       const depth = folderDepth(parentId, siblings);
       if (depth === null || depth >= FOLDER_MAX_DEPTH) return fail(400, `Les dossiers ne vont pas au-delà de ${FOLDER_MAX_DEPTH} niveaux.`);
@@ -98,7 +101,7 @@ export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFil
     return ok(data, 201);
   }
 
-  async function rename(tenantId: string, folderId: string, rawName: unknown): Promise<FolderResult> {
+  async function rename(tenantId: string, folderId: string, rawName: unknown, blocked: ReadonlySet<string> = new Set()): Promise<FolderResult> {
     const { name, error: invalidName } = normalizeFolderName(rawName);
     if (invalidName) return fail(400, invalidName);
     const { rows, error: readError } = await loadAll(tenantId);
@@ -107,7 +110,7 @@ export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFil
       throw readError;
     }
     const folder = (rows || []).find(f => f.id === folderId);
-    if (!folder) return fail(404, 'Dossier introuvable.');
+    if (!folder || blocked.has(folder.id)) return fail(404, 'Dossier introuvable.');
     const key = folderNameKey(name!);
     if ((rows || []).some(f => f.id !== folder.id && f.project_id === folder.project_id && f.phase === folder.phase
       && (f.parent_id || null) === (folder.parent_id || null) && folderNameKey(f.name) === key)) {
@@ -162,14 +165,14 @@ export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFil
   }
 
   // Un dossier non vide ne se supprime pas : ni documents, ni sous-dossiers. Rien n'est jamais déplacé en silence.
-  async function remove(tenantId: string, folderId: string): Promise<FolderResult> {
+  async function remove(tenantId: string, folderId: string, blocked: ReadonlySet<string> = new Set()): Promise<FolderResult> {
     const { rows, error: readError } = await loadAll(tenantId);
     if (readError) {
       if (isMissingFoldersTable(readError)) return UNAVAILABLE();
       throw readError;
     }
     const folder = (rows || []).find(f => f.id === folderId);
-    if (!folder) return fail(404, 'Dossier introuvable.');
+    if (!folder || blocked.has(folder.id)) return fail(404, 'Dossier introuvable.');
     if ((rows || []).some(f => f.parent_id === folder.id)) {
       return fail(409, 'Ce dossier contient des sous-dossiers : videz-le avant de le supprimer.', 'FOLDER_NOT_EMPTY');
     }
@@ -181,6 +184,23 @@ export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFil
     const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders').delete().eq('id', folder.id);
     if (error) throw error;
     return ok({ success: true });
+  }
+
+  /** Restreint ou rouvre l'accès à un dossier (et à ce qu'il contient). Le rôle est vérifié par l'appelant. */
+  async function setRestricted(tenantId: string, folderId: string, restricted: boolean): Promise<FolderResult> {
+    const { rows, error: readError } = await loadAll(tenantId);
+    if (readError) {
+      if (isMissingFoldersTable(readError)) return UNAVAILABLE();
+      throw readError;
+    }
+    const folder = (rows || []).find(f => f.id === folderId);
+    if (!folder) return fail(404, 'Dossier introuvable.');
+    const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders').update({ restricted }).eq('id', folder.id);
+    if (error) {
+      if (/restricted/.test(String(error.message || ''))) return fail(503, MIGRATION_MISSING, 'DOCUMENT_FOLDERS_UNAVAILABLE');
+      throw error;
+    }
+    return ok({ ...folder, restricted });
   }
 
   /** Crée les dossiers du modèle du cabinet qui manquent encore sur l'affaire. Idempotent, ne supprime ni ne déplace rien. */
@@ -220,11 +240,13 @@ export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFil
     return ok({ created });
   }
 
-  return { loadAll, create, rename, remove, applyTemplate };
+  return { loadAll, create, rename, remove, setRestricted, applyTemplate };
 }
 
-export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getTenantId, relocateBusinessFile }: RouteDeps) {
+export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getTenantId, relocateBusinessFile, getSystemRole }: RouteDeps) {
   const service = createDocumentFolderService({ supabaseAdmin, relocateBusinessFile });
+  const roleOf = async (tenantId: string, userId: string) => (getSystemRole ? getSystemRole(tenantId, userId) : null);
+  const blockedFor = async (tenantId: string, userId: string) => blockedFolderIds(supabaseAdmin, tenantId, await roleOf(tenantId, userId));
 
   app.get('/api/document-folders', async (req: any, res: any) => {
     try {
@@ -235,7 +257,8 @@ export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getT
         if (isMissingFoldersTable(error)) return res.json([]);
         throw error;
       }
-      res.json(rows);
+      const blocked = await blockedFor(tenantId, req.user.id);
+      res.json((rows || []).filter(f => !blocked.has(f.id)));
     } catch (e: any) {
       console.error('[GET /api/document-folders]', e);
       res.status(500).json({ error: 'Impossible de lire les dossiers.' });
@@ -245,7 +268,7 @@ export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getT
   app.post('/api/document-folders', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const r = await service.create(tenantId, req.user.id, req.body || {});
+      const r = await service.create(tenantId, req.user.id, req.body || {}, await blockedFor(tenantId, req.user.id));
       res.status(r.status).json(r.body);
     } catch (e: any) {
       console.error('[POST /api/document-folders]', e);
@@ -268,7 +291,7 @@ export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getT
   app.put('/api/document-folders/:id', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const r = await service.rename(tenantId, req.params.id, (req.body || {}).name);
+      const r = await service.rename(tenantId, req.params.id, (req.body || {}).name, await blockedFor(tenantId, req.user.id));
       res.status(r.status).json(r.body);
     } catch (e: any) {
       console.error('[PUT /api/document-folders/:id]', e);
@@ -276,10 +299,26 @@ export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getT
     }
   });
 
+  // Restreindre un dossier : réservé aux rôles de direction (admin, manager, chef de projet).
+  app.put('/api/document-folders/:id/restricted', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      if (!canSeeRestrictedFolders(await roleOf(tenantId, req.user.id))) {
+        return res.status(403).json({ error: "Seuls le gérant, les managers et les chefs de projet gèrent l'accès des dossiers.", code: 'FORBIDDEN' });
+      }
+      if (typeof (req.body || {}).restricted !== 'boolean') return res.status(400).json({ error: 'Valeur « restricted » attendue (vrai ou faux).' });
+      const r = await service.setRestricted(tenantId, req.params.id, req.body.restricted);
+      res.status(r.status).json(r.body);
+    } catch (e: any) {
+      console.error('[PUT /api/document-folders/:id/restricted]', e);
+      res.status(500).json({ error: "Impossible de modifier l'accès du dossier." });
+    }
+  });
+
   app.delete('/api/document-folders/:id', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const r = await service.remove(tenantId, req.params.id);
+      const r = await service.remove(tenantId, req.params.id, await blockedFor(tenantId, req.user.id));
       res.status(r.status).json(r.body);
     } catch (e: any) {
       console.error('[DELETE /api/document-folders/:id]', e);

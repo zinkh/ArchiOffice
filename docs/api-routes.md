@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-951 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+952 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -205,20 +205,21 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/document_templates/:id/duplicate` | [server/routes/documentTemplates.ts:97](../server/routes/documentTemplates.ts#L97) |
 | POST | `/api/document_templates/:id/generate` | [server/routes/documentTemplates.ts:134](../server/routes/documentTemplates.ts#L134) |
 | POST | `/api/document_templates/:id/set-default` | [server/routes/documentTemplates.ts:120](../server/routes/documentTemplates.ts#L120) |
-| GET | `/api/document-folders` | [server/routes/documentFolders.ts:229](../server/routes/documentFolders.ts#L229) |
-| POST | `/api/document-folders` | [server/routes/documentFolders.ts:245](../server/routes/documentFolders.ts#L245) |
-| DELETE | `/api/document-folders/:id` | [server/routes/documentFolders.ts:279](../server/routes/documentFolders.ts#L279) |
-| PUT | `/api/document-folders/:id` | [server/routes/documentFolders.ts:268](../server/routes/documentFolders.ts#L268) |
-| GET | `/api/documents` | [server/routes/documents.ts:114](../server/routes/documents.ts#L114) |
-| POST | `/api/documents` | [server/routes/documents.ts:136](../server/routes/documents.ts#L136) |
-| DELETE | `/api/documents/:id` | [server/routes/documents.ts:305](../server/routes/documents.ts#L305) |
-| PUT | `/api/documents/:id` | [server/routes/documents.ts:333](../server/routes/documents.ts#L333) |
-| GET | `/api/documents/:id/diffusions` | [server/routes/documents.ts:496](../server/routes/documents.ts#L496) |
-| POST | `/api/documents/:id/diffusions` | [server/routes/documents.ts:507](../server/routes/documents.ts#L507) |
-| PATCH | `/api/documents/:id/diffusions/:diffId/acknowledge` | [server/routes/documents.ts:521](../server/routes/documents.ts#L521) |
-| PATCH | `/api/documents/:id/statut` | [server/routes/documents.ts:476](../server/routes/documents.ts#L476) |
-| GET | `/api/documents/:id/versions` | [server/routes/documents.ts:465](../server/routes/documents.ts#L465) |
-| POST | `/api/documents/link` | [server/routes/documents.ts:254](../server/routes/documents.ts#L254) |
+| GET | `/api/document-folders` | [server/routes/documentFolders.ts:251](../server/routes/documentFolders.ts#L251) |
+| POST | `/api/document-folders` | [server/routes/documentFolders.ts:268](../server/routes/documentFolders.ts#L268) |
+| DELETE | `/api/document-folders/:id` | [server/routes/documentFolders.ts:318](../server/routes/documentFolders.ts#L318) |
+| PUT | `/api/document-folders/:id` | [server/routes/documentFolders.ts:291](../server/routes/documentFolders.ts#L291) |
+| PUT | `/api/document-folders/:id/restricted` | [server/routes/documentFolders.ts:303](../server/routes/documentFolders.ts#L303) |
+| GET | `/api/documents` | [server/routes/documents.ts:123](../server/routes/documents.ts#L123) |
+| POST | `/api/documents` | [server/routes/documents.ts:146](../server/routes/documents.ts#L146) |
+| DELETE | `/api/documents/:id` | [server/routes/documents.ts:315](../server/routes/documents.ts#L315) |
+| PUT | `/api/documents/:id` | [server/routes/documents.ts:343](../server/routes/documents.ts#L343) |
+| GET | `/api/documents/:id/diffusions` | [server/routes/documents.ts:506](../server/routes/documents.ts#L506) |
+| POST | `/api/documents/:id/diffusions` | [server/routes/documents.ts:517](../server/routes/documents.ts#L517) |
+| PATCH | `/api/documents/:id/diffusions/:diffId/acknowledge` | [server/routes/documents.ts:531](../server/routes/documents.ts#L531) |
+| PATCH | `/api/documents/:id/statut` | [server/routes/documents.ts:486](../server/routes/documents.ts#L486) |
+| GET | `/api/documents/:id/versions` | [server/routes/documents.ts:475](../server/routes/documents.ts#L475) |
+| POST | `/api/documents/link` | [server/routes/documents.ts:264](../server/routes/documents.ts#L264) |
 | PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:308](../server/routes/doeAtelier.ts#L308) |
 | POST | `/api/dpgf` | [server/routes/dpgf.ts:482](../server/routes/dpgf.ts#L482) |
 | DELETE | `/api/dpgf/:id` | [server/routes/dpgf.ts:521](../server/routes/dpgf.ts#L521) |
@@ -516,7 +517,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/projects/:id/diag-reports/:rid` | [server/routes/diagReports.ts:134](../server/routes/diagReports.ts#L134) |
 | PUT | `/api/projects/:id/diag-reports/:rid` | [server/routes/diagReports.ts:116](../server/routes/diagReports.ts#L116) |
 | POST | `/api/projects/:id/diag-reports/ai-write` | [server/routes/diagReports.ts:148](../server/routes/diagReports.ts#L148) |
-| POST | `/api/projects/:id/document-folders/apply-template` | [server/routes/documentFolders.ts:256](../server/routes/documentFolders.ts#L256) |
+| POST | `/api/projects/:id/document-folders/apply-template` | [server/routes/documentFolders.ts:279](../server/routes/documentFolders.ts#L279) |
 | GET | `/api/projects/:id/full` | [server/routes/projects.ts:79](../server/routes/projects.ts#L79) |
 | GET | `/api/projects/:id/members` | [server/routes/projectMembers.ts:34](../server/routes/projectMembers.ts#L34) |
 | POST | `/api/projects/:id/members` | [server/routes/projectMembers.ts:43](../server/routes/projectMembers.ts#L43) |
@@ -973,31 +974,31 @@ Ces expressions ne sont pas transformées en endpoints supposés.
 | DELETE | path | [server/routes/croquis.ts:345](../server/routes/croquis.ts#L345) |
 | GET | \`${DESKTOP_AI_BASE}/capabilities\` | [server/routes/desktopAi.ts:85](../server/routes/desktopAi.ts#L85) |
 | POST | \`${DESKTOP_AI_BASE}/${operation}\` | [server/routes/desktopAi.ts:159](../server/routes/desktopAi.ts#L159) |
-| GET | \`${BASE}/capabilities\` | [server/routes/desktopSync.ts:154](../server/routes/desktopSync.ts#L154) |
-| POST | \`${BASE}/local/${action}\` | [server/routes/desktopSync.ts:160](../server/routes/desktopSync.ts#L160) |
-| POST | \`${BASE}/offline-license\` | [server/routes/desktopSync.ts:174](../server/routes/desktopSync.ts#L174) |
-| POST | \`${BASE}/devices\` | [server/routes/desktopSync.ts:189](../server/routes/desktopSync.ts#L189) |
-| GET | \`${BASE}/devices\` | [server/routes/desktopSync.ts:204](../server/routes/desktopSync.ts#L204) |
-| DELETE | \`${BASE}/devices/:id\` | [server/routes/desktopSync.ts:213](../server/routes/desktopSync.ts#L213) |
-| GET | \`${BASE}/roots\` | [server/routes/desktopSync.ts:225](../server/routes/desktopSync.ts#L225) |
-| GET | \`${BASE}/nodes/:id\` | [server/routes/desktopSync.ts:243](../server/routes/desktopSync.ts#L243) |
-| GET | \`${BASE}/nodes/:id/children\` | [server/routes/desktopSync.ts:251](../server/routes/desktopSync.ts#L251) |
-| GET | \`${BASE}/nodes/:id/versions\` | [server/routes/desktopSync.ts:259](../server/routes/desktopSync.ts#L259) |
-| GET | \`${BASE}/nodes/:id/content\` | [server/routes/desktopSync.ts:268](../server/routes/desktopSync.ts#L268) |
-| GET | \`${BASE}/changes\` | [server/routes/desktopSync.ts:313](../server/routes/desktopSync.ts#L313) |
-| POST | \`${BASE}/nodes/:id/lock\` | [server/routes/desktopSync.ts:333](../server/routes/desktopSync.ts#L333) |
-| POST | \`${BASE}/nodes/:id/lock/renew\` | [server/routes/desktopSync.ts:351](../server/routes/desktopSync.ts#L351) |
-| DELETE | \`${BASE}/nodes/:id/lock\` | [server/routes/desktopSync.ts:359](../server/routes/desktopSync.ts#L359) |
-| POST | \`${BASE}/uploads\` | [server/routes/desktopSync.ts:384](../server/routes/desktopSync.ts#L384) |
-| GET | \`${BASE}/uploads/:id\` | [server/routes/desktopSync.ts:389](../server/routes/desktopSync.ts#L389) |
-| PUT | \`${BASE}/uploads/:id\` | [server/routes/desktopSync.ts:393](../server/routes/desktopSync.ts#L393) |
-| POST | \`${BASE}/uploads/:id/complete\` | [server/routes/desktopSync.ts:403](../server/routes/desktopSync.ts#L403) |
-| POST | \`${BASE}/folders\` | [server/routes/desktopSync.ts:417](../server/routes/desktopSync.ts#L417) |
-| PATCH | \`${BASE}/nodes/:id\` | [server/routes/desktopSync.ts:440](../server/routes/desktopSync.ts#L440) |
-| DELETE | \`${BASE}/nodes/:id\` | [server/routes/desktopSync.ts:584](../server/routes/desktopSync.ts#L584) |
-| POST | \`${BASE}/nodes/:id/restore\` | [server/routes/desktopSync.ts:609](../server/routes/desktopSync.ts#L609) |
-| POST | \`${BASE}/nodes/:id/bump-indice\` | [server/routes/desktopSync.ts:622](../server/routes/desktopSync.ts#L622) |
-| POST | \`${BASE}/nodes/:id/link\` | [server/routes/desktopSync.ts:634](../server/routes/desktopSync.ts#L634) |
+| GET | \`${BASE}/capabilities\` | [server/routes/desktopSync.ts:155](../server/routes/desktopSync.ts#L155) |
+| POST | \`${BASE}/local/${action}\` | [server/routes/desktopSync.ts:161](../server/routes/desktopSync.ts#L161) |
+| POST | \`${BASE}/offline-license\` | [server/routes/desktopSync.ts:175](../server/routes/desktopSync.ts#L175) |
+| POST | \`${BASE}/devices\` | [server/routes/desktopSync.ts:190](../server/routes/desktopSync.ts#L190) |
+| GET | \`${BASE}/devices\` | [server/routes/desktopSync.ts:205](../server/routes/desktopSync.ts#L205) |
+| DELETE | \`${BASE}/devices/:id\` | [server/routes/desktopSync.ts:214](../server/routes/desktopSync.ts#L214) |
+| GET | \`${BASE}/roots\` | [server/routes/desktopSync.ts:226](../server/routes/desktopSync.ts#L226) |
+| GET | \`${BASE}/nodes/:id\` | [server/routes/desktopSync.ts:244](../server/routes/desktopSync.ts#L244) |
+| GET | \`${BASE}/nodes/:id/children\` | [server/routes/desktopSync.ts:252](../server/routes/desktopSync.ts#L252) |
+| GET | \`${BASE}/nodes/:id/versions\` | [server/routes/desktopSync.ts:260](../server/routes/desktopSync.ts#L260) |
+| GET | \`${BASE}/nodes/:id/content\` | [server/routes/desktopSync.ts:269](../server/routes/desktopSync.ts#L269) |
+| GET | \`${BASE}/changes\` | [server/routes/desktopSync.ts:314](../server/routes/desktopSync.ts#L314) |
+| POST | \`${BASE}/nodes/:id/lock\` | [server/routes/desktopSync.ts:334](../server/routes/desktopSync.ts#L334) |
+| POST | \`${BASE}/nodes/:id/lock/renew\` | [server/routes/desktopSync.ts:352](../server/routes/desktopSync.ts#L352) |
+| DELETE | \`${BASE}/nodes/:id/lock\` | [server/routes/desktopSync.ts:360](../server/routes/desktopSync.ts#L360) |
+| POST | \`${BASE}/uploads\` | [server/routes/desktopSync.ts:385](../server/routes/desktopSync.ts#L385) |
+| GET | \`${BASE}/uploads/:id\` | [server/routes/desktopSync.ts:390](../server/routes/desktopSync.ts#L390) |
+| PUT | \`${BASE}/uploads/:id\` | [server/routes/desktopSync.ts:394](../server/routes/desktopSync.ts#L394) |
+| POST | \`${BASE}/uploads/:id/complete\` | [server/routes/desktopSync.ts:404](../server/routes/desktopSync.ts#L404) |
+| POST | \`${BASE}/folders\` | [server/routes/desktopSync.ts:418](../server/routes/desktopSync.ts#L418) |
+| PATCH | \`${BASE}/nodes/:id\` | [server/routes/desktopSync.ts:441](../server/routes/desktopSync.ts#L441) |
+| DELETE | \`${BASE}/nodes/:id\` | [server/routes/desktopSync.ts:585](../server/routes/desktopSync.ts#L585) |
+| POST | \`${BASE}/nodes/:id/restore\` | [server/routes/desktopSync.ts:610](../server/routes/desktopSync.ts#L610) |
+| POST | \`${BASE}/nodes/:id/bump-indice\` | [server/routes/desktopSync.ts:623](../server/routes/desktopSync.ts#L623) |
+| POST | \`${BASE}/nodes/:id/link\` | [server/routes/desktopSync.ts:635](../server/routes/desktopSync.ts#L635) |
 | GET | \`/api/shared/projects/:id/${set.path}\` | [server/routes/projectShareChantier.ts:388](../server/routes/projectShareChantier.ts#L388) |
 | GET | \`/api/shared/projects/:id/${set.path}/:reserveId/photos/:photoId\` | [server/routes/projectShareChantier.ts:420](../server/routes/projectShareChantier.ts#L420) |
 | POST | \`/api/shared/projects/:id/${set.path}\` | [server/routes/projectShareChantier.ts:443](../server/routes/projectShareChantier.ts#L443) |

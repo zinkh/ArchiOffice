@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   IconStar, IconStarFilled, IconSearch, IconUpload, IconFolder, IconFolderOpen, IconClock, IconInbox,
   IconLayoutList, IconLayoutGrid, IconTable, IconExternalLink, IconChevronRight, IconChevronDown, IconX, IconFile,
-  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconArrowsMaximize, IconMail,
+  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconArrowsMaximize, IconMail, IconLock, IconLockOpen,
 } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 import { useDragToZone } from '../hooks/useDragToZone';
@@ -508,6 +508,17 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
     } catch (e: any) { flash(false, e?.message || 'Le dossier n’a pas pu être créé.'); }
     finally { setFolderBusy(false); }
   };
+  const canRestrict = ['admin', 'manager', 'pm'].includes(String((currentUser as any)?.system_role || ''));
+  const toggleRestricted = async (folder: DocFolder) => {
+    if (folderBusy) return;
+    setFolderBusy(true);
+    try {
+      await apiFetch(`/api/document-folders/${folder.id}/restricted`, { method: 'PUT', body: JSON.stringify({ restricted: !folder.restricted }) });
+      await refreshFolders();
+      flash(true, folder.restricted ? 'Dossier rouvert à toute l’équipe.' : 'Dossier réservé au gérant, aux managers et aux chefs de projet.');
+    } catch (e: any) { flash(false, e?.message || 'L’accès du dossier n’a pas pu être modifié.'); }
+    finally { setFolderBusy(false); }
+  };
   const applyTemplate = async () => {
     if (!projectId || folderBusy) return;
     setFolderBusy(true);
@@ -788,6 +799,12 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                   <button type="button" className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle} onClick={() => setRenaming(currentFolder.name)}><IconPencil size={14} aria-hidden="true" />Renommer</button>
                   <button type="button" className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle}
                     onClick={() => setFolderForm({ project: currentFolder.project_id, phase: currentFolder.phase, parent: currentFolder.id, name: '' })}><IconFolderPlus size={14} aria-hidden="true" />Sous-dossier</button>
+                  {canRestrict && (
+                    <button type="button" disabled={folderBusy} className="inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5" style={controlStyle} onClick={() => void toggleRestricted(currentFolder)}>
+                      {currentFolder.restricted ? <IconLockOpen size={14} aria-hidden="true" /> : <IconLock size={14} aria-hidden="true" />}
+                      {currentFolder.restricted ? 'Rouvrir l’accès' : 'Restreindre l’accès'}
+                    </button>
+                  )}
                   {confirmDelete ? (
                     <>
                       <span className="text-xs" style={muted}>Supprimer ce dossier ? Il doit être vide.</span>
