@@ -70,6 +70,8 @@ export type RelocateBusinessFile = (
   fileUrl: string,
   folderPath: string[],
   fileName: string,
+  /** Renomme aussi le fichier chez le fournisseur (renommage depuis le bureau). */
+  newName?: string,
 ) => Promise<string | null>;
 
 export interface BusinessFileStoreDeps {
@@ -226,7 +228,7 @@ export function createBusinessFileStore(deps: BusinessFileStoreDeps): {
     await createProvider(connection).deleteFile(ref.externalId);
   };
 
-  const relocateBusinessFile: RelocateBusinessFile = async (tenantId, fileUrl, folderPath, fileName) => {
+  const relocateBusinessFile: RelocateBusinessFile = async (tenantId, fileUrl, folderPath, fileName, newName) => {
     if (!isExternalRef(fileUrl)) return null;
     const ref = parseExternalRef(fileUrl);
     if (!ref) return null;
@@ -237,7 +239,7 @@ export function createBusinessFileStore(deps: BusinessFileStoreDeps): {
       throw new ExternalStorageError("La connexion à l'espace de stockage du cabinet n'existe plus.", 'needs_reauth', 409);
     }
     const provider = createProvider(connection);
-    const name = sanitizeExternalFileName(ref.fileName || fileName);
+    const name = sanitizeExternalFileName(newName || ref.fileName || fileName);
     const attempt = async () => {
       const folderId = await ensureFolderPath(supabaseAdmin, tenantId, connection, provider, folderPath);
       return provider.moveFile(ref.externalId, folderId, name);

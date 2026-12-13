@@ -181,7 +181,7 @@ class MemoryProvider implements ExternalStorageProvider {
     if (file) file.trashed = true;
   }
 
-  async moveFile(externalId: string, newParentExternalId: string): Promise<string> {
+  async moveFile(externalId: string, newParentExternalId: string, fileName?: string): Promise<string> {
     const failure = this.drive.takeMoveFailure();
     if (failure) throw failure;
     this.drive.moveCalls += 1;
@@ -189,6 +189,7 @@ class MemoryProvider implements ExternalStorageProvider {
     if (!file || file.trashed) throw new ExternalFolderMissingError('Fichier introuvable');
     if (!this.drive.folders.has(newParentExternalId)) throw new ExternalFolderMissingError();
     file.parentId = newParentExternalId;
+    if (fileName) file.name = fileName;
     return externalId;
   }
 

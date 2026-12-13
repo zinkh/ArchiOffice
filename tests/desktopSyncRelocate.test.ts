@@ -94,4 +94,37 @@ describe('Déplacement depuis le bureau et fichier chez le fournisseur', () => {
     expect(docRow(tenantId, 'd1')).toMatchObject({ phase: 'DCE' });
     expect(memoryDrive.moveCalls).toBe(0);
   });
+
+  it('renomme le fichier chez le fournisseur avec le document', async () => {
+    const tenantId = makeTenant();
+    connectExternalStorage(tenantId);
+    const actor = await makeActor(app, tenantId);
+    seedProject(tenantId, 'p1');
+    const node = await uploadInto(actor, 'phase:p1:PRO', 'Coupe.pdf');
+    const id = node.id.replace('doc:', '');
+
+    const res = await patch(actor, `/nodes/${node.id}`, { name: 'Coupe B.pdf', baseVersion: node.version });
+    expect(res.status).toBe(200);
+    expect(docRow(tenantId, id)).toMatchObject({ name: 'Coupe B.pdf' });
+    const live = memoryDrive.livePaths();
+    expect(live.some(p => p.endsWith('/PRO/Coupe B.pdf'))).toBe(true);
+    expect(live.some(p => p.endsWith('/Coupe.pdf'))).toBe(false);
+    expect(String(docRow(tenantId, id).file_url)).toContain('Coupe%20B.pdf');
+  });
+
+  it('garde l\'ancien nom quand le fournisseur refuse le renommage', async () => {
+    const tenantId = makeTenant();
+    connectExternalStorage(tenantId);
+    const actor = await makeActor(app, tenantId);
+    seedProject(tenantId, 'p1');
+    const node = await uploadInto(actor, 'phase:p1:PRO', 'Coupe.pdf');
+    const id = node.id.replace('doc:', '');
+    const before = memoryDrive.livePaths();
+
+    memoryDrive.failNextMoveWith(new Error('drive injoignable'));
+    const res = await patch(actor, `/nodes/${node.id}`, { name: 'Coupe B.pdf', baseVersion: node.version });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(docRow(tenantId, id)).toMatchObject({ name: 'Coupe.pdf' });
+    expect(memoryDrive.livePaths()).toEqual(before);
+  });
 });
