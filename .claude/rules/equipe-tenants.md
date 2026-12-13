@@ -503,7 +503,9 @@ listes blanches de `documentView.ts`, jamais en copiant le document ni en
 retirant des champs d'une copie. Une colonne ou un champ ajouté demain doit être
 ajouté à la liste pour apparaître, jamais l'inverse.
 
-Écrans : `ProjectSharesPanel.tsx` (fiche affaire, masqué pour qui n'est pas
+Écrans : `ProjectShareButton.tsx` (bouton « Partager avec un confrère » de l'onglet Infos, à côté de l'archivage, administrateurs et
+managers ; **le panneau n'est plus affiché en permanence** : il s'ouvre dans une fenêtre et ne charge partages et contacts qu'à ce moment),
+`ProjectSharesPanel.tsx` (le panneau, contenu de cette fenêtre, masqué pour qui n'est pas
 administrateur ou manager), `SharedProjects.tsx` (`/partages`), entrée de menu
 « Affaires partagées ». `ProtectedLayout` ramène un `guest` sur `/partages`.
 Tests : `tests/projectShares.test.ts`.

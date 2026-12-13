@@ -1,7 +1,7 @@
 import React, { Fragment, useState, useEffect, useMemo, ChangeEvent, useRef, useId, type Dispatch, type SetStateAction } from 'react';
 import { MISSION_PHASES, MISSION_ID_TO_PHASE } from '../lib/profitability';
 import ProjectProfitability from '../components/projectDetail/ProjectProfitability';
-import ProjectSharesPanel from '../components/ProjectSharesPanel';
+import { ProjectShareButton } from '../components/projectDetail/ProjectShareButton';
 import CreatableSelect from 'react-select/creatable';
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { 
@@ -2057,6 +2057,12 @@ export default function ProjectDetail() {
       <div id={projectPanelId} role="tabpanel" aria-label={t(`project_tab_title_${activeTab.toLowerCase()}`)} tabIndex={0} className={`flex-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] ${activeTab === 'INFOS' && !showFullEditor ? 'xl:min-h-0 xl:overflow-hidden' : 'lg:min-h-0 lg:overflow-hidden'}`}>
         {activeTab === 'INFOS' && !showFullEditor ? (
           <ProjectOverview
+            shareControl={
+              // Partage avec un confrère : un bouton, pas un panneau affiché en permanence. Administrateurs et managers.
+              currentUser?.system_role === 'admin' || currentUser?.system_role === 'manager'
+                ? <ProjectShareButton projectId={project.id} />
+                : null
+            }
             archiveControl={
               <ProjectArchiveControl
                 variant="tile"
@@ -4262,9 +4268,6 @@ export default function ProjectDetail() {
                     )}
                   </div>
                 </div>
-
-                {/* Partage avec un confrère : réservé aux administrateurs et managers (le panneau se masque sinon) */}
-                {id && <ProjectSharesPanel projectId={id} />}
 
                 {/* Permits Section */}
                 <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
