@@ -81,6 +81,7 @@ import { registerOffresRecuesRoutes } from "./server/routes/offresRecues";
 import { registerConsultationDepotPublicRoutes } from "./server/routes/consultationDepotPublic";
 import { registerProposalFeasibilityRoutes } from "./server/routes/proposalFeasibility";
 import { registerProposalFeasibilityAiRoutes } from "./server/routes/proposalFeasibilityAi";
+import { registerProposalRevisionRoutes } from "./server/routes/proposalRevisions";
 import { loadFeasibilitySiteData } from "./server/feasibilitySiteData";
 import { registerCctpGenerationRoutes } from "./server/routes/cctpGeneration";
 import { registerPlanningChantierRoutes } from "./server/routes/planningChantier";
@@ -1313,6 +1314,7 @@ export async function createApp() {
   registerConsultationDepotPublicRoutes(app, { supabaseAdmin, getTenantPlan });
   registerProposalFeasibilityRoutes(app, { supabaseAdmin, getTenantId, loadSiteData: loadFeasibilitySiteData });
   registerProposalFeasibilityAiRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents, loadSiteData: loadFeasibilitySiteData });
+  registerProposalRevisionRoutes(app, { supabaseAdmin, getTenantId });
   registerCctpGenerationRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerPlanningChantierRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerTenderPartnerSolicitationRoutes(app, { supabaseAdmin, getTenantId });

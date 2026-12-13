@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-946 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+950 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1572](../server.ts#L1572) |
+| GET | `*` | [server.ts:1574](../server.ts#L1574) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -239,8 +239,8 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/external-storage/status` | [server/routes/externalStorage.ts:244](../server/routes/externalStorage.ts#L244) |
 | POST | `/api/external-storage/test` | [server/routes/externalStorage.ts:321](../server/routes/externalStorage.ts#L321) |
 | POST | `/api/external-storage/webdav` | [server/routes/externalStorage.ts:256](../server/routes/externalStorage.ts#L256) |
-| GET | `/api/feasibility/map-tile` | [server/routes/proposalFeasibility.ts:238](../server/routes/proposalFeasibility.ts#L238) |
-| GET | `/api/feasibility/photo-from-url` | [server/routes/proposalFeasibility.ts:223](../server/routes/proposalFeasibility.ts#L223) |
+| GET | `/api/feasibility/map-tile` | [server/routes/proposalFeasibility.ts:246](../server/routes/proposalFeasibility.ts#L246) |
+| GET | `/api/feasibility/photo-from-url` | [server/routes/proposalFeasibility.ts:231](../server/routes/proposalFeasibility.ts#L231) |
 | GET | `/api/feed` | [server/routes/activityFeed.ts:71](../server/routes/activityFeed.ts#L71) |
 | POST | `/api/feed/activities/:id/like` | [server/routes/activityFeed.ts:246](../server/routes/activityFeed.ts#L246) |
 | POST | `/api/feed/posts` | [server/routes/activityFeed.ts:167](../server/routes/activityFeed.ts#L167) |
@@ -276,7 +276,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1127](../server.ts#L1127) |
+| GET | `/api/health` | [server.ts:1128](../server.ts#L1128) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -630,26 +630,30 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/projects/:projectId/study-requests` | [server/routes/projectStudyRequests.ts:72](../server/routes/projectStudyRequests.ts#L72) |
 | POST | `/api/projects/:projectId/study-requests` | [server/routes/projectStudyRequests.ts:89](../server/routes/projectStudyRequests.ts#L89) |
 | GET | `/api/projects/:projectId/time-by-phase` | [server/routes/timeTracking.ts:220](../server/routes/timeTracking.ts#L220) |
-| GET | `/api/proposals` | [server/routes/proposals.ts:30](../server/routes/proposals.ts#L30) |
-| POST | `/api/proposals` | [server/routes/proposals.ts:45](../server/routes/proposals.ts#L45) |
-| DELETE | `/api/proposals/:id` | [server/routes/proposals.ts:234](../server/routes/proposals.ts#L234) |
-| PUT | `/api/proposals/:id` | [server/routes/proposals.ts:83](../server/routes/proposals.ts#L83) |
-| GET | `/api/proposals/:id/export` | [server/routes/proposals.ts:255](../server/routes/proposals.ts#L255) |
-| GET | `/api/proposals/:id/feasibility` | [server/routes/proposalFeasibility.ts:118](../server/routes/proposalFeasibility.ts#L118) |
-| POST | `/api/proposals/:id/feasibility` | [server/routes/proposalFeasibility.ts:128](../server/routes/proposalFeasibility.ts#L128) |
-| PUT | `/api/proposals/:id/feasibility-meta` | [server/routes/proposalFeasibility.ts:102](../server/routes/proposalFeasibility.ts#L102) |
-| GET | `/api/proposals/:id/feasibility-site-data` | [server/routes/proposalFeasibility.ts:209](../server/routes/proposalFeasibility.ts#L209) |
-| DELETE | `/api/proposals/:id/feasibility/:sectionId` | [server/routes/proposalFeasibility.ts:199](../server/routes/proposalFeasibility.ts#L199) |
-| PUT | `/api/proposals/:id/feasibility/:sectionId` | [server/routes/proposalFeasibility.ts:169](../server/routes/proposalFeasibility.ts#L169) |
+| GET | `/api/proposals` | [server/routes/proposals.ts:31](../server/routes/proposals.ts#L31) |
+| POST | `/api/proposals` | [server/routes/proposals.ts:46](../server/routes/proposals.ts#L46) |
+| DELETE | `/api/proposals/:id` | [server/routes/proposals.ts:241](../server/routes/proposals.ts#L241) |
+| PUT | `/api/proposals/:id` | [server/routes/proposals.ts:84](../server/routes/proposals.ts#L84) |
+| GET | `/api/proposals/:id/export` | [server/routes/proposals.ts:262](../server/routes/proposals.ts#L262) |
+| GET | `/api/proposals/:id/feasibility` | [server/routes/proposalFeasibility.ts:126](../server/routes/proposalFeasibility.ts#L126) |
+| POST | `/api/proposals/:id/feasibility` | [server/routes/proposalFeasibility.ts:136](../server/routes/proposalFeasibility.ts#L136) |
+| PUT | `/api/proposals/:id/feasibility-meta` | [server/routes/proposalFeasibility.ts:103](../server/routes/proposalFeasibility.ts#L103) |
+| GET | `/api/proposals/:id/feasibility-site-data` | [server/routes/proposalFeasibility.ts:217](../server/routes/proposalFeasibility.ts#L217) |
+| DELETE | `/api/proposals/:id/feasibility/:sectionId` | [server/routes/proposalFeasibility.ts:207](../server/routes/proposalFeasibility.ts#L207) |
+| PUT | `/api/proposals/:id/feasibility/:sectionId` | [server/routes/proposalFeasibility.ts:177](../server/routes/proposalFeasibility.ts#L177) |
 | POST | `/api/proposals/:id/feasibility/:sectionId/draft-ai` | [server/routes/proposalFeasibilityAi.ts:151](../server/routes/proposalFeasibilityAi.ts#L151) |
-| PUT | `/api/proposals/:id/feasibility/order` | [server/routes/proposalFeasibility.ts:153](../server/routes/proposalFeasibility.ts#L153) |
+| PUT | `/api/proposals/:id/feasibility/order` | [server/routes/proposalFeasibility.ts:161](../server/routes/proposalFeasibility.ts#L161) |
 | POST | `/api/proposals/:id/feasibility/prefill-sections` | [server/routes/proposalFeasibilityAi.ts:88](../server/routes/proposalFeasibilityAi.ts#L88) |
 | POST | `/api/proposals/:id/follow-up` | [server/routes/proposalFollowUp.ts:7](../server/routes/proposalFollowUp.ts#L7) |
-| PUT | `/api/proposals/:id/illustrations` | [server/routes/proposals.ts:220](../server/routes/proposals.ts#L220) |
+| PUT | `/api/proposals/:id/illustrations` | [server/routes/proposals.ts:227](../server/routes/proposals.ts#L227) |
+| GET | `/api/proposals/:id/revisions` | [server/routes/proposalRevisions.ts:39](../server/routes/proposalRevisions.ts#L39) |
+| GET | `/api/proposals/:id/revisions/:revisionId` | [server/routes/proposalRevisions.ts:56](../server/routes/proposalRevisions.ts#L56) |
+| PUT | `/api/proposals/:id/revisions/:revisionId` | [server/routes/proposalRevisions.ts:68](../server/routes/proposalRevisions.ts#L68) |
+| POST | `/api/proposals/:id/revisions/:revisionId/restore` | [server/routes/proposalRevisions.ts:82](../server/routes/proposalRevisions.ts#L82) |
 | POST | `/api/proposals/:id/signature` | [server/routes/signatures.ts:70](../server/routes/signatures.ts#L70) |
 | GET | `/api/proposals/:id/signature/pdf` | [server/routes/signatures.ts:126](../server/routes/signatures.ts#L126) |
 | POST | `/api/proposals/:id/signature/sync` | [server/routes/signatures.ts:110](../server/routes/signatures.ts#L110) |
-| POST | `/api/proposals/import` | [server/routes/proposals.ts:267](../server/routes/proposals.ts#L267) |
+| POST | `/api/proposals/import` | [server/routes/proposals.ts:274](../server/routes/proposals.ts#L274) |
 | GET | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:526](../server/routes/consultationDepotPublic.ts#L526) |
 | POST | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:543](../server/routes/consultationDepotPublic.ts#L543) |
 | GET | `/api/public/chantier/:token` | [server/routes/panneaux.ts:179](../server/routes/panneaux.ts#L179) |
@@ -937,7 +941,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1549](../server.ts#L1549) |
+| GET | `/manifest.webmanifest` | [server.ts:1551](../server.ts#L1551) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |

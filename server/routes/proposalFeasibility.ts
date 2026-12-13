@@ -16,6 +16,7 @@
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
+import { snapshotBeforeIndiceChange } from '../proposalRevisions';
 import { fetchWithTimeout } from '../fetchWithTimeout';
 import { mapTileLimiter, photoUrlLimiter } from '../rateLimit';
 import { resolvePublicUrl } from '../ssrfGuard';
@@ -104,9 +105,16 @@ export function registerProposalFeasibilityRoutes(app: Express, { supabaseAdmin,
       const tenantId = await getTenantId(req.user.id);
       const meta = sanitizeFeasibilityMeta(req.body);
       if (!meta) return res.status(400).json({ error: "Indice (4 caractères au plus) ou date de diffusion invalide." });
-      if (!(await assertTenantEntity(supabaseAdmin, 'proposals', req.params.id, tenantId))) {
-        return res.status(404).json({ error: "Proposition introuvable." });
-      }
+      const { data: proposal } = await tenantScopedFrom(supabaseAdmin, tenantId, 'proposals')
+        .select('id, feasibility_indice, feasibility_issue_date').eq('id', req.params.id).maybeSingle();
+      if (!proposal) return res.status(404).json({ error: "Proposition introuvable." });
+      // Changer d'indice met d'abord de côté une copie complète de l'étude à l'indice quitté (historique des indices).
+      // Copie impossible : le changement est refusé, rien n'est écrit (server/proposalRevisions.ts).
+      if (await snapshotBeforeIndiceChange({
+        res, supabaseAdmin, tenantId, proposalId: req.params.id, kind: 'faisabilite',
+        oldIndice: proposal.feasibility_indice, newIndice: meta.indice, row: proposal,
+        issuedAt: proposal.feasibility_issue_date, userId: req.user.id,
+      })) return;
       const { error } = await supabaseAdmin.from('proposals')
         .update({ feasibility_indice: meta.indice, feasibility_issue_date: meta.issueDate })
         .eq('id', req.params.id).eq('tenant_id', tenantId);
