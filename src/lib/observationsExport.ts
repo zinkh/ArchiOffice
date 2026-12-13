@@ -138,6 +138,123 @@ export async function exportObservationsToPDF(
   return { blob, filename: `${sanitize(opts.title)}_${sanitize(project.project_code || '')}_${sanitize(project.name)}.pdf` };
 }
 
+export interface RecapitulatifOptions {
+  /** Joindre les photos des observations (vignettes sous chaque ligne) : lourd, donc désactivé par défaut. */
+  photos?: boolean;
+  onProgress?: (message: string) => void;
+}
+
+const PHOTO_COTE = 20;
+const PHOTOS_PAR_LIGNE = 8;
+
+/**
+ * Récapitulatif de fin de chantier : TOUTES les observations de l'opération, tous comptes-rendus confondus,
+ * en portrait et au plus compact (une ligne par observation : n°, texte, émise, levée, statut), regroupées par
+ * lot. Livré avec le DOE. Les photos ne sont jointes que sur demande.
+ */
+export async function exportObservationsRecapitulatif(
+  groups: ObservationsGroup[],
+  project: ObservationsExportProject,
+  settings: AgencySettings,
+  opts: RecapitulatifOptions = {},
+): Promise<ObservationsPdf> {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+  const progress = opts.onProgress || (() => {});
+  progress('Préparation…');
+  const title = 'Récapitulatif des observations de chantier';
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const logo = await loadLogoDataUrl(settings.logoUrl);
+  const letterhead = { title, subtitle: project.name, reference: project.project_code, margin: MARGIN, logo };
+
+  let y = drawAgencyHeader(doc, settings, letterhead) + 2;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(17, 24, 39);
+  doc.text(title, MARGIN, y);
+  y += 5.5;
+  const items = groups.flatMap(g => g.items);
+  const levees = items.filter(o => o.statut === 'Levée').length;
+  const refusees = items.filter(o => o.statut === 'Refusée').length;
+  const ouvertes = items.length - levees - refusees;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(75, 85, 99);
+  doc.text([
+    [project.project_code, project.name].filter(Boolean).join(' - '),
+    `${items.length} observation${items.length > 1 ? 's' : ''} : ${levees} levée${levees > 1 ? 's' : ''}, ${ouvertes} non levée${ouvertes > 1 ? 's' : ''}${refusees ? `, ${refusees} refusée${refusees > 1 ? 's' : ''}` : ''}   ·   Édité le ${new Date().toLocaleDateString('fr-FR')}`,
+  ].filter(Boolean), MARGIN, y);
+  y += 9;
+
+  // Photos : chargées à l'avance (réduites), une par une pour ne pas saturer le navigateur.
+  const vignettes = new Map<string, Array<{ dataUrl: string; width: number; height: number }>>();
+  if (opts.photos) {
+    const { loadPhotoDataUrl } = await import('./planRender');
+    let n = 0;
+    const total = items.reduce((t, o) => t + (o.photos?.length || 0), 0);
+    for (const o of items) {
+      const lues: Array<{ dataUrl: string; width: number; height: number }> = [];
+      for (const url of o.photos || []) {
+        n += 1; progress(`Photos ${n}/${total}…`);
+        const p = await loadPhotoDataUrl(url, 360);
+        if (p) lues.push({ dataUrl: p.dataUrl, width: p.width, height: p.height });
+      }
+      if (lues.length) vignettes.set(o.id, lues);
+    }
+  }
+
+  const colCount = 5;
+  const body: any[] = [];
+  const photoRows = new Map<number, Array<{ dataUrl: string; width: number; height: number }>>();
+  const date = (d?: string | null) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10).split('-').reverse().join('/') : '');
+  const jalon = (n?: number | null, d?: string | null) => (n != null ? [`CR ${n}`, date(d)].filter(Boolean).join('\n') : date(d));
+  for (const g of groups) {
+    if (g.items.length === 0) continue;
+    if (g.label) body.push([{ content: g.label.toUpperCase(), colSpan: colCount, styles: { fillColor: [225, 225, 225], fontStyle: 'bold', textColor: [17, 24, 39] } }]);
+    for (const o of g.items) {
+      body.push([
+        o.number != null ? String(o.number) : '',
+        [o.texte || '', o.reponse ? `Réponse : ${o.reponse}` : ''].filter(Boolean).join('\n'),
+        jalon(o.created_report_number, o.created_report_date || o.created_at),
+        jalon(o.resolved_report_number, o.resolved_report_date),
+        o.statut,
+      ]);
+      const photos = vignettes.get(o.id);
+      if (photos?.length) {
+        photoRows.set(body.length, photos);
+        const lignes = Math.ceil(photos.length / PHOTOS_PAR_LIGNE);
+        body.push([{ content: '', colSpan: colCount, styles: { minCellHeight: lignes * (PHOTO_COTE + 1) + 1, cellPadding: 0 } }]);
+      }
+    }
+  }
+  if (body.length === 0) body.push([{ content: 'Aucune observation.', colSpan: colCount, styles: { fontStyle: 'italic' } }]);
+
+  const base = tableauGris(MARGIN);
+  autoTable(doc, {
+    ...base,
+    startY: y,
+    head: [['N°', 'Observation', 'Émise', 'Levée', 'Statut']],
+    body,
+    // Compact : corps 7,5 pt, marges serrées, pas de rayures qui alourdissent l'impression.
+    styles: { ...base.styles, fontSize: 7.5, cellPadding: 1.2, overflow: 'linebreak', valign: 'top' },
+    alternateRowStyles: { fillColor: undefined },
+    columnStyles: { 0: { cellWidth: 9 }, 2: { cellWidth: 20 }, 3: { cellWidth: 20 }, 4: { cellWidth: 18, fontStyle: 'bold' } },
+    didDrawCell: data => {
+      if (data.section !== 'body' || data.column.index !== 0) return;
+      const photos = photoRows.get(data.row.index);
+      if (!photos) return;
+      photos.forEach((p, i) => {
+        const x = data.cell.x + 1 + (i % PHOTOS_PAR_LIGNE) * (PHOTO_COTE + 1);
+        const yy = data.cell.y + 1 + Math.floor(i / PHOTOS_PAR_LIGNE) * (PHOTO_COTE + 1);
+        // Proportions respectées, centrées dans la case.
+        const k = Math.min(PHOTO_COTE / p.width, PHOTO_COTE / p.height);
+        const w = p.width * k; const h = p.height * k;
+        try { doc.addImage(p.dataUrl, 'JPEG', x + (PHOTO_COTE - w) / 2, yy + (PHOTO_COTE - h) / 2, w, h, undefined, 'FAST'); } catch { /* photo illisible : ignorée */ }
+      });
+    },
+  });
+
+  progress('Finalisation…');
+  drawAgencyFooters(doc, settings, letterhead);
+  const blob = doc.output('blob');
+  return { blob, filename: `${sanitize(title)}_${sanitize(project.project_code || '')}_${sanitize(project.name)}.pdf` };
+}
+
 /** Télécharge un PDF produit en mémoire. */
 export function telechargerPdf(pdf: ObservationsPdf): void {
   const url = URL.createObjectURL(pdf.blob);

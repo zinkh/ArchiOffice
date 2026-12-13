@@ -117,7 +117,11 @@ sans IA restent ouverts à tous (`server/routes/proposalFeasibility.ts`).
 (`Proposals.tsx`, `ResourceAttachments` avec `resourceType="proposals"`, classement
 « Dossier »), donc `documents` avec `resource_type='proposals'` : consultables par
 l'équipe et lues par les deux gestes IA (même lecture `extractCombinedText`). Aucune
-migration. **Réunions liées** : `server/feasibilityMeetings.ts`
+migration. **Liens vers des sites** : bouton « Lien » de `ResourceAttachments` (toutes les fiches
+rattachables sauf les affaires), `POST /api/documents/link` (`normalizeWebLink` : http(s) seulement) ;
+une ligne `documents` avec `storage_backend = 'link'`, `mime_type = 'text/uri-list'` et l'adresse dans
+`file_url`, sans fichier, version ni quota. Les gestes IA ne lisent pas les liens
+(`tests/documentLinks.test.ts`). **Réunions liées** : `server/feasibilityMeetings.ts`
 (`loadProposalMeetingsText`, `formatMeetingsForPrompt`, testés par
 `tests/proposalFeasibility.test.ts`) lit les réunions dont `meetings.proposal_id`
 désigne la proposition (titre, date, participants, notes réduites à du texte, pièces
@@ -231,6 +235,34 @@ Section 04 de la modale (`Proposals.tsx`, composant `src/components/proposal/Ter
 - **MAF** : le calcul est affiché sous le calcul des honoraires (TVA/TTC), selon le type de mission choisi en section 04.
 - **Envoyer au client** (action de la liste) : `ProposalExportModal` (`intent: 'send'`) génère le PDF sans le télécharger (`exportProposalPdf(..., { download: false })`) et ouvre `SendProposalMail` (`MailComposeModal` avec `initialFiles`) ; une proposition en brouillon passe à « Envoyée » une fois le message parti.
 
+### Conversion en affaire, archivage automatique et rappel téléphonique à un mois
+
+- **Toutes les informations passent dans l'affaire à l'acceptation** (`PUT /api/proposals/:id`, `src/lib/proposalToProject.ts`
+  `projectRowFromProposal`, testé par `tests/proposalToProject.test.ts`) : les champs communs aux deux tables (`COPIED_FIELDS` : client
+  et `client_id`, coordonnées, terrain et parcelles, nature de l'opération, surfaces existante, réhabilitée et d'extension, ERP, plans et
+  photos, MAF...) sont recopiés ; la ligne enregistrée complète le corps de la requête, un champ absent du formulaire n'est pas perdu.
+  **Le numéro d'affaire (`project_code`) est attribué à la conversion**, à la suite du plus grand numéro de l'année, au format réglé dans /settings (`server/projectCode.ts`, partagé avec la création d'une affaire, `tests/projectCode.test.ts`) ; la référence de la proposition n'est pas reprise. `proposals.amount` (net HT des **honoraires**) devient `projects.remuneration`, le **budget** est le montant des travaux
+  (`construction_cost`) à défaut les honoraires, `projects.surface` reprend `surface_plancher`, `nature_travaux_maf` se déduit de la
+  nature de l'opération. Une valeur absente est omise, rien n'est inventé. `projects.source_proposal_id` garde le lien : honoraires,
+  planning, étude de faisabilité, pièces jointes et suivi de signature restent lisibles sur la proposition d'origine (archivée, jamais
+  supprimée) ; les réunions préparées sur la proposition rejoignent l'affaire (`meetings.project_id`, le lien à la proposition reste).
+  **Une nouvelle colonne commune aux deux tables s'ajoute à `COPIED_FIELDS`.** Migration
+  `supabase/migrate_project_from_proposal.sql` (colonnes + rattrapage des affaires déjà converties, champs vides seulement).
+  Pas repris : les pièces jointes (deux lignes `documents` sur un même fichier se supprimeraient l'une l'autre) et les dates de l'affaire
+  (30 jours par défaut, pas déduites du planning de la proposition).
+- **Une proposition convertie est archivée d'office** (`archived_at`, `archive_reason = 'converted'`, `next_follow_up_at` vidé) : elle
+  n'attend plus de réponse, donc ni relance ni rappel. « Restaurer » depuis le suivi client la rouvre. La migration
+  `supabase/migrate_proposal_callback.sql` a rattrapé les propositions déjà acceptées.
+- **Rappel téléphonique après 30 jours** (`server/proposalCallbacks.ts`, cycle de 6 h réglable par `PROPOSAL_CALLBACKS_INTERVAL_HOURS`,
+  `proposalCallbackDue` dans `src/lib/proposalFollowUp.ts`) : une proposition `Sent` sans réponse, ni signature, ni archivage crée un appel
+  SORTANT dans le journal des appels (`phone_calls`, `callback_due` = jour du passage) ET la tâche liée (`buildTaskFromCall`), attribués
+  au premier administrateur du cabinet, qui est notifié (`/appels?open=<id>`). **Une seule fois** : `proposals.callback_call_id` est pris
+  par une mise à jour conditionnelle (deux processus ne créent pas deux appels) et reste posé même quand l'appel est traité. Un échec
+  libère la prise, le cycle suivant réessaie. Cabinets suspendus ignorés ; colonne ou table absente = aucun rappel, sans bruit.
+- **Écran** : filtre « À rappeler · 30 jours », pastille « À rappeler » dans la ligne, alerte et lien « Ouvrir l'appel » dans le suivi client.
+  Le bouton « Suivi client » est une icône (téléphone) comme les autres actions. La liste n'a plus d'icône PDF : le PDF se télécharge
+  depuis le bouton PDF de la fenêtre ouverte par « Envoyer » (la fenêtre garde ses deux boutons, Envoyer et PDF).
+
 ### Honoraires d'une proposition : arrondi, remise, PC seul
 
 Logique pure dans `src/lib/proposalFees.ts` (testée, `__tests__/proposalFees.test.ts`), migration `supabase/migrate_proposal_fees_discount.sql`.
@@ -289,3 +321,109 @@ Logique pure et testée dans `src/lib/tranches.ts` (`src/lib/__tests__/tranches.
   ferme et conditionnel ; la liste des phases confiées ne répète pas une mission répartie sur plusieurs tranches) ;
   Excel : un groupe par tranche et les lignes « TOTAL TRANCHES FERMES / CONDITIONNELLES HT » (formules).
 
+
+### Appel d'offres : carte du site, distance depuis l'agence et isochrones
+
+Carte « Site du chantier » de l'onglet Aperçu de `/appels-offres/:id` (`src/components/TenderSiteMap.tsx`, MapLibre sur le plan IGN).
+`tenders.adresse_terrain`, `site_lat`, `site_lon` (`supabase/migrate_tender_site_address.sql`) : l'adresse choisie dans l'autocomplétion est
+enregistrée AVEC ses coordonnées ; une fiche qui n'a qu'une adresse est géocodée à l'affichage. Le point de départ est l'adresse du cabinet
+(`settings.address`, géocodée). Trois relais sans état vers la Géoplateforme de l'IGN, sans clé (`server/routes/geoTravel.ts`,
+`tests/geoTravel.test.ts`) : `GET /api/geo/geocode`, `GET /api/geo/route` (distance et durée par la route, repli sur la distance à vol
+d'oiseau marquée `approximate`) et `GET /api/geo/isochrones` (30 min, 1 h, 1 h 30, 2 h en voiture, DEPUIS L'AGENCE ; une durée refusée par le
+service n'empêche pas les autres, elle est listée dans `failed`). Résultats mis en cache une heure ; rien du cabinet n'est envoyé, seulement
+une adresse ou des coordonnées. Le texte « le site se situe dans l'isochrone de X » vient de `containingIsochrone` (`pointInGeometry`).
+
+**Origine de l'adresse du site** (`src/lib/tenderSiteAddress.ts`, testé) : le « lieu d'exécution » de l'annonce (`ville_execution`) sert d'adresse quand
+`usableSiteAddress` le juge exploitable (jamais « Dépt. 57, 54 » ni « NUTS FRF31 », que les connecteurs écrivent à défaut). À la conversion d'une annonce
+(`POST /api/tender-rss-matches/:id/convert`) il est copié dans `tenders.adresse_terrain` ; la carte géocode alors l'adresse et enregistre ses coordonnées une
+fois. Sur une fiche sans adresse mais avec un lieu exploitable, la carte PROPOSE de l'utiliser (rien n'est écrit sans clic). Sinon l'architecte saisit
+l'adresse à la main dans le même champ. BOAMP (`lieuExecutionOf`) donne « adresse, code postal ville » quand la rubrique le permet. `siteAddressOf` (adresse de la
+fiche, à défaut lieu exploitable) alimente le prompt de « Rédiger avec IA » de la note méthodologique ; toute nouvelle lecture de l'adresse du site passe par elle.
+
+### Veille concurrentielle : avis de résultats et d'attribution (plan Enterprise)
+
+Les avis de résultats du BOAMP (concours, attributions) alimentent l'analyse concurrentielle des appels d'offres et des
+statistiques sur plusieurs années. **Réservé au plan Enterprise, contrôlé côté serveur** : toutes les routes
+`/api/award-notices/*` passent par `requireEnterprise` (`server/requireEnterprise.ts`, 403 avec `code: 'ENTERPRISE_ONLY'`
+sinon). Migration `supabase/migrate_award_notices.sql`.
+
+- **Deux sortes d'avis** (`award_notices.tenant_id`) : **public** (nul, lu par le serveur depuis l'API officielle du BOAMP, source `boamp`) ou **privé** (déposé par un cabinet depuis un fichier, visible de lui seul). Un dépôt ne crée ni ne modifie jamais un
+  avis public : si le numéro existe déjà en public, le cabinet y est relié et le contenu déposé est ignoré. Sans cela, un
+  faux avis fausserait les statistiques des autres cabinets. `award_notices`, `award_winners` et `award_group_members` n'ont
+  **aucune politique de lecture** : seul le serveur (clé de service) les lit, après contrôle du plan. Ne pas en ajouter.
+- **Lecture** : `server/awardNoticeParser.ts` (pur, déterministe, testé sur `tests/fixtures/avis-26-116815.txt`) lit le texte de
+  l'extrait PDF par libellés fixes. Le groupement lauréat est un texte libre : on ne coupe que sur les virgules (« Egis Industrie
+  Et Process » contient un « Et »), le rôle de chaque membre est une **estimation d'après le nom** (`classifyGroupMember`), que la
+  personne corrige avant d'enregistrer (`group_members` du corps de `POST /api/award-notices/import`, `sanitizeGroupMembers`).
+- **Ce que l'avis ne contient pas** : ni montant, ni noms des candidats non retenus, ni notes. Seul le lauréat est nommé : les
+  statistiques sont des **marchés remportés**, jamais un taux de réussite. Les autres offres restent anonymes (« 3 autres
+  offres non nommées »), rien n'est inventé. `coverage` (statistiques) dit sur quelle part des avis le groupement est lisible.
+- **Routes** (`server/routes/awardNotices.ts`) : `POST .../preview` (lit sans enregistrer), `POST .../import` (JSON `{ text }`
+  ou fichier `file`, 5 Mo), `GET .../` (filtres `from`, `to`, `department`), `GET .../stats` (déclarée AVANT `/:id`),
+  `GET .../:id` (avis, lauréats, groupement, appels d'offres suggérés), `POST .../:id/competitors` (ajoute le lauréat à
+  `tender_competitors` : `outcome = 'laureat'`, `award_notice_id`, rejouable sans doublon), `PUT .../:id/status`.
+- **Rapprochement** (`scoreTenderMatch`) : acheteur identique (40) et mots communs de l'intitulé (jusqu'à 60), seuil 40, rien
+  n'est lié sans validation. Ne pas confondre avec `tender_groupement_membres` (groupement retenu d'un appel d'offres du cabinet).
+- **Statistiques** (`server/awardNoticeStats.ts`, calcul pur) : par année, acheteur, lauréat, département, ville, bureaux
+  d'études par rôle (une fois par avis), liens acheteur vers lauréat, pondération technique moyenne.
+- **Écrans** : onglet « Veille concurrentielle » de `/appels-offres` (`src/components/awardNotices/TenderCompetitiveWatch.tsx`,
+  verrou pour les autres plans) : statistiques et schéma acheteurs vers titulaires, liste et détail des avis, groupement,
+  import avec aperçu et rôles modifiables avant enregistrement.
+- **Composition de groupement** (`server/awardGroupProposal.ts`, calcul pur sans IA, `GET /api/award-notices/group-proposal`
+  avant `/:id`) : par spécialité, candidats classés par score = marchés remportés + 3 par marché chez le maître d'ouvrage visé
+  + 2 par marché dans le département + marchés des 24 derniers mois ; spécialité « à prévoir » si elle figure dans au moins
+  un quart des groupements lus ; binômes retenus ensemble au moins deux fois ; candidat rapproché des contacts du cabinet par
+  nom d'entreprise normalisé. Pas d'avis lu ni de groupement : aucune proposition, jamais de taux de réussite.
+- **Argumentaire IA du groupement** (`POST /api/award-notices/group-proposal/argument`, `server/routes/awardGroupArgument.ts`,
+  prompt et chargeur dans `server/awardGroupArgument.ts`) : plan Enterprise, bouton explicite de l'écran Groupement (il
+  consomme des crédits IA, rappelé à l'écran). Même patron réserve, exécute, règle que `tenderAi.ts` (`endpointType:
+  'tender_ai'`, 402 `NO_TOKENS`, remboursement si le modèle échoue). Le serveur RECALCULE la proposition : le navigateur n'envoie
+  que le maître d'ouvrage, le département et un `tender_id` facultatif (cabinet vérifié, son client sert de maître d'ouvrage par
+  défaut). Sans groupement lu : 400, aucun modèle, rien de facturé. Le modèle ne reçoit que le classement (jamais de
+  coordonnées de contact), traité comme données ; le prompt interdit « meilleur », « taux de réussite » et toute invention, et
+  impose de dire sur combien de groupements repose chaque constat. Texte à relire, jamais enregistré ni envoyé seul.
+  Aussi exposé aux agents et au MCP par `manage_award_notices` (`group_argument`, confirmation en deux temps).
+  Test : `tests/awardGroupArgument.test.ts`.
+- **Lecture à l'API officielle du BOAMP** (`server/awardNoticeBoamp.ts`, jeu de données OpenDataSoft « boamp », sans clé, hôte
+  `boamp-datadila.opendatasoft.com`) : `POST /api/award-notices/preview` et `.../import` acceptent `url` (lien BOAMP) ou `idweb`
+  (« 26-116815 ») à la place du texte. Seul le NUMÉRO part vers l'API (`parseBoampReference`, domaine `boamp.fr` exigé, requête
+  `idweb="..."` construite par le serveur). Le contenu vient donc du serveur, jamais d'un cabinet : l'avis est enregistré en
+  **public** (`savePublicAwardNotice`, `source = 'boamp'`), partagé, jamais modifié par un cabinet (`group_members` ignoré) ; le
+  cabinet y est relié. Trois formats lus : eForms (racine `EFORMS` : acheteur, lauréat, offres, critères, groupement tiré de la
+  note « Le groupement lauréat est composé… » par `parseGroupMembers`, comme pour le PDF), ancien format (`IDENTITE`,
+  `ATTRIBUTION.DECISION[]`, groupement non détaillé, avertissement) et, à défaut, les champs à plat (`titulaire`).
+  Une version privée déposée avant la version publique ne compte plus deux fois (`listVisibleNotices` garde la publique).
+- **Reprise de l'historique** (`POST /api/award-notices/history`, `server/routes/awardNoticesBoamp.ts`) : avis de résultats de
+  maîtrise d'œuvre (`nature = ATTRIBUTION`, descripteur 197), UNE ANNÉE au plus par appel (366 jours, depuis 2015), 100 avis par
+  appel, `department` facultatif, `dry_run` pour compter sans écrire ; la réponse porte `next_offset` et `done`, le client
+  reprend jusqu'à la fin. Un seul import à la fois par cabinet (409), rejouable sans doublon (un numéro déjà public est ignoré,
+  un avis sans lauréat est listé dans `skipped`). Écran : « Reprendre l'historique du BOAMP » dans l'onglet d'import.
+  Tests : `tests/awardNoticeBoamp.test.ts` (formats, sur deux enregistrements réels : `tests/fixtures/boamp-26-116815.json`,
+  `boamp-21-55287.json`) et `tests/awardNoticesBoamp.test.ts` (routes, réseau simulé par `axios.get`).
+- **TED (avis étrangers)** : `server/awardNoticeTed.ts` lit l'API de recherche `POST https://api.ted.europa.eu/v3/notices/search`
+  (avis `can-standard` et `can-desg`, CPV 712*). Lien `ted.europa.eu/…/6631-2025` ou numéro `6631-2025` acceptés par
+  preview/import (BOAMP d'abord, puis TED) ; historique : `POST /api/award-notices/history` avec `source: 'ted'` et
+  `country` (ISO3 obligatoire). **La France est refusée** (ses avis sont déjà au BOAMP). Aucun code postal conservé (un
+  code allemand 87719 donnerait un faux département 87). Plusieurs lauréats : tous enregistrés avec un avertissement,
+  TED ne distingue pas groupement, accord-cadre et lauréats d'un concours, donc aucun groupement n'est inventé.
+  Source `ted`. Tests : `tests/awardNoticeTed.test.ts`, fixtures `tests/fixtures/ted-notices.json`.
+- **Pas encore fait** : DECP (montants, données consolidées de data.gouv.fr). Non lisible depuis l'environnement de
+  développement (tunnel data.gouv.fr fermé) ; il faudra aussi une migration pour les colonnes de montants. Les montants n'existent pas dans un avis de résultats. Pas d'export PDF ni Excel :
+  écarté par l'architecte.
+- **Agents et MCP** : `manage_award_notices` (`packages/archioffice-agents/src/server/awardNoticeTool.ts`, scope `tenders`),
+  voir `.claude/rules/agents-mcp.md`. Test : `tests/agentAwardNoticeTool.test.ts`.
+- Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`, `tests/awardGroupArgument.test.ts`.
+
+### Historique des indices (proposition et étude de faisabilité)
+
+Changer l'indice (`proposals.ind`, `proposals.feasibility_indice`) met d'abord de côté une COPIE COMPLÈTE de l'état quitté
+dans `proposal_revisions` (`supabase/migrate_proposal_revisions.sql`, appliquée), avec le résumé des écarts avec l'indice précédent
+(`src/lib/proposalRevisions.ts`, pur, partagé). Si la copie échoue : 500 `SNAPSHOT_FAILED`, rien n'est écrit. Table absente
+(instance non migrée) : le changement passe sans copie. Les copies ne sont jamais purgées (`EXPORT_TABLES` de `tenantExport.ts`).
+
+- Routes (`server/routes/proposalRevisions.ts`) : `GET /api/proposals/:id/revisions?kind=`, `GET .../:revisionId`, `PUT .../:revisionId` (motif),
+  `POST .../:revisionId/restore` : crée un NOUVEL indice sans effacer l'actuel (copie `reason = 'restauration'` d'abord) ; refusée (409) si
+  signature en cours ou proposition archivée ; statut, signature, suivi et archivage ne sont jamais réécrits.
+- **Envoi au client** : `ProposalExportModal` propose « Joindre l'étude de faisabilité » (seulement si l'étude a des rubriques, jamais pour
+  la signature) ; le PDF de l'étude (`exportFeasibilityPdf(..., { download: false })`) rejoint le message en pièce jointe.
+- **Écran** : `IndiceHistory.tsx` (bouton « Historique des indices » dans le formulaire de la proposition et dans l'étude de faisabilité) : liste, ouverture en lecture seule, motif, PDF de l'ancien indice de l'étude, « Restaurer cet indice » (confirmation, nouvel indice). Pas encore fait : réexport PDF d'un ancien indice de la proposition (il exige l'aperçu rendu). Pas vérifié dans un navigateur.

@@ -36,6 +36,7 @@ import { isProjectArchived } from './projectArchive';
 import { makeRequireSharer } from '../projectShares/requireSharer';
 import { activeShareFor, allows, type ShareGrant, type ShareRow } from '../projectShares/access';
 import { tenantMembershipsByUser } from '../tenantMemberships';
+import { DECIMALES_QUANTITE_ENREGISTREE } from '../../src/lib/quantites';
 import { notifyUsers } from '../push';
 import {
   FIELD_KIND, NUMERIC_FIELDS, PROPOSABLE_FIELDS, RECOMPUTE_FIELDS, REQUIRED_TEXT_FIELDS, applyFieldToNode, blockedEdit, findRawNode,
@@ -71,7 +72,10 @@ export function readProposalInput(body: any): { input: ProposalInput } | { error
   }
   const base = { lotId, targetType: targetType as ProposableTarget, targetId, field: field as ProposableField };
   if (NUMERIC_FIELDS.includes(field)) {
-    const parsed = parseNumberValue(value, field === 'quantite' ? 'Quantité' : 'Prix unitaire');
+    // Une quantité se propose à deux décimales (celles qui seront enregistrées), un prix à quatre.
+    const parsed = field === 'quantite'
+      ? parseNumberValue(value, 'Quantité', DECIMALES_QUANTITE_ENREGISTREE)
+      : parseNumberValue(value, 'Prix unitaire');
     if ('error' in parsed) return { error: parsed.error };
     return { input: { ...base, value: String(parsed.number) } };
   }

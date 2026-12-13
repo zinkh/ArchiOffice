@@ -1,6 +1,7 @@
 // ── Rendu PDF et Word des documents du marché (RC, CCAP, acte d'engagement) ──
 // Charte du cabinet : en-tête (logo, coordonnées), nuances de gris, pied de page
 // avec l'adresse et pagination « P1|2 ». Le contenu vient de `actMarche.ts`.
+import { wordAvecProprietes } from './documentProperties';
 import type { AgencySettings } from './proposalExport';
 import { agencyFooterLine, drawAgencyFooters, drawAgencyHeader, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
 import { partnerLogosParagraph } from './docxPartnerLogos';
@@ -29,7 +30,7 @@ function telecharger(blob: Blob, nom: string) {
 /** Un seul PDF pour un ou plusieurs documents : chacun repart sur une nouvelle page. */
 export async function exporterMarchePdf(docs: DocModele[], settings: AgencySettings, nom: string, sortie?: Sortie): Promise<void> {
   const [{ default: jsPDF }, logo] = await Promise.all([import('jspdf'), loadLogoDataUrl(settings.logoUrl)]);
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const largeur = pdf.internal.pageSize.getWidth() - MARGE * 2;
   let y = 0;
   let courant: DocModele = docs[0];
@@ -194,7 +195,7 @@ export async function exporterMarcheDocx(docs: DocModele[], settings: AgencySett
     ],
   })));
 
-  const blob = await Packer.toBlob(new Document({ styles: STYLES_WORD_ARIAL, sections }));
+  const blob = await wordAvecProprietes(await Packer.toBlob(new Document({ styles: STYLES_WORD_ARIAL, sections })), { titre: docs[0]?.titre || nom, settings, categorie: 'Marché de travaux' });
   if (sortie) await sortie(`${nomFichier(nom)}.docx`, blob);
   else telecharger(blob, `${nomFichier(nom)}.docx`);
 }

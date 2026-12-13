@@ -8,6 +8,7 @@
   "exports": {
     "./server": "./src/server/index.ts",
     "./server/llm": "./src/server/llm/index.ts",
+    "./server/provenance": "./src/server/provenance.ts",
     "./client": "./src/client/index.ts",
     ".": "./src/types.ts"
   },

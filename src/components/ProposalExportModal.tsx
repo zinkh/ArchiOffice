@@ -1,6 +1,8 @@
 import { SendProposalSignature } from './proposal/SendProposalSignature';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { apiFetch } from '../lib/api';
+import type { FeasibilitySection } from '../lib/feasibilityBlocks';
 import {
   IconX, IconDownload, IconSend, IconEdit, IconSettings, IconLayout, IconLayoutRows, IconPalette, IconLetterCase, IconLayoutSidebar,
   IconZoomIn, IconZoomOut,
@@ -10,6 +12,7 @@ import { useSettings } from '../hooks/useSettings';
 import { useMafCost } from '../hooks/useMafCost';
 import { MafCostBadge } from './MafCostBadge';
 import { SendProposalMail } from './proposal/SendProposalMail';
+import { libelleRatios } from '../lib/ratiosIndicatifs';
 import { loadCotraitantIdentities } from '../lib/pdfLetterhead';
 import { paginateFlow, PAGE_HEIGHT_MM, CONTENT_TOP_MM, CONTENT_BOTTOM_MM } from '../lib/pdfPagination';
 import { resolveSignedUrl } from '../lib/signedStorageUrl';
@@ -21,6 +24,7 @@ import {
   loadStoredTemplate, saveStoredTemplate, applyPreset,
   exportProposalPdf, compressProposalLogo, formatCurrency, formatPercent, proposalStatusLabel,
 } from '../lib/proposalExport';
+import { libelleJour, reperePeriode } from '../lib/proposalPlanning';
 
 // ─── PDF primitives ─────────────────────────────────────────────────────────
 // Every box-model property here (padding/margin/border) MUST be inline, not a
@@ -186,9 +190,14 @@ function GanttChart({ data }: { data: ProposalPdfData }) {
     let color = '#3b82f6';
     if (missionData?.categorie === 'execution') color = '#22c55e';
     if (missionData?.categorie === 'complementaire') color = '#f59e0b';
+    // Tâches et jalons hors honoraires : gris (charte sobre), un jalon est un repère plein et étroit.
+    if (m.personnalise) color = m.jalon ? '#111827' : '#6b7280';
     const conditionnelle = data.tranches.find(tr => tr.id === m.trancheId)?.type === 'conditionnelle';
-    return { name: conditionnelle ? `${m.mission} (cond.)` : m.mission, x: toX(m.debutJours), width: Math.max(toX(m.dureeJours) - labelWidth, 3), color };
+    const largeur = m.jalon ? 3 : Math.max(toX(m.dureeJours) - labelWidth, 3);
+    return { name: conditionnelle ? `${m.mission} (cond.)` : m.mission, x: toX(m.debutJours) - (m.jalon ? 1.5 : 0), width: largeur, color };
   });
+  // Repères de l'axe : « M1, M2... » ou mois réels à partir de la date de démarrage du planning.
+  const axe = { affichage: data.calendrierAffichage, dateDebut: data.calendrierDateDebut || undefined, showDependencies: true, items: {}, custom: [] };
 
   return (
     <div style={{ position: 'relative', width: '100%', paddingTop: '6mm', overflow: 'hidden' }}>
@@ -197,7 +206,7 @@ function GanttChart({ data }: { data: ProposalPdfData }) {
         return (
           <React.Fragment key={i}>
             <div style={{ position: 'absolute', top: 0, bottom: 0, left: percent(x), width: '0.2mm', background: '#e5e7eb' }} />
-            {i < months && <div style={{ position: 'absolute', top: '1mm', left: percent(x + 2), fontSize: '5.5pt', color: '#999' }}>M{i + 1}</div>}
+            {i < months && <div style={{ position: 'absolute', top: '1mm', left: percent(x + 2), fontSize: '5.5pt', color: '#999', whiteSpace: 'nowrap' }}>{reperePeriode(axe, i)}</div>}
           </React.Fragment>
         );
       })}
@@ -397,6 +406,12 @@ const renderObjet: SectionRenderer = (d, t, ctx, newPage) => {
   );
 };
 
+/** Ratio appliqué (€/m²) et commentaire, sous le montant des travaux. Espaces ordinaires : jsPDF imprime l'espace fine « / ». */
+const ratioTexte = (d: ProposalPdfData): string => libelleRatios(
+  { nature: d.nature, ratioRehab: d.ratioRehab, ratioExtension: d.ratioExtension, commentaire: d.ratioCommentaire },
+  n => n.toLocaleString('fr-FR').replace(/[  ]/g, ' '),
+);
+
 const renderSurfaces: SectionRenderer = (d, t, ctx, newPage) => (
   <Section key="surfaces">
     <H2 template={t} newPage={newPage}>{ctx.num}. Surfaces & Programme</H2>
@@ -427,8 +442,8 @@ const renderSurfaces: SectionRenderer = (d, t, ctx, newPage) => (
       <div style={{ fontSize: '18pt', fontWeight: 'bold' }}>{formatCurrency(d.montantTravaux)} HT</div>
       <div style={{ fontSize: '8pt', color: '#666', marginTop: '1mm' }}>
         Taux de complexité {d.tauxComplexite}
-        {(d.ratioRehab > 0 || d.ratioExtension > 0) && `, réhabilitation ${d.ratioRehab} % / extension ${d.ratioExtension} %`}
       </div>
+      {ratioTexte(d) && <div style={{ fontSize: '8pt', color: '#666', marginTop: '1mm' }}>{ratioTexte(d)}</div>}
     </div>
   </Section>
 );
@@ -768,13 +783,17 @@ const renderCalendrier: SectionRenderer = (d, t, ctx, newPage) => (
       <tbody>
         {d.calendrier.map(c => {
           const nom = (id: string) => d.calendrier.find(ms => ms.id === id)?.mission ?? '';
-          const precedent = c.avec.length > 0
-            ? `En parallèle de ${c.avec.map(nom).join(' et ')}`
-            : c.apres ? nom(c.apres) : 'Début';
+          const axe = { affichage: d.calendrierAffichage, dateDebut: d.calendrierDateDebut || undefined, showDependencies: true, items: {}, custom: [] };
+          // Une tâche ou un jalon hors honoraires n'a pas de précédent : on donne sa date de début.
+          const precedent = c.personnalise
+            ? `Hors honoraires, ${c.jalon ? 'le' : 'début le'} ${libelleJour(axe, c.debutJours)}`
+            : c.avec.length > 0
+              ? `En parallèle de ${c.avec.map(nom).join(' et ')}`
+              : c.apres ? nom(c.apres) : 'Début';
           return (
             <tr key={c.id}>
               <Td>{c.mission}</Td>
-              <Td>{c.dureeJours} jours</Td>
+              <Td>{c.jalon ? 'Jalon' : `${c.dureeJours} jours`}</Td>
               <Td>{precedent}</Td>
             </tr>
           );
@@ -1116,6 +1135,10 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPreparingMail, setIsPreparingMail] = useState(false);
   const [mailFile, setMailFile] = useState<File | null>(null);
+  const [mailExtraFiles, setMailExtraFiles] = useState<File[]>([]);
+  // Étude de faisabilité : proposée en pièce jointe seulement si elle a des rubriques.
+  const [feasSections, setFeasSections] = useState<FeasibilitySection[]>([]);
+  const [attachFeasibility, setAttachFeasibility] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<HTMLDivElement>(null);
@@ -1135,6 +1158,15 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
   useEffect(() => {
     saveStoredTemplate(template);
   }, [template]);
+
+  useEffect(() => {
+    if (!proposal.id || intent === 'sign') return;
+    let alive = true;
+    apiFetch<FeasibilitySection[]>(`/api/proposals/${proposal.id}/feasibility`)
+      .then(list => { if (alive && Array.isArray(list)) setFeasSections(list); })
+      .catch(() => { /* pas d'étude lisible : l'option n'est simplement pas proposée */ });
+    return () => { alive = false; };
+  }, [proposal.id, intent]);
 
   const mafCost = useMafCost({
     project: proposal,
@@ -1243,6 +1275,16 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
     setIsPreparingMail(true);
     try {
       const { blob, filename } = await withFullScale(() => exportProposalPdf(previewRef.current!, data, { download: false }));
+      const extra: File[] = [];
+      if (attachFeasibility && feasSections.length > 0 && intent !== 'sign') {
+        const { exportFeasibilityPdf } = await import('../lib/feasibilityExport');
+        const feas = await exportFeasibilityPdf(
+          proposal as any, feasSections, (settings || {}) as any,
+          { indice: proposal.feasibility_indice || 'A', issueDate: proposal.feasibility_issue_date?.slice(0, 10), download: false },
+        );
+        extra.push(new File([feas.blob], feas.filename, { type: 'application/pdf' }));
+      }
+      setMailExtraFiles(extra);
       setMailFile(new File([blob], filename, { type: 'application/pdf' }));
     } catch (err) {
       console.error('PDF Generation Error:', err);
@@ -1384,6 +1426,18 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
                 <span className="hidden sm:inline">{t('proposals_edit_from_export')}</span>
               </button>
             )}
+            {feasSections.length > 0 && intent !== 'sign' && (
+              <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={attachFeasibility}
+                  onChange={e => setAttachFeasibility(e.target.checked)}
+                  disabled={isPreparingMail}
+                />
+                <span className="hidden sm:inline">{t('proposals_send_attach_feasibility')}</span>
+                <span className="sm:hidden">{t('proposals_send_attach_feasibility_short')}</span>
+              </label>
+            )}
             <button
               onClick={handleSend}
               aria-label={t(intent === 'sign' ? 'proposal_sign_send' : 'proposals_send_to_client')}
@@ -1506,6 +1560,7 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
       {mailFile && intent !== 'sign' && (
         <SendProposalMail
           file={mailFile}
+          extraFiles={mailExtraFiles}
           to={clientEmail}
           reference={data.reference}
           title={data.titre}

@@ -5,7 +5,8 @@ import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
 import { isOfflineBuild } from '../lib/authToken';
 import { checkLocalStatus, localSetup, localSignIn } from '../lib/localAuth';
-import { checkCloudLinkStatus, cloudLink } from '../lib/cloudSync';
+import { checkCloudLinkStatus, cloudLink, isCloudMfaChallenge } from '../lib/cloudSync';
+import { CloudMfaStep } from '../components/CloudMfaStep';
 import { ArchiOfficeLogo } from '../components/ArchiOfficeLogo';
 import { useUser } from '../UserContext';
 import { TURNSTILE_SITE_KEY, TurnstileWidget, useCaptcha } from '../lib/turnstile';
@@ -174,21 +175,74 @@ function CloudLinkForm({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const captcha = useCaptcha();
+  // Compte protégé par TOTP : le serveur a répondu par un défi, on attend le code.
+  const [mfaTicket, setMfaTicket] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+
+  const abandonMfa = () => {
+    setMfaTicket(null);
+    setMfaCode('');
+    setError(null);
+    // Le défi emporte le mot de passe vérifié : on recommence, avec un nouveau jeton Turnstile.
+    captcha.reset();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      const result = await cloudLink(email, password, localPassword, captcha.token);
+      const result = await cloudLink(
+        email,
+        password,
+        localPassword,
+        captcha.token,
+        mfaTicket ? { ticket: mfaTicket, code: mfaCode } : undefined,
+      );
+      if (isCloudMfaChallenge(result)) {
+        setMfaTicket(result.mfa_ticket);
+        setMfaCode('');
+        setLoading(false);
+        return;
+      }
       navigate(`/cloud-import-progress?jobId=${result.importJobId}`);
     } catch (err: any) {
       setError(err.message);
       setLoading(false);
-      // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
-      captcha.reset();
+      if (mfaTicket) {
+        // Défi périmé ou épuisé : retour à la saisie du mot de passe.
+        if (/expir|tentatives/i.test(err.message || '')) {
+          abandonMfa();
+          setError(err.message);
+        } else {
+          setMfaCode('');
+        }
+      } else {
+        // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
+        captcha.reset();
+      }
     }
   };
+
+  if (mfaTicket) {
+    return (
+      <>
+        <h2 className="text-2xl font-bold text-center text-zinc-900 dark:text-white mb-1">
+          {t('cloud_link_title')}
+        </h2>
+        <div className="mt-6 flex justify-center">
+          <CloudMfaStep
+            code={mfaCode}
+            error={error}
+            busy={loading}
+            onCodeChange={setMfaCode}
+            onSubmit={handleSubmit}
+            onCancel={abandonMfa}
+          />
+        </div>
+      </>
+    );
+  }
 
   return (
     <>

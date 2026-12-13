@@ -4,7 +4,10 @@ import { chunkRagText } from './chunks';
 import { embedTexts, tenantAllowsRemoteEmbeddings, vectorLiteral } from './embeddings';
 
 const LEASE_MS = 20 * 60_000;
-const TICK_MS = 60_000;
+// Au repos un passage toutes les 5 minutes (chaque passage coûte des requêtes API Supabase),
+// puis 15 s tant que du travail a été trouvé.
+const IDLE_TICK_MS = 5 * 60_000;
+const BUSY_TICK_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 
 async function claim(db: any, candidate: any): Promise<any | null> {
@@ -34,9 +37,14 @@ export async function indexRagDocument(db: any, candidate: any): Promise<boolean
   if (!row) return false;
   try {
     const {data:doc,error} = await db.from('documents')
-      .select('id,name,file_url,mime_type,size_bytes,version')
+      .select('id,name,file_url,mime_type,size_bytes,version,resource_type')
       .eq('tenant_id',row.tenant_id).eq('id',row.document_id).maybeSingle();
     if(error) throw error;
+    // Pièces de stagiaires : données personnelles réservées, jamais indexées (voir migrate_rag_exclude_stagiaires.sql).
+    if(doc?.resource_type === 'stagiaires') {
+      await db.from('rag_documents').delete().eq('tenant_id',row.tenant_id).eq('document_id',row.document_id);
+      return false;
+    }
     if(!doc || Number(doc.version || 1)!==row.source_version) {
       // A concurrent edit has already queued the new version, or deleted it.
       return false;
@@ -120,24 +128,40 @@ export async function runDueRagIndex(db: any): Promise<number> {
   return done;
 }
 
-export function startRagIndexing(db: any): void {
-  let busy=false, warned=false;
+export function startRagIndexing(db: any): () => void {
+  let busy=false, warned=false, schemaOk=false, stopped=false;
+  let timer: ReturnType<typeof setTimeout>|null=null;
+  const schedule=(ms:number)=>{
+    if(stopped)return;
+    if(timer)clearTimeout(timer);
+    timer=setTimeout(()=>{void tick();},ms);
+  };
+  /** Nombre de documents indexés ; 0 au repos, en attente de migration ou en erreur. */
+  const run=async():Promise<number>=>{
+    try {
+      // A deploy before migration must not crash the application. Une table vue présente
+      // le reste : le test n'est plus refait (une migration n'est pas annulée).
+      if(!schemaOk) {
+        const {error}=await db.from('rag_documents').select('id').limit(1);
+        if(error) {
+          if(!warned) console.warn('[rag] migration manquante, indexeur en attente.');
+          warned=true;
+          return 0;
+        }
+        schemaOk=true;
+        warned=false;
+      }
+      return await runDueRagIndex(db);
+    } catch(e:any){console.error('[rag] indexing:',e?.message); return 0;}
+  };
   const tick=async()=>{
     if(busy)return;
     busy=true;
-    try {
-      // A deploy before migration must not crash the application.
-      const {error}=await db.from('rag_documents').select('id').limit(1);
-      if(error) {
-        if(!warned) console.warn('[rag] migration manquante, indexeur en attente.');
-        warned=true;
-        return;
-      }
-      warned=false;
-      await runDueRagIndex(db);
-    } catch(e:any){console.error('[rag] indexing:',e?.message);}
+    let done=0;
+    try { done=await run(); }
     finally {busy=false;}
+    schedule(done>0?BUSY_TICK_MS:IDLE_TICK_MS);
   };
   void tick();
-  setInterval(()=>{void tick();},TICK_MS);
+  return ()=>{ stopped=true; if(timer)clearTimeout(timer); };
 }

@@ -235,3 +235,117 @@ describe('POST /api/reports/:reportId/diffuse : anciennes observations, TCE et m
     expect(mails['bet@ent.test']).not.toContain('Évacuer les gravats');
   });
 });
+
+describe('POST /api/reports/:reportId/diffuse : intervenants des entreprises', () => {
+  it("écrit à l'adresse de l'intervenant, avec les observations de son lot, sans jamais lire une adresse du client", async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const { projectId, reportId } = seedOperation(tenantId);
+    fakeSupabaseAdmin.seed('lot_intervenants', [
+      { id: `i1-${tenantId}`, tenant_id: tenantId, project_id: projectId, lot_id: `l1-${tenantId}`, entreprise: 'Maçonnerie Durand', nom: 'Léa Roux', role: 'Chef de chantier', email: 'lea@ent.test' },
+    ]);
+
+    const res = await diffuse(token, reportId, [`intervenant:i1-${tenantId}`]);
+    expect(res.status).toBe(200);
+    expect(res.body.sent.map((s: any) => [s.name, s.email])).toEqual([['Léa Roux', 'lea@ent.test']]);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const [mail] = sendMail.mock.calls[0];
+    expect(mail.to).toBe('lea@ent.test');
+    expect(mail.text).toContain('Reprendre le chaînage');
+    expect(mail.text).not.toContain('réseau EU');
+  });
+
+  it("ignore l'intervenant d'une autre opération ou d'un autre cabinet, et signale celui sans adresse", async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const { projectId, reportId } = seedOperation(tenantId);
+    const autre = makeTenant();
+    fakeSupabaseAdmin.seed('lot_intervenants', [
+      { id: `i-sans-${tenantId}`, tenant_id: tenantId, project_id: projectId, lot_id: `l1-${tenantId}`, entreprise: 'X', nom: 'Sans mail', email: null },
+      { id: `i-etranger-${autre}`, tenant_id: autre, project_id: `p-${autre}`, lot_id: `l1-${autre}`, entreprise: 'Y', nom: 'Étranger', email: 'etranger@ent.test' },
+    ]);
+
+    const res = await diffuse(token, reportId, [`c1-${tenantId}`, `intervenant:i-sans-${tenantId}`, `intervenant:i-etranger-${autre}`]);
+    expect(res.status).toBe(200);
+    expect(res.body.sent.map((s: any) => s.email)).toEqual(['durand@ent.test']);
+    expect(res.body.skipped.map((s: any) => s.name)).toEqual(['Sans mail']);
+    expect(sendMail.mock.calls.map(([m]) => m.to)).not.toContain('etranger@ent.test');
+  });
+});
+
+describe('POST /api/reports/:reportId/diffuse : intervenant lié à un contact', () => {
+  it("écrit à l'adresse ACTUELLE de la fiche contact, pas à l'instantané de la ligne", async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const { projectId, reportId } = seedOperation(tenantId);
+    fakeSupabaseAdmin.seed('contacts', [
+      { id: `ci-${tenantId}`, tenant_id: tenantId, first_name: 'Léa', last_name: 'Roux', company_name: 'Maçonnerie Durand', email: 'lea.nouvelle@ent.test' },
+    ]);
+    fakeSupabaseAdmin.seed('lot_intervenants', [
+      { id: `i1-${tenantId}`, tenant_id: tenantId, project_id: projectId, lot_id: `l1-${tenantId}`, entreprise: 'Maçonnerie Durand', contact_id: `ci-${tenantId}`, nom: 'Léa Roux', role: 'Chef de chantier', email: 'lea.ancienne@ent.test' },
+    ]);
+
+    const res = await diffuse(token, reportId, [`intervenant:i1-${tenantId}`]);
+    expect(res.status).toBe(200);
+    expect(res.body.sent.map((s: any) => [s.name, s.email])).toEqual([['Léa Roux', 'lea.nouvelle@ent.test']]);
+    expect(sendMail.mock.calls[0][0].text).toContain('Reprendre le chaînage');
+  });
+});
+
+describe('POST /api/reports/:reportId/diffuse : en arrière-plan (background=1)', () => {
+  const lancer = (token: string, reportId: string, contactIds: string[]) =>
+    diffuse(token, reportId, contactIds).field('background', '1');
+
+  const attendreFin = async (token: string, reportId: string) => {
+    for (let i = 0; i < 100; i++) {
+      const r = await request(app).get(`/api/reports/${reportId}/diffuse/progress`).set(authHeader(token));
+      if (r.body.finished) return r.body;
+      await new Promise(res => setTimeout(res, 20));
+    }
+    throw new Error('envoi jamais terminé');
+  };
+
+  it('répond 202 sans attendre les envois, puis rend le bilan et passe le compte-rendu en « diffusé »', async () => {
+    const tenantId = makeTenant(); const user = makeUser(tenantId);
+    const { reportId } = seedOperation(tenantId);
+    const token = user.token;
+    const res = await lancer(token, reportId, [`c1-${tenantId}`, `c2-${tenantId}`]);
+    expect(res.status).toBe(202);
+    expect(res.body).toMatchObject({ pending: true, background: true, total: 2 });
+
+    const fin = await attendreFin(token, reportId);
+    expect(fin.done).toBe(2);
+    expect(fin.sent).toHaveLength(2);
+    expect(fin.failed).toHaveLength(0);
+    expect(fin.statut).toBe('diffuse');
+    expect(sendMail).toHaveBeenCalledTimes(2);
+    expect(fakeSupabaseAdmin.getTable('site_reports').find((r: any) => r.id === reportId)?.statut).toBe('diffuse');
+  });
+
+  it('refuse un second lancement tant que le premier tourne (pas de doublon)', async () => {
+    const tenantId = makeTenant(); const user = makeUser(tenantId);
+    const { reportId } = seedOperation(tenantId);
+    let release: () => void = () => {};
+    sendMail.mockImplementation(() => new Promise(resolve => { release = () => resolve({ messageId: 'm' }); }));
+
+    const first = await lancer(user.token, reportId, [`c1-${tenantId}`]);
+    expect(first.status).toBe(202);
+    const second = await lancer(user.token, reportId, [`c1-${tenantId}`]);
+    expect(second.status).toBe(409);
+    expect(second.body.code).toBe('DIFFUSION_RUNNING');
+
+    release();
+    await attendreFin(user.token, reportId);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it("ne montre pas l'avancement d'un autre cabinet", async () => {
+    const tenantId = makeTenant(); const user = makeUser(tenantId);
+    const intruder = makeUser(makeTenant());
+    const { reportId } = seedOperation(tenantId);
+    await lancer(user.token, reportId, [`c1-${tenantId}`]);
+    await attendreFin(user.token, reportId);
+    const r = await request(app).get(`/api/reports/${reportId}/diffuse/progress`).set(authHeader(intruder.token));
+    expect(r.body.found).toBe(false);
+  });
+});

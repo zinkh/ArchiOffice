@@ -320,12 +320,14 @@ export function registerPriceLibraryRoutes(app: Express, { supabaseAdmin, getTen
       const { designation, unite, prix_unitaire, categorie, code, lot_type, description, notes, date_prix, favori } = req.body;
       // Une désignation vide ferait un article vide : un PUT qui l'efface est refusé (comme à la création).
       if (designation !== undefined && !String(designation ?? '').trim()) return res.status(400).json({ error: 'La désignation est obligatoire' });
-      const patch: Record<string, any> = {
-        designation, unite, prix_unitaire,
-        categorie: nullIfBlank(categorie), code: nullIfBlank(code), lot_type: nullIfBlank(lot_type),
-        description: nullIfBlank(description), notes: nullIfBlank(notes),
-        date_prix: nullIfBlank(date_prix), favori,
-      };
+      const patch: Record<string, any> = { designation, unite, prix_unitaire, favori };
+      // Un PUT partiel ne touche que les champs envoyés : `nullIfBlank(undefined)` rend null, ce qui
+      // vidait code, description, notes, corps de métier, catégorie et date à chaque modification
+      // d'un seul champ. Une chaîne vide envoyée, elle, efface bien la valeur.
+      const nullables = { categorie, code, lot_type, description, notes, date_prix } as Record<string, any>;
+      for (const col of Object.keys(nullables)) {
+        if (col in req.body) patch[col] = nullIfBlank(nullables[col]);
+      }
       // Le classement n'est modifié que si le client l'envoie : un PUT partiel
       // venu d'un écran qui ne montre pas ces champs ne doit pas les effacer.
       for (const col of CLASSEMENT) {

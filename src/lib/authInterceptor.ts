@@ -1,6 +1,7 @@
 import { getAccessToken, isOfflineBuild, isSessionDefinitelyGone } from './authToken';
 import { applyTenantHeader } from './activeTenant';
 import { inspectForSuspension } from './tenantSuspended';
+import { inspectForMfaRequired } from './mfaRequired';
 import { supabase } from './supabase';
 
 /**
@@ -42,6 +43,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
       applyTenantHeader(headers);
       const res = await rawFetch(input, { ...init, headers });
       inspectForSuspension(res);
+      inspectForMfaRequired(res);
       return res;
     }
   }

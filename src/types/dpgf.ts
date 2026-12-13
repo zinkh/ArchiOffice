@@ -353,6 +353,13 @@ export interface PosteAjoute {
   prixUnitaire: number | null;
   /** Lot du document (Lot.id) auquel le poste est rattaché, déduit de son numéro. */
   lotId?: string;
+  /**
+   * Article du document (Ligne.id) que ce poste chiffre : la proposition de l'entreprise répond à ce poste du DPGF
+   * (forfait, variante...). Absent : poste réellement hors marché. Un identifiant qui ne désigne plus un article du
+   * lot est ignoré à la lecture (`articleRattache`). Le montant reste dans le total du lot, le poste ne fait que
+   * changer de place dans le comparatif.
+   */
+  articleId?: string;
 }
 
 /**
@@ -384,6 +391,18 @@ export interface OffreDocument {
   anomalies: OffreAnomalie[];
   /** Postes que l'entreprise a ajoutés au bordereau (absent : aucun). */
   postesAjoutes?: PosteAjoute[];
+  /**
+   * articleId -> quantité proposée par l'entreprise, SEULEMENT quand elle diffère de celle du document
+   * (absent : même quantité). Le document n'est jamais modifié (voir src/lib/quantitesEntreprise.ts).
+   */
+  quantites?: Record<string, number>;
+  /** Articles dont l'architecte a accepté la quantité de l'entreprise : elle compte alors dans l'offre. */
+  quantitesAcceptees?: string[];
+  /**
+   * articleId -> total de ligne tel que l'entreprise l'a écrit dans son devis. Sert à repérer les erreurs de calcul
+   * de l'entreprise (écart avec P.U. x quantité) ; jamais lu pour le total de l'offre.
+   */
+  totauxSaisis?: Record<string, number>;
   /** Mis en cache pour la liste des offres. */
   totalOffreHT?: number;
   statut: 'brouillon' | 'validee' | 'ecartee';

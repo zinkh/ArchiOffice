@@ -7,7 +7,7 @@
 // highest-value schema in this rollout.
 import { z } from 'zod';
 
-export const SYSTEM_ROLES = ['admin', 'manager', 'pm', 'user'] as const;
+export const SYSTEM_ROLES = ['admin', 'manager', 'administratif', 'pm', 'user'] as const;
 
 export const createTeamMemberSchema = z.object({
   name: z.string().min(1, 'name is required'),

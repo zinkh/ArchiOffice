@@ -13,6 +13,7 @@
 import type { DPGF, Ligne, Lot, Chapitre, DecoupageNoeud } from '../types/dpgf';
 import { parseRowKey, recomputeLot } from '../components/pro/treeOps';
 import { ligneAtPath } from '../components/pro/hierarchyOps';
+import { arrondirQuantite } from './quantites';
 
 /** Bâtiments d'un article feuille et quantité de chacun. */
 export function quantitesParBatiment(ligne: Ligne, herite?: string): Record<string, number> {
@@ -28,7 +29,8 @@ export function batimentsDeLigne(ligne: Ligne, herite?: string): string[] {
 /** Quantité et montant d'un article qui ventile sa quantité par bâtiment. */
 function recalculer(ligne: Ligne): Ligne {
   if (ligne.quantitesBatiments === undefined) return ligne;
-  const quantite = Object.values(ligne.quantitesBatiments).reduce((s, q) => s + (Number(q) || 0), 0);
+  // La somme de parts à deux décimales n'en a que deux ; l'arrondi ne retire que le reste du calcul flottant.
+  const quantite = arrondirQuantite(Object.values(ligne.quantitesBatiments).reduce((s, q) => s + (Number(q) || 0), 0));
   return { ...ligne, quantite, prixTotal: quantite * ligne.prixUnitaire };
 }
 
@@ -66,7 +68,7 @@ export function basculerBatiment(ligne: Ligne, id: string, actif: boolean, herit
 export function fixerQuantiteBatiment(ligne: Ligne, id: string, quantite: number, herite?: string): Ligne {
   const actuelles = quantitesParBatiment(ligne, herite);
   if (!(id in actuelles)) return ligne;
-  return recalculer({ ...ligne, quantitesBatiments: { ...actuelles, [id]: quantite }, batimentId: undefined });
+  return recalculer({ ...ligne, quantitesBatiments: { ...actuelles, [id]: arrondirQuantite(quantite) }, batimentId: undefined });
 }
 
 // ── Sélection en masse ───────────────────────────────────────────────────────

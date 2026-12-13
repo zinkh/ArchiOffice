@@ -11,6 +11,21 @@ import { gmailAccessTokenCache, outlookAccessTokenCache, calendarAccessTokenCach
 import { tenantScopedFrom } from './tenantScopedFrom';
 import { encryptSecret, decryptSecretMaybe } from './secretsCrypto';
 
+/** Code porté par l'erreur quand la boîte doit être reconnectée : l'appelant peut l'afficher tel quel. */
+export const MAIL_REAUTH_REQUIRED = 'MAIL_REAUTH_REQUIRED';
+
+/**
+ * Google répond `invalid_grant` avec le libellé trompeur « Bad Request » quand le jeton de rafraîchissement est
+ * expiré ou révoqué (mot de passe changé, accès retiré, application OAuth en mode test : 7 jours), et Microsoft
+ * de même (`invalid_grant`, `interaction_required`). Seule une reconnexion y remédie : on le dit au lieu de
+ * laisser un « Bad Request » que personne ne sait lire.
+ */
+function reauthError(provider: 'Gmail' | 'Outlook'): Error {
+  const err: any = new Error(`La connexion à ${provider} a expiré ou a été révoquée : déconnectez la boîte puis reconnectez-la dans la messagerie.`);
+  err.code = MAIL_REAUTH_REQUIRED;
+  return err;
+}
+
 export async function getGmailAccessToken(account: any): Promise<string> {
   const now = Date.now();
   const cached = gmailAccessTokenCache.get(account.id);
@@ -30,8 +45,14 @@ export async function getGmailAccessToken(account: any): Promise<string> {
       grant_type: 'refresh_token',
     }).toString(),
   });
-  const data: any = await resp.json();
-  if (!resp.ok || !data.access_token) throw new Error(data.error_description || data.error || 'Échec du rafraîchissement du token Google');
+  const data: any = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.access_token) {
+    if (data.error === 'invalid_grant') {
+      gmailAccessTokenCache.delete(account.id);
+      throw reauthError('Gmail');
+    }
+    throw new Error(data.error_description || data.error || 'Échec du rafraîchissement du token Google');
+  }
   gmailAccessTokenCache.set(account.id, { token: data.access_token, expiresAt: now + (data.expires_in || 3600) * 1000 });
   return data.access_token;
 }
@@ -56,8 +77,20 @@ export async function getGoogleCalendarAccessToken(connection: any): Promise<str
       grant_type: 'refresh_token',
     }).toString(),
   });
-  const data: any = await resp.json();
-  if (!resp.ok || !data.access_token) throw new Error(data.error_description || data.error || 'Échec du rafraîchissement du token Google');
+  const data: any = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.access_token) {
+    // Google répond « invalid_grant » avec le libellé trompeur « Bad Request »
+    // quand le jeton de rafraîchissement est expiré ou révoqué (mot de passe
+    // changé, accès retiré, application OAuth en mode test : 7 jours) : seule
+    // une reconnexion du compte y remédie.
+    if (data.error === 'invalid_grant') {
+      calendarAccessTokenCache.delete(connection.id);
+      const err: any = new Error('La connexion à Google Calendar a expiré ou a été révoquée. Déconnectez le compte puis reconnectez-le.');
+      err.code = 'GOOGLE_REAUTH_REQUIRED';
+      throw err;
+    }
+    throw new Error(data.error_description || data.error || 'Échec du rafraîchissement du token Google');
+  }
   calendarAccessTokenCache.set(connection.id, { token: data.access_token, expiresAt: now + (data.expires_in || 3600) * 1000 });
   return data.access_token;
 }
@@ -86,8 +119,14 @@ export async function getOutlookAccessToken(supabaseAdmin: any, account: any): P
       scope: OUTLOOK_SCOPE,
     }).toString(),
   });
-  const data: any = await resp.json();
-  if (!resp.ok || !data.access_token) throw new Error(data.error_description || data.error || 'Échec du rafraîchissement du token Microsoft');
+  const data: any = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.access_token) {
+    if (data.error === 'invalid_grant' || data.error === 'interaction_required') {
+      outlookAccessTokenCache.delete(account.id);
+      throw reauthError('Outlook');
+    }
+    throw new Error(data.error_description || data.error || 'Échec du rafraîchissement du token Microsoft');
+  }
   // Microsoft rotates refresh tokens on each use — persist the new one or
   // the connection stops working once the original expires/is revoked.
   if (data.refresh_token && data.refresh_token !== currentRefreshToken) {

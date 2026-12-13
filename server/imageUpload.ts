@@ -147,6 +147,22 @@ export async function makeThumbnail(
   return thumb.buffer === buffer ? null : thumb;
 }
 
+/** Corps multipart tronqué : connexion coupée ou envoi interrompu en route (iPad, réseau de chantier). Le fichier
+ *  n'est pas refusé, il n'est jamais arrivé en entier : le client doit le renvoyer, pas le classer « refusé ». */
+export function isTruncatedUploadError(err: any): boolean {
+  const message = String(err?.message ?? '');
+  return /unexpected end of (form|multipart)|premature close|request aborted|stream ended unexpectedly/i.test(message);
+}
+
+/** Réponse d'un envoi multipart en erreur : 408 + Retry-After si le corps est tronqué (le client réessaie), 400 sinon. */
+export function replyUploadError(res: any, err: any) {
+  if (isTruncatedUploadError(err)) {
+    res.set('Retry-After', String(SITE_PHOTO_RETRY_AFTER_SECONDS));
+    return res.status(408).json({ error: 'Envoi interrompu avant la fin du fichier : nouvelle tentative automatique.' });
+  }
+  return res.status(400).json({ error: err?.message || 'Upload invalide' });
+}
+
 /** imageUpload.single(field) as middleware, but turns a rejected/oversized
  *  file into the same JSON error shape the rest of this app's routes use
  *  instead of falling through to Express's generic (HTML) error handler. */
@@ -154,18 +170,39 @@ export function handleSingleImageUpload(fieldName: string) {
   const middleware = imageUpload.single(fieldName);
   return (req: any, res: any, next: any) => {
     middleware(req, res, (err: any) => {
-      if (err) return res.status(400).json({ error: err.message || 'Upload invalide' });
+      if (err) return replyUploadError(res, err);
       next();
     });
   };
 }
 
-/** Same as handleSingleImageUpload, on the larger sitePhotoUpload cap. */
+/** Photos de chantier traitées en même temps par ce processus. Jimp décode et
+ *  réencode en JavaScript pur, sur le fil principal : quelques photos de
+ *  téléphone simultanées suffisent à saturer le processeur et à faire tomber
+ *  l'application entière (503 « no_healthy_upstream » côté plateforme). */
+export const MAX_CONCURRENT_SITE_PHOTO_UPLOADS = 2;
+/** Délai conseillé au client avant de réessayer quand le serveur est occupé. */
+export const SITE_PHOTO_RETRY_AFTER_SECONDS = 5;
+
+let siteUploadsInFlight = 0;
+
+/** Same as handleSingleImageUpload, on the larger sitePhotoUpload cap. Refuse
+ *  (429 + Retry-After) au-delà de MAX_CONCURRENT_SITE_PHOTO_UPLOADS envois
+ *  simultanés, avant même de lire le fichier : le client garde sa photo et
+ *  réessaie, au lieu d'empiler du travail jusqu'à l'arrêt du serveur. */
 export function handleSingleSitePhotoUpload(fieldName: string) {
   const middleware = sitePhotoUpload.single(fieldName);
   return (req: any, res: any, next: any) => {
+    if (siteUploadsInFlight >= MAX_CONCURRENT_SITE_PHOTO_UPLOADS) {
+      res.set('Retry-After', String(SITE_PHOTO_RETRY_AFTER_SECONDS));
+      return res.status(429).json({ error: 'Serveur occupé par d\'autres photos : nouvelle tentative automatique dans quelques secondes.' });
+    }
+    siteUploadsInFlight++;
+    let released = false;
+    const release = () => { if (!released) { released = true; siteUploadsInFlight--; } };
+    res.once('close', release);
     middleware(req, res, (err: any) => {
-      if (err) return res.status(400).json({ error: err.message || 'Upload invalide' });
+      if (err) return replyUploadError(res, err);
       next();
     });
   };

@@ -119,7 +119,7 @@ export function registerDoeAtelierPublicRoutes(app: Express, deps: RouteDeps) {
         instructions: dossier.reglages.instructions,
         statut: entreprise?.statut ?? 'sollicitee',
         pieces: DOE_PIECES.map(p => ({
-          key: p.key, label: p.label, description: p.description, requise: dossier.requises.includes(p.key),
+          key: p.key, label: p.label, description: p.description, requise: (entreprise?.requises ?? dossier.requises).includes(p.key),
           etat: etatPiece(documents.filter(d => d.doe_piece === p.key)),
         })),
         documents: documents.map(d => ({

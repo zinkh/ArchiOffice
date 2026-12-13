@@ -29,12 +29,13 @@ import { TaskFormModal, type TaskFormInitial } from '../components/tasks/TaskFor
 import { CalendarAccountsPanel } from '../components/CalendarAccountsPanel';
 import { CalendarWeekStrip } from '../components/CalendarWeekStrip';
 import { IconSettings } from '@tabler/icons-react';
+import { joursDePresence, type PresenceStagiaire } from '../lib/stagiairePresence';
 
 interface CalEvent {
   id: string;
   date: string;
   title: string;
-  type: 'milestone' | 'task' | 'google';
+  type: 'milestone' | 'task' | 'google' | 'stagiaire';
   projectId?: string | null;
   projectName?: string;
   completed?: boolean;
@@ -78,6 +79,8 @@ export default function CalendarPage() {
   const [filterProjectId, setFilterProjectId] = useState<string>('all');
   const [showMilestones, setShowMilestones] = useState(true);
   const [showTasks, setShowTasks] = useState(true);
+  const [showStagiaires, setShowStagiaires] = useState(true);
+  const [presences, setPresences] = useState<PresenceStagiaire[]>([]);
   const [eventModal, setEventModal] = useState<CalendarEventInitial | null>(null);
   const [taskModal, setTaskModal] = useState<TaskFormInitial | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -102,6 +105,10 @@ export default function CalendarPage() {
       setMilestones(Array.isArray(milestonesData) ? milestonesData : []);
       setTasks(Array.isArray(tasksData) ? tasksData : []);
       setTeam(Array.isArray(teamData) ? teamData : []);
+      // La présence des stagiaires est un plus : son échec ne vide pas le calendrier.
+      apiFetch<PresenceStagiaire[]>('/api/stagiaires/presence')
+        .then(data => setPresences(Array.isArray(data) ? data : []))
+        .catch(() => setPresences([]));
     } catch (err) {
       console.error('Failed to load calendar data:', err);
       setError(err instanceof Error ? err.message : String(err));
@@ -135,7 +142,7 @@ export default function CalendarPage() {
   };
 
   const openEditEvent = (ev: CalEvent) => {
-    if (ev.type === 'google') return; // pulled external events aren't editable — see Étape 4
+    if (ev.type === 'google' || ev.type === 'stagiaire') return; // pulled external events aren't editable — see Étape 4
     if (ev.type === 'milestone') {
       const m = milestones.find(x => `m-${x.id}` === ev.id);
       if (!m) return;
@@ -162,7 +169,7 @@ export default function CalendarPage() {
   // same reason CalendarEventModal always round-trips `dependencies`).
   const handleDrop = async (calId: string, dayKey: string) => {
     const ev = events.find(e => e.id === calId);
-    if (!ev || ev.type === 'google') return; // pulled external events aren't draggable — see Étape 4
+    if (!ev || ev.type === 'google' || ev.type === 'stagiaire') return; // pulled external events aren't draggable — see Étape 4
     const dragging = { calId, type: ev.type, originalDate: ev.date };
     const day = parseISO(dayKey);
     const newDateStr = format(day, 'yyyy-MM-dd');
@@ -342,8 +349,16 @@ export default function CalendarPage() {
       calendarId: g.calendarId,
       color: g.color,
     }));
-    return [...fromMilestones, ...fromTasks, ...fromGoogle];
-  }, [milestones, tasks, projectNameById, todayStr, googleEvents]);
+    // Présence prévue des stagiaires (lecture seule, comme les événements Google).
+    const fromStagiaires: CalEvent[] = joursDePresence(presences).map(j => ({
+      id: j.id,
+      date: j.date,
+      title: j.nom,
+      type: 'stagiaire' as const,
+      color: '#6c7a91',
+    }));
+    return [...fromMilestones, ...fromTasks, ...fromGoogle, ...fromStagiaires];
+  }, [milestones, tasks, projectNameById, todayStr, googleEvents, presences]);
 
   // Filters apply once, upstream of every consumer below (day grid, "this
   // week" sidebar, selected-day panel, Agenda view) so they all stay in sync.
@@ -351,8 +366,9 @@ export default function CalendarPage() {
     if (filterProjectId !== 'all' && ev.projectId !== filterProjectId) return false;
     if (ev.type === 'milestone' && !showMilestones) return false;
     if (ev.type === 'task' && !showTasks) return false;
+    if (ev.type === 'stagiaire' && !showStagiaires) return false;
     return true;
-  }), [events, filterProjectId, showMilestones, showTasks]);
+  }), [events, filterProjectId, showMilestones, showTasks, showStagiaires]);
 
   const overdueCount = useMemo(() => filteredEvents.filter(ev => ev.overdue).length, [filteredEvents]);
 
@@ -626,6 +642,18 @@ export default function CalendarPage() {
             >
               {t('calendar_filter_tasks')}
             </button>
+            {presences.length > 0 && (
+              <button
+                onClick={() => setShowStagiaires(v => !v)}
+                aria-pressed={showStagiaires}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                style={showStagiaires
+                  ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)', border: '1px solid var(--tblr-primary)' }
+                  : { border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}
+              >
+                {t('calendar_filter_stagiaires')}
+              </button>
+            )}
           </div>
         )}
 
@@ -762,7 +790,7 @@ export default function CalendarPage() {
                           {ev.title}
                         </p>
                         <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>
-                          {ev.type === 'milestone' ? t('calendar_milestone') : t('calendar_task')}
+                          {ev.type === 'milestone' ? t('calendar_milestone') : ev.type === 'stagiaire' ? t('calendar_stagiaire') : t('calendar_task')}
                           {ev.projectName ? ` · ${ev.projectName}` : ''}
                         </p>
                       </div>
@@ -864,7 +892,7 @@ export default function CalendarPage() {
                         {dayEvents.slice(0, maxChips).map(ev => (
                           <span
                             key={ev.id}
-                            {...itemProps(ev.id, key, { disabled: ev.type === 'google' })}
+                            {...itemProps(ev.id, key, { disabled: ev.type === 'google' || ev.type === 'stagiaire' })}
                             onClick={e => { e.stopPropagation(); openEditEvent(ev); }}
                             className="text-[0.6875rem] leading-tight px-0.5 sm:px-1 py-0.5 rounded truncate w-full cursor-pointer"
                             style={{
@@ -922,7 +950,7 @@ export default function CalendarPage() {
                         {ev.title}
                       </p>
                       <p className="text-[0.6875rem]" style={{ color: ev.overdue ? '#c92a2a' : 'var(--tblr-muted)' }}>
-                        {ev.type === 'milestone' ? t('calendar_milestone') : t('calendar_task')}
+                        {ev.type === 'milestone' ? t('calendar_milestone') : ev.type === 'stagiaire' ? t('calendar_stagiaire') : t('calendar_task')}
                         {ev.overdue ? ` · ${t('calendar_overdue')}` : ''}
                         {ev.projectName ? ` · ${ev.projectName}` : ''}
                       </p>

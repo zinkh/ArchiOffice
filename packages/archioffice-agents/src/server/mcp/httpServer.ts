@@ -26,7 +26,11 @@ export const MCP_INSTRUCTIONS = [
   "Erreurs d'agence à distinguer : AGENCY_UNKNOWN (aucune agence accessible ne correspond), AGENCY_ACCESS_DENIED (l'agence existe mais l'accès est refusé ou révoqué), AGENCY_NOT_SELECTED (aucune agence sélectionnée : list_agencies puis switch_agency).",
 ].join('\n');
 
-export function registerMcpEndpoint(app: any, supabaseAdmin: any, baseUrl: string): void {
+// `baseUrl` : adresse de la boucle locale, utilisée par les outils pour rappeler l'API
+// interne. `publicBaseUrl` : adresse publique de l'instance, publiée dans l'en-tête
+// WWW-Authenticate du 401 (le client MCP la suit pour lancer l'autorisation : elle ne
+// doit jamais être la boucle locale). Sans elle, on retombe sur `baseUrl`.
+export function registerMcpEndpoint(app: any, supabaseAdmin: any, baseUrl: string, publicBaseUrl: string = baseUrl): void {
   app.post('/mcp', async (req: any, res: any) => {
     // Chaque réponse dépend du jeton présenté et de l'outil appelé — jamais
     // la même deux fois, jamais à mettre en cache par un CDN devant l'app.
@@ -35,7 +39,7 @@ export function registerMcpEndpoint(app: any, supabaseAdmin: any, baseUrl: strin
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
     const resolved = token ? await resolveAccessToken(supabaseAdmin, token) : null;
     if (!resolved) {
-      res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${baseUrl.replace(/\/$/, '')}/.well-known/oauth-protected-resource"`);
+      res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${publicBaseUrl.replace(/\/$/, '')}/.well-known/oauth-protected-resource"`);
       return res.status(401).json({ error: 'unauthorized' });
     }
 

@@ -80,6 +80,30 @@ const approve = (token: string, projectId: string, id: string) =>
   request(app).post(`/api/projects/${projectId}/share-proposals/${id}/approve`).set(authHeader(token));
 const num = (lotId: string, field: string, value: any, targetId = 'lig-a2') => ({ lotId, targetType: 'ligne', targetId, field, value });
 
+describe('quantités à deux décimales', () => {
+  it('une quantité se propose à deux décimales au plus, un prix à quatre', () => {
+    expect(parseNumberValue('12,35', 'Quantité', 2)).toEqual({ number: 12.35 });
+    expect(parseNumberValue(12.35, 'Quantité', 2)).toEqual({ number: 12.35 });
+    for (const bad of ['12,346', '1.005', 1.005]) {
+      expect('error' in parseNumberValue(bad, 'Quantité', 2), String(bad)).toBe(true);
+    }
+    expect(parseNumberValue('12,3456', 'Prix unitaire')).toEqual({ number: 12.3456 });
+  });
+
+  it('approuver une quantité l\'enregistre arrondie et recalcule le montant sur la quantité arrondie', () => {
+    const node: Record<string, any> = { quantite: 1, prixUnitaire: 10, prixTotal: 10 };
+    applyFieldToNode(node, 'quantite', '12.346');
+    expect(node.quantite).toBe(12.35);
+    expect(node.prixTotal).toBe(123.5);
+  });
+
+  it('un prix unitaire n\'est jamais arrondi à deux décimales', () => {
+    const node: Record<string, any> = { quantite: 2, prixUnitaire: 10, prixTotal: 20 };
+    applyFieldToNode(node, 'prixUnitaire', '12.3456');
+    expect(node.prixUnitaire).toBe(12.3456);
+  });
+});
+
 describe('chiffres : fonctions pures', () => {
   it('lit un nombre positif, virgule française admise, 4 décimales au plus, borné', () => {
     expect(parseNumberValue('12,5', 'Quantité')).toEqual({ number: 12.5 });

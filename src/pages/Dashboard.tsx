@@ -25,6 +25,7 @@ import ActivityFeed from '../components/ActivityFeed';
 import MyTasksWidget from '../components/dashboard/MyTasksWidget';
 import OperationalKpis from '../components/dashboard/OperationalKpis';
 import RoleHero from '../components/dashboard/RoleHero';
+import AgentPendingBanner from '../components/agents/AgentPendingBanner';
 import { ErrorState, StatCardSkeletonGrid, ListSkeleton } from '../components/DataState';
 import { useAgentChat } from '@zinkh/archioffice-agents/client';
 import {
@@ -191,6 +192,9 @@ function AdminDashboardView() {
           {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
         </p>
       </div>
+
+      {/* Propositions des agents qui attendent la validation (invisible s'il n'y en a pas). */}
+      <AgentPendingBanner />
     </>
   );
 

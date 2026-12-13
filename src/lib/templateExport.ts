@@ -1,5 +1,6 @@
 // jsPDF/docx are only pulled in when an export actually runs (dynamic import
 // below) — same lazy-loading convention as meetingExport.ts.
+import { wordAvecProprietes } from './documentProperties';
 import type { DocumentTemplateVariable } from '../types';
 import type { AgencySettings as BaseAgencySettings } from './proposalExport';
 import { drawAgencyFooters, drawPartnerLogos, logosDuBandeau, reglagesEntete } from './pdfLetterhead';
@@ -183,7 +184,7 @@ export async function exportTemplateDocx(
     }],
   });
 
-  return Packer.toBlob(doc);
+  return wordAvecProprietes(await Packer.toBlob(doc), { titre: title, settings });
 }
 
 export function downloadDocxBlob(blob: Blob, title: string): void {

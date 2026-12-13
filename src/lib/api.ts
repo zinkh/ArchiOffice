@@ -1,6 +1,7 @@
 import { getAccessToken } from './authToken';
 import { applyTenantHeader, handleTenantRejection } from './activeTenant';
 import { signalTenantSuspended, TENANT_SUSPENDED_CODE } from './tenantSuspended';
+import { handleMfaRequired, MFA_REQUIRED_CODE } from './mfaRequired';
 import i18n from '../i18n';
 
 export const SERVER_UNAVAILABLE_CODE = 'SERVER_UNAVAILABLE';
@@ -46,6 +47,9 @@ export const baseFetchJson = async <T = any>(url: string, options?: RequestInit)
     // Cabinet suspendu par le superadmin : l'écran de blocage prend le relais
     // (src/components/TenantSuspendedGate.tsx).
     if (res.status === 403 && code === TENANT_SUSPENDED_CODE) signalTenantSuspended(message);
+    // Session sans second facteur alors que le compte en a un : retour à la
+    // saisie du code (src/lib/mfaRequired.ts).
+    if (res.status === 403 && code === MFA_REQUIRED_CODE) handleMfaRequired();
 
     const err: any = new Error(message);
     err.status = res.status;

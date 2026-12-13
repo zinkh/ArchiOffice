@@ -3,6 +3,7 @@
 import type { Express } from 'express';
 import { enqueueAgentMission, missionEvent } from '../agentMissions';
 import { getAgentMissionSettings, isAgentMissionEnabled } from '../agentMissionSettings';
+import { filterStoredReferences, missionSourceLabel } from '../missionScope';
 
 export interface MissionRouteDeps {
   supabaseAdmin: any;
@@ -49,15 +50,79 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  async function projectLabels(tenantId: string, ids: Array<string | null | undefined>): Promise<Map<string, string>> {
+    const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+    const out = new Map<string, string>();
+    if (!wanted.length) return out;
+    const { data, error } = await db.from('projects').select('id,name,project_code')
+      .eq('tenant_id', tenantId).in('id', wanted);
+    if (error) throw error;
+    for (const p of (data || []) as any[]) {
+      out.set(p.id, [p.project_code, p.name].map(v => String(v ?? '').trim()).filter(Boolean).join(' '));
+    }
+    return out;
+  }
+
   app.get('/api/agent-missions', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
       const { data, error } = await db.from('agent_missions')
-        .select('id,source_type,source_ref,coordinator_agent_id,delegate_agent_id,project_id,instruction,status,task_proposal,result_text,error_message,created_task_id,created_at,updated_at')
+        .select('id,source_type,source_ref,source_excerpt,coordinator_agent_id,delegate_agent_id,project_id,instruction,status,task_proposal,result_text,error_message,created_task_id,created_at,updated_at')
         .eq('tenant_id', tenantId).eq('created_by', req.user.id)
         .order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
-      res.json({ missions: data || [], processing_enabled: await isAgentMissionEnabled(db, tenantId) });
+      const rows: any[] = data || [];
+      const projects = await projectLabels(tenantId, rows.map(r => r.project_id));
+      // La source entière reste dans le détail : la liste n'en garde que l'objet et l'expéditeur.
+      const missions = rows.map(({ source_excerpt, ...m }) => {
+        const label = missionSourceLabel(source_excerpt);
+        return {
+          ...m,
+          source_subject: label.subject,
+          source_sender: label.sender,
+          project_label: m.project_id ? projects.get(m.project_id) || null : null,
+        };
+      });
+      res.json({ missions, processing_enabled: await isAgentMissionEnabled(db, tenantId) });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Missions qui attendent la validation de la personne : alimente le badge des agents,
+  // le bandeau du tableau de bord et le toast. Même périmètre que la liste (cabinet ET
+  // demandeur), lecture seule, volontairement légère pour être relue toutes les minutes.
+  const PENDING_LIMIT = 50;
+  app.get('/api/agent-missions/pending', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data, error } = await db.from('agent_missions')
+        .select('id,coordinator_agent_id,project_id,instruction,task_proposal,created_at')
+        .eq('tenant_id', tenantId).eq('created_by', req.user.id).eq('status', 'review')
+        .order('created_at', { ascending: false }).limit(PENDING_LIMIT);
+      if (error) throw error;
+      const rows: any[] = data || [];
+      const agentIds = [...new Set(rows.map(r => r.coordinator_agent_id).filter(Boolean))];
+      const names = new Map<string, string>();
+      if (agentIds.length) {
+        const { data: agents, error: agentsError } = await db.from('agents')
+          .select('id,name').eq('tenant_id', tenantId).in('id', agentIds);
+        if (agentsError) throw agentsError;
+        for (const a of agents || []) names.set(a.id, a.name);
+      }
+      res.json({
+        review_count: rows.length,
+        truncated: rows.length >= PENDING_LIMIT,
+        items: rows.map(r => ({
+          id: r.id,
+          agent_id: r.coordinator_agent_id,
+          agent_name: names.get(r.coordinator_agent_id) || null,
+          project_id: r.project_id || null,
+          instruction: r.instruction,
+          task_title: r.task_proposal?.title || null,
+          task_priority: r.task_proposal?.priority || null,
+          task_due_date: r.task_proposal?.due_date || null,
+          created_at: r.created_at,
+        })),
+      });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -69,7 +134,23 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
         .eq('tenant_id', tenantId).eq('mission_id', mission.id)
         .order('created_at', { ascending: true });
       if (error) throw error;
-      res.json({ ...mission, events: data || [] });
+      // Les missions enregistrées avant le correctif peuvent citer les documents d'autres
+      // affaires : on ne rend que ceux du périmètre de la mission.
+      const [ragReferences, specialistReferences, projects] = await Promise.all([
+        filterStoredReferences(db, tenantId, mission.project_id, mission.rag_references),
+        filterStoredReferences(db, tenantId, mission.project_id, mission.specialist_rag_references),
+        projectLabels(tenantId, [mission.project_id]),
+      ]);
+      const label = missionSourceLabel(mission.source_excerpt);
+      res.json({
+        ...mission,
+        rag_references: ragReferences,
+        specialist_rag_references: specialistReferences,
+        source_subject: label.subject,
+        source_sender: label.sender,
+        project_label: mission.project_id ? projects.get(mission.project_id) || null : null,
+        events: data || [],
+      });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -93,7 +174,7 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
         sourceRef = String(req.body?.document_id || '');
         const { data: doc } = await db.from('documents')
           .select('id,name,project_id,file_url,mime_type,size_bytes').eq('id', sourceRef)
-          .eq('tenant_id', tenantId).maybeSingle();
+          .eq('tenant_id', tenantId).neq('resource_type', 'stagiaires').maybeSingle();
         if (!doc) return res.status(404).json({ error: 'Document introuvable dans ce cabinet.' });
         if (!doc.file_url || Number(doc.size_bytes || 0) > 25 * 1024 * 1024) {
           return res.status(422).json({ error: 'Document indisponible ou trop volumineux pour une lecture agentique.' });

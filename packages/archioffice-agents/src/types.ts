@@ -69,12 +69,19 @@ export interface AgentResourceDef {
    * que « ne modifier qu'un champ » reste vrai.
    */
   mergeOnUpdate?: boolean;
+  /**
+   * La route de liste est paginée côté serveur (50 lignes par défaut, triées par usage) : une fiche
+   * récente reste hors de la première page, et chercher ou relire par la liste ne la retrouve jamais.
+   * Ces paramètres permettent de demander au serveur la recherche, l'identifiant et la taille de page.
+   */
+  listLookup?: { search?: string; ids?: string; limit?: number };
 }
 
 export const AGENT_RESOURCES: AgentResourceDef[] = [
   { key: 'contacts', label: 'Contacts', basePath: '/api/contacts', create: true, update: true, delete: true, list: true,
-    knownFields: ['company_name', 'first_name', 'last_name', 'email', 'phone', 'category', 'address', 'city', 'zip', 'notes', 'website', 'siret', 'corps_etat', 'specialite'],
-    fields: 'company_name, first_name, last_name, email, phone, category, address, city, zip, notes, website, siret (14 chiffres), corps_etat (tableau de textes, entreprises : ["Couverture", "Bardage"]), specialite (tableau de textes, bureaux d\'études : ["Structure"]). ' +
+    knownFields: ['company_name', 'first_name', 'last_name', 'email', 'phone', 'category', 'address', 'city', 'zip', 'notes', 'website', 'siret', 'corps_etat', 'specialite',
+      'job_title', 'department', 'phone_mobile', 'phone_work', 'email_work'],
+    fields: 'company_name, first_name, last_name, job_title (poste / fonction dans la société, synchronisé avec le champ « Titre » de Google Contacts : ne le mets JAMAIS dans notes), department (service), email, email_work, phone, phone_mobile, phone_work, category, address, city, zip, notes, website, siret (14 chiffres), corps_etat (tableau de textes, entreprises : ["Couverture", "Bardage"]), specialite (tableau de textes, bureaux d\'études : ["Structure"]). ' +
       "Un contact identifie soit une personne (first_name* + last_name*), soit une société/un bureau d'études (company_name* seul, sans personne nommée) — " +
       "l'un des deux est obligatoire, mais jamais les deux ensemble ne sont requis. Pour un contact 'entreprise' (bureau d'études, société), " +
       "renseigne uniquement company_name (+ email/phone/adresse si connus) : ne laisse jamais un ajout de contact bloqué faute d'un prénom/nom de personne que la source ne fournit pas." },
@@ -161,6 +168,7 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
       "items ([{description, quantity, unit_price (HT), vat_rate}] : les lignes de la facture), phases ([{phase_id, phase_name, avancement_pct, montant_phase}]). " +
       "Une facture générée depuis une note d'honoraires passe par create_invoice_from_note. Une facture déjà envoyée ou numérotée par le connecteur comptable ne se modifie ni ne se supprime ; ne passe jamais un numéro de facture." },
   { key: 'articles_type', label: "Bibliothèque d'ouvrages", basePath: '/api/price-library', create: true, update: true, delete: true, list: true, identityField: 'designation',
+    listLookup: { search: 'q', ids: 'ids', limit: 200 },
     // La ressource 'specifications' (anciennes fiches CCTP, table et route
     // /api/specifications) a été retirée du système — voir CLAUDE.md, « Le
     // CCTP n'est pas un document séparé » : elle n'était plus le CCTP réel
@@ -297,6 +305,16 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
     knownFields: ['tender_id', 'content'],
     required: ['tender_id', 'content'],
     fields: "tender_id*, content*. Journal libre de l'appel d'offres (échange avec l'acheteur, décision de répondre...). Lecture : search_records avec parent_id = identifiant de l'appel d'offres." },
+  // Base de données du cabinet (mini-Notion) : notes, fiches techniques, détails constructifs, fabricants.
+  // `texte` est du texte brut (un paragraphe par ligne) converti en blocs par le serveur : un agent n'écrit
+  // jamais le JSON Tiptap ni les identifiants de colonnes. Le PUT est partiel (pas de mergeOnUpdate) et
+  // refuse de réécrire en texte brut une page qui porte des blocs enrichis. DELETE met en corbeille.
+  { key: 'kb_pages', label: 'Base de données du cabinet (pages et notes)', basePath: '/api/kb/pages', create: true, update: true, delete: true, list: true, identityField: 'title',
+    knownFields: ['title', 'texte', 'parent_id', 'project_id', 'icon', 'kind'],
+    required: ['title'],
+    enums: { kind: ['page', 'database'] },
+    defaults: { kind: 'page' },
+    fields: "title*, texte (texte brut de la page : un paragraphe par ligne, sans mise en forme), parent_id (identifiant de la page parente ou de la base : la page devient une sous-page ou une fiche de cette base), project_id (affaire liée), icon (un emoji), kind (page par défaut, database crée une base vide). Notes, fiches techniques, détails constructifs et fabricants du cabinet : ce ne sont pas des documents joints. Une page qui contient déjà des titres, tableaux ou fichiers ne se réécrit pas en texte brut (refus) : créer une nouvelle page. Supprimer met la page à la corbeille (restaurable)." },
 ];
 
 // Périmètre d'écriture par défaut d'un métier, appliqué quand un cabinet
@@ -305,23 +323,24 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
 // le template reste la source, cette table n'intervient que s'il arrive vide,
 // cas d'une base où la migration de backfill n'a pas encore tourné.
 export const AGENT_DEFAULT_ACTION_SCOPES: Record<string, string[]> = {
-  'secretaire':          ['contacts', 'meetings', 'tasks', 'milestones', 'projects', 'permits', 'tenders', 'phone_calls'],
-  'charge-projet':       ['projects', 'tasks', 'milestones', 'meetings', 'contacts', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'permits', 'tenders', 'rfis', 'avenants_moe'],
-  'pilote-chantier':     ['meetings', 'tasks', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'gpa_reserves', 'rfis', 'marches_entreprises'],
-  'economiste':          ['proposals', 'marches_entreprises', 'notes_honoraires', 'articles_type'],
-  'comptable':           ['invoices', 'notes_honoraires', 'contrats_moe'],
-  'juridique':           ['contrats_moe', 'ordres_de_service', 'tenders'],
-  'responsable-hqe':     ['tasks'],
+  // 'kb_pages' (base de données du cabinet) est donné à tous les métiers : voir supabase/migrate_agent_kb_pages_scope.sql.
+  'secretaire':          ['contacts', 'meetings', 'tasks', 'milestones', 'projects', 'permits', 'tenders', 'phone_calls', 'kb_pages'],
+  'charge-projet':       ['projects', 'tasks', 'milestones', 'meetings', 'contacts', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'permits', 'tenders', 'rfis', 'avenants_moe', 'kb_pages'],
+  'pilote-chantier':     ['meetings', 'tasks', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'gpa_reserves', 'rfis', 'marches_entreprises', 'kb_pages'],
+  'economiste':          ['proposals', 'marches_entreprises', 'notes_honoraires', 'articles_type', 'kb_pages'],
+  'comptable':           ['invoices', 'notes_honoraires', 'contrats_moe', 'kb_pages'],
+  'juridique':           ['contrats_moe', 'ordres_de_service', 'tenders', 'kb_pages'],
+  'responsable-hqe':     ['tasks', 'kb_pages'],
   // Ces quatre métiers n'avaient que 'specifications' (l'ancienne ressource
   // CCTP, retirée du système — voir CLAUDE.md) en défaut : sans elle, aucun
   // périmètre d'écriture par défaut ne leur correspond encore, à régler au
   // cas par cas depuis /agents/:id/edit plutôt que d'improviser un remplaçant.
-  'ingenieur-thermique': [],
-  'ingenieur-structure': [],
-  'ingenieur-fluides':   [],
-  'acousticien':         [],
-  'paysagiste':          ['tasks'],
-  'urbaniste':           ['contacts', 'meetings', 'tasks', 'projects'],
+  'ingenieur-thermique': ['kb_pages'],
+  'ingenieur-structure': ['kb_pages'],
+  'ingenieur-fluides':   ['kb_pages'],
+  'acousticien':         ['kb_pages'],
+  'paysagiste':          ['tasks', 'kb_pages'],
+  'urbaniste':           ['contacts', 'meetings', 'tasks', 'projects', 'kb_pages'],
 };
 
 // Capacités hors CRUD interne. Chacune a sa propre colonne plutôt qu'une

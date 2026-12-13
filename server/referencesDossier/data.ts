@@ -12,6 +12,7 @@ import {
   agencyAcronym, cleanText, deriveCityDept, parseAmount,
 } from './format';
 import type { DossierAgency, ReferenceSheetData, SheetImage } from './types';
+import { normaliserTheme } from '../../src/lib/documentTheme';
 
 export type ReferenceSource = 'project' | 'manual';
 
@@ -154,6 +155,8 @@ export async function loadAgency(db: Db, tenantId: string, managerOverride?: str
     oaNumber: cleanText(s?.oa_number),
     vatNumber: cleanText(s?.vat_number),
     logoDataUrl,
+    // Thème des documents du cabinet : seule la couleur d'accent concerne ce gabarit (police Source Sans 3 embarquée, charte de la fiche).
+    accent: normaliserTheme(s?.document_theme).couleurAccent,
   };
 }
 

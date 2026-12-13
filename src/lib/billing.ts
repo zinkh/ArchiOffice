@@ -22,21 +22,21 @@ export const PLANS: Record<PlanId, Plan> = {
     name: 'Essai gratuit',
     price_monthly: 0,
     limits: { projects: 3, users: 1, documents: 999, storage_mb: 100 },
-    features: ['3 projets', '1 utilisateur', 'Documents illimités', '100 Mo stockage', 'Fonctionnalités de base'],
+    features: ['Essai de 14 jours', '3 projets', '1 utilisateur', 'Documents illimités', '100 Mo de stockage'],
   },
   starter: {
     id: 'starter',
     name: 'Starter',
     price_monthly: 2900,
     limits: { projects: 10, users: 2, documents: 999, storage_mb: 5000 },
-    features: ['10 projets', '2 utilisateurs', 'Documents illimités', '5 Go stockage', 'Devis & Factures', 'Export PDF'],
+    features: ['10 projets', '2 utilisateurs', 'Documents illimités', '5 Go de stockage', 'ArchiOffice Drive (synchronisation du poste)', '0,50 € de crédit IA par mois'],
   },
   pro: {
     id: 'pro',
     name: 'Pro',
     price_monthly: 5900,
     limits: { projects: 999, users: 10, documents: 999, storage_mb: 50000 },
-    features: ['Projets illimités', '10 utilisateurs', 'Documents illimités', '50 Go stockage', 'Toutes les intégrations', 'Support prioritaire'],
+    features: ['Projets illimités', '10 utilisateurs', 'Documents illimités', '50 Go de stockage', 'ArchiOffice Drive (synchronisation du poste)', 'Analyse IA des offres reçues', '2 € de crédit IA par mois'],
     highlight: true,
   },
   enterprise: {
@@ -44,7 +44,7 @@ export const PLANS: Record<PlanId, Plan> = {
     name: 'Entreprise',
     price_monthly: 0,
     limits: { projects: 999, users: 999, documents: 999, storage_mb: 500000 },
-    features: ['Tout ce qui est inclus dans Pro', 'Utilisateurs illimités', '500 Go de stockage, extensible sur devis', 'SLA garanti', 'Account manager dédié', 'Formation sur site incluse'],
+    features: ['Tout ce qui est inclus dans Pro', 'Utilisateurs illimités', '500 Go de stockage, extensible sur devis', 'Agents IA (chat, voix, e-mails, appels d\'offres)', 'Rédaction assistée : notices, faisabilité, notes de réunion', 'Espace de dépôt des offres', '10 € de crédit IA par mois'],
   },
 };
 

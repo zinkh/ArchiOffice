@@ -117,7 +117,7 @@ export async function emettreDemande(
   const params = {
     cabinet, operation: p.projet.name || 'Opération', entreprise: entreprise.nom, lien: url,
     lots: entreprise.lots.map(libelleLot),
-    piecesAttendues: piecesConcernees({ documents: [] }, dossier.requises),
+    piecesAttendues: piecesConcernees({ documents: [] }, entreprise.requises),
     piecesManquantes: entreprise.couverture.manquantes,
     deadlineAt: dossier.reglages.deadline_at, instructions: dossier.reglages.instructions,
     observations: observationsAEnvoyer(entreprise),

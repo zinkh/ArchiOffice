@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconSparkles, IconLoader2, IconRefresh, IconArrowBackUp, IconArrowForwardUp, IconChecklist, IconFolderCheck } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
+import { linkMessage, type MailLinkResult, type MailMessageLink } from '../lib/mailLinksApi';
 import {
   isoDateInDays, messageText,
   type MailAssistSuggestion, type MailUrgency,
@@ -27,6 +28,9 @@ interface AssistMessage {
 interface MailAssistPanelProps {
   mail: MailRef;
   message: AssistMessage;
+  /** Rattachements actuels du message : le serveur les relit lui-même, ils servent ici à l'affichage. */
+  links: MailMessageLink[];
+  onLinked: (result: MailLinkResult | null) => void | Promise<void>;
   onReply: (draft: { subject: string; body: string }) => void;
   onForward: (draft: { body: string; to: string }) => void;
   onTask: (draft: MailTaskDraft) => void;
@@ -38,7 +42,11 @@ const URGENCY_STYLE: Record<MailUrgency, { background: string; color: string }> 
   faible: { background: 'var(--tblr-bg)', color: 'var(--tblr-muted)' },
 };
 
-export default function MailAssistPanel({ mail, message, onReply, onForward, onTask }: MailAssistPanelProps) {
+const linkSignature = (links: MailMessageLink[]) =>
+  links.filter(l => l.local_type === 'project' || l.local_type === 'proposal' || l.local_type === 'tender')
+    .map(l => `${l.local_type}:${l.local_id}`).sort().join('|');
+
+export default function MailAssistPanel({ mail, message, links, onLinked, onReply, onForward, onTask }: MailAssistPanelProps) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,14 +54,22 @@ export default function MailAssistPanel({ mail, message, onReply, onForward, onT
   const [filing, setFiling] = useState<'idle' | 'busy' | 'done'>('idle');
   const [filingNote, setFilingNote] = useState<string | null>(null);
   const started = useRef(false);
+  // Rattachements pris en compte par la dernière analyse : s'ils changent
+  // ensuite, on propose de relancer plutôt que de repayer une analyse d'office.
+  const [analysedLinks, setAnalysedLinks] = useState<string | null>(null);
+  const currentLinks = linkSignature(links);
 
   const run = async () => {
     setLoading(true);
     setError(null);
+    setAnalysedLinks(currentLinks);
     try {
       const res = await apiFetch<{ suggestion: MailAssistSuggestion }>('/api/mail/ai/assist', {
         method: 'POST',
         body: JSON.stringify({
+          connection_id: mail.accountId,
+          external_message_id: mail.externalMessageId,
+          thread_id: mail.threadId || null,
           subject: message.subject,
           from: message.from,
           to: message.to,
@@ -64,6 +80,7 @@ export default function MailAssistPanel({ mail, message, onReply, onForward, onT
         }),
       });
       setSuggestion(res.suggestion);
+      setFiling('idle');
     } catch (err: any) {
       setError(err?.message || t('mail_action_error') as string);
     } finally {
@@ -78,28 +95,30 @@ export default function MailAssistPanel({ mail, message, onReply, onForward, onT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const projectAlreadyLinked = !!suggestion?.project
+    && links.some(l => l.local_type === 'project' && l.local_id === suggestion.project!.id && l.via === 'message');
+
   const fileInProject = async () => {
     if (!suggestion?.project) return;
     setFiling('busy');
     setFilingNote(null);
     try {
-      const res = await apiFetch<{ filing?: { status: string; error?: string } }>('/api/mail/links', {
-        method: 'POST',
-        body: JSON.stringify({
-          provider: mail.provider,
-          connection_id: mail.accountId,
-          local_type: 'project',
-          local_id: suggestion.project.id,
-          external_message_id: mail.externalMessageId,
-          external_thread_id: mail.threadId,
-          subject: mail.subject,
-          from_address: mail.from,
-          to_addresses: mail.to,
-          message_date: mail.date ? new Date(mail.date).toISOString() : null,
-        }),
-      });
+      const res = await linkMessage({
+        provider: mail.provider,
+        accountId: mail.accountId,
+        externalMessageId: mail.externalMessageId,
+        threadId: mail.threadId,
+        subject: mail.subject,
+        from: mail.from,
+        to: mail.to,
+        date: mail.date,
+      }, 'project', suggestion.project.id);
       setFiling('done');
       if (res.filing?.status === 'failed') setFilingNote(res.filing.error || null);
+      // Ce rattachement suit la proposition : il ne demande pas de relancer l'analyse.
+      const added = `project:${suggestion.project.id}`;
+      setAnalysedLinks(prev => [...new Set([...(prev ? prev.split('|') : []), added])].filter(Boolean).sort().join('|'));
+      await onLinked(res);
     } catch (err: any) {
       setFiling('idle');
       setFilingNote(err?.message || t('mail_action_error') as string);
@@ -166,8 +185,14 @@ export default function MailAssistPanel({ mail, message, onReply, onForward, onT
           <div>
             <h5 className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--tblr-muted)' }}>{t('mail_assist_filing')}</h5>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+              {suggestion.linked.filter(l => l.type !== 'project').map(l => (
+                <span key={`${l.type}:${l.id}`} className="px-2 py-1 rounded-lg" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
+                  {t(`mail_link_type_${l.type}`)} : {l.label} ({t('mail_assist_linked_existing')})
+                </span>
+              ))}
               <span className="px-2 py-1 rounded-lg" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
                 {t('mail_assist_project')} : {suggestion.project ? `${suggestion.project.code} ${suggestion.project.name}`.trim() : t('mail_assist_no_project')}
+                {suggestion.project && suggestion.linked.some(l => l.type === 'project' && l.id === suggestion.project!.id) ? ` (${t('mail_assist_linked_existing')})` : ''}
               </span>
               {suggestion.lot && (
                 <span className="px-2 py-1 rounded-lg" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
@@ -182,7 +207,13 @@ export default function MailAssistPanel({ mail, message, onReply, onForward, onT
               </span>
             </div>
             {suggestion.reasoning && <p className="text-xs mt-1" style={{ color: 'var(--tblr-muted)' }}>{suggestion.reasoning}</p>}
-            {suggestion.project && (
+            {analysedLinks !== null && analysedLinks !== currentLinks && (
+              <p className="text-xs mt-1" role="status">
+                {t('mail_assist_links_changed')}{' '}
+                <button type="button" onClick={run} className="font-medium underline" style={{ color: 'var(--tblr-primary)' }}>{t('mail_assist_retry')}</button>
+              </p>
+            )}
+            {suggestion.project && !projectAlreadyLinked && (
               <div className="mt-2 flex items-center gap-2">
                 <button
                   type="button"

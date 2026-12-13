@@ -9,15 +9,18 @@
 // l'application le fait déjà pour l'écran plein (voir ProjectDetail.tsx et
 // isFullBleedRoute dans App.tsx, dont cette page reprend le même principe de
 // mise en page en colonnes avec défilement propre à chacune).
+import { isYesNoQuestion } from './confirmationQuestion.js';
+import { QuickReplyButtons } from './QuickReplyButtons.js';
 import { ChatRequestStatus, ConsultedAgentLinks, type AgentConsultation } from './ChatRequestStatus.js';
 import { useConversationReset } from './useConversationReset.js';
+import { AgentHistorySidebar } from './AgentHistorySidebar.js';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   IconArrowLeft, IconRobot, IconChevronDown, IconAlertTriangle, IconSend, IconDownload,
   IconFileSpreadsheet, IconFileText, IconFileTypeCsv, IconFileTypePdf, IconX, IconMicrophone,
-  IconPlayerStopFilled, IconMessagePlus,
+  IconPlayerStopFilled, IconMessagePlus, IconHistory,
 } from '@tabler/icons-react';
 import { AttachedDocChips } from './AttachedDocChips.js';
 import { apiFetch } from '@/src/lib/api';
@@ -26,6 +29,7 @@ import {
   loadDraft, saveDraft, appendDictated,
 } from './AgentChat.js';
 import type { DocMeta } from './AgentChat.js';
+import { uploadChatDocument, imagesFromClipboard } from './chatUpload.js';
 import { useDictation } from './useDictation.js';
 import { useSpeech } from './useSpeech.js';
 import type { Agent, AgentMessage, AgentArtifact } from '../types.js';
@@ -220,19 +224,21 @@ export default function AgentChatPage() {
   useEffect(() => { if (agentId) loadConversation(agentId); }, [agentId, loadConversation]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, loading]);
 
-  const sendMessage = async () => {
-    if (!input.trim() || !agentId || loading || loadingHistory || resetBusy || requestController.current) return;
+  const sendMessage = async (quickReply?: string) => {
+    const fromQuickReply = typeof quickReply === 'string';
+    const text = fromQuickReply ? quickReply : input;
+    if (!text.trim() || !agentId || loading || loadingHistory || resetBusy || requestController.current) return;
     const sequence = ++requestSequence.current;
     if (dictation.status !== 'idle') dictation.stop();
     speech.stop();
-    const rawInput = input.trim();
+    const rawInput = text.trim();
     const userMsg: AgentMessage = {
       id: crypto.randomUUID(), conversation_id: '', tenant_id: '', role: 'user',
       content: rawInput + (attachedDocs.length > 0 ? `\n\n📎 Documents joints : ${attachedDocs.map(d => d.name).join(', ')}` : ''),
       created_at: new Date().toISOString(),
     };
     setMessages(prev => [...prev, userMsg]);
-    setInput('');
+    if (!fromQuickReply) setInput('');
     const docsToSend = [...attachedDocs];
     setAttachedDocs([]);
     setLoading(true);
@@ -258,15 +264,17 @@ export default function AgentChatPage() {
       if (res.remaining_balance !== undefined) setTokenBalance(res.remaining_balance);
       saveDraft(agentId, '');
     } catch (e: any) {
-      if (sequence !== requestSequence.current) { saveDraft(agentId, rawInput); return; }
+      if (sequence !== requestSequence.current) { if (!fromQuickReply) saveDraft(agentId, rawInput); return; }
       const errText: string = e?.message ?? t('agent_chat_error');
       if (e?.name === 'AbortError') setErrorMsg(t(abortReason.current === 'user' ? 'agent_chat_cancelled' : 'agent_chat_timeout'));
       else if (errText.includes('token') || errText.includes('NO_TOKENS')) setErrorMsg('tokens');
       else setErrorMsg(errText);
       setMessages(prev => prev.filter(m => m.id !== userMsg.id));
-      setInput(rawInput);
+      if (!fromQuickReply) {
+        setInput(rawInput);
+        saveDraft(agentId, rawInput);
+      }
       setAttachedDocs(docsToSend);
-      saveDraft(agentId, rawInput);
     } finally {
       clearTimeout(hardTimeout);
       if (sequence === requestSequence.current) {
@@ -291,6 +299,27 @@ export default function AgentChatPage() {
     navigate(`/agents/${id}/chat`);
   };
 
+  // Ctrl+V d'une image (capture d'écran...) : elle part en pièce jointe, le texte collé reste intact.
+  const attachPastedImage = async (file: File) => {
+    setUploadingFile(file.name);
+    setErrorMsg(null);
+    try {
+      const doc = await uploadChatDocument(file);
+      setAttachedDocs(prev => prev.some(d => d.id === doc.id) ? prev : [...prev, doc]);
+    } catch {
+      setErrorMsg(t('agent_chat_upload_error') as string);
+    } finally {
+      setUploadingFile(null);
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const images = imagesFromClipboard(e.clipboardData);
+    if (images.length === 0) return;
+    e.preventDefault();
+    images.forEach(attachPastedImage);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); sendMessage(); }
   };
@@ -298,7 +327,13 @@ export default function AgentChatPage() {
   if (!agentId) return null;
 
   return (
-    <div className="flex flex-col lg:h-full">
+    <div className="flex lg:h-full">
+      <AgentHistorySidebar
+        currentAgentId={agentId}
+        refreshKey={messages.length}
+        onOpen={(id, sameAgent) => { if (sameAgent) void loadConversation(id); else navigate(`/agents/${id}/chat`); }}
+      />
+    <div className="flex flex-col lg:h-full flex-1 min-w-0">
       {resetDialog}
       {/* Topbar — même traitement que ProjectDetail.tsx (bouton retour, identité, actions) */}
       <div
@@ -358,6 +393,15 @@ export default function AgentChatPage() {
             {t('agent_chat_credits', { amount: (tokenBalance / 100).toFixed(2) })}
           </div>
         )}
+        <Link
+          to="/agents/historique"
+          className="min-h-11 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[0.75rem] shrink-0 hover:bg-[var(--tblr-surface-2)] transition-colors"
+          style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-muted)' }}
+          title={t('agent_history_title') as string}
+          aria-label={t('agent_history_title') as string}
+        >
+          <IconHistory size={15} /> <span className="hidden sm:inline">{t('agent_history_link')}</span>
+        </Link>
         <button
           onClick={resetConversation}
           disabled={loading || loadingHistory || resetBusy}
@@ -397,6 +441,9 @@ export default function AgentChatPage() {
                 <ConsultedAgentLinks agents={msg.consulted} onOpen={switchAgent} disabled={loading || resetBusy} />
               </React.Fragment>
             ))}
+            {!loading && !loadingHistory && !resetBusy && messages.length > 0 && messages[messages.length - 1].role === 'assistant' && isYesNoQuestion(messages[messages.length - 1].content) && (
+              <QuickReplyButtons onReply={sendMessage} />
+            )}
             {loading && <ChatRequestStatus onStop={() => { abortReason.current = 'user'; requestController.current?.abort(); }} />}
             {errorMsg === 'tokens' ? (
               <div className="mx-2 p-3 rounded-lg border text-[12px]" style={{ background: '#fff4e6', borderColor: '#ffd8a8', color: '#f76707' }}>
@@ -452,6 +499,7 @@ export default function AgentChatPage() {
                 value={input}
                 onChange={e => { setInput(e.target.value); if (agentId) saveDraft(agentId, e.target.value); }}
                 onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
                 placeholder={t('agent_chat_placeholder') as string}
                 aria-label={t('agent_chat_message_label')}
                 className="flex-1 min-w-0 resize-none rounded-lg px-3 py-[9px] text-[0.8125rem] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] border transition-colors"
@@ -464,7 +512,7 @@ export default function AgentChatPage() {
                 disabled={loading || resetBusy}
               />
               <button
-                onClick={sendMessage}
+                onClick={() => sendMessage()}
                 aria-label={t('agent_chat_send')}
                 disabled={!input.trim() || loading || loadingHistory || resetBusy}
                 className="w-11 h-11 shrink-0 rounded-lg transition-colors flex items-center justify-center"
@@ -485,6 +533,7 @@ export default function AgentChatPage() {
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }

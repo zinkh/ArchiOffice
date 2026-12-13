@@ -3,10 +3,10 @@ import { cn } from '../../lib/utils';
 import { useHorizontalScrollHints } from '../../hooks/useHorizontalScrollHints';
 import { FOCUS_RING } from './teamShared';
 
-export type TeamTab = 'team' | 'leave' | 'time';
+export type TeamTab = 'team' | 'leave' | 'time' | 'stagiaires';
 
 /** Valeur de `?tab=` pour chaque onglet. L'équipe est l'onglet par défaut : pas de paramètre. */
-export const TAB_PARAM: Record<TeamTab, string | null> = { team: null, leave: 'conges', time: 'temps' };
+export const TAB_PARAM: Record<TeamTab, string | null> = { team: null, leave: 'conges', time: 'temps', stagiaires: 'stagiaires' };
 
 export function tabFromParam(value: string | null): TeamTab {
   return (Object.keys(TAB_PARAM) as TeamTab[]).find((k) => TAB_PARAM[k] === value) ?? 'team';
@@ -17,22 +17,25 @@ interface TeamTabsProps {
   onTab: (tab: TeamTab) => void;
   /** Congés à valider (responsables et administrateurs) : affichés en pastille sur l'onglet Congés. */
   pendingLeave: number;
+  /** Suivi des stagiaires : réservé aux administrateurs et aux managers (l'API répond 403 aux autres). */
+  canSeeStagiaires?: boolean;
 }
 
 const TABS: { id: TeamTab; label: string }[] = [
   { id: 'team', label: 'team_tab_team' },
   { id: 'leave', label: 'team_tab_leave' },
   { id: 'time', label: 'team_tab_time' },
+  { id: 'stagiaires', label: 'team_tab_stagiaires' },
 ];
 
-/** Onglets soulignés des écrans Tabler : l'équipe, les congés et le suivi du temps partagent une seule page. */
-export default function TeamTabs({ tab, onTab, pendingLeave }: TeamTabsProps) {
+/** Onglets soulignés des écrans Tabler : l'équipe, les congés, le suivi du temps et les stagiaires partagent une seule page. */
+export default function TeamTabs({ tab, onTab, pendingLeave, canSeeStagiaires = false }: TeamTabsProps) {
   const { t } = useTranslation();
   const scrollRef = useHorizontalScrollHints<HTMLElement>('[aria-current="page"]', tab);
   return (
     <nav ref={scrollRef} aria-label={t('team_tabs_label') as string} className="scroll-fade-x -mb-1 overflow-x-auto border-b border-[var(--tblr-border)]">
       <ul className="flex min-w-max gap-1">
-        {TABS.map((item) => {
+        {TABS.filter((item) => item.id !== 'stagiaires' || canSeeStagiaires).map((item) => {
           const active = tab === item.id;
           return (
             <li key={item.id}>

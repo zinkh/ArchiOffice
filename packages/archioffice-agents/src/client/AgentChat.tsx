@@ -1,6 +1,6 @@
 import { ChatRequestStatus, ConsultedAgentLinks, type AgentConsultation } from './ChatRequestStatus.js';
 import { AttachedDocChips } from './AttachedDocChips.js';
-import { uploadChatDocument } from './chatUpload.js';
+import { uploadChatDocument, imagesFromClipboard } from './chatUpload.js';
 import { useConversationReset } from './useConversationReset.js';
 import React, { useState, useEffect, useRef, createContext, useContext, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -11,9 +11,15 @@ import { useTranslation } from 'react-i18next';
 import { apiFetch } from '@/src/lib/api';
 import { useEscapeKey } from '@/src/hooks/useEscapeKey';
 import { formatCopilotSuggestion } from '@/src/lib/copilotSuggestions';
+import { useAgentPending } from '@/src/hooks/useAgentPending';
+import { badgeLabel } from '@/src/lib/agentPending';
+import { useAgentChanges } from '@/src/hooks/useAgentChanges';
+import { refreshChanges } from '@/src/lib/agentChangesStore';
 import { useDictation } from './useDictation.js';
 import { useSpeech } from './useSpeech.js';
 import { ChatMarkdown } from './ChatMarkdown.js';
+import { isYesNoQuestion } from './confirmationQuestion.js';
+import { QuickReplyButtons } from './QuickReplyButtons.js';
 import { markdownToPlainText } from './chatMarkdownParser.js';
 import type { Speech } from './useSpeech.js';
 import type { CopilotSuggestion, CopilotSuggestionRaw } from '@/src/lib/copilotSuggestions';
@@ -580,6 +586,10 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [uploadingFile, setUploadingFile] = useState<string | null>(null);
   const [copilotSuggestions, setCopilotSuggestions] = useState<CopilotSuggestion[]>([]);
+  // Propositions des agents à valider : compteur orange sur le badge, toasts dans AgentPendingToasts.
+  const agentPending = useAgentPending();
+  const agentChanges = useAgentChanges();
+  const toReview = agentPending.count + agentChanges.count;
   // Les rappels restent repliés derrière une seule ligne d'alerte ; le choix
   // de les dérouler est mémorisé sur l'appareil.
   const [suggestionsOpen, setSuggestionsOpen] = useState(() => {
@@ -721,15 +731,17 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
     speech.stop();
   }, [speech]);
 
-  const sendMessage = async () => {
-    if (!input.trim() || !activeAgentId || loading || loadingHistory || resetBusy) return;
+  const sendMessage = async (quickReply?: string) => {
+    const fromQuickReply = typeof quickReply === 'string';
+    const text = fromQuickReply ? quickReply : input;
+    if (!text.trim() || !activeAgentId || loading || loadingHistory || resetBusy) return;
     // Le micro ne reste pas ouvert par-dessus un envoi : la suite de la
     // dictée arriverait dans une zone que l'on vient de vider. Une lecture en
     // cours n'a pas non plus sa place pendant qu'une nouvelle réponse arrive.
     if (dictation.status !== 'idle') dictation.stop();
     speech.stop();
     const agentId = activeAgentId;
-    const rawInput = input.trim();
+    const rawInput = text.trim();
     const userMsg: AgentMessage = {
       id: crypto.randomUUID(),
       conversation_id: '',
@@ -739,7 +751,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
       created_at: new Date().toISOString(),
     };
     setMessages(prev => [...prev, userMsg]);
-    setInput('');
+    if (!fromQuickReply) setInput('');
     const docsToSend = [...attachedDocs];
     setAttachedDocs([]);
     setLoading(true);
@@ -788,6 +800,8 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
       setMessages(prev => [...prev, assistantMsg]);
       if (res.remaining_balance !== undefined) setTokenBalance(res.remaining_balance);
       saveDraft(agentId, '');
+      // L'agent a peut-être écrit dans le CCTP ou le DPGF : le toast de validation doit arriver tout de suite.
+      void refreshChanges();
 
     } catch (e: any) {
       const errText: string = e?.message ?? t('agent_chat_error');
@@ -806,9 +820,11 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
       // reset, not lost: put the message and its attachments back so the
       // user can just hit send again instead of retyping everything.
       setMessages(prev => prev.filter(m => m.id !== userMsg.id));
-      setInput(rawInput);
+      if (!fromQuickReply) {
+        setInput(rawInput);
+        saveDraft(agentId, rawInput);
+      }
       setAttachedDocs(docsToSend);
-      saveDraft(agentId, rawInput);
     } finally {
       clearTimeout(hardTimeout);
       abortControllerRef.current = null;
@@ -861,6 +877,15 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
     setIsDragOver(false);
     const files = Array.from(e.dataTransfer.files || []);
     files.forEach(uploadAndAttach);
+  };
+
+  // Ctrl+V d'une image (capture d'écran...) : elle part en pièce jointe. Un collage de texte,
+  // lui, n'est pas intercepté.
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const images = imagesFromClipboard(e.clipboardData);
+    if (images.length === 0) return;
+    e.preventDefault();
+    images.forEach(uploadAndAttach);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -945,10 +970,26 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
           onClick={() => setIsOpen(o => !o)}
           className="hidden md:flex fixed bottom-6 right-6 z-40 items-center gap-2 px-4 py-2.5 rounded-full shadow-lg font-medium text-[13px] transition-transform hover:scale-105 active:scale-95"
           style={{ background: 'var(--tblr-primary)', color: 'white' }}
-          title={copilotSuggestions.length > 0 ? t('agent_chat_suggestions_badge', { count: copilotSuggestions.length }) : t('agents')}
+          title={toReview > 0
+            ? t('agent_pending_badge_title', { count: toReview })
+            : copilotSuggestions.length > 0 ? t('agent_chat_suggestions_badge', { count: copilotSuggestions.length }) : t('agents')}
         >
           <IconRobot size={18} />
           <span className="hidden sm:inline">{t('agents')}</span>
+          {toReview > 0 && (
+            // Pastille orange à gauche (« à valider »), distincte du compteur rouge des suggestions à droite.
+            // `key` sur le compteur : elle fait un petit rebond à chaque changement de valeur.
+            <motion.span
+              key={toReview}
+              initial={{ scale: 1.7 }}
+              animate={{ scale: 1 }}
+              className="absolute -top-1 -left-1 flex items-center justify-center rounded-full text-[0.6875rem] font-bold"
+              style={{ background: 'var(--tblr-warning)', color: 'white', minWidth: 18, height: 18, padding: '0 4px' }}
+              aria-label={t('agent_pending_badge_title', { count: toReview }) as string}
+            >
+              {badgeLabel(toReview, agentPending.truncated || agentChanges.truncated)}
+            </motion.span>
+          )}
           {copilotSuggestions.length > 0 && (
             <span
               className="absolute -top-1 -right-1 flex items-center justify-center rounded-full text-[0.6875rem] font-bold"
@@ -1043,11 +1084,11 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={resetConversation}
                 disabled={loading || loadingHistory || resetBusy}
-                className="shrink-0 inline-flex items-center gap-1.5 min-h-11 px-2 rounded-lg text-[0.75rem] font-medium hover:bg-[var(--tblr-surface-2)] disabled:opacity-50 disabled:cursor-wait transition-colors"
-                style={{ color: 'var(--tblr-text)' }}
+                className="shrink-0 inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg hover:bg-[var(--tblr-surface-2)] disabled:opacity-50 disabled:cursor-wait transition-colors"
+                title={t(clearing ? 'agent_chat_clearing' : 'agent_chat_clear') as string}
+                aria-label={t(clearing ? 'agent_chat_clearing' : 'agent_chat_clear') as string}
               >
                 <IconMessagePlus size={18} style={{ color: 'var(--tblr-primary)' }} />
-                {t(clearing ? 'agent_chat_clearing' : 'agent_chat_clear')}
               </button>
               {/* Dédié au poste de bureau : sur téléphone le panneau occupe déjà la largeur de l'écran. */}
               {activeAgent && (
@@ -1201,6 +1242,9 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                   <ConsultedAgentLinks agents={msg.consulted} onOpen={switchAgent} disabled={loading || resetBusy} />
                 </React.Fragment>
               ))}
+              {!loading && !loadingHistory && !resetBusy && messages.length > 0 && messages[messages.length - 1].role === 'assistant' && isYesNoQuestion(messages[messages.length - 1].content) && (
+                <QuickReplyButtons onReply={sendMessage} />
+              )}
               {loading && <ChatRequestStatus onStop={cancelRequest} />}
               {errorMsg === 'enterprise' && (
                 <div className="mx-2 p-3 rounded-lg border text-[12px]" style={{ background: '#fff4e6', borderColor: '#ffd8a8', color: '#f76707' }}>
@@ -1306,6 +1350,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                     if (activeAgentId) saveDraft(activeAgentId, value);
                   }}
                   onKeyDown={handleKeyDown}
+                  onPaste={handlePaste}
                   placeholder={t('agent_chat_placeholder')}
                   aria-label={t('agent_chat_message_label')}
                   className="flex-1 min-w-0 resize-none rounded-lg px-3 py-[9px] text-[0.8125rem] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] border transition-colors"
@@ -1324,7 +1369,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                   disabled={loading || resetBusy}
                 />
                 <button
-                  onClick={sendMessage}
+                  onClick={() => sendMessage()}
                   disabled={!input.trim() || loading || loadingHistory || resetBusy}
                   className="w-11 h-11 shrink-0 rounded-lg transition-colors flex items-center justify-center"
                   style={{ background: 'var(--tblr-primary)', color: 'white', opacity: !input.trim() || loading || loadingHistory || resetBusy ? 0.5 : 1 }}

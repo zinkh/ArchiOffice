@@ -1,4 +1,5 @@
 import { SourceCorpus } from './provenance.js';
+import { registerConversationHistoryRoutes, findCurrentConversation, titleFromMessage, oneLine, PREVIEW_MAX } from './conversationHistory.js';
 import express from 'express';
 import * as Sentry from '@sentry/node';
 import type { AgentRow } from '../types.js';
@@ -110,6 +111,15 @@ async function transcriptionVocabulary(supabaseAdmin: any, tenantId: string): Pr
 /** Garde de rôle du serveur hôte (`requireRole` de server.ts), injectée comme pour les missions et le RAG. */
 export type RequireRole = (...roles: string[]) => (req: any, res: any, next: any) => unknown;
 
+/**
+ * Forme acceptée pour l'affaire ouverte à l'écran. `projects.id` est un TEXT, pas forcément un UUID :
+ * on écarte seulement ce qui n'a pas la forme d'un identifiant. La vraie vérification est le filtre
+ * par cabinet fait ensuite sur la base.
+ */
+export function isPlausibleProjectId(value: unknown): value is string {
+  return typeof value === 'string' && /^[\w.:-]{1,128}$/.test(value);
+}
+
 export function registerAgentRoutes(
   app: any,
   supabaseAdmin: any,
@@ -118,6 +128,8 @@ export function registerAgentRoutes(
   billing?: BillingHelpers,
   requireRole?: RequireRole
 ): void {
+  registerConversationHistoryRoutes(app, supabaseAdmin, getTenantId);
+
   // Valider une proposition d'apprentissage change durablement le prompt de
   // l'agent pour tout le cabinet : réservé aux administrateurs. Sans garde
   // injectée, la route se ferme plutôt que de s'ouvrir à tous.
@@ -382,7 +394,7 @@ export function registerAgentRoutes(
       const { data: agent } = await supabaseAdmin.from('agents').select('id').eq('id', agentId).eq('tenant_id', tenantId).single();
       if (!agent) return res.status(404).json({ error: 'Agent not found' });
 
-      let { data: conv } = await supabaseAdmin.from('agent_conversations').select('*').eq('agent_id', agentId).eq('user_id', userId).single();
+      let conv = await findCurrentConversation(supabaseAdmin, agentId, userId);
       if (!conv) {
         const { data: newConv, error: cErr } = await supabaseAdmin.from('agent_conversations').insert({ tenant_id: tenantId, agent_id: agentId, user_id: userId }).select().single();
         if (cErr) throw cErr;
@@ -399,8 +411,8 @@ export function registerAgentRoutes(
     try {
       const tenantId = await getTenantId(req.user.id);
       const { id: agentId } = req.params;
-      const { data: conv, error: readError } = await supabaseAdmin.from('agent_conversations').select('id').eq('agent_id', agentId).eq('user_id', req.user.id).eq('tenant_id', tenantId).maybeSingle();
-      if (readError) throw readError;
+      // Seule la conversation COURANTE : les archives de l'historique ont leur propre suppression.
+      const conv = await findCurrentConversation(supabaseAdmin, agentId, req.user.id, tenantId);
       if (conv) {
         const { error: deleteError } = await supabaseAdmin.from('agent_messages').delete().eq('conversation_id', (conv as any).id).eq('tenant_id', tenantId);
         if (deleteError) throw deleteError;
@@ -616,7 +628,7 @@ export function registerAgentRoutes(
       const { data: agent, error: agentErr } = await supabaseAdmin.from('agents').select('*').eq('id', agentId).eq('tenant_id', tenantId).eq('is_active', true).single();
       if (agentErr || !agent) return res.status(404).json({ error: 'Agent introuvable ou inactif' });
 
-      let { data: conv } = await supabaseAdmin.from('agent_conversations').select('*').eq('agent_id', agentId).eq('user_id', req.user.id).single();
+      let conv = await findCurrentConversation(supabaseAdmin, agentId, req.user.id);
       if (!conv) {
         const { data: newConv, error: cErr } = await supabaseAdmin.from('agent_conversations').insert({ tenant_id: tenantId, agent_id: agentId, user_id: req.user.id }).select().single();
         if (cErr) throw cErr;
@@ -671,11 +683,14 @@ export function registerAgentRoutes(
       // chaque appel de timedChat() plus bas.
       const webSearchActive = caps.webSearch && !!provider.supportsWebSearch;
 
-      const ctx = await buildAgentContext(supabaseAdmin, tenantId, req.user.id, agentId, (agent as any).context_scopes || [], attachedDocumentIds, !!provider.supportsVision, caps.knowledge, caps.learning);
+      const ctx = await buildAgentContext(supabaseAdmin, tenantId, req.user.id, agentId, (agent as any).context_scopes || [], attachedDocumentIds, !!provider.supportsVision, caps.knowledge, caps.learning, provider.maxImages ?? Number.POSITIVE_INFINITY, provider.maxImages !== undefined ? requestDocumentIds : null);
       // Affaire ouverte à l'écran : l'identifiant vient du client, donc relu dans
       // CE cabinet avant d'être donné à l'agent (un id d'un autre cabinet, ou
       // inconnu, est simplement ignoré). Meilleur effort : jamais bloquant.
-      if (typeof active_project_id === 'string' && /^[0-9a-fA-F-]{8,64}$/.test(active_project_id)) {
+      // projects.id est un TEXT (pas forcément un UUID) : on n'écarte que ce qui
+      // n'a pas la forme d'un identifiant. Le filtre par cabinet juste dessous
+      // reste la vraie vérification.
+      if (isPlausibleProjectId(active_project_id)) {
         const { data: activeProject } = await supabaseAdmin.from('projects')
           .select('id, name, project_code, address').eq('id', active_project_id).eq('tenant_id', tenantId).maybeSingle();
         if (activeProject) {
@@ -831,6 +846,26 @@ export function registerAgentRoutes(
       const rawText = result.text;
 
       let { cleanText, spec } = parseArtifactFromText(rawText);
+      // Un tour totalement vide (ni texte, ni appel d'outil) est le plus souvent
+      // un raté passager du fournisseur (appel d'outil mal formé, filtre, réponse
+      // tronquée) : on rejoue le même échange une fois avant de conclure. Sans
+      // cela, une simple demande de correction (« l'adresse n'est pas la bonne »)
+      // tombait directement dans le message générique, deux fois de suite.
+      if (!cleanText.trim() && result.toolCalls.length === 0) {
+        console.warn(`[agent chat] blank model turn, retrying once conv=${convId} agent=${agentId} provider=${provider.id}/${provider.model} rounds=${round}`);
+        try {
+          const retry = await timedChat();
+          inputTokens += retry.usage.inputTokens;
+          outputTokens += retry.usage.outputTokens;
+          const retried = parseArtifactFromText(retry.text);
+          if (retried.cleanText.trim()) {
+            cleanText = retried.cleanText;
+            spec = retried.spec;
+          }
+        } catch (retryErr: any) {
+          console.warn(`[agent chat] blank-turn retry failed conv=${convId}: ${retryErr?.code || retryErr?.message}`);
+        }
+      }
       // Gemini sometimes ends a function-calling turn (e.g. after a few
       // fetch_url/search_records reads) with no tool calls left AND no
       // text — often because it read enough to conclude an action can't be
@@ -865,11 +900,15 @@ export function registerAgentRoutes(
           outputTokens += clarify.usage.outputTokens;
           const clarifyText = parseArtifactFromText(clarify.text).cleanText;
           if (clarifyText.trim()) cleanText = clarifyText;
-        } catch {
+        } catch (clarifyErr: any) {
           // Network/timeout on the clarification round — fall through to the
           // generic message below rather than failing the whole request.
+          console.warn(`[agent chat] clarification round failed conv=${convId} agent=${agentId}: ${clarifyErr?.code || clarifyErr?.message}`);
         }
       }
+      // Vrai quand aucune réponse n'a pu être produite : l'échange n'est alors
+      // pas gardé dans l'historique (voir plus bas).
+      const noAnswer = !cleanText.trim() && actionSummaries.length === 0;
       const finalText = cleanText.trim() || (actionSummaries.length > 0
         ? "Je me suis arrêtée après ces étapes sans pouvoir conclure, et je n'ai pas réussi à préciser pourquoi. Pouvez-vous reformuler votre demande ?"
         : "Je n'ai pas pu produire de réponse. Pouvez-vous reformuler votre demande ?");
@@ -933,12 +972,30 @@ export function registerAgentRoutes(
         });
       }
 
-      await supabaseAdmin.from('agent_messages').insert([
-        { conversation_id: convId, tenant_id: tenantId, role: 'user', content: message },
-        { conversation_id: convId, tenant_id: tenantId, role: 'assistant', content: reply },
-      ]);
+      // Un échange sans réponse n'est pas enregistré : relu au tour suivant, le
+      // message générique d'échec servirait d'exemple au modèle, qui répondrait
+      // à nouveau dans le vide à la même demande reformulée.
+      if (!noAnswer) {
+        await supabaseAdmin.from('agent_messages').insert([
+          { conversation_id: convId, tenant_id: tenantId, role: 'user', content: message },
+          { conversation_id: convId, tenant_id: tenantId, role: 'assistant', content: reply },
+        ]);
+      }
 
-      await supabaseAdmin.from('agent_conversations').update({ updated_at: new Date().toISOString() }).eq('id', convId);
+      const now = new Date().toISOString();
+      const { error: histErr } = await supabaseAdmin.from('agent_conversations').update({
+        updated_at: now,
+        // Historique : compteur, aperçu, titre automatique (premier message) et classement
+        // d'office dans l'affaire ouverte à l'écran, tant que la personne n'en a pas choisi une.
+        ...(noAnswer ? {} : {
+          message_count: ((conv as any).message_count ?? 0) + 2,
+          last_message_preview: oneLine(reply, PREVIEW_MAX),
+          ...((conv as any).title ? {} : { title: titleFromMessage(message) }),
+        }),
+        ...(!(conv as any).project_id && ctx.activeProject ? { project_id: ctx.activeProject.id } : {}),
+      }).eq('id', convId);
+      // Instance dont la migration n'est pas jouée : au moins la date, comme avant.
+      if (histErr) await supabaseAdmin.from('agent_conversations').update({ updated_at: now }).eq('id', convId);
 
       console.log(`[agent chat] done in ${Date.now() - chatRequestStart}ms conv=${convId} agent=${agentId} llmCalls=${llmCallCount} rounds=${round} tokens=${inputTokens + outputTokens}`);
 

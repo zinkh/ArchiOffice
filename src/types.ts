@@ -35,6 +35,8 @@ export interface Document {
   contact_name?: string;
   validation_status?: 'pending' | 'approved' | 'rejected' | 'commented';
   validation_comments?: string;
+  /** Dossier libre sous la phase (GED), supabase/migrate_document_folders.sql. Absent ou nul : à la racine de la phase. */
+  folder_id?: string | null;
 }
 
 export interface DocumentVersion {
@@ -412,6 +414,14 @@ export interface Project {
   maf_intercalaire?: MafIntercalaire;
   taux_mission?: number;
   part_interet?: number;
+  /** Proposition dont l'affaire est issue (archivée à la conversion) : honoraires, planning, faisabilité et pièces y restent lisibles. */
+  source_proposal_id?: string | null;
+  operation_nature?: string | null;
+  surface_existante?: string | null;
+  surface_rehabilitee?: string | null;
+  is_erp?: boolean | null;
+  parcelles_selection?: string | null;
+  illustrations?: string | null;
 
   // Context fields used by the ProjectDetail overview
   secteur_abf?: string;
@@ -699,7 +709,7 @@ export interface TeamMember {
   email: string;
   avatar?: string;
   // `guest` : confrère invité sur une affaire, sans cabinet à lui (server/guestAccessGuard.ts).
-  system_role: 'admin' | 'manager' | 'pm' | 'user' | 'guest';
+  system_role: 'admin' | 'manager' | 'administratif' | 'pm' | 'user' | 'guest';
   manager_id?: string | null;
   senderOption?: 'agency' | 'personal';
   defaultEmailTemplate?: string;
@@ -718,6 +728,11 @@ export interface TeamMember {
   // server/superAdminAuth.ts). Only ever set on the current user's own
   // profile via GET /api/me, never on other TeamMember rows.
   isSuperAdmin?: boolean;
+  /**
+   * Administrateur sans second facteur : le serveur refuse tout /api sauf /api/me
+   * (server/adminMfaPolicy.ts) et l'interface n'affiche que l'inscription TOTP.
+   */
+  mfaEnrollmentRequired?: boolean;
   /**
    * Les cabinets où cette personne exerce — servi par GET /api/me pour le
    * seul compte courant, jamais sur les autres lignes d'équipe. Presque
@@ -810,6 +825,10 @@ export interface Tender {
   evaluation_criteria_list?: TenderEvaluationCriterion[];
   archived?: boolean;
   ville_execution?: string;
+  // Adresse du site du chantier (carte, distance et isochrones de l'onglet Aperçu).
+  adresse_terrain?: string | null;
+  site_lat?: number | null;
+  site_lon?: number | null;
   // Enveloppe prévisionnelle des honoraires — saisie manuellement ou
   // recherchée par l'IA dans le DCE (plan Enterprise). Résultat de la
   // consultation, une fois connu : groupement retenu (plusieurs entreprises
@@ -1136,6 +1155,9 @@ export interface Proposal {
   last_reminder_at?: string | null;
   next_follow_up_at?: string | null;
   reminder_count?: number;
+  /** Appel de relance téléphonique créé au bout d'un mois sans réponse (journal des appels). */
+  callback_call_id?: string | null;
+  callback_created_at?: string | null;
   signature_provider?: 'firma' | 'docuseal' | 'zoho' | null;
   signature_request_id?: string | null;
   signature_status?: string | null;
@@ -1297,6 +1319,8 @@ export interface Proposal {
   construction_cost?: number;
   ratio_rehab?: number;
   ratio_extension?: number;
+  /** Commentaire accompagnant les ratios (€/m²), imprimé dans l'export PDF. */
+  ratio_comment?: string | null;
   complexity_rate?: number;
   base_fee_percent?: number;
   exe_fee_percent?: number;
@@ -1538,11 +1562,17 @@ export interface Observation {
   lot_ids?: string[] | null;
   /** Tout corps d'état : l'observation vise tous les lots (`lot_id` nul). */
   tce?: boolean | null;
+  /** Autres intervenants (fiches contact) qui reçoivent l'observation à la diffusion, en plus des entreprises des lots. */
+  contact_ids?: string[] | null;
   texte: string;
   statut: 'À faire' | 'En cours' | 'Levée' | 'Urgent' | 'Refusée';
   due_date?: string;
   created_report_id?: string;
   created_report_number?: number;
+  /** Date du compte rendu qui a émis l'observation (AAAA-MM-JJ). */
+  created_report_date?: string | null;
+  /** Date du compte rendu qui a levé l'observation. */
+  resolved_report_date?: string | null;
   resolved_report_id?: string;
   resolved_report_number?: number;
   number?: number;

@@ -240,7 +240,8 @@ CREATE TABLE IF NOT EXISTS tenders (
   complexity_rate NUMERIC, base_fee_percent NUMERIC, miqcp_assessment TEXT,
   mandatory_visit BOOLEAN DEFAULT false, visit_date TEXT,
   withdrawal_deadline TEXT, archived BOOLEAN DEFAULT false,
-  ville_execution TEXT, description TEXT
+  ville_execution TEXT, description TEXT,
+  adresse_terrain TEXT, site_lat DOUBLE PRECISION, site_lon DOUBLE PRECISION
 );
 
 CREATE TABLE IF NOT EXISTS tender_specialties (
@@ -355,6 +356,7 @@ CREATE TABLE IF NOT EXISTS proposals (
   ed_report_header TEXT, custom_building TEXT, custom_architect TEXT,
   custom_client TEXT, fee_distribution TEXT, construction_cost_num NUMERIC,
   construction_cost NUMERIC DEFAULT 0, ratio_rehab NUMERIC DEFAULT 0, ratio_extension NUMERIC DEFAULT 0,
+  ratio_comment TEXT,
   complexity_rate NUMERIC, base_fee_percent NUMERIC, exe_fee_percent NUMERIC,
   comp_fee_percent NUMERIC, vat_rate NUMERIC, decimal_precision INTEGER,
   miqcp_assessment TEXT, parcelles_selection TEXT, is_erp BOOLEAN, illustrations TEXT,
@@ -867,6 +869,8 @@ CREATE TABLE IF NOT EXISTS settings (
   siret TEXT, ape TEXT, vat_number TEXT, currency TEXT, language TEXT,
   sender_option TEXT, default_email_template TEXT, logo_url TEXT,
   seller_iban TEXT, seller_bic TEXT,
+  -- Apparence des documents générés (voir migrate_add_document_theme.sql) ; NULL = charte sobre en gris.
+  document_theme JSONB,
   smtp_host TEXT, smtp_port TEXT, smtp_user TEXT, smtp_pass TEXT,
   zoho_client_id TEXT, zoho_client_secret TEXT, zoho_org_id TEXT,
   zoho_data_center TEXT, zoho_refresh_token TEXT,
@@ -975,6 +979,8 @@ CREATE TABLE IF NOT EXISTS project_share_grants (
   access        TEXT NOT NULL DEFAULT 'read',
   -- project_lots.id pour les droits par lot (CCTP, DPGF), supabase/migrate_project_share_lots_comments.sql.
   project_lot_id TEXT,
+  -- Détail de l'atelier de chantier accordé (photos, présences, pénalités, coordonnées), supabase/migrate_project_share_detail.sql.
+  detail        BOOLEAN NOT NULL DEFAULT FALSE,
   CONSTRAINT project_share_grants_access_check CHECK (access IN ('read', 'comment', 'write'))
 );
 CREATE INDEX IF NOT EXISTS idx_project_share_grants_share ON project_share_grants(share_id);
@@ -1661,6 +1667,8 @@ CREATE TABLE IF NOT EXISTS consultation_depot_invites (
   expires_at    TIMESTAMPTZ NOT NULL,
   revoked_at    TIMESTAMPTZ,
   last_opened_at TIMESTAMPTZ,
+  -- Présence à la visite de site confirmée par l'entreprise depuis sa page (jamais écrite dans la consultation).
+  visite_confirmee_le TIMESTAMPTZ,
   created_by    UUID,
   created_at    TIMESTAMPTZ DEFAULT NOW()
 );
@@ -1714,6 +1722,56 @@ CREATE INDEX IF NOT EXISTS idx_consultation_depots_invite
 ALTER TABLE consultation_depots ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON consultation_depots;
 CREATE POLICY tenant_isolation ON consultation_depots
+  USING (tenant_id = my_tenant_id());
+
+-- ------------------------------------------------------------
+-- 4. Questions des entreprises (boîte de réception ; la réponse vit dans consultation.questions)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS consultation_depot_questions (
+  id            UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  tenant_id     UUID REFERENCES tenants(id) ON DELETE CASCADE NOT NULL,
+  project_id    TEXT REFERENCES projects(id) ON DELETE CASCADE NOT NULL,
+  invite_id     UUID REFERENCES consultation_depot_invites(id) ON DELETE CASCADE NOT NULL,
+  entreprise_id TEXT NOT NULL,
+  entreprise_nom TEXT NOT NULL,
+  -- Lot visé (project_lots.id) ; NULL = question générale.
+  lot_id        TEXT,
+  objet         TEXT,
+  question      TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_consultation_depot_questions_project
+  ON consultation_depot_questions(tenant_id, project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_consultation_depot_questions_invite
+  ON consultation_depot_questions(invite_id);
+
+ALTER TABLE consultation_depot_questions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON consultation_depot_questions;
+CREATE POLICY tenant_isolation ON consultation_depot_questions
+  USING (tenant_id = my_tenant_id());
+
+-- ------------------------------------------------------------
+-- 5. Accusés de réception des additifs au DCE (posés par l'entreprise depuis le lien de son mail)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS consultation_additif_accuses (
+  id            UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  tenant_id     UUID REFERENCES tenants(id) ON DELETE CASCADE NOT NULL,
+  project_id    TEXT REFERENCES projects(id) ON DELETE CASCADE NOT NULL,
+  -- Identifiants DANS consultation (jsonb) : consultation.dce_revisions[].id et consultation.entreprises[].id.
+  revision_id   TEXT NOT NULL,
+  entreprise_id TEXT NOT NULL,
+  entreprise_nom TEXT NOT NULL,
+  accuse_le     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Une entreprise n'accuse réception d'un additif qu'une fois : le premier accusé fait foi.
+CREATE UNIQUE INDEX IF NOT EXISTS consultation_additif_accuses_uniq
+  ON consultation_additif_accuses(project_id, revision_id, entreprise_id);
+CREATE INDEX IF NOT EXISTS idx_consultation_additif_accuses_project
+  ON consultation_additif_accuses(tenant_id, project_id);
+
+ALTER TABLE consultation_additif_accuses ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON consultation_additif_accuses;
+CREATE POLICY tenant_isolation ON consultation_additif_accuses
   USING (tenant_id = my_tenant_id());
 
 -- ============================================================
@@ -1925,3 +1983,290 @@ CREATE INDEX IF NOT EXISTS proposals_follow_up_due_idx ON proposals (tenant_id, 
   WHERE status = 'Sent' AND archived_at IS NULL AND last_response_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS proposals_signature_request_idx ON proposals (tenant_id, signature_provider, signature_request_id)
   WHERE signature_request_id IS NOT NULL;
+
+-- Rappel téléphonique d'une proposition sans réponse après un mois (supabase/migrate_proposal_callback.sql)
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS callback_call_id TEXT;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS callback_created_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS proposals_callback_due_idx ON proposals (tenant_id, sent_at)
+  WHERE status = 'Sent' AND archived_at IS NULL AND callback_call_id IS NULL;
+
+-- Affaire créée à l'acceptation d'une proposition : informations reprises et lien d'origine
+-- (supabase/migrate_project_from_proposal.sql)
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_proposal_id TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS operation_nature TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS surface_existante TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS surface_rehabilitee TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS is_erp BOOLEAN;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS parcelles_selection TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS illustrations TEXT;
+CREATE INDEX IF NOT EXISTS idx_projects_source_proposal ON projects(tenant_id, source_proposal_id)
+  WHERE source_proposal_id IS NOT NULL;
+
+-- ============================================================
+-- Quantités à confirmer : réponses des entreprises depuis la page de dépôt (ACT)
+-- ============================================================
+-- Après le message « quantités à confirmer », l'entreprise répond poste par poste depuis son lien
+-- personnel : elle reprend la quantité du dossier, maintient la sienne ou en propose une autre.
+-- La réponse arrive ici et ne modifie JAMAIS l'offre : l'architecte l'applique depuis l'ACT.
+-- Une seule réponse courante par poste et par entreprise (la dernière remplace la précédente).
+-- Ajouts seulement, rien n'est modifié.
+
+CREATE TABLE IF NOT EXISTS consultation_quantites_reponses (
+  id            UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  tenant_id     UUID REFERENCES tenants(id) ON DELETE CASCADE NOT NULL,
+  project_id    TEXT REFERENCES projects(id) ON DELETE CASCADE NOT NULL,
+  invite_id     UUID REFERENCES consultation_depot_invites(id) ON DELETE CASCADE NOT NULL,
+  entreprise_id TEXT NOT NULL,
+  entreprise_nom TEXT NOT NULL,
+  -- Article du bordereau (Ligne.id) concerné.
+  ligne_id      TEXT NOT NULL,
+  choix         TEXT NOT NULL CHECK (choix IN ('moe', 'maintenue', 'autre')),
+  -- Renseignée seulement pour le choix « autre ».
+  quantite      NUMERIC,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (invite_id, ligne_id)
+);
+CREATE INDEX IF NOT EXISTS idx_consultation_quantites_reponses_project
+  ON consultation_quantites_reponses(tenant_id, project_id);
+
+ALTER TABLE consultation_quantites_reponses ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON consultation_quantites_reponses;
+CREATE POLICY tenant_isolation ON consultation_quantites_reponses
+  USING (tenant_id = my_tenant_id());
+
+-- ============================================================
+-- MIGRATION : suivi des VISA (remplace le tableau Excel « Suivi VISA »)
+-- ============================================================
+--
+-- Une fiche VISA par envoi d'une entreprise pour un lot ; chaque fiche porte
+-- plusieurs documents (lignes), chacun avec son indice, son état de visa et un
+-- fichier facultatif. Un nouvel indice d'un document est une NOUVELLE ligne :
+-- l'historique est conservé, le récapitulatif montre le dernier indice.
+--
+--   - visas            : complétée (entreprise, numéro d'envoi, dates). Aucune
+--                        colonne n'est supprimée ni renommée : les fiches
+--                        existantes restent valides telles quelles ;
+--   - visa_documents   : les lignes de documents d'une fiche ;
+--   - visa_a_fournir   : les documents encore attendus d'un lot.
+--
+-- À ne pas confondre avec doe_visas (avis du DOE, autre mécanisme).
+
+-- ------------------------------------------------------------
+-- 1. visas : colonnes de suivi
+-- ------------------------------------------------------------
+ALTER TABLE visas ADD COLUMN IF NOT EXISTS entreprise_nom   TEXT;
+-- Même convention que doe_visas.entreprise_key : l'identifiant du contact, à
+-- défaut le nom normalisé. Fige l'entreprise de la fiche (instantané).
+ALTER TABLE visas ADD COLUMN IF NOT EXISTS entreprise_key   TEXT;
+ALTER TABLE visas ADD COLUMN IF NOT EXISTS contact_id       TEXT;
+-- 1, 2, 3... par affaire, lot et entreprise. NULL pour une fiche d'avant.
+ALTER TABLE visas ADD COLUMN IF NOT EXISTS numero_envoi     INTEGER;
+ALTER TABLE visas ADD COLUMN IF NOT EXISTS date_reception   DATE;
+ALTER TABLE visas ADD COLUMN IF NOT EXISTS date_visa        DATE;
+-- Empreinte d'une fiche issue de l'import Excel : un second import ne la
+-- recrée pas.
+ALTER TABLE visas ADD COLUMN IF NOT EXISTS import_key       TEXT;
+
+-- Cible des clés étrangères composites (une ligne ne peut pas pointer vers la
+-- fiche d'un autre cabinet), comme project_lots_id_tenant_id_key.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'visas_id_tenant_id_key') THEN
+    ALTER TABLE visas ADD CONSTRAINT visas_id_tenant_id_key UNIQUE (id, tenant_id);
+  END IF;
+END $$;
+
+-- Le lot d'une fiche appartient au même cabinet. NOT VALID : appliquée aux
+-- écritures à venir sans relire (ni modifier) l'existant. Un lot supprimé
+-- détache la fiche (lot_id seul), il ne l'emporte pas.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'visas_lot_tenant_fkey') THEN
+    ALTER TABLE visas ADD CONSTRAINT visas_lot_tenant_fkey
+      FOREIGN KEY (lot_id, tenant_id) REFERENCES project_lots(id, tenant_id)
+      ON DELETE SET NULL (lot_id) DEFERRABLE NOT VALID;
+  END IF;
+END $$;
+
+-- Un seul numéro d'envoi par affaire, lot et entreprise. Réserve le numéro par
+-- l'insertion de la ligne (nouvel essai sur 23505 côté serveur).
+CREATE UNIQUE INDEX IF NOT EXISTS visas_envoi_idx
+  ON visas(tenant_id, project_id, COALESCE(lot_id, ''), COALESCE(entreprise_key, ''), numero_envoi)
+  WHERE numero_envoi IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS visas_import_key_idx
+  ON visas(tenant_id, project_id, import_key) WHERE import_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_visas_lot ON visas(tenant_id, project_id, lot_id);
+
+-- La politique « Authenticated full access » (USING true) annulait
+-- tenant_isolation : tout compte connecté lisait et écrivait les visas de tous
+-- les cabinets par l'API Supabase directe. Le serveur (service_role) n'en
+-- dépend pas.
+DROP POLICY IF EXISTS "Authenticated full access" ON visas;
+
+-- ------------------------------------------------------------
+-- 2. visa_documents : les documents d'une fiche
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS visa_documents (
+  id             UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  tenant_id      UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  project_id     TEXT NOT NULL,
+  visa_id        TEXT NOT NULL,
+  -- 'dossier_technique' | 'plan' | 'autre'
+  type           TEXT NOT NULL DEFAULT 'dossier_technique'
+                 CHECK (type IN ('dossier_technique', 'plan', 'autre')),
+  designation    TEXT NOT NULL,
+  -- Émetteur ou fabricant.
+  emetteur       TEXT,
+  indice         TEXT,
+  date_document  DATE,
+  date_reception DATE,
+  nb_exemplaires INTEGER CHECK (nb_exemplaires IS NULL OR nb_exemplaires >= 0),
+  -- en_attente | V (visé sans observation) | VO (visé avec observation)
+  -- | R (refusé) | SO (sans objet)
+  etat           TEXT NOT NULL DEFAULT 'en_attente'
+                 CHECK (etat IN ('en_attente', 'V', 'VO', 'R', 'SO')),
+  observations   TEXT,
+  -- Fichier joint (ligne de documents, resource_type = 'visa_documents').
+  document_id    TEXT REFERENCES documents(id) ON DELETE SET NULL,
+  -- Identifie la SUITE d'indices d'un même document (lot, entreprise, type,
+  -- désignation, émetteur normalisés) : un nouvel indice = même suite_key.
+  suite_key      TEXT NOT NULL,
+  position       INTEGER NOT NULL DEFAULT 0,
+  import_key     TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FOREIGN KEY (visa_id, tenant_id) REFERENCES visas(id, tenant_id) ON DELETE CASCADE,
+  FOREIGN KEY (project_id, tenant_id) REFERENCES projects(id, tenant_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_visa_documents_visa    ON visa_documents(tenant_id, visa_id, position);
+CREATE INDEX IF NOT EXISTS idx_visa_documents_project ON visa_documents(tenant_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_visa_documents_suite   ON visa_documents(tenant_id, project_id, suite_key);
+CREATE UNIQUE INDEX IF NOT EXISTS visa_documents_import_key_idx
+  ON visa_documents(tenant_id, project_id, import_key) WHERE import_key IS NOT NULL;
+
+DROP TRIGGER IF EXISTS trg_touch_updated_at ON visa_documents;
+CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON visa_documents
+  FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+
+ALTER TABLE visa_documents ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON visa_documents;
+CREATE POLICY tenant_isolation ON visa_documents USING (tenant_id = my_tenant_id());
+
+-- ------------------------------------------------------------
+-- 3. visa_a_fournir : documents attendus d'un lot
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS visa_a_fournir (
+  id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  tenant_id       UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  project_id      TEXT NOT NULL,
+  lot_id          TEXT NOT NULL,
+  designation     TEXT NOT NULL,
+  type            TEXT NOT NULL DEFAULT 'dossier_technique'
+                  CHECK (type IN ('dossier_technique', 'plan', 'autre')),
+  observations    TEXT,
+  -- Renseigné quand la pièce a été remise : la ligne de visa_documents reçue.
+  visa_document_id UUID REFERENCES visa_documents(id) ON DELETE SET NULL,
+  position        INTEGER NOT NULL DEFAULT 0,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FOREIGN KEY (lot_id, tenant_id) REFERENCES project_lots(id, tenant_id) ON DELETE CASCADE,
+  FOREIGN KEY (project_id, tenant_id) REFERENCES projects(id, tenant_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_visa_a_fournir_lot ON visa_a_fournir(tenant_id, project_id, lot_id, position);
+
+DROP TRIGGER IF EXISTS trg_touch_updated_at ON visa_a_fournir;
+CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON visa_a_fournir
+  FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+
+ALTER TABLE visa_a_fournir ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON visa_a_fournir;
+CREATE POLICY tenant_isolation ON visa_a_fournir USING (tenant_id = my_tenant_id());
+
+-- ============================================================
+-- Suivi des stagiaires (voir migrate_stagiaires.sql)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS stagiaires (
+  id                       TEXT PRIMARY KEY,
+  tenant_id                UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  contact_id               TEXT,
+  prenom                   TEXT NOT NULL DEFAULT '',
+  nom                      TEXT NOT NULL,
+  email                    TEXT,
+  telephone                TEXT,
+  -- Donnée personnelle : sert uniquement aux règles propres aux mineurs.
+  date_naissance           DATE,
+  ecole                    TEXT,
+  formation                TEXT,
+  niveau                   TEXT,
+  tuteur_id                TEXT,
+  mission                  TEXT,
+  date_debut               DATE NOT NULL,
+  date_fin                 DATE NOT NULL,
+  heures_par_semaine       NUMERIC(4,1) NOT NULL DEFAULT 35
+                           CHECK (heures_par_semaine > 0 AND heures_par_semaine <= 48),
+  -- Jours ouvrés d'absence à retirer de la présence (calcul de la gratification).
+  jours_absence            INTEGER NOT NULL DEFAULT 0 CHECK (jours_absence >= 0),
+  -- Gratification mensuelle brute prévue à la convention.
+  gratification_mensuelle  NUMERIC(10,2) CHECK (gratification_mensuelle IS NULL OR gratification_mensuelle >= 0),
+  interrompu               BOOLEAN NOT NULL DEFAULT FALSE,
+  date_interruption        DATE,
+  notes                    TEXT,
+  created_by               TEXT,
+  created_at               TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at               TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT stagiaires_dates_check CHECK (date_fin >= date_debut)
+);
+
+-- Cible d'une éventuelle clé composite (même convention que les autres tables).
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'stagiaires_id_tenant_id_key') THEN
+    ALTER TABLE stagiaires ADD CONSTRAINT stagiaires_id_tenant_id_key UNIQUE (id, tenant_id);
+  END IF;
+END $$;
+
+-- Le contact appartient au même cabinet. La clé composite a besoin de
+-- contacts(id, tenant_id) UNIQUE : ce fichier passe AVANT migrate_zz_tenant_composite_fks,
+-- il la pose donc lui-même (même nom, même garde).
+-- Supprimer le contact détache la fiche (contact_id seul), il ne l'emporte pas.
+-- `SET NULL (colonne)` demande PostgreSQL 15 ; avant, une clé simple, que
+-- migrate_zz_tenant_composite_fks convertit ensuite comme les autres.
+DO $$
+BEGIN
+  IF to_regclass('public.contacts') IS NULL THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname IN ('stagiaires_contact_tenant_fkey', 'stagiaires_contact_id_fkey')) THEN RETURN; END IF;
+
+  IF current_setting('server_version_num')::int >= 150000 THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.contacts'::regclass AND conname = 'contacts_id_tenant_id_key') THEN
+      ALTER TABLE public.contacts ADD CONSTRAINT contacts_id_tenant_id_key UNIQUE (id, tenant_id);
+    END IF;
+    ALTER TABLE stagiaires ADD CONSTRAINT stagiaires_contact_tenant_fkey
+      FOREIGN KEY (contact_id, tenant_id) REFERENCES contacts(id, tenant_id)
+      ON DELETE SET NULL (contact_id) DEFERRABLE;
+  ELSE
+    ALTER TABLE stagiaires ADD CONSTRAINT stagiaires_contact_id_fkey
+      FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_stagiaires_tenant_debut   ON stagiaires(tenant_id, date_debut DESC);
+CREATE INDEX IF NOT EXISTS idx_stagiaires_tenant_contact ON stagiaires(tenant_id, contact_id);
+CREATE INDEX IF NOT EXISTS idx_stagiaires_tenant_tuteur  ON stagiaires(tenant_id, tuteur_id);
+
+-- Création conditionnelle : le rejeu à froid (electron/applySchema.cjs) repasse sur les
+-- instructions échouées, et touch_updated_at() est définie par une migration plus tardive.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_touch_updated_at' AND tgrelid = 'stagiaires'::regclass) THEN
+    CREATE TRIGGER trg_touch_updated_at BEFORE UPDATE ON stagiaires
+      FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+  END IF;
+END $$;
+
+ALTER TABLE stagiaires ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON stagiaires;
+CREATE POLICY tenant_isolation ON stagiaires USING (tenant_id = my_tenant_id());
+
+-- Table servie par le seul backend (clé de service, qui contourne RLS) : les fiches portent des
+-- données personnelles (dates de naissance, conventions) réservées aux administrateurs, managers et
+-- au profil administratif, contrôle que RLS ne sait pas faire (la politique ne voit pas le rôle).
+-- Aucun accès direct depuis le navigateur avec le jeton d'un membre du cabinet.
+REVOKE ALL ON stagiaires FROM anon, authenticated;

@@ -252,6 +252,24 @@ Trois conséquences à ne pas défaire :
    aurait effacé le compte d'une personne encore en activité dans l'autre
    structure.
 
+**Cache des adhésions** (`listMemberships`, `server/tenantMemberships.ts`, `tests/membershipCache.test.ts`) : le middleware
+d'authentification et chaque contrôle de rôle relisaient `tenant_memberships` et `profiles` plusieurs fois par requête, ce qui
+faisait l'essentiel des journaux de l'API Supabase (quota Free de 1 Go). Le résultat est mémorisé 30 s par personne
+(`MEMBERSHIP_CACHE_TTL_MS`, `0` pour le désactiver ; toujours 0 sous Vitest). À ne pas défaire :
+
+- **Toute écriture sur un rôle, un supérieur ou un rattachement vide le cache** (`invalidateMembershipCache()`) : les fonctions
+  d'écriture du module le font, et une route qui écrit directement `profiles` ou `tenant_memberships` doit l'appeler APRÈS
+  son écriture (`team.ts`, `superAdmin.ts`). **Une nouvelle route de ce genre doit faire pareil.**
+- **Limite assumée** : un changement fait par une autre instance du serveur, ou à la main en base, s'applique au plus tard
+  au bout de 30 s (un membre révoqué peut encore passer ce temps-là sur les autres instances).
+- **Une liste vide n'est jamais mémorisée** (une personne qui vient de créer ou rejoindre un cabinet ne doit jamais rester
+  « sans agence »), le cache est propre à chaque client de base de données, et les appelants reçoivent des copies.
+- Même logique pour le cache de suspension de cabinet (`tenantSuspension.ts`, 60 s, vidé par la suspension et sa levée) et
+  pour le schéma des missions d'agents (`isAgentMissionSchemaReady`, mémorisé une fois complet). Les workers RAG et
+  missions passent au repos toutes les 5 minutes et toutes les 15 s tant qu'ils trouvent du travail ; une mission créée
+  réveille son worker (`wakeAgentMissions`). Un document à indexer, créé par un déclencheur de base, peut donc attendre
+  jusqu'à 5 minutes.
+
 Les appels internes des agents portent le même en-tête
 (`packages/archioffice-agents/src/server/internalApi.ts`) : les outils
 rappellent l'API en boucle locale avec le jeton de l'utilisateur, et sans lui
@@ -351,7 +369,8 @@ Autres types : voir ROADMAP.md.
   cabinet le redonne par atelier.
 - **Fichier `server/routes/projectShareChantier.ts`** : comptes rendus, réserves et ACT. Réponses construites champ par
   champ (`REPORT_FIELDS`, `NOTE_FIELDS`, `RESERVE_FIELDS`, `guestActView` dans `server/projectShares/actView.ts`) :
-  jamais présences, suivi des lots (pénalités), intervenants, photos, position sur le plan, e-mails ni fiches contact
+  jamais, SANS le détail de l'atelier (voir « Détail des ateliers de chantier » plus bas), présences, suivi des lots
+  (pénalités), photos ni e-mails ; jamais dans aucun cas intervenants, position sur le plan ni fiches contact
   des entreprises, fichiers du DCE et des offres, négociations détaillées, colonnes financières des marchés. La
   « modification » est DIRECTE mais bornée à une liste blanche de champs de la ligne visée (un compte rendu : météo,
   température, prochaine réunion, notes ; une rubrique : texte, statut, échéances, société ; une réserve : statut,
@@ -377,8 +396,60 @@ Autres types : voir ROADMAP.md.
   modification à son prochain enregistrement (l'écran du cabinet le dit : « rechargez l'onglet ACT »). Pas de révision de
   la consultation comme `dpgfs.revision` : à faire si le cas se présente. Écrans : `SharedAct` (confrère, saisie à la
   sortie du champ, « Mes propositions », retrait) et `ShareActProposalsInbox.tsx` (cabinet).
-- **Pas encore fait** : photos des comptes rendus et des réserves,
-  création d'une réserve ou d'un compte rendu par un confrère, commentaires sur les ateliers autres que CCTP et DPGF.
+- **Détail des ateliers de chantier** (issue #688, `project_share_grants.detail`, `supabase/migrate_project_share_detail.sql`
+  appliquée, `DETAIL_KINDS` et `allowsDetail` dans `access.ts`, `server/projectShares/reportDetailView.ts`,
+  `tests/projectShareDetail.test.ts`). Ce que les listes blanches ci-dessus cachent encore (présences, suivi par lot et
+  pénalités, photos, adresses e-mail) s'ouvre par **un indicateur `detail` posé par le cabinet atelier par atelier** (`reports`,
+  `reserves`, `gpa`, `act`), combinable avec la lecture comme avec la modification ; ce n'est pas un niveau de plus dans l'échelle
+  lire < commenter < écrire, parce qu'un niveau « détaillé » placé dans cette échelle aurait ouvert le détail à tout partage
+  qui a déjà « écriture ». **Aucun élargissement** : la colonne vaut FALSE pour les 18 droits existants, la lecture
+  (`loadGrants`) tolère son absence (instance non migrée : aucun détail, jamais « tout »), `normalizeGrants` refuse le détail sur un
+  autre atelier ou autrement qu'en booléen. Avec le détail : `GET .../reports` ajoute `attendance` (nom, fonction, statut P/R/AE/ANE/NC)
+  et `lot_tracking` (retards, intempéries, **pénalités** dont le montant est recalculé jours x montant par jour, lot nommé par numéro et
+  intitulé), jamais `contact_id`, diffusion ni bâtiments ; les rubriques portent `photoCount` et les réserves `photos` (identifiant,
+  légende, `has_thumb`), **jamais l'adresse d'un fichier** (le chemin porte l'identifiant du cabinet). Une photo se lit par
+  `GET .../reports/:reportId/notes/:noteId/photos/:index` ou `GET .../reserves|gpa-reserves/:reserveId/photos/:photoId[?thumb=1]` : partage,
+  détail (403 `SHARE_DETAIL_FORBIDDEN`), rattachement de la rubrique au compte rendu et de la réserve à l'affaire, photo à la réserve,
+  tout est revérifié, puis `linkForTenantFile` (même mécanisme que les documents). **Coordonnées (RGPD)** : seules `email` et
+  `emails_supplementaires` des entreprises consultées de l'ACT, jamais la fiche contact ni son identifiant ; la consultation est
+  **tracée avant la réponse** dans le journal d'activité (« confrère externe », `auditConsultation`, au plus une fois par demi-heure
+  et par personne, en mémoire du processus, un journal en panne ne prive pas le confrère de sa vue) et l'écran rappelle que la fiche
+  reste au cabinet. Écrans : case « Détail » sous chaque atelier concerné dans `ProjectSharesPanel.tsx`, `SharedPhoto.tsx` (lien
+  demandé à l'affichage, qui expire), `AttendanceTable` et `LotTrackingTable` dans `SharedChantier.tsx`. **Pas encore fait** : coordonnées des
+  intervenants des comptes rendus (une ligne de présence ne porte que `contact_id`), contact des entreprises des lots (atelier
+  `lots`), trace des téléchargements de photos. Pas vérifié dans un navigateur.
+- **Intitulé et position sur plan d'une réserve** (issue #687, `readReserveFields(body, { detail })`, `SharedReservePlan.tsx`,
+  `tests/projectShareDetail.test.ts`). **Intitulé** : il s'écrit avec le droit d'écriture (modification directe, 1 à 200 caractères,
+  jamais vide), tracé au journal avec le nouvel intitulé ; le lot, les entreprises et le bâtiment restent au cabinet. **Position** :
+  `plan_id`, `x`, `y` (pourcentage de 0 à 100 du plan) ne se lisent et ne s'écrivent qu'avec **le détail** de l'atelier (le plan n'est
+  montré qu'avec lui) : sans détail, une position envoyée est refusée en 403 `SHARE_DETAIL_FORBIDDEN` et rien n'est écrit. Le plan se
+  choisit parmi les plans de l'affaire de catégorie AOR ou sans catégorie (comme le suivi du cabinet) : `GET .../reserves|gpa-reserves/plans`
+  (id, nom, `pdf`, jamais l'adresse du fichier) et `GET .../plans/:planId/file` (lien qui expire, `linkForTenantFile`) ; un plan d'une autre
+  affaire ou d'une autre catégorie est introuvable, y compris à l'écriture. `plan_id: null` retire le repère (plan et coordonnées
+  ensemble). `PlanAnnotator` accepte `resolveUrl` et `isPdf` pour lire un plan par une route du partage. Pas vérifié dans un navigateur
+  réel (le double de `PlanAnnotator` remplace pdf.js dans les tests).
+- **Création d'une réserve par un confrère** (`POST /api/shared/projects/:id/reserves|gpa-reserves`, droit d'écriture de l'atelier,
+  `NewReserveForm` dans `SharedChantier.tsx`). Liste blanche : intitulé (obligatoire), bâtiment et local (à la création seulement),
+  échéance, description, statut (« A faire » par défaut), lot et entreprise en charge (voir ci-dessous) et, avec le détail, la position
+  sur plan. Le numéro suit la série de l'affaire (une série par jeu, OPR et GPA), l'identifiant, le cabinet et l'affaire
+  viennent du serveur, jamais du corps ; le journal garde « Création de la réserve N° n » avec « confrère externe ». Pas de file hors ligne
+  ni de rejeu idempotent : le bouton se désactive pendant l'envoi. Photos : un confrère ne les ajoute pas encore.
+- **Lot et entreprise en charge d'une réserve** (`server/projectShares/reserveResponsables.ts`, `SharedResponsables.tsx`). Le
+  confrère les **choisit**, il ne les saisit pas : `GET .../reserves|gpa-reserves/options` (droit d'**écriture** requis, c'est son
+  seul usage) rend les lots de l'affaire (numéro et intitulé), les entreprises de leurs fiches (`project_lots.contact_name`) et de ses
+  marchés (`marches_entreprises`, hors avenants `subsequent` et marchés résiliés) et l'entreprise de chaque lot : **des noms
+  seulement sans le détail** de l'atelier. **Avec le détail**, chaque entreprise rattachée à un contact porte une **fiche réduite**
+  (`fiches`, `server/projectShares/contactCard.ts`, `guestContactCard`) : identifiant du contact, raison sociale, personne et fonction,
+  e-mail de travail, téléphones (mobile, travail, standard, général), adresse de travail (à défaut l'adresse générale), SIRET et TVA.
+  **Liste blanche champ par champ** : jamais `notes` (commentaires personnels à l'agence), étiquettes, catégorie, suivi de la relation,
+  montants de marché, anniversaire, e-mails, téléphones et adresses privés, ni un contact `is_personal` ; un contact d'un autre
+  cabinet n'est jamais lu. La consultation est **tracée avant la réponse** (« Consultation des coordonnées des entreprises », une fois
+  par demi-heure). La même fiche réduite est jointe, avec le détail, aux entreprises de la consultation ACT (`fiche`, par `contact_id`). `lots` et `entreprises` s'écrivent en liste de chaînes (rangées en texte JSON
+  comme le cabinet, lot par intitulé, entreprise par nom), revalidées contre ces listes, doublons et casse normalisés ; une valeur
+  **déjà portée par la réserve** reste acceptée (saisie libre ancienne), tout autre nom est refusé en 400, sans rien écrire. À
+  l'écran, choisir un lot ajoute l'entreprise de sa fiche si elle n'est pas déjà en charge, comme la fiche du cabinet. La colonne
+  Lot et entreprise du tableau lit désormais le JSON (elle affichait le texte brut). La couleur de suivi du cabinet suit ces valeurs.
+- **Pas encore fait** : création d'un compte rendu par un confrère, ajout de photos, commentaires sur les ateliers autres que CCTP et DPGF.
 
 **Documents** : le droit couvre les documents de l'affaire (`resource_type =
 'projects'`), pas les pièces de devis, d'appel d'offres ou de bibliothèque
@@ -437,6 +508,26 @@ administrateur ou manager), `SharedProjects.tsx` (`/partages`), entrée de menu
 « Affaires partagées ». `ProtectedLayout` ramène un `guest` sur `/partages`.
 Tests : `tests/projectShares.test.ts`.
 
+**La fiche d'un confrère est la vraie interface d'ArchiOffice** (`SharedProjectShell.tsx`, `src/lib/sharedTabs.ts`,
+`src/lib/__tests__/sharedTabs.test.ts`). `/partages?affaire=<id>` reprend l'en-tête de
+la fiche du cabinet (retour, nom, code, pastille, cabinet qui partage) et sa vraie barre d'onglets (`ProjectTabBar`, prop
+`isTabVisible`) ; l'onglet ouvert vit dans `?tab=`. **Un onglet n'existe que si l'atelier est accordé** (`sharedVisibleTabs` :
+`lots` et `documents` sous INFOS, `tasks` TACHES, `cctp` et `dpgf` PRO, `act` ACT, `reports` RDT,
+`reserves` AOR, `gpa` GPA) ; un onglet non accordé demandé dans l'adresse retombe sur INFOS (`sharedInitialTab`). Rien n'a changé
+côté serveur hormis `tenantName` dans `GET /api/shared/projects/:id` (le nom que la liste montrait déjà) : le garde
+`guestAccessGuard` et les listes blanches restent la seule barrière, la fiche du confrère n'appelle que `/api/shared`. **Pas de
+réutilisation de `ProjectDetail.tsx` ni des éditeurs PRO** (ils lisent des routes du cabinet fermées aux invités) : le CCTP et le DPGF passent par `SharedDocument.tsx` (relecture d'abord, retours envoyés en lot, voir ci-dessus), un seul écran
+à onglets rendu dans l'onglet PRO. **Promotion** :
+pastille et bouton « Essayer ArchiOffice » (`/register`) dans l'en-tête, mention en pied de page ; rien sur les boutons
+grisés. **Ateliers de chantier** (`SharedChantier.tsx`, `SharedKpis.tsx`, `tests/sharedChantier.test.ts`) : réserves AOR et GPA en
+tableau (n°, intitulé, localisation, entreprise, échéance avec jours de retard, statut en pastille colorée, détail repliable
+pour description, réponse et échéance) sous quatre chiffres (total, à lever, en retard, levées) et des filtres ; une réserve
+« pour mémoire » n'est jamais en retard (`reserveOverdueDays`, `isReserveForRecord`). Comptes rendus en liste à gauche et fiche
+à droite, libellés visibles au-dessus des champs. ACT en tableaux à en-têtes avec le repère « Meilleur prix » (offre conforme
+la moins chère du lot, jamais une offre non conforme). Tâches en tableau avec barre d'avancement. Mécaniques inchangées :
+enregistrement à la sortie du champ, proposition pour l'ACT, droits revérifiés par le serveur. Le détail (photos, présences,
+pénalités, adresses) est décrit plus haut ; pas vérifié dans un navigateur.
+
 **Écriture par proposition** (`project_share_proposals`,
 `supabase/migrate_project_share_proposals.sql`, `server/routes/projectShareProposals.ts`).
 Un confrère n'écrit JAMAIS dans le document : le droit `write` sur le CCTP ou le DPGF,
@@ -454,7 +545,8 @@ qu'il n'est pas ajouté à cette liste. Le métré (`metre`) en fait partie.
   n'a ni quantité ni prix, elle n'existe pas dans la vue DPGF (404).
 - **Refusés comme dans l'éditeur** (`blockedEdit`) : un article à sous-articles (il porte la
   somme de ses enfants), ou qui n'est pas un ouvrage ; la quantité SEULE d'un article réparti par bâtiment (`quantitesBatiments`, son métré par bâtiment se propose) ; une quantité seule sur un article qui a un métré (`quantiteDetails`) ; un nombre négatif, non numérique,
-  à plus de 4 décimales ou au-delà de 1e9 (`parseNumberValue`, virgule admise).
+  à plus de 4 décimales (2 pour une quantité, qui s'enregistre arrondie : `arrondirQuantite`, `src/lib/quantites.ts`) ou au-delà de 1e9
+  (`parseNumberValue`, virgule admise).
 - **Article « pour mémoire »** : il PEUT recevoir une quantité, une unité et un prix. La
   quantité et l'unité le laissent « pour mémoire » (montant à 0, comme dans l'éditeur). Un
   prix unitaire supérieur à 0 le CHIFFRE : `applyFieldToNode` retire `pourMemoire` et l'article
@@ -528,7 +620,7 @@ qu'il n'est pas ajouté à cette liste. Le métré (`metre`) en fait partie.
   lignes (`metreEnTexte`). Tests : `tests/projectShareMetre.test.ts`,
   `tests/sharedDocumentMetre.test.ts`.
 
-Écrans : `ProposeEdit` dans `SharedDocument.tsx` (invité), `ShareProposalsInbox.tsx`
+Écran du confrère (`SharedDocument.tsx`, un seul pour le CCTP et le DPGF, onglets) : **lecture d'abord, annotation au clic**. Trois zones (sommaire, document, « Mes retours »), bascule Lecture / Annoter ; un passage sélectionné affiche seul ses actions (commenter, proposer une modification, quantité, unité, prix, métré). **Ce que le confrère propose ou commente s'accumule en brouillons locaux et part en une fois** (« Envoyer mes retours ») : le serveur est inchangé, l'envoi appelle `POST .../proposals` et `.../comments` à la suite, le premier refus (dont `PROPOSAL_LIMIT`) arrête l'envoi et laisse le reste en brouillon avec le message. L'aperçu avant/après d'un texte vient de `src/lib/wordDiff.ts` (segments, jamais de HTML injecté). Mise en forme selon `DESIGN.md` (jetons `--tblr-*`, bleu unique, statuts en vert, orange, rouge). Tests : `tests/sharedDocumentMetre.test.ts`, `src/lib/__tests__/wordDiff.test.ts`. Pas encore vérifié dans un navigateur. Autres écrans : `ShareProposalsInbox.tsx`
 (cabinet : actuel face à proposé, approuver, refuser avec motif, alerte de limite, historique)
 et niveau « propositions » du choix des droits par lot dans `ProjectSharesPanel.tsx`. Tests :
 `tests/projectShareProposals.test.ts`, `tests/projectShareProposalsPrices.test.ts`,
@@ -562,6 +654,14 @@ journalise dans `contact_merge_log`. Réservée au rôle serveur (`REVOKE` pour 
 - **Onglet « Affaires » et choix de la société** : `GET /api/contacts/:id/projects` (`server/routes/contacts.ts`, `tests/contactProjects.test.ts`) rend les affaires où la fiche tient un rôle : maître d'ouvrage (`projects.client_id`), lot (`project_lots.contact_id`), cotraitant, intervenant. Il y ajoute celles de la société de rattachement et des interlocuteurs : un artisan est rattaché à l'affaire par la fiche société OU par la fiche personne selon la saisie, et ne lire que `client_id` le faisait disparaître. Le choix de la société passe par `CompanyPicker.tsx` (recherche dans les sociétés du cabinet, création de la société tapée proposée quand rien ne correspond, ou de celle déjà saisie sur la fiche).
 - **Fusion automatique des doublons sûrs** (`POST /api/contacts/merge-safe`, `planSafeMerges` / `isSafeDuplicateGroup` dans `src/lib/contactMerge.ts`, `SafeMergeDialog.tsx`, bouton du bandeau des doublons, administrateurs et managers) : un groupe est sûr quand toutes les fiches ont la même clé de nom ET qu'aucune colonne à choix n'a deux valeurs différentes (les vides se complètent, les listes se cumulent). Les groupes réunis par e-mail ou SIRET sous des noms différents, ou en conflit, restent à la main. `dry_run: true` rend l'aperçu (groupes, fiches en double, groupes laissés de côté) ; sinon le mot FUSIONNER est exigé et le serveur fusionne 25 groupes par appel via la même fonction `merge_contacts` (fiche conservée = `suggestPrimary`), l'écran rappelant la route jusqu'à épuisement. Tests : `tests/contactMergeRoute.test.ts`, `src/lib/__tests__/contactMerge.test.ts`.
 - **Import Google Contacts et CardDAV : jamais de doublon à la resynchronisation** (`server/contactSyncMatch.ts`, `tests/contactSyncMatch.test.ts`). Un contact importé est rapproché d'une fiche par identifiant Google (`google_resource_name`), puis e-mail (les trois champs, sans tenir compte de la casse), puis nom (`nameKey`) ; la fiche la plus ancienne l'emporte, un contact personnel n'est jamais rapproché, une valeur importée vide n'efface rien. L'ancien code cherchait par e-mail avec `.maybeSingle()` : une société sans e-mail était recréée à chaque synchro, et dès que deux fiches partageaient un e-mail l'erreur ignorée en faisait créer une de plus. Les doublons déjà créés se traitent avec la fusion.
+- **Adresses e-mail et téléphones typés** (Google et CardDAV) : Google range chaque valeur sous un type (travail, domicile, mobile...), la fiche a un champ par type et `email` / `phone` pour la valeur principale (travail ou mobile d'abord). `emailsFromGoogle` (`server/contactSyncMatch.ts`) et `phonesFromGoogle` (`src/lib/contactPhones.ts`) rangent, `emailsForGoogle` et `phonesForGoogle` renvoient ; un type connu garde sa place, sinon première place libre, jamais d'écrasement. Un numéro sans type est rangé en mobile (06/07) ou en fixe (`legacyPhoneSlot`), et le formulaire fait pareil pour une fiche qui n'a que l'ancienne colonne (`handleEdit`). CardDAV passe par `server/vcardTypedValues.ts`, qui ramène les types vCard à ceux de Google. Dans la branche « Google plus récent », une valeur absente chez Google n'efface pas celle de la fiche.
+- **Envoi vers CardDAV** (`server/carddavSyncRun.ts`, appelé par `POST /api/sync/carddav`, `tests/carddavPush.test.ts`). Même principe que l'envoi Google : réglage `settings.carddav_sync_categories` (Réglages > CardDAV, **vide par défaut : rien ne part**), lien `contacts.carddav_href` / `carddav_etag` / `carddav_synced_at` (`supabase/migrate_carddav_push.sql`, additive : une instance non migrée importe comme avant, la réponse porte `pushUnavailable: true`). Un contact « Personnel » ne part jamais. À ne pas défaire :
+  - **Jamais d'écrasement à l'aveugle** : création avec `If-None-Match: *`, mise à jour avec `If-Match` (l'ETag courant du serveur), un 412 est un conflit compté (`pushConflicts`), pas forcé. **Jamais de suppression**, dans un sens comme dans l'autre.
+  - **Jamais d'écriture hors du carnet choisi** : l'adresse d'une vCard donnée par le serveur est résolue contre l'adresse du carnet (`resolveCardHref`) et refusée si elle en sort (autre hôte, autre dossier). Un serveur ne peut donc pas faire écrire ailleurs.
+  - **Décision à l'import** (`decidePull`) : vCard inchangée depuis le dernier échange (même ETag), rien ; changée côté serveur seulement, importée ; changée des deux côtés, la plus récente l'emporte (`getlastmodified` demandé au PROPFIND) et **sans date serveur on ne tranche pas** (`conflict`, rien d'écrasé). Une catégorie non envoyée garde le comportement d'avant (le serveur l'emporte).
+  - **Plafond de 300 envois par synchronisation** (`CARDDAV_PUSH_LIMIT`), le reste est compté dans `pushRemaining`. Les identifiants (carnet, utilisateur, mot de passe) ne sont toujours pas conservés : ils se saisissent à chaque synchronisation (Contacts > CardDAV).
+  - **La vCard est fabriquée par `server/vcardBuild.ts`** (3.0, `UID` = id de la fiche, texte échappé, lignes repliées à 75 caractères) et ne contient que ce que la lecture sait relire : un aller-retour ne doit rien inventer ni perdre. La lecture décode les `\,` `\;` `\n` (`splitVcardValue`) et lit le XML de la réponse (`parseCardMultistatus`, entités décodées), et une société (FN identique à l'ORG) n'est plus rangée comme nom de famille.
+  - **Limite connue** : la fusion de contacts (`merge_contacts`) ne reporte pas encore le lien CardDAV de la fiche supprimée ; la vCard du doublon reste sur le serveur et se rapproche de la fiche conservée par e-mail ou par nom à l'import suivant.
 - **Relances** : filtre par statut ou « Relances à faire » dans le tableau ; règle d'alerte `contact_relance_echue` (`server/agentAlerts.ts`, seuil en jours de retard, 0 par défaut, contacts personnels exclus, colonne absente = aucune alerte).
 
 ### Visibilité des contacts personnels
@@ -786,6 +886,68 @@ rattacher le compte existant (un échec de déblocage n'empêche pas le rattache
 (`generateLink({ type: 'recovery' })`, `/reset-password`) par `sendPlatformMail` : aucun mot de passe n'est choisi ni
 transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` / `emailError` seulement). Écran : actions
 « Réinitialiser le mot de passe » et « Révoquer l'accès » dans la liste de `/team` (`TeamMembers.tsx`, administrateurs).
+
+**Double authentification (TOTP) : contrôle serveur et réinitialisation par un administrateur.**
+
+- **Le serveur exige `aal2`** (`server/aalGuard.ts`, appelé par le middleware de `/api` dans `server.ts` après `auth.getUser`) :
+  si le compte a un second facteur à passer (`getAuthenticatorAssuranceLevel`, `nextLevel` à `aal2`) et que le JWT n'est
+  pas `aal2`, la requête répond 403 `MFA_REQUIRED` ; niveau illisible = 503 `MFA_CHECK_FAILED` (refus par défaut). Un JWT
+  `aal2` passe sans appel ; « pas de second facteur » est mis en cache 60 s par personne, jamais un refus. Un jeton sans
+  revendication `aal` (pas un JWT de session Supabase) n'est pas jugé ici. Côté client, `MFA_REQUIRED` recharge la page une
+  fois par fenêtre de 30 s (`src/lib/mfaRequired.ts`) pour revenir à la saisie du code. **RLS** (`supabase/migrate_rls_aal2.sql`) : chaque
+  table de `public` qui a des politiques porte une politique RESTRICTIVE `aal2_required` pour `authenticated` (session `aal2` OU
+  compte sans facteur vérifié, par `private.aal2_ok()`). Toute NOUVELLE table avec RLS doit recevoir la même politique (rejouer
+  le bloc `do $$` de la migration, idempotent). `storage.objects` porte la même politique.
+- **Client de bureau** : les trois connexions au cloud par mot de passe (`/cloud-link`, `/cloud-link-reconnect`,
+  `/cloud-link-upgrade`) passent par `signInCloudWithMfa` (`server/cloudMfa.ts`) : réponse 202 `{ mfa_required, mfa_ticket }`,
+  puis la même route reçoit `mfaTicket` + `mfaCode`. Défi en mémoire, 5 minutes, 5 essais, usage unique, lié à la route et à
+  l'adresse ; la session doit être `aal2` avant de rien stocker. Écran : `CloudMfaStep.tsx`.
+- **Réinitialisation** (`POST /api/team/:id/reset-mfa`, administrateurs, `tests/teamResetMfa.test.ts`) pour un membre qui a perdu son
+  application : supprime TOUS ses facteurs par l'API d'administration (`auth.admin.mfa.deleteFactor`, qui ferme aussi ses
+  sessions ouvertes quand un facteur vérifié est supprimé). À ne pas défaire : `confirm: true` exigé dans le corps ; **jamais sur
+  soi-même** (400 `MFA_RESET_SELF`) ; **jamais sur un compte qui exerce aussi dans un autre cabinet** (409
+  `MFA_RESET_SHARED_ACCOUNT`, la double authentification protège le COMPTE et un administrateur d'un cabinet ne doit pas
+  l'affaiblir pour les autres) ; un arrêt en cours de route rend 502 avec le nombre supprimé, jamais un succès partiel ; action
+  tracée dans le journal d'activité (« Réinitialisation de la double authentification de ... ») et la personne prévenue par
+  e-mail. Écran : action « Réinitialiser la double authentification » de `/team`, avec `useConfirmDialog`. **Pas encore fait** :
+  réinitialisation de son PROPRE compte (un administrateur unique qui perd son application doit passer par le support),
+  codes de récupération.
+- **Obligatoire pour les administrateurs** (`server/adminMfaPolicy.ts`, `tests/adminMfaEnrollment.test.ts`) : une personne qui est
+  administrateur (`systemRole === 'admin'` dans AU MOINS UN de ses cabinets : la double authentification protège le COMPTE, pas un
+  cabinet) et qui n'a aucun facteur vérifié reçoit 403 `MFA_ENROLLMENT_REQUIRED` sur tout `/api`, sauf `/api/me` et `/api/health`.
+  Le middleware de `/api` (`server.ts`, après la résolution du cabinet actif) lit `noSecondFactor`, que `checkSessionAal` ne pose
+  QUE si Supabase a confirmé l'absence de facteur : aucun appel de plus, et une personne non administratrice ne coûte rien (adhésions
+  déjà en cache). `GET /api/me` répond `mfaEnrollmentRequired: true`, ce qui affiche `MfaEnrollmentGate.tsx` (plein écran, inscription
+  TOTP directement auprès de Supabase Auth, rechargement de la page une fois le premier code validé) à la place de l'application ;
+  aucune identité hors ligne n'est enregistrée tant que l'inscription n'est pas faite. Une lecture des adhésions impossible
+  refuse (503 `MFA_CHECK_FAILED`), comme `aalGuard`. **Interrupteur de secours** : `MFA_REQUIRED_FOR_ADMINS=false`. À ne pas défaire :
+  - **Un jeton qui n'est pas un JWT de session (mcp_at_, ds_at_, auto_at_, tg_at_, mail_at_) n'est pas jugé** : en créer un exige une
+    session, donc le second facteur, et chacun a sa propre révocation. Un jeton créé AVANT l'obligation continue de fonctionner.
+  - **Pas de délai de grâce** : la règle s'applique dès le déploiement. Un administrateur qui se connecte sans facteur passe tout de
+    suite par l'inscription.
+  - **Un administrateur unique qui perd son application n'a pas de parcours de secours** (voir « À faire » 1) : `reset-mfa` refuse la
+    réinitialisation de soi-même. Le support passe par l'interrupteur de secours, puis par `auth.admin.mfa.deleteFactor`.
+  - **Les administrateurs de la plateforme** qui ne sont administrateurs d'aucun cabinet ne sont pas visés (lire `platform_admins` à
+    chaque requête coûterait un appel de plus).
+  - **Client de bureau** : la liaison au cloud d'un administrateur sans facteur n'y inscrit pas : les appels /api répondront
+    `MFA_ENROLLMENT_REQUIRED` jusqu'à ce que la personne s'inscrive depuis le navigateur.
+
+- **À faire lors d'une prochaine session (double authentification)** :
+  1. *Réinitialisation de son propre compte* : un administrateur unique qui perd son application doit passer par le support.
+     Prévoir un parcours de récupération (codes de secours générés à l'activation, ou réinitialisation par e-mail vérifié).
+  2. *Compte partagé entre cabinets* : `reset-mfa` répond 409 `MFA_RESET_SHARED_ACCOUNT`. Définir qui peut décider (support,
+     ou accord d'un administrateur de chaque cabinet).
+  3. *MFA obligatoire pour les administrateurs* : FAIT (voir plus haut). Reste à décider : réglage par cabinet (aujourd'hui un
+     interrupteur d'instance), délai de grâce, et extension aux rôles `manager` si le besoin se présente.
+  4. *Lecture publique de `uploads`* : la politique « Anyone can read uploads » (rôle `public`) et les URL publiques d'un bucket
+     public ne passent pas par `aal2_required`. Décider s'il faut passer le bucket en privé avec URL signées.
+  5. *Nouvelles tables* : `aal2_required` n'est pas ajoutée automatiquement. Rejouer le bloc `do $$` de
+     `supabase/migrate_rls_aal2.sql` après toute migration qui crée une table avec RLS, ou ajouter un test qui échoue si une table
+     de `public` avec politiques n'a pas `aal2_required`.
+  6. *Suppression d'un facteur vérifié et sessions* : la fermeture des sessions ouvertes est lue dans la documentation de
+     `auth-js`, jamais vérifiée sur une instance réelle ; la tester avec un compte de test.
+  7. *Aucun compte n'a aujourd'hui de facteur vérifié* : les contrôles `aal2` (serveur et RLS) ont été vérifiés par simulation,
+     pas encore avec une vraie double authentification de bout en bout.
 
 **Erreur « Database error saving new user »** : GoTrue insère dans `auth.users` avec `supabase_auth_admin`, dont le
 `search_path` n'a pas `public`. `handle_new_user()` écrivait `INSERT INTO profiles` sans schéma et faisait échouer la

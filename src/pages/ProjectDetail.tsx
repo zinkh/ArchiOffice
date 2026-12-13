@@ -56,7 +56,9 @@ import { formatCurrency, cn, isFlagTrue } from '../lib/utils';
 import { apiFetch } from '../lib/api';
 import { loadProjectDetail, type ProjectLoadState } from '../lib/projectDetailLoad';
 import { mutateVisa } from '../lib/visaMutation';
+import { VisaSuivi } from '../components/visa/VisaSuivi';
 import { useActiveGroupement } from '../hooks/useActiveGroupement';
+import { useActiveAffaire } from '../hooks/useActiveAffaire';
 import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl, fetchAgencySettings } from '../lib/pdfLetterhead';
 import { openSignedUrl } from '../lib/signedStorageUrl';
 import { cachedListFirst } from '../lib/offlineReadCache';
@@ -110,6 +112,8 @@ import MilestoneGantt from '../components/MilestoneGantt';
 import { changedMilestones, persistMilestones } from '../lib/milestoneSchedule';
 import CorrespondenceTab from '../components/CorrespondenceTab';
 import LinkedPhoneCalls from '../components/phoneCalls/LinkedPhoneCalls';
+import ProjectGed from './Ged';
+import { ProjectWhatsAppFeed } from '../components/ProjectWhatsAppFeed';
 import { ProTab } from '../components/pro/ProTab';
 import { SituationsTravaux } from '../components/projectDetail/situations/SituationsTravaux';
 import { MAF_INTERCALAIRE_OPTIONS, TAUX_MISSION_OPTIONS, computePartInteretFromContrat, missionFlagsFromMaf } from '../lib/mafUtils';
@@ -406,6 +410,9 @@ export default function ProjectDetail() {
   const [visaFile, setVisaFile] = useState<File | null>(null);
   const [visaSaving, setVisaSaving] = useState(false);
   const [visaExpandedGroups, setVisaExpandedGroups] = useState<Record<string, boolean>>({});
+  // Fiches gérées par le suivi VISA (src/components/visa) : l'écran historique ne les répète pas.
+  const [visaSuiviIds, setVisaSuiviIds] = useState<Set<string>>(new Set());
+  const visasHistoriques = visas.filter(v => !visaSuiviIds.has(v.id));
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [generatingInvoiceNoteId, setGeneratingInvoiceNoteId] = useState<string | null>(null);
@@ -706,6 +713,8 @@ export default function ProjectDetail() {
   );
   // Les cotraitants du contrat figurent (logos) sur tous les documents exportés depuis la fiche.
   useActiveGroupement(contratHonoraires?.cotraitants);
+  // Nom, numéro et phase de l'affaire dans les métadonnées des documents exportés depuis la fiche.
+  useActiveAffaire(project, actualCurrentPhase);
 
   // Mission complète et mission de chantier se déduisent du type de mission MAF.
   const mafMissionFlags = missionFlagsFromMaf(project?.maf_intercalaire, project?.taux_mission);
@@ -2084,7 +2093,7 @@ export default function ProjectDetail() {
           />
         ) : (
           <div className={`lg:h-full overflow-visible ${activeTab === 'PRO' ? 'lg:overflow-hidden' : 'lg:overflow-y-auto'} ${(activeTab === 'PRO' || activeTab === 'INSPIRATION') ? 'p-0' : 'p-4 sm:p-6'}`}>
-            <div className={activeTab === 'PRO' ? 'w-full lg:h-full' : activeTab === 'INSPIRATION' || activeTab === 'DET' || activeTab === 'AOR' || activeTab === 'GPA' ? 'w-full space-y-8' : 'max-w-6xl mx-auto space-y-8 pb-20'}>
+            <div className={activeTab === 'PRO' ? 'w-full lg:h-full' : activeTab === 'INSPIRATION' || activeTab === 'DOCS' || activeTab === 'DET' || activeTab === 'AOR' || activeTab === 'GPA' || activeTab === 'ACT' ? 'w-full space-y-8 pb-20' : 'max-w-6xl mx-auto space-y-8 pb-20'}>
             {activeTab === 'INFOS' && showFullEditor && (
               <div className="flex items-center justify-between -mt-2 mb-2">
                 <button
@@ -4853,6 +4862,17 @@ export default function ProjectDetail() {
 
             {activeTab === 'VISA' && (
               <div className="space-y-8">
+                {id && (
+                  <VisaSuivi
+                    projectId={id}
+                    projectName={project.name}
+                    lots={project.lots_list || []}
+                    contacts={contacts}
+                    settings={settings}
+                    notifier={(message, type) => showToast(message, type)}
+                    onFichesChargees={ids => setVisaSuiviIds(new Set(ids))}
+                  />
+                )}
                 {/* VISA Modal */}
                 {isVisaModalOpen && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setIsVisaModalOpen(false)}>
@@ -4999,13 +5019,13 @@ export default function ProjectDetail() {
                   </div>
                 )}
 
-                <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
+                <div className={`rounded-lg overflow-hidden${visasHistoriques.length === 0 ? ' hidden' : ''}`} style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
                   <CardHeader
                     icon={IconRubberStamp}
                     title={
                       <span className="flex items-center gap-2">
                         {t('projectdetail_visas_title')}
-                        <span className="text-xs font-medium bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] px-2 py-0.5 rounded-full">{visas.length}</span>
+                        <span className="text-xs font-medium bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] px-2 py-0.5 rounded-full">{visasHistoriques.length}</span>
                       </span>
                     }
                     action={
@@ -5036,7 +5056,7 @@ export default function ProjectDetail() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--tblr-border)]">
-                        {Object.entries(visas.reduce((acc, v) => {
+                        {Object.entries(visasHistoriques.reduce((acc, v) => {
                           const lot = (project.lots_list || []).find(l => l.id === v.lot_id);
                           const key = lot ? `${lot.lot_title}${lot.contact_name ? ` · ${lot.contact_name}` : ''}` : t('projectdetail_visa_no_lot');
                           if (!acc[key]) acc[key] = [];
@@ -5175,6 +5195,8 @@ export default function ProjectDetail() {
                 />
               </div>
             )}
+            {activeTab === 'DOCS' && id && <ProjectGed key={id} projectId={id} />}
+            {activeTab === 'DOCS' && id && <ProjectWhatsAppFeed key={`wa-${id}`} projectId={id} />}
             {activeTab === 'CORRESPONDANCE' && (
               <div className="space-y-8">
                 <LinkedPhoneCalls projectId={id!} />
@@ -5183,7 +5205,7 @@ export default function ProjectDetail() {
             )}
             {activeTab === 'AOR' && (
               <AorLayout sections={[
-                { id: 'reserves', label: t('projectdetail_reserves_title'), count: reservesOuvertes, alert: true, children: (<>
+                { id: 'reserves', label: t('projectdetail_reserves_title'), count: reservesOuvertes, total: reserves.length, alert: true, children: (<>
                 <ReprendreObservationsBanner projectId={id || ''} onReservesChanged={fetchReserves} />
 
                 <ReserveTracker
@@ -5201,7 +5223,7 @@ export default function ProjectDetail() {
                 />
                 </>) },
                 { id: 'doe', label: t('aor_section_doe'), count: doeATraiter, alert: true, children: (
-                  <DoeAtelier projectId={id || ''} onSummary={setDoeATraiter} />
+                  <DoeAtelier projectId={id || ''} project={project ? { name: project.name, project_code: project.project_code } : undefined} onSummary={setDoeATraiter} />
                 ) },
                 { id: 'pv', label: t('aor_section_pv'), count: receptions.length, children: (<>
                 <OprPvSection

@@ -19,7 +19,7 @@ import { createCloudSupabaseClient, restoreCloudSession } from './cloudSyncClien
 import { encryptForStorage, decryptFromStorage } from './ipcCrypto';
 import { runInitialImport, getImportJob } from './initialImport';
 import { pullTenantPlan } from './cloudTenantPlan';
-import { captchaTokenFrom, cloudSignInErrorMessage } from './turnstile';
+import { signInCloudWithMfa } from './cloudMfa';
 
 function accountResponse(account: LocalAccount) {
   return { access_token: signLocalJwt(account.userId), user: goTrueUserFromAccount(account) };
@@ -83,29 +83,28 @@ export function createCloudLinkRouter(
     const email = (req.body?.email || '').trim();
     const password = req.body?.password || '';
     const localPassword = req.body?.localPassword || '';
-    if (!email || !password) {
+    // Deuxième temps d'une connexion protégée par TOTP : le mot de passe a déjà
+    // été vérifié, la requête porte le jeton de défi et le code (server/cloudMfa.ts).
+    const mfaTicket = req.body?.mfaTicket;
+    if (!email || (!password && !mfaTicket)) {
       return res.status(400).json({ error: 'Email et mot de passe requis' });
     }
     if (localPassword.length < 8) {
       return res.status(400).json({ error: 'Le mot de passe local (8 caractères minimum) est requis' });
     }
 
-    let cloudClient: SupabaseClient;
-    try {
-      cloudClient = createCloudSupabaseClient();
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
-
-    const { data: authData, error: authErr } = await cloudClient.auth.signInWithPassword({
+    const signIn = await signInCloudWithMfa({
+      flow: 'link',
       email,
       password,
-      options: { captchaToken: captchaTokenFrom(req.body?.captchaToken) },
+      captchaToken: req.body?.captchaToken,
+      mfaTicket,
+      mfaCode: req.body?.mfaCode,
+      createClient: createCloudSupabaseClient,
+      invalidCredentialsMessage: 'Identifiants invalides',
     });
-    if (authErr || !authData.session) {
-      return res.status(401).json({ error: cloudSignInErrorMessage(authErr?.message, 'Identifiants invalides') });
-    }
-    const { session } = authData;
+    if (!signIn.ok) return res.status(signIn.status).json(signIn.body);
+    const { client: cloudClient, session } = signIn;
     const cloudUserId = session.user.id;
 
     const { data: profile, error: profileErr } = await cloudClient
@@ -230,35 +229,33 @@ export function createCloudLinkRouter(
     }
 
     const password = req.body?.password || '';
-    if (!password) {
+    const mfaTicket = req.body?.mfaTicket;
+    if (!password && !mfaTicket) {
       return res.status(400).json({ error: 'Mot de passe requis' });
     }
 
-    let cloudClient: SupabaseClient;
-    try {
-      cloudClient = createCloudSupabaseClient();
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
-
-    const { data: authData, error: authErr } = await cloudClient.auth.signInWithPassword({
+    const signIn = await signInCloudWithMfa({
+      flow: 'reconnect',
       email: state.email,
       password,
-      options: { captchaToken: captchaTokenFrom(req.body?.captchaToken) },
+      captchaToken: req.body?.captchaToken,
+      mfaTicket,
+      mfaCode: req.body?.mfaCode,
+      createClient: createCloudSupabaseClient,
+      invalidCredentialsMessage: 'Mot de passe incorrect',
     });
-    if (authErr || !authData.session) {
-      return res.status(401).json({ error: cloudSignInErrorMessage(authErr?.message, 'Mot de passe incorrect') });
-    }
+    if (!signIn.ok) return res.status(signIn.status).json(signIn.body);
+    const { client: cloudClient, session: cloudSession } = signIn;
     // Un même email peut en théorie changer de compte cloud (suppression et
     // recréation) — s'assurer que c'est TOUJOURS le même cloudUserId avant
     // d'écraser le jeton stocké, sinon ce poste continuerait de pousser/tirer
     // sous state.tenantId des données appartenant en réalité à un autre id.
-    if (authData.session.user.id !== state.cloudUserId) {
+    if (cloudSession.user.id !== state.cloudUserId) {
       return res.status(409).json({ error: "Ce compte cloud ne correspond plus à celui lié à ce poste. Contactez le support." });
     }
 
     try {
-      const encrypted = await encryptForStorage(authData.session.refresh_token);
+      const encrypted = await encryptForStorage(cloudSession.refresh_token);
       writeEncryptedCloudSession(encrypted);
     } catch (err: any) {
       return res.status(500).json({ error: `Échec du chiffrement de la session cloud : ${err.message}` });

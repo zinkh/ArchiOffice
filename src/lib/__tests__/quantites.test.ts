@@ -2,7 +2,7 @@
 // la formule saisie est mémorisée, un métré est une liste de lignes dont la somme est la quantité.
 import { describe, expect, it } from 'vitest';
 import {
-  appliquerMetre, batimentsDuMetre, calculerSaisie, formuleCourante, libelleDetail, MAX_LIGNES_METRE, metreEnTexte, prixPatch,
+  appliquerMetre, arrondirQuantite, batimentsDuMetre, calculerSaisie, formuleCourante, libelleDetail, MAX_LIGNES_METRE, metreEnTexte, prixPatch,
   quantitePatch, serialiserMetre, totalMetre, totauxParBatiment, validerMetre,
 } from '../quantites';
 import type { Ligne, QuantiteDetail } from '../../types/dpgf';
@@ -11,6 +11,57 @@ const ligne = (surcharge: Partial<Ligne> = {}): Ligne => ({
   id: 'a1', numero: '1.2', designation: 'Enduit', unite: 'm²', quantite: 27.6, prixUnitaire: 48.5, prixTotal: 1338.6, type: 'ouvrage', ...surcharge,
 });
 const detail = (id: string, surcharge: Partial<QuantiteDetail> = {}): QuantiteDetail => ({ id, quantite: 0, ...surcharge });
+
+describe('arrondi des quantités à deux décimales', () => {
+  it('arrondit la demie en s\'éloignant de zéro, sans se laisser piéger par le flottant', () => {
+    expect(arrondirQuantite(1.005)).toBe(1.01);
+    expect(arrondirQuantite(12.346)).toBe(12.35);
+    expect(arrondirQuantite(12.344)).toBe(12.34);
+    expect(arrondirQuantite(-1.005)).toBe(-1.01);
+    expect(arrondirQuantite(7.355)).toBe(7.36);
+    expect(arrondirQuantite(0)).toBe(0);
+  });
+
+  it('laisse intacte une quantité déjà à deux décimales ou moins', () => {
+    expect(arrondirQuantite(10)).toBe(10);
+    expect(arrondirQuantite(25.05)).toBe(25.05);
+    expect(arrondirQuantite(1e9)).toBe(1e9);
+  });
+
+  it('la quantité saisie est enregistrée arrondie et le montant suit la quantité arrondie', () => {
+    const patch = quantitePatch(ligne({ prixUnitaire: 10 }), '1,005');
+    expect(patch).toMatchObject({ quantite: 1.01, prixTotal: 10.1 });
+  });
+
+  it('une formule dont le résultat est arrondi reste mémorisée', () => {
+    const patch = quantitePatch(ligne(), '=10/3')!;
+    expect(patch.quantite).toBe(3.33);
+    expect(patch.quantiteFormule).toBe('=10/3');
+    expect(formuleCourante(ligne({ quantite: 3.33, quantiteFormule: '=10/3' }))).toBe('=10/3');
+  });
+
+  it('le prix unitaire garde sa précision', () => {
+    expect(prixPatch(ligne({ quantite: 2 }), '12,3456')).toMatchObject({ prixUnitaire: 12.3456 });
+  });
+
+  it('un métré enregistre la somme de ses lignes arrondie, les lignes gardent leur calcul', () => {
+    const lignes = [detail('d1', { expression: '=10/3' }), detail('d2', { expression: '=10/3' })];
+    const patch = appliquerMetre(ligne({ prixUnitaire: 10, quantite: 0, prixTotal: 0 }), lignes)!;
+    expect(patch.quantite).toBe(6.67);
+    expect(patch.prixTotal).toBe(66.7);
+    expect(patch.quantiteDetails?.[0].expression).toBe('=10/3');
+  });
+
+  it('par bâtiment, chaque part est arrondie et la quantité est la somme des parts affichées', () => {
+    const lignes = [
+      detail('d1', { expression: '=10/3', batimentId: 'A' }),
+      detail('d2', { expression: '=10/3', batimentId: 'B' }),
+    ];
+    const patch = appliquerMetre(ligne({ quantitesBatiments: { A: 0, B: 0 }, prixUnitaire: 1 }), lignes, { parBatiment: true })!;
+    expect(patch.quantitesBatiments).toEqual({ A: 3.33, B: 3.33 });
+    expect(patch.quantite).toBe(6.66);
+  });
+});
 
 describe('calculerSaisie', () => {
   it('lit un nombre, virgule française et espaces admis', () => {

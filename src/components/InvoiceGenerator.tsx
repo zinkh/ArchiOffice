@@ -10,6 +10,7 @@ import { fetchJson } from '../lib/api';
 import type { Invoice, Project, InvoiceItem, InvoicePhase } from '../types';
 import { autoSaveDocument } from '../lib/autoSaveDocument';
 import { buildFacturXCiiXml } from '../lib/facturX';
+import { appliquerProprietesPdf, proprietesDocument } from '../lib/documentProperties';
 
 // Factures créées avant le modèle multi-phases : un seul mission_name/
 // advancement_pct — on les affiche comme une phase unique de secours.
@@ -226,6 +227,16 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
       // We provide the XML as a separate download for now to ensure compliance with structured data requirement.
       const invoiceLabel = data.invoice_type === 'acompte' ? 'Acompte' : 'Facture';
       const filename = `${invoiceLabel}_${data.invoice_number}.pdf`;
+      // Métadonnées : le cabinet émetteur (réglages actifs, à défaut le vendeur de la facture) et l'affaire facturée.
+      const proprietes = proprietesDocument({
+        titre: `${invoiceLabel} ${data.invoice_number ?? ''}`.trim(),
+        categorie: invoiceLabel,
+        affaire: project?.name ? { nom: project.name, numero: project.project_code || project.reference, client: project.client } : undefined,
+      });
+      appliquerProprietesPdf(pdf, {
+        ...proprietes,
+        auteur: proprietes.societe ? proprietes.auteur : (data.seller_name || proprietes.auteur),
+      });
       pdf.save(filename);
 
       // Auto-save to Documents module

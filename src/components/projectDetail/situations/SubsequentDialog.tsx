@@ -5,6 +5,7 @@ import {
   conditionsDe, montantLigne, totalLignes, verifierEmission,
   type ArticleBordereau, type LigneCommande, type MarcheAccordCadreChamps,
 } from '../../../lib/accordCadre';
+import { positionPlafond, proposerLignesMs, type CodeMsDuDqe } from '../../../lib/dqeSubsequents';
 import { Champ, DialogShell, boutonPrincipal, boutonSecondaire, formatEuros, inputClass } from './DialogShell';
 
 interface LigneForm {
@@ -40,7 +41,7 @@ export interface SubsequentLuPourEdition extends MarcheAccordCadreChamps {
  * du bordereau (prix imposés) ; sinon les lignes sont libres.
  */
 export function SubsequentDialog({
-  open, accordCadre, sub, articles, bordereauFige, cumulAutresHT, onClose, onSave,
+  open, accordCadre, sub, articles, bordereauFige, cumulAutresHT, codesDqe, onClose, onSave,
 }: {
   open: boolean;
   accordCadre: MarcheAccordCadreChamps & { entreprise_nom: string };
@@ -50,6 +51,8 @@ export function SubsequentDialog({
   bordereauFige: boolean;
   /** Montant déjà émis hors ce subséquent. */
   cumulAutresHT: number;
+  /** Marchés subséquents prévus au DQE (chapitres « Ms1 », « Ms2 »...) : leurs quantités peuvent être reprises. */
+  codesDqe?: CodeMsDuDqe[];
   onClose: () => void;
   onSave: (body: Record<string, unknown>) => Promise<void>;
 }) {
@@ -61,6 +64,7 @@ export function SubsequentDialog({
   const [notes, setNotes] = useState('');
   const [lignes, setLignes] = useState<LigneForm[]>([]);
   const [erreur, setErreur] = useState('');
+  const [infoDqe, setInfoDqe] = useState('');
   const [enCours, setEnCours] = useState(false);
 
   useEffect(() => {
@@ -74,6 +78,7 @@ export function SubsequentDialog({
       quantite: String(l.quantite), prixUnitaire: String(l.prixUnitaire),
     })));
     setErreur('');
+    setInfoDqe('');
     setEnCours(false);
   }, [open, sub]);
 
@@ -122,6 +127,34 @@ export function SubsequentDialog({
 
   const libreAutorise = !bordereauFige;
   const bordereauIntrouvable = bordereauFige && articles.length === 0;
+
+  // Reprise des quantités d'un marché subséquent du DQE : aux prix du bordereau, jamais à ceux du DQE.
+  const propositionsDqe = useMemo(
+    () => (codesDqe ?? []).map((c) => ({ code: c.code, ...proposerLignesMs(articles, c.lignes, { libre: libreAutorise }) })),
+    [codesDqe, articles, libreAutorise],
+  );
+
+  const reprendreDqe = (code: string) => {
+    const p = propositionsDqe.find((x) => x.code === code);
+    if (!p) return;
+    setLignes((prev) => {
+      const suivant = [...prev];
+      for (const l of p.lignes) {
+        const i = l.articleId ? suivant.findIndex((x) => x.articleId === l.articleId) : -1;
+        if (i >= 0) { suivant[i] = { ...suivant[i], quantite: String(l.quantite) }; continue; }
+        suivant.push({
+          cle: nouvelleCle(), articleId: l.articleId, refBpu: l.refBpu, designation: l.designation, unite: l.unite,
+          quantite: String(l.quantite), prixUnitaire: String(l.prixUnitaire),
+        });
+      }
+      return suivant;
+    });
+    setInfoDqe([
+      t('accord_cadre_sub_from_dqe_done', { count: p.lignes.length, code }),
+      p.nonRapprochees.length ? t('accord_cadre_sub_from_dqe_unmatched', { count: p.nonRapprochees.length }) : '',
+      p.prixDifferents.length ? t('accord_cadre_sub_from_dqe_prices', { count: p.prixDifferents.length }) : '',
+    ].filter(Boolean).join(' '));
+  };
 
   return (
     <DialogShell
@@ -204,6 +237,26 @@ export function SubsequentDialog({
                 );
               })}
             </ul>
+          )}
+
+          {propositionsDqe.length > 0 && (
+            <div className="space-y-1">
+              <select
+                className={inputClass + ' sm:max-w-md'}
+                value=""
+                aria-label={t('accord_cadre_sub_from_dqe_pick')}
+                onChange={(e) => { if (e.target.value) reprendreDqe(e.target.value); }}
+              >
+                <option value="">{t('accord_cadre_sub_from_dqe')}</option>
+                {propositionsDqe.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {t('accord_cadre_sub_from_dqe_option', { code: p.code, count: p.lignes.length, amount: formatEuros(p.totalHT) })}
+                    {positionPlafond(p.totalHT, reste) === 'depasse_le_reste' ? ` · ${t('accord_cadre_sub_from_dqe_over')}` : ''}
+                  </option>
+                ))}
+              </select>
+              {infoDqe && <p role="status" className="text-xs text-[var(--tblr-muted)]">{infoDqe}</p>}
+            </div>
           )}
 
           <div className="flex flex-wrap gap-2">

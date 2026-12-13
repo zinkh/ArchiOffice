@@ -9,8 +9,9 @@
 //
 // This file is intentionally React-free — JSX section rendering lives in
 // src/components/ProposalExportModal.tsx, which is the only place that needs it.
+import { appliquerProprietesPdf, proprietesDocument } from './documentProperties';
 import { scopeShare } from './proposalFees';
-import { parsePlanning, type PlanningOverride } from './proposalPlanning';
+import { parsePlanning, type PlanningOverride, type ProposalPlanning } from './proposalPlanning';
 import { listeTranches, tranchesActives, trancheDeMission, totauxParTranche } from './tranches';
 import type { Proposal, ProposalSpecialty } from '../types';
 import { isErpOperation } from './erp';
@@ -42,6 +43,8 @@ export interface AgencySettings {
   maf_taux_contrat_permil?: number | string;
   maf_numero_adherent?: string;
   maf_declaration_year?: number;
+  /** Apparence des documents générés (voir documentTheme.ts) ; absent = charte sobre. */
+  documentTheme?: unknown;
   [key: string]: unknown;
 }
 
@@ -77,6 +80,10 @@ export interface CalendrierItem {
   avec: string[];
   /** Tranche de la mission, quand la proposition est découpée en tranches. */
   trancheId?: string;
+  /** Tâche ou jalon ajouté au planning, absent de la répartition des honoraires. */
+  personnalise?: boolean;
+  /** Repère sans durée (dépôt, fin d'instruction...), dessiné en losange. */
+  jalon?: boolean;
 }
 
 type PhaseMop = 'det' | 'aor' | 'visa' | 'exe' | 'opc';
@@ -194,6 +201,31 @@ export function planifierCalendrierParTranches(
   return resultat;
 }
 
+/**
+ * Calendrier complet d'une proposition : les missions des honoraires (enchaînement et réglages), puis
+ * les tâches et jalons ajoutés à la main (durée d'instruction...), qui ne dépendent d'aucune mission
+ * et ne déplacent jamais celles-ci.
+ */
+export function planifierProposition(
+  missions: Array<{ id: string; designation: string; trancheId?: string }>,
+  tranches: Array<{ id: string; type: 'ferme' | 'conditionnelle' }>,
+  planning: ProposalPlanning,
+  duree = DUREE_MISSION_PAR_DEFAUT_JOURS,
+): CalendrierItem[] {
+  const items = planifierCalendrierParTranches(missions, tranches, duree, planning.items);
+  const ajouts: CalendrierItem[] = planning.custom.map(c => ({
+    id: `x_${c.id}`,
+    mission: c.nom.trim() || (c.type === 'jalon' ? 'Jalon' : 'Tâche'),
+    dureeJours: c.type === 'jalon' ? 0 : c.duree,
+    debutJours: c.debut,
+    apres: '',
+    avec: [],
+    personnalise: true,
+    jalon: c.type === 'jalon',
+  }));
+  return [...items, ...ajouts];
+}
+
 const PROPOSAL_STATUS_LABELS_FR: Record<string, string> = {
   draft: 'Brouillon',
   sent: 'Envoyée',
@@ -256,6 +288,7 @@ export interface ProposalPdfData {
   tauxComplexite: number;
   ratioRehab: number;
   ratioExtension: number;
+  ratioCommentaire: string;
   pctHonorairesBase: number;
   pctAvecExe: number;
   pctMissionsComp: number;
@@ -278,6 +311,9 @@ export interface ProposalPdfData {
   /** Totaux HT par tranche (ferme, conditionnel, global) quand la proposition est découpée. */
   totauxTranches: { ferme: number; conditionnel: number; global: number } | null;
   calendrier: CalendrierItem[];
+  /** Axe du calendrier : repères M1, M2... ou dates réelles (à partir de `calendrierDateDebut`). */
+  calendrierAffichage: 'mois' | 'dates';
+  calendrierDateDebut: string;
   notes: string;
 
   agenceNom: string;
@@ -624,6 +660,7 @@ export function mapProposalToPdfData(p: Proposal, settings: AgencySettings): Pro
     tauxComplexite: p.complexity_rate || 1,
     ratioRehab: p.ratio_rehab || 0,
     ratioExtension: p.ratio_extension || 0,
+    ratioCommentaire: p.ratio_comment || '',
     pctHonorairesBase: p.base_fee_percent || 0,
     pctAvecExe: p.exe_fee_percent || 0,
     pctMissionsComp: p.comp_fee_percent || 0,
@@ -644,7 +681,9 @@ export function mapProposalToPdfData(p: Proposal, settings: AgencySettings): Pro
     missions,
     tranches,
     totauxTranches,
-    calendrier: planifierCalendrierParTranches(missions, tranches, DUREE_MISSION_PAR_DEFAUT_JOURS, parsePlanning(p.planning).items),
+    calendrier: planifierProposition(missions, tranches, parsePlanning(p.planning)),
+    calendrierAffichage: parsePlanning(p.planning).affichage,
+    calendrierDateDebut: parsePlanning(p.planning).dateDebut ?? '',
     notes: p.notes || '',
 
     agenceNom: settings.agencyName || '',
@@ -731,7 +770,9 @@ export async function exportProposalPdf(
   try {
     paginateFlow(flow);
     const { default: jsPDF } = await import('jspdf');
-    const pdf = new jsPDF('p', 'mm', 'a4');
+    // Compression du devis : flux PDF compressé et pages capturées en JPEG (qualité 0,8) au lieu de
+    // PNG, ce qui divise le poids par 3 à 5 sans perte visible à la lecture.
+    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
     await pdf.html(flow, {
       x: 0,
       y: 0,
@@ -739,10 +780,16 @@ export async function exportProposalPdf(
       windowWidth: flow.scrollWidth,
       margin: [0, 0, 0, 0],
       autoPaging: 'slice',
+      image: { type: 'jpeg', quality: 0.8 },
     });
 
     const clientLabel = (data.entreprise ? data.nomSociete : data.clientNom) || 'Client';
     const filename = `Proposition_${data.reference.replace(/\s+/g, '_')}_${clientLabel.replace(/\s+/g, '_')}.pdf`;
+    appliquerProprietesPdf(pdf, proprietesDocument({
+      titre: `Proposition d'honoraires ${data.reference}`.trim(),
+      categorie: "Proposition d'honoraires",
+      affaire: { nom: data.titre, numero: data.reference, client: clientLabel },
+    }));
     if (download) pdf.save(filename);
     const blob = pdf.output('blob');
     await autoSaveDocument({

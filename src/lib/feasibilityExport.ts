@@ -3,6 +3,7 @@
 // les mentions légales, pagination « P1|2 » en bas à droite, nuances de gris
 // (voir « Exports PDF et Excel : une seule charte » dans CLAUDE.md).
 // jsPDF et docx ne sont chargés qu'au moment de l'export.
+import { wordAvecProprietes } from './documentProperties';
 import type { Proposal } from '../types';
 
 type ProposalForExport = Partial<Proposal>;
@@ -34,6 +35,8 @@ export interface FeasibilityExportOptions {
   indice?: string;
   /** Date de diffusion, au format AAAA-MM-JJ. */
   issueDate?: string;
+  /** Faux : le PDF n'est pas téléchargé, il est rendu (pour une pièce jointe d'e-mail). */
+  download?: boolean;
 }
 
 function formatIssueDate(iso?: string): string {
@@ -59,7 +62,7 @@ function documentMeta(p: ProposalForExport, options: FeasibilityExportOptions) {
 // repère seul ensuite, titre en majuscules, champs en lignes, sommaire, rubriques
 // à la suite (sans saut de page) sous un titre majuscule souligné.
 
-export async function exportFeasibilityPdf(p: ProposalForExport, sections: FeasibilitySection[], settings: AgencySettings, options: FeasibilityExportOptions = {}): Promise<void> {
+export async function exportFeasibilityPdf(p: ProposalForExport, sections: FeasibilitySection[], settings: AgencySettings, options: FeasibilityExportOptions = {}): Promise<{ blob: Blob; filename: string }> {
   const { default: jsPDF } = await import('jspdf');
   const pdf = new jsPDF('p', 'mm', 'a4');
   const pageW = pdf.internal.pageSize.getWidth();
@@ -218,7 +221,9 @@ export async function exportFeasibilityPdf(p: ProposalForExport, sections: Feasi
   }
 
   drawAgencyFooters(pdf, settings, letterhead);
-  pdf.save(feasibilityFilename(p, 'pdf'));
+  const filename = feasibilityFilename(p, 'pdf');
+  if (options.download !== false) pdf.save(filename);
+  return { blob: pdf.output('blob'), filename };
 }
 
 // ── Word ─────────────────────────────────────────────────────────────────────
@@ -341,7 +346,7 @@ export async function exportFeasibilityDocx(p: ProposalForExport, sections: Feas
       children: body,
     }],
   });
-  const blob = await Packer.toBlob(doc);
+  const blob = await wordAvecProprietes(await Packer.toBlob(doc), { titre: DOC_TITLE, settings });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = feasibilityFilename(p, 'docx');

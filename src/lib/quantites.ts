@@ -18,6 +18,21 @@ const LONGUEUR_MAX_SAISIE = 200;
 /** Un reste de calcul flottant (17,7 + 7,35 = 25.049999999999997) n'est pas une valeur saisie. */
 const propre = (n: number) => Number(n.toFixed(10));
 
+/** Décimales d'une quantité ENREGISTRÉE : ce qui est affiché est ce qui est payé. */
+export const DECIMALES_QUANTITE_ENREGISTREE = 2;
+
+/**
+ * Arrondit une quantité à deux décimales, la demie s'éloignant de zéro (1,005 donne 1,01 malgré le flottant).
+ * Seul point d'arrondi des quantités : saisie, formule, métré, liens, import, approbation d'une proposition.
+ * Les prix unitaires ne passent PAS par ici : ils gardent leur précision.
+ */
+export function arrondirQuantite(n: number): number {
+  if (!Number.isFinite(n)) return n;
+  const facteur = 10 ** DECIMALES_QUANTITE_ENREGISTREE;
+  const p = propre(Math.abs(n) * facteur);
+  return Math.sign(n) * Number((Math.round(p) / facteur).toFixed(DECIMALES_QUANTITE_ENREGISTREE));
+}
+
 /**
  * Analyse d'une expression arithmétique : nombres, + - * /, parenthèses, moins unaire. Pas d'`eval` :
  * aucune autre saisie n'a de sens ici. `null` si l'expression est incomplète, mal formée ou divise par 0.
@@ -197,20 +212,21 @@ export function appliquerMetre(
     if (copie.libelle !== undefined) copie.libelle = copie.libelle.trim();
     return copie;
   });
-  const patch: Partial<Ligne> = {
-    quantiteDetails: details,
-    quantite: validation.total,
-    prixTotal: ligne.pourMemoire ? 0 : propre(validation.total * ligne.prixUnitaire),
-    quantiteFormule: undefined,
-  };
+  // Les lignes du métré gardent leur calcul exact ; seule la quantité enregistrée est arrondie.
+  let quantite = arrondirQuantite(validation.total);
+  const patch: Partial<Ligne> = { quantiteDetails: details, quantiteFormule: undefined };
   if (options.parBatiment) {
-    // La quantité de chaque bâtiment est la somme de ses lignes. Un bâtiment déjà affecté à l'article mais
-    // sans ligne reste à 0 (il n'est pas retiré) ; un bâtiment qui apparaît dans une ligne est ajouté.
+    // La quantité de chaque bâtiment est la somme de ses lignes, arrondie ; celle de l'article est la somme des
+    // parts arrondies, pour que le total affiché soit la somme de ce qui est affiché. Un bâtiment déjà affecté à
+    // l'article mais sans ligne reste à 0 (il n'est pas retiré) ; un bâtiment qui apparaît dans une ligne est ajouté.
     const quantites: Record<string, number> = {};
     for (const id of Object.keys(ligne.quantitesBatiments ?? {})) quantites[id] = 0;
-    Object.assign(quantites, totauxParBatiment(details));
+    for (const [id, total] of Object.entries(totauxParBatiment(details))) quantites[id] = arrondirQuantite(total);
     patch.quantitesBatiments = quantites;
+    quantite = propre(Object.values(quantites).reduce((s, v) => s + v, 0));
   }
+  patch.quantite = quantite;
+  patch.prixTotal = ligne.pourMemoire ? 0 : propre(quantite * ligne.prixUnitaire);
   return patch;
 }
 
@@ -258,9 +274,10 @@ export function quantitePatch(ligne: Ligne, raw: string): Partial<Ligne> | null 
   const c = calculerSaisie(raw);
   if (!c.ok) return null;
   const saisie = raw.trim();
+  const quantite = arrondirQuantite(c.valeur);
   return {
-    quantite: c.valeur,
-    prixTotal: ligne.pourMemoire ? 0 : propre(c.valeur * ligne.prixUnitaire),
+    quantite,
+    prixTotal: ligne.pourMemoire ? 0 : propre(quantite * ligne.prixUnitaire),
     quantiteFormule: saisie.startsWith('=') ? saisie : undefined,
   };
 }
@@ -270,7 +287,7 @@ export function formuleCourante(ligne: Ligne): string | undefined {
   const formule = ligne.quantiteFormule;
   if (!formule || !formule.trim().startsWith('=')) return undefined;
   const c = calculerSaisie(formule);
-  return c.ok && c.valeur === ligne.quantite ? formule : undefined;
+  return c.ok && arrondirQuantite(c.valeur) === ligne.quantite ? formule : undefined;
 }
 
 /** Ce que la case quantité montre quand on la modifie : la formule mémorisée, sinon le nombre. */

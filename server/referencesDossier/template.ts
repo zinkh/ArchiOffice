@@ -7,12 +7,13 @@ import {
 } from './format';
 import type { DossierAgency, DossierInput, DossierOrientation, ReferenceSheetData, SheetImage } from './types';
 
-const ACCENT = '#b2242a';
+/** Accent d'origine de la fiche (charte de l'architecte) ; un cabinet qui a choisi une couleur d'accent la substitue. */
+const ACCENT_PAR_DEFAUT = '#b2242a';
 const MAX_IMAGES = 6;
 /** Lignes du tableau récapitulatif par page (6 ou 7 mm par ligne, titres compris). */
 const ROWS_PER_PAGE: Record<DossierOrientation, number> = { portrait: 24, landscape: 14 };
 
-const CSS = (orientation: DossierOrientation): string => `
+const CSS = (orientation: DossierOrientation, ACCENT: string): string => `
 @page { size: A4 ${orientation}; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; }
@@ -215,5 +216,5 @@ export function buildDossierHtml(input: DossierInput): string {
   for (const r of references) { page += 1; parts.push(ficheHtml(r, agency, orientation, page, total)); }
 
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Références ${escapeHtml(agency.name)}</title>
-<style>${sourceSansFontFaces()}${CSS(orientation)}</style></head><body>${parts.join('\n')}</body></html>`;
+<style>${sourceSansFontFaces()}${CSS(orientation, /^#[0-9a-fA-F]{6}$/.test(agency.accent ?? '') ? (agency.accent as string) : ACCENT_PAR_DEFAUT)}</style></head><body>${parts.join('\n')}</body></html>`;
 }

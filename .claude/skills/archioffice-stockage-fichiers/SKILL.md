@@ -190,13 +190,13 @@ plusieurs postes) : `<bucket>/<cabinet>/<code - affaire>/<phase>/<fichier>`.
   fichiers ne sont supprimés que par un geste séparé (simulation puis confirmation), à faire quand tous les
   postes sont à jour : un poste resté sur l'ancienne version a encore besoin des anciens chemins. Les routes
   répondent 404 hors client de bureau.
-- **Explorateur et ouverture** : boutons « Afficher dans l'Explorateur » et « Ouvrir » (`Documents.tsx`,
+- **Explorateur et ouverture** : boutons « Afficher dans l'Explorateur » et « Ouvrir » (panneau de détail de `Ged.tsx`,
   `src/lib/localFiles.ts`). Le renderer ne fournit jamais de chemin de disque : le serveur
   (`GET /api/storage/local-file`) vérifie l'appartenance au cabinet et rend une clé `{bucket, path}` ; le
   processus principal (`electron/fileAccess.cjs`, IPC `desktop:reveal-file` / `desktop:open-file`) reconstruit
   le chemin (realpath, rejet des liens symboliques et de `..`) et n'ouvre qu'une liste blanche d'extensions.
 - **Limites connues** : seuls `documents` et `plans` sont rangés ; `meeting-photos` et autres buckets, ainsi que
-  `receptions.document_url`, ne sont pas migrés ; boutons seulement dans `Documents.tsx`. Comportement sous
+  `receptions.document_url`, ne sont pas migrés ; boutons seulement dans `Ged.tsx`. Comportement sous
   Windows/NAS réel et acceptation par Supabase Storage des noms avec espaces non vérifiés ici.
 - Tests : `localTreePath`, `readableTreeStorage`, `storageTreeMigration`, `desktopStorageRoutes`,
   `electronFileAccess`, `src/lib/__tests__/localFiles.test.ts`.
@@ -288,7 +288,8 @@ une instance non migrée répond 503 `DESKTOP_SYNC_UNAVAILABLE` sur ce préfixe 
   (423) seulement en `enforced`. Huit heures sans renouvellement, reprise d'un verrou expiré par mise à jour
   conditionnelle, rupture réservée aux administrateurs et managers. Chaque requête de `locks.ts` porte `tenant_id`.
 - **Suppression logique** (`documents.deleted_at`) pour les appareils : jamais de `DELETE` définitif, rôles `admin`,
-  `manager`, `pm` comme sur l'écran. Les dossiers (affaire, phase) se déduisent des documents, on n'en crée pas.
+  `manager`, `pm` comme sur l'écran. Les dossiers affaire et phase se déduisent des documents. **Les dossiers libres sous une phase** (GED, `document_folders`, `documents.folder_id`) sont des nœuds `fld:<id>` (`server/desktop/nodes.ts`) : enfants de leur phase ou de leur dossier parent, déplacement et dépôt par `parentId: "fld:…"`, événement `scope` sur l'affaire quand ils changent (`supabase/migrate_desktop_sync_folders.sql`). Le client ne les crée pas. Voir `docs/desktop-sync-contract.md`, section 4.2, et `tests/desktopSyncFolders.test.ts`.
+- **Dossiers libres chez le fournisseur** : le chemin d'un fichier est `<racine>/<code> - <affaire>/<phase>/<dossier>/<sous-dossier>/<fichier>` (`buildDocumentFolderPath(project, phase, folderNames)`, noms lus par `loadFolderNames`). Dépôt, nouvelle version et classement (`PUT /api/documents/:id`, `folder_id`) y passent ; changer de dossier déplace le fichier comme changer de phase (`relocateBusinessFile`), un changement de phase sort le document de son dossier, la migration vers l'arborescence lisible (`storageTreeMigration.ts`) en tient compte. **Renommer un dossier déplace les fichiers du dossier et de ses sous-dossiers** (`PUT /api/document-folders/:id` : tout est déplacé AVANT d'écrire le nom ; si le fournisseur refuse, les fichiers déjà déplacés sont remis et le nom ne change pas ; la référence du document et celle de sa version courante suivent, pas les anciennes versions). L'ancien dossier vide reste chez le fournisseur (aucune suppression). Supprimer un dossier ne déplace rien : un dossier non vide ne se supprime pas. Tests : `tests/documentFoldersStorage.test.ts`.
 - **Arborescence calculée par le serveur** (`server/desktop/nodes.ts`, mêmes chemins que le stockage externe) : le
   client ne calcule aucun chemin. Les noms sont valides pour Windows et macOS (`safeNodeName`) et uniques par dossier
   sans tenir compte de la casse (`uniqueSiblingNames`, suffixe ` (2)`). Un renommage ou un changement de phase ne

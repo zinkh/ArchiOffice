@@ -14,6 +14,7 @@ import {
   genererPVOuverture, genererSynthesePDF, genererSyntheseExcel, type ConsultationNegociationExport,
 } from '../../lib/actNegociationExport';
 import { BOUTON, CARTE_STYLE, CHAMP, ENTETE_TH, Ecart, NumInput, eur } from './negociationUi';
+import { useMiseEnPageExport } from './MiseEnPageExportDialog';
 
 interface Props {
   lots: ProjectLot[];
@@ -36,6 +37,7 @@ const NIVEAU_TEXTE = {
 
 export default function SyntheseEconomique({ lots, consultation, projectName, settings, onPatch }: Props) {
   const [etage, setEtage] = useState<Etage>('courant');
+  const { demander, dialogue } = useMiseEnPageExport();
   const params = parametresDe(consultation);
   const lignes = lignesSynthese(lots, consultation, etage);
   const totaux = totauxOperation(lignes, params);
@@ -48,6 +50,7 @@ export default function SyntheseEconomique({ lots, consultation, projectName, se
 
   return (
     <div className="space-y-5">
+      {dialogue}
       {/* Paramètres et exports */}
       <div className="rounded-lg p-4 flex flex-wrap items-end gap-4" style={CARTE_STYLE}>
         <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-[var(--tblr-muted)]">TVA (%)
@@ -71,9 +74,15 @@ export default function SyntheseEconomique({ lots, consultation, projectName, se
               </button>
             ))}
           </div>
-          <button type="button" className={BOUTON} onClick={() => genererSynthesePDF(lots, consultation, projectName, settings, etage)}><IconDownload size={12} /> PDF</button>
+          <button type="button" className={BOUTON} onClick={() => demander({
+            document: 'synthese', titre: 'Synthèse économique (PDF)', sautPour: 'les contrôles de tolérance (TVA, plafond)',
+            action: m => genererSynthesePDF(lots, consultation, projectName, settings, etage, m),
+          })}><IconDownload size={12} /> PDF</button>
           <button type="button" className={BOUTON} onClick={() => genererSyntheseExcel(lots, consultation, projectName, settings, etage)}><IconDownload size={12} /> Excel</button>
-          <button type="button" className={BOUTON} onClick={() => genererPVOuverture(lots, consultation, projectName, settings)}><IconDownload size={12} /> PV d'ouverture</button>
+          <button type="button" className={BOUTON} onClick={() => demander({
+            document: 'pv', titre: "PV d'ouverture des offres", sautPour: 'chaque lot',
+            action: m => genererPVOuverture(lots, consultation, projectName, settings, undefined, m),
+          })}><IconDownload size={12} /> PV d'ouverture</button>
         </div>
       </div>
 

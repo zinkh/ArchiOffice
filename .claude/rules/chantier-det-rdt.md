@@ -36,6 +36,7 @@ paths:
 - **Export PDF d'une FTM** (`src/lib/ftmPdf.ts`, `buildFtmRows` testé) : charte du cabinet, identification, objet, motif, description, incidences, devis liés avec total, trois cadres de visa (maître d'œuvre, entreprise(s), maître d'ouvrage). Rien n'est inventé : un champ absent s'imprime « — ».
 - **OS prérempli depuis une FTM validée** (`POST /api/ftm/:id/ordre-service`) : refusé en 409 tant que la fiche n'est pas « validée » ou si elle a déjà son OS, en 400 sans entreprise. Brouillon d'OS de travaux : objet, description (motif + description), origine (`entreprise` devient `autres`), incidences de délai et de coût, montant = montant accepté de la fiche, à défaut somme des devis acceptés, à défaut estimation. Numéroté par entreprise par `creerOrdreDeService` (même chemin que la création à la main) ; la fiche garde `ordre_service_id`.
 - **Cotraitance (deux entreprises sur un même lot)** : pas gérée, voir ROADMAP.md (« Co-contracting »). Les deux entreprises démarrent chacune à `04-001` / `FTM-04-01` ; l'index unique des FTM répond 409 à la seconde fiche.
+- **Intervenants des entreprises (onglet DET > Entreprises)** : colonne « Intervenants » (`EntreprisesTab.tsx`, `IntervenantsEntreprise.tsx`), plusieurs personnes par entreprise et par lot. **Chaque intervenant est une fiche contact de l'agence**, comme dans Réunions : boutons « Contact existant » (recherche ; sans saisie, les contacts dont la société porte le nom de l'entreprise) et « Nouveau contact » (prénom ou nom, entreprise préremplie, fonction, portable, e-mail, rôle ; la fiche est créée dans l'agence, marquée « À compléter » si téléphone ou e-mail manque). Plus de saisie libre. Seul le **rôle** se règle ici (propre au lot) ; nom, téléphone et e-mail se lisent sur la fiche à chaque lecture (`server/lotIntervenantsRead.ts`, `hydraterIntervenants`) : corriger la fiche corrige l'intervenant et l'adresse de la diffusion. Retirer un intervenant ne supprime pas sa fiche ; la même personne ne figure qu'une fois par lot (409). Table `lot_intervenants` (`migrate_lot_intervenants.sql` puis `migrate_lot_intervenants_contact.sql` : `contact_id`, appliquées ; nom, téléphone et e-mail de la ligne ne sont qu'un instantané de repli), rattachée au lot et au NOM de l'entreprise ; une entreprise retirée du lot garde ses intervenants sous l'ancien nom. Les lignes saisies avant la liaison (sans `contact_id`) restent affichées et sans fiche : les retirer et les rajouter les relie. Routes `server/routes/lotIntervenants.ts` (`GET /api/projects/:id/lot-intervenants`, `POST /api/lots/:id/intervenants` avec `contact_id` ou `new_contact`, `PUT` (rôle) et `DELETE /api/lot-intervenants/:id`, `tests/lotIntervenants.test.ts`). Instance non migrée : lecture vide, 503 à l'écriture. Distinct de `project_stakeholders` (intervenants de l'opération, sans lot). Ils sont aussi destinataires de la diffusion des comptes-rendus (voir « Diffusion d'un compte-rendu par e-mail »). `isContactIncomplete` vit dans `src/lib/contactIncomplete.ts` (ré-exporté par `Contacts.tsx`).
 - **Observations** : deux commandes par ligne (`ObservationsTable.tsx`) : « Nouvelle remarque pour la même entreprise » (même lot, bâtiment et phase) et « Changer d'entreprise ou attribuer à d'autres » (déplace la remarque vers un autre lot, ou en crée une copie par lot coché).
 
 ### Situations de travaux et certificats de paiement (onglet RDT)
@@ -148,7 +149,8 @@ tant que le registre est vide.
 ### Réunions hors ligne : notes et intervenants
 
 - **Les notes ne dépendent plus de la perte de focus.** `Reunions.tsx` garde chaque frappe dans un brouillon local (`meeting-notes-draft:<id>`, synchrone) et écrit 1 s après la dernière frappe, au changement de réunion et à `pagehide`. L'écriture en file a un id STABLE (`notes:<id>`) : les enregistrements successifs se remplacent, un seul PUT part. À la réouverture, brouillon non parti > écriture en file > valeur du serveur (`resolveMeetingNotes`), et un brouillon retrouvé est renvoyé.
-- **Reconnexion** : `offlineQueue.ts` traite 401, 502, 503 et 504 comme le réseau absent (écriture gardée, rejeu plus tard), jamais comme un refus définitif. Une session pas encore renouvelée au retour du réseau ne fait plus perdre une saisie.
+- **Reconnexion** : `offlineQueue.ts` traite 401, 429, 502, 503 et 504 comme le réseau absent (écriture gardée, rejeu plus tard), jamais comme un refus définitif. Une session pas encore renouvelée au retour du réseau ne fait plus perdre une saisie.
+- **Envoi de photos sans saturer le serveur** (incident du 25 novembre 2026 : 16 photos de réunion rejouées en boucle, 503 `no_healthy_upstream`). Le serveur décode chaque photo en JavaScript (Jimp, sur le fil principal) : `handleSingleSitePhotoUpload` (`server/imageUpload.ts`) n'en accepte que `MAX_CONCURRENT_SITE_PHOTO_UPLOADS` (2) à la fois et répond 429 + `Retry-After` au-delà, avant de lire le fichier (`tests/sitePhotoConcurrency.test.ts`). Côté file : au plus 4 photos et 12 Mo par passage, 600 ms entre deux photos, lot suivant 4 s plus tard ; une entrée en échec transitoire attend `nextAttemptAt` (30 s doublant jusqu'à 10 min, `backoffDelayMs`), seul « Réessayer » (`replayNow(true)`) passe outre ; un 429 arrête le passage. Chaque passage qui échoue émet `OFFLINE_QUEUE_NOTICE_EVENT`, affiché en toast par `OfflineQueueToast` (monté dans l'en-tête). « Annuler l'envoi » (`cancelReplay`, pastille des envois en attente) interrompt la photo en cours et suspend TOUS les rejeux automatiques sans rien supprimer ; « Reprendre l'envoi » (`resumeReplay`) les relance.
 - **Intervenants hors ligne** (`src/lib/meetingAttendeesOffline.ts`, entité de file `meetingAttendee`, cache Dexie `meetingAttendeesCache`, v9) : ajout d'un contact existant ou d'un nouveau contact, changement de rôle, retrait. Les identifiants (intervenant, fiche contact) sont générés par l'appareil ; `POST /api/meetings/:id/attendees` et `/new-contact` les acceptent et rejouent sans doublon (200 au rejeu). La liste affichée = cache ou serveur + écritures en file rejouées par-dessus (`applyPendingAttendeeWrites`, testé). Les contacts viennent du cache `db.contacts` sans réseau.
 
 ### Croquis de réunion et de compte-rendu
@@ -239,8 +241,20 @@ vide (`available: false`) et refuse l'écriture en 503.
   métallique (3 postes) »), les lignes « Nouvel article » sont ignorées, et dans le texte du CCTP les prescriptions des ouvrages
   passent avant le texte générique des chapitres réservés au CCTP (que le plafond de 900 caractères coupe en dernier).
 - **Enregistrement automatique** (1,2 s, écritures chaînées, rien avant la fin de la lecture), comme la consultation ACT.
-- **PDF** (`planningChantierPdf.ts`, charte du cabinet, « P1|2 ») : complet, ou un lot seul à remettre à son entreprise.
-- **Pas encore fait** : glisser-déposer des barres, dépendances entre tâches, liaison avec les jalons de mission.
+- **PDF** (`planningChantierPdf.ts`, charte du cabinet, « P1|2 ») : complet, ou un lot seul à remettre à son entreprise ; A4 ou A3, plage de dates facultative (numérotation S1 / M1 conservée), bandeau mois ou année, étiquette « Aujourd'hui », rappel « (suite) » du lot et légende qui suit le contenu (voir `docs/planning-chantier.md`).
+- **Affichage, couleurs AOR, dépendances fin à début, exports XML et PDF** : voir `docs/planning-chantier.md`. Les dépendances sont conservées dans le JSON existant, sans migration supplémentaire ; le serveur refuse les cycles. Les préférences sont locales par cabinet, compte et affaire.
+- **Décalage des successeurs** (réglage local « Décaler les successeurs », désactivé par défaut, `decalerSuccesseurs` dans `src/lib/planningChantier.ts`, testé) : un changement de dates recule les successeurs en conflit, jamais l'inverse, sans toucher une tâche terminée ; détail dans `docs/planning-chantier.md`.
+- **Annuler / rétablir** : boutons et Ctrl+Z / Ctrl+Maj+Z, un pas par action (un décalage de plusieurs tâches s'annule d'un coup), historique `src/lib/croquis/history.ts` réutilisé, local à l'écran, 50 pas ; l'état restauré est enregistré comme une modification.
+- **Délais entre tâches** : `delais` (prédécesseur vers jours, 1 à 365) sur le successeur, saisi dans la fiche, pris en compte par le placement, la cascade, l'alerte d'incohérence, le PDF et les décalages de liens des exports XML.
+- **Jours ouvrés** : `calendrier.joursOuvres` (partagé, désactivé par défaut) ; lundi à vendredi hors fériés de la région et hors périodes saisies ; ne déplace aucune date enregistrée ; fonctions pures à prédicat `EstOuvre` (`planningChantier.ts`, `creerEstOuvre` dans `planningChantierCalendrier.ts`).
+- **Barre de réglages compacte** : `PlanningCalendrierOptions` et `PlanningCalendrierPeriodes` (anciennement un seul composant), panneau en quatre colonnes. Détail et mesures dans `docs/planning-chantier.md`.
+- **Aperçu du décalage** : pendant le glisser, un fantôme en pointillés avec « +N j » montre où iraient les successeurs ; rien n'est écrit avant le relâché.
+- **PDF** : flèches de dépendance sur une même page (pointillés si conflit), synthèse par lot, « [Retard] » et soulignement en rouge, indice de diffusion (`docs/planning-chantier.md`).
+- **Rapprocher les successeurs** : case locale sous « Décaler les successeurs » ; une tâche qui avance entraîne ses successeurs en gardant leur marge, jamais avant le minimum permis, jamais une tâche terminée ou déjà en conflit (`decalerSuccesseurs(..., { avant, rapprocher })`).
+- **Jalons de mission** : `jalonMission` (id de `milestones`) sur un jalon du planning, simple référence ; écart affiché (losange vide, ligne d'écart, PDF) et deux gestes explicites dans la fiche (reprendre la date / mettre à jour la mission par `PUT /api/milestones/:id`). Rien ne se synchronise tout seul. `src/lib/planningJalonsMission.ts`.
+- **PDF par tranches** : « Par page » (8 à 52 périodes), même échelle sur toutes les tranches, colonne des libellés répétée ; listes et légende une fois à la fin.
+- **Import d'un planning** (bouton « Importer », `PlanningImportDialog.tsx`, logique pure `src/lib/planningChantierImport.ts`, testée) : XML Microsoft Project et GanttProject lus dans le navigateur (hiérarchie, liens et délais repris par `parseMsProject` / `parseGanttProject`), PDF par `POST .../planning-chantier/import-pdf` (texte lu par `lireTexteDepot`, tâches datées par l'IA, crédits comme la génération, 422 pour un PDF sans texte). **Un import propose, n'écrit jamais** : aperçu, puis un seul pas d'historique. Les lots sont rapprochés (numéro, puis intitulé, ligatures œ/oe ignorées) et jamais créés ; **un tableau de rapprochement** (une ligne par groupe du fichier, `GroupeImport`, `appliquerChoixLots`) laisse l'architecte corriger le lot proposé, rapprocher un groupe inconnu ou le ranger en tâches générales, avant d'appliquer ; sans choix, les tâches d'un groupe inconnu vont dans les tâches générales et sont comptées « sans lot ». Tâches importées en `manuel`. Le `.mpp` n'est pas lu (message : enregistrer en XML). Détail dans `docs/planning-chantier.md`.
+- **Pas encore fait** : relecture des jalons de mission après un changement fait ailleurs sans rouvrir l'onglet, liaison automatique avec les phases du contrat MOE, lecture d'un PDF dessiné sans texte (scan), import du `.mpp` binaire.
 
 ### Documents joints à l'export PDF du compte-rendu
 
@@ -257,6 +271,13 @@ protégé ou corrompu fait échouer l'export en nommant le fichier, jamais d'env
 ### Observations : export PDF, impression, menu collant
 
 `src/lib/observationsExport.ts` exporte la liste telle qu'affichée (filtres, regroupement par lot, colonnes visibles) en PDF paysage à la charte (`exportObservationsToPDF`), téléchargé ou imprimé (`telechargerPdf`, `imprimerPdf`) ; seule une échéance dépassée est en rouge. Les boutons « Exporter PDF » et « Imprimer » sont dans la barre d'outils de `ObservationsTable`. Le menu des sections du chantier (`ChantierModule.tsx`) est `sticky top-0` : il reste visible au défilement.
+
+### Observations : ordre, date d'émission, récapitulatif de fin de chantier
+
+- **Ordre d'affichage** (`src/lib/observationOrder.ts`, testé) : réglage du poste (`localStorage` `chantier.observationOrder`, « plus anciennes » par défaut = numéro croissant, ou « plus récentes d'abord »), commun à l'onglet Observations et à la vue Entreprises (`useOrdreObservations`).
+- **Colonne « Émise le »** à côté de « CR émis » : `created_report_date` (date du compte-rendu émetteur, à défaut création) ; le serveur ajoute aussi `resolved_report_date` (`withReportNumbers`, une seule lecture groupée de `site_reports`).
+- **Vue Entreprises** : adresse de l'entreprise lue sur les fiches contact (`src/lib/entrepriseAdresse.ts` : fiche du lot, société de rattachement, puis fiche de même nom) et « + Observation » par lot (création directe, lot et contact du lot).
+- **Récapitulatif de fin de chantier** (`exportObservationsRecapitulatif`, `src/lib/observationsExport.ts` ; `produireRecapitulatif`, `src/lib/observationsRecap.ts`) : TOUTES les observations de l'opération, filtres ignorés, tous comptes-rendus confondus, PDF portrait compact (n°, texte, émise, levée, statut, regroupé par lot). **Photos exclues par défaut**, option « avec photos » (vignettes sous chaque ligne). Deux usages : bouton de l'onglet Observations (téléchargement) et atelier DOE (AOR) : « Générer et joindre au DOE » dépose le PDF (`POST /api/projects/:id/doe/observations`, document `doc_type = 'DOE_OBS'`, jamais un DOE d'entreprise) ; `construireArchive` joint le plus récent sous `04 - Observations de chantier/`. Tests : `src/lib/__tests__/observationsRecapitulatif.test.ts`, `tests/doeAtelier.test.ts`. Rendu des photos non vérifié dans un navigateur.
 
 ### Observations : plusieurs lots, TCE, anciennes non levées, intervenants des rubriques
 
@@ -300,6 +321,7 @@ multipart à `POST /api/reports/:reportId/diffuse` (`server/routes/siteReportDif
   ont une fiche contact, chacun une fois (une entreprise sur trois lots = un message). Une
   observation va à l'entreprise de son lot (`lot_id`) ou à la personne désignée (`contact_id`).
   Un destinataire sans observation reçoit tout de même le compte-rendu, avec la mention explicite.
+- **Intervenants des entreprises** (`lot_intervenants`, onglet DET > Entreprises) : chaque personne avec une adresse valable est un destinataire de plus, clé `intervenant:<id>` dans `contactId` (UUID : le serveur refuse les clés de plus de 64 caractères), et reçoit les observations de SON lot (une TCE comprise). Une personne présente sur plusieurs lots (même adresse, sans tenir compte de la casse) n'écrit qu'un message avec les observations de tous ses lots. Une adresse déjà celle d'un destinataire issu d'une fiche contact n'est pas doublée. Sans adresse : listée, non cochable. Le serveur relit la table et la fiche contact de chaque intervenant (table absente : diffusion inchangée) et la fenêtre la relit à chaque ouverture (`openDiffusion`) ; le client n'envoie toujours que des clés.
 - **Le client n'envoie jamais d'adresse** : seulement des identifiants de contacts. Le serveur
   rejoue `buildDiffusionRecipients` depuis l'opération (lots, intervenants, observations du
   compte-rendu) et n'écrit qu'à l'adresse de la fiche ; un identifiant étranger est ignoré.
@@ -313,6 +335,15 @@ multipart à `POST /api/reports/:reportId/diffuse` (`server/routes/siteReportDif
   suivi des destinataires n'est stocké (pas de migration) : la trace est le journal d'activité.
 - Hors ligne ou saisie en attente de synchronisation : la diffusion est refusée, le message
   partirait sans elle.
+- **Envoi en arrière-plan** : le client poste avec `background=1`. Le serveur valide, répond 202
+  `{ pending, total }` aussitôt, puis envoie 3 messages à la fois (`runPool`) ; l'avancement est tenu en mémoire
+  (`diffusionJobs`) et lu par `GET /api/reports/:reportId/diffuse/progress` (`found`, `done`, `total`, `finished`,
+  puis `sent` / `failed` / `skipped` à la fin ; `age_ms` sert à ne pas confondre un ancien envoi avec le sien après
+  une coupure). Un second lancement du même compte-rendu tant que le premier tourne répond 409
+  `DIFFUSION_RUNNING` (jamais de doublon). La fenêtre se ferme au clic ; l'avancement vit dans
+  `src/lib/diffusionJobs.ts` et s'affiche dans `DiffusionProgressCard` (monté dans l'en-tête, visible sur tous
+  les écrans, barre animée, `prefers-reduced-motion` respecté). Un échec avant l'envoi rouvre la fenêtre avec
+  l'objet et la remarque saisis (`draft`). Sans `background`, la route garde son ancien comportement synchrone.
 
 ### RDT : récapitulatif par lot, date de paiement, entreprise issue de l'ACT
 
@@ -327,3 +358,16 @@ multipart à `POST /api/reports/:reportId/diffuse` (`server/routes/siteReportDif
   (`attributions` + `entreprises`) désigne l'entreprise et le montant de chaque lot. « Reprendre les lots », la fenêtre de
   marché et l'affichage des marchés non signés la lisent avant `contact_name` du lot. Un marché signé garde l'entreprise de
   l'acte ; accords-cadres et subséquents (titulaires propres) ne sont pas concernés.
+
+### Enregistrement de réunion : il survit à la sortie de l'écran
+
+`MeetingRecordingPanel` ne possède plus l'enregistreur : il vit dans `src/lib/activeRecording.ts` (contrôleur de
+module, un seul enregistrement à la fois). Quitter l'écran (autre onglet du chantier, autre compte rendu, autre
+page) ne coupe donc PAS le micro. Sans panneau affiché, le contrôleur sauvegarde lui-même l'audio dans le brouillon
+(`recordingDrafts`, une écriture à la fois) ; au retour, le panneau attend ces écritures (`flushRecordingWrites`),
+relit le brouillon et reprend l'audio en direct (`attachRecordingSink`). `ActiveRecordingBanner` (petite pastille fixe en bas à droite, dans
+`ProtectedLayout`) rappelle l'enregistrement quand aucun panneau n'est affiché : compteur (retour à la réunion) et bouton d'arrêt.
+Ce qui y met fin : l'arrêt explicite, la fermeture de la page (`pagehide`, avec confirmation
+`beforeunload` tant qu'on enregistre), un changement de compte ou de cabinet, une coupure du micro. Démarrer une
+seconde réunion est refusé tant que la première tourne. Tests : `tests/activeRecording.test.ts`,
+`tests/meetingRecordingPanel.test.ts`, `e2e/meeting-recording.spec.ts` (sortie et retour d'écran).

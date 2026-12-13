@@ -166,6 +166,53 @@ describe('outils métier : situations, notices, consultation, facture, agenda', 
       expect(sent(m, 'PUT', '/act')[0].consultation.entreprises[0]).toMatchObject({ dce_transmis_le: '2026-10-01', relance_le: '2026-10-05' });
     });
 
+    describe('lecture-modification-réécriture : jamais sur une lecture échouée', () => {
+      const stubStatut = (statut: number, actBody: any = {}) => {
+        const mock = vi.fn(async (url: string, init?: any) => {
+          const method = init?.method || 'GET';
+          if (method === 'GET' && url.includes('/act')) return { ok: statut < 400, status: statut, json: async () => actBody };
+          if (method === 'GET' && url.includes('/lots')) return { ok: true, status: 200, json: async () => lots };
+          return { ok: true, status: 200, json: async () => ({ id: 'a' }) };
+        });
+        vi.stubGlobal('fetch', mock);
+        return mock;
+      };
+      const ajout = { project_id: 'p1', action: 'add', entreprises: [{ nom: 'Martin Charpente', lots: ['02'] }] };
+      const aucunPut = (m: ReturnType<typeof stubStatut>) => expect(m.mock.calls.some(c => c[1]?.method === 'PUT')).toBe(false);
+
+      it.each([[500, /CONSULTATION_READ_FAILED/], [403, /Accès refusé/], [404, /introuvable/]])('lecture en %i : aucune écriture, motif distinct', async (statut, motif) => {
+        const m = stubStatut(statut);
+        const r = await run(['projects'], 'manage_consultation', ajout);
+        expect(JSON.stringify(r.response)).toMatch(motif);
+        aucunPut(m);
+      });
+
+      it('refuse de réécrire une consultation illisible (chaîne JSON invalide)', async () => {
+        const m = stubStatut(200, { consultation: '{pas du json', updated_at: '2026-12-10T10:00:00.000Z' });
+        const r = await run(['projects'], 'manage_consultation', ajout);
+        expect(JSON.stringify(r.response)).toMatch(/illisible/);
+        aucunPut(m);
+      });
+
+      it('lit une consultation stockée en chaîne JSON sans la traiter comme vide', async () => {
+        const m = stubStatut(200, { consultation: JSON.stringify({ offres: [{ id: 'o1' }], entreprises: [] }), updated_at: '2026-12-10T10:00:00.000Z' });
+        await run(['projects'], 'manage_consultation', ajout);
+        expect(sent(m as any, 'PUT', '/act')[0].consultation.offres).toEqual([{ id: 'o1' }]);
+      });
+
+      it('envoie base_updated_at (écriture conditionnelle)', async () => {
+        const m = stubStatut(200, { consultation: { entreprises: [], offres: [{ id: 'o1' }] }, updated_at: '2026-12-10T10:00:00.000Z' });
+        await run(['projects'], 'manage_consultation', ajout);
+        expect(sent(m as any, 'PUT', '/act')[0].base_updated_at).toBe('2026-12-10T10:00:00.000Z');
+      });
+
+      it('une consultation absente (null) reste une première ouverture légitime', async () => {
+        const m = stubStatut(200, null);
+        await run(['projects'], 'manage_consultation', ajout);
+        expect(sent(m as any, 'PUT', '/act')).toHaveLength(1);
+      });
+    });
+
     it('retire en deux temps', async () => {
       const m = stub({ 'GET /api/projects/p1/act': act, 'GET /api/projects/p1/lots': lots, 'PUT /api/projects/p1/act': { id: 'a' } });
       const first = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'remove', entreprises: [{ entreprise: 'Dupont SARL' }] });
@@ -173,6 +220,194 @@ describe('outils métier : situations, notices, consultation, facture, agenda', 
       expect(m.mock.calls.some(c => c[1]?.method === 'PUT')).toBe(false);
       await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'remove', entreprises: [{ entreprise: 'Dupont SARL' }], confirm: true });
       expect(sent(m, 'PUT', '/act')[0].consultation.entreprises).toEqual([]);
+    });
+
+    describe('offres reçues', () => {
+      const actOffres = {
+        consultation: {
+          entreprises: [{ id: 'e1', nom: 'Dupont SARL', contact_id: 'c1', lots_ids: ['l1'] }, { id: 'e2', nom: 'Martin SAS', lots_ids: ['l2'] }],
+          offres: [{ id: 'o1', lot_id: 'l1', entreprise_id: 'e1', montant_base: 1000, mode_saisie: 'total', conforme: true, note_technique: 0 }, { id: 'o2', lot_id: 'l2', entreprise_id: 'e2', montant_base: 5000, mode_saisie: 'postes', conforme: true, note_technique: 0 }],
+          estimation: 'gardée',
+        },
+      };
+      const routes = { 'GET /api/projects/p1/act': actOffres, 'GET /api/projects/p1/lots': lots, 'PUT /api/projects/p1/act': { id: 'a' } };
+
+      describe('analyse des offres', () => {
+        const grilleAct = {
+          consultation: {
+            ...actOffres.consultation,
+            criteres: [{ id: 'prix', nom: 'Prix', poids: 60 }, { id: 'meth', nom: 'Méthodologie', poids: 40, points_max: 5 }],
+            offres: [
+              { id: 'o1', lot_id: 'l1', entreprise_id: 'e1', montant_base: 1000, mode_saisie: 'total', conforme: true },
+              { id: 'o3', lot_id: 'l1', entreprise_id: 'e2', montant_base: 1250, mode_saisie: 'total', conforme: true, notes_criteres: { meth: 5 } },
+            ],
+          },
+        };
+        const r2 = { ...routes, 'GET /api/projects/p1/act': grilleAct };
+
+        it('enregistre les points par critère (identifiant ou nom) et les commentaires', async () => {
+          const m = stub(r2);
+          const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', notes_criteres: { 'méthodologie': 4 }, analyse_financiere: 'Poste 1.5.1 élevé', pistes_economie: '- Portail manuel' }] });
+          expect(r.response.success).toBe(true);
+          const o = sent(m, 'PUT', '/act')[0].consultation.offres.find((x: any) => x.id === 'o1');
+          expect(o).toMatchObject({ notes_criteres: { meth: 4 }, analyse_financiere: 'Poste 1.5.1 élevé', pistes_economie: '- Portail manuel', montant_base: 1000 });
+        });
+
+        it('refuse un critère inconnu, le prix, la valeur technique et des points hors barème', async () => {
+          const m = stub(r2);
+          for (const notes of [{ zzz: 3 }, { prix: 3 }, { meth: 9 }, { tech: 50 }]) {
+            const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', notes_criteres: notes }] });
+            expect(r.response.error).toBeDefined();
+          }
+          expect(m.mock.calls.some(c => c[1]?.method === 'PUT')).toBe(false);
+        });
+
+        it('rend les notes calculées et le rang', async () => {
+          stub(r2);
+          const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'list_offres', lot: '01' });
+          const [dupont, martin] = r.response.offres;
+          // Dupont : prix 60, méthodologie 0 = 60 ; Martin : prix 48, méthodologie 40 = 88
+          expect(dupont.notes).toMatchObject({ prix: 60, total: 60, rang: 2 });
+          expect(martin.notes).toMatchObject({ prix: 48, total: 88, rang: 1 });
+          expect(martin.notes.criteres[0]).toMatchObject({ id: 'meth', points: 5, sur: 5, note: 40 });
+        });
+
+        it("set_analyse_lot garde les autres lots et refuse une proposition inconnue", async () => {
+          const m = stub({ ...r2, 'GET /api/projects/p1/act': { consultation: { ...grilleAct.consultation, analyses_lots: { l2: { negociations: 'à garder' } } } } });
+          const bad = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_analyse_lot', analyses: [{ lot: '01', proposition_moe: 'peut-être' }] });
+          expect(bad.response.error).toBeDefined();
+          const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_analyse_lot', analyses: [{ lot: '01', proposition_moe: 'negociation', negociations: 'Confirmer les prix' }] });
+          expect(r.response.success).toBe(true);
+          expect(sent(m, 'PUT', '/act')[0].consultation.analyses_lots).toEqual({ l2: { negociations: 'à garder' }, l1: { proposition_moe: 'negociation', negociations: 'Confirmer les prix' } });
+        });
+
+        it("set_objet écrit marche.objet sans toucher au reste du marché", async () => {
+          const m = stub({ ...r2, 'GET /api/projects/p1/act': { consultation: { ...grilleAct.consultation, marche: { moa_nom: 'Mairie' } } } });
+          await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_objet', objet: 'Construction d\'une école' });
+          expect(sent(m, 'PUT', '/act')[0].consultation.marche).toEqual({ moa_nom: 'Mairie', objet: 'Construction d\'une école' });
+          stub({ ...r2, 'GET /api/projects/p1/act': { consultation: { ...grilleAct.consultation, marche: { objet: 'X' } } } });
+          const l = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'list' });
+          expect(l.response.objet).toBe('X');
+          expect(l.response.criteres[1]).toMatchObject({ id: 'meth', bareme: 5 });
+        });
+      });
+
+      it('liste les offres par lot et par entreprise, avec filtre', async () => {
+        stub(routes);
+        const all = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'list_offres' });
+        expect(all.response.offres).toHaveLength(2);
+        expect(all.response.offres[0]).toMatchObject({ lot: '01', entreprise: 'Dupont SARL', montant_base_ht: 1000, mode_saisie: 'total' });
+        const one = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'list_offres', lot: '02' });
+        expect(one.response.offres).toHaveLength(1);
+      });
+
+      it('crée et modifie un total HT sans toucher au reste de la consultation', async () => {
+        const m = stub(routes);
+        const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'dupont sarl', montant_base_ht: '1 250,50', conforme: false, motif_non_conformite: 'hors délai' }] });
+        expect(r.response.success).toBe(true);
+        const [put] = sent(m, 'PUT', '/act');
+        expect(put.consultation.estimation).toBe('gardée');
+        expect(put.consultation.offres.find((o: any) => o.id === 'o1')).toMatchObject({ montant_base: 1250.5, mode_saisie: 'total', conforme: false, motif_nc: 'hors délai' });
+      });
+
+      it('crée une offre absente pour une entreprise déjà consultée', async () => {
+        const m = stub({ ...routes, 'GET /api/projects/p1/act': { consultation: { ...actOffres.consultation, offres: [] } } });
+        await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', montant_base_ht: 800 }] });
+        const [put] = sent(m, 'PUT', '/act');
+        expect(put.consultation.offres[0]).toMatchObject({ lot_id: 'l1', entreprise_id: 'e1', montant_base: 800, mode_saisie: 'total', conforme: true });
+        expect(put.consultation.entreprises).toHaveLength(2);
+      });
+
+      it("ajoute le lot à une entreprise déjà consultée sur un autre lot", async () => {
+        const m = stub(routes);
+        const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '02', entreprise: 'Dupont SARL', montant_base_ht: 700 }] });
+        expect(r.response.lots_ajoutes_aux_entreprises).toEqual([{ entreprise: 'Dupont SARL', lot: '02' }]);
+        expect(r.response.entreprises_ajoutees_a_la_consultation).toBeUndefined();
+        const [put] = sent(m, 'PUT', '/act');
+        expect(put.consultation.entreprises.find((e: any) => e.id === 'e1').lots_ids).toEqual(['l1', 'l2']);
+        expect(put.consultation.offres.find((o: any) => o.lot_id === 'l2' && o.entreprise_id === 'e1')).toMatchObject({ montant_base: 700 });
+      });
+
+      it("ajoute à la consultation une entreprise qui n'y figure pas, liée à sa fiche contact, sans DCE à envoyer", async () => {
+        const m = stub({ ...routes, 'GET /api/contacts': [{ id: 'c9', company_name: 'Durand Couverture' }] });
+        const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '02', entreprise: 'Durand Couverture', montant_base_ht: 9000 }] });
+        expect(r.response.entreprises_ajoutees_a_la_consultation).toEqual([{ nom: 'Durand Couverture', contact_id: 'c9' }]);
+        const [put] = sent(m, 'PUT', '/act');
+        const durand = put.consultation.entreprises.find((e: any) => e.nom === 'Durand Couverture');
+        expect(durand).toMatchObject({ contact_id: 'c9', lots_ids: ['l2'], envoyer_dce: false });
+        expect(put.consultation.offres.find((o: any) => o.entreprise_id === durand.id)).toMatchObject({ lot_id: 'l2', montant_base: 9000, mode_saisie: 'total' });
+        expect(put.consultation.entreprises).toHaveLength(3);
+      });
+
+      it("pose offre_recue_le à aujourd'hui, sans écraser une date existante, et accepte une date donnée", async () => {
+        const aujourdhui = new Date().toISOString().slice(0, 10);
+        const m = stub({ ...routes, 'GET /api/contacts': [{ id: 'c9', company_name: 'Durand Couverture' }] });
+        const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '02', entreprise: 'Durand Couverture', montant_base_ht: 9000 }, { lot: '01', entreprise: 'Dupont SARL', montant_base_ht: 900 }] });
+        const ents = sent(m, 'PUT', '/act')[0].consultation.entreprises;
+        expect(ents.find((e: any) => e.nom === 'Durand Couverture').offre_recue_le).toBe(aujourdhui);
+        expect(ents.find((e: any) => e.id === 'e1').offre_recue_le).toBe(aujourdhui);
+        expect(r.response.offre_recue_le_posee).toHaveLength(2);
+
+        const m2 = stub({ ...routes, 'GET /api/projects/p1/act': { consultation: { ...actOffres.consultation, entreprises: [{ ...actOffres.consultation.entreprises[0], offre_recue_le: '2026-10-01' }, actOffres.consultation.entreprises[1]] } } });
+        await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', montant_base_ht: 950 }] });
+        expect(sent(m2, 'PUT', '/act')[0].consultation.entreprises[0].offre_recue_le).toBe('2026-10-01');
+        await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', montant_base_ht: 960, offre_recue_le: '2026-11-12' }] });
+        expect(sent(m2, 'PUT', '/act')[1].consultation.entreprises[0].offre_recue_le).toBe('2026-11-12');
+        const bad = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', montant_base_ht: 970, offre_recue_le: '12/11/2026' }] });
+        expect(bad.response.error).toBeDefined();
+      });
+
+      it('marque une offre partielle avec son périmètre, et le retire quand elle ne l\'est plus', async () => {
+        const m = stub(routes);
+        const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', montant_base_ht: 1000, partielle: true, perimetre: 'Chape liquide uniquement' }] });
+        expect(r.response.success).toBe(true);
+        expect(sent(m, 'PUT', '/act')[0].consultation.offres.find((o: any) => o.id === 'o1')).toMatchObject({ partielle: true, perimetre: 'Chape liquide uniquement', montant_base: 1000 });
+        expect(r.response.offres.find((o: any) => o.entreprise === 'Dupont SARL')).toMatchObject({ partielle: true, perimetre: 'Chape liquide uniquement' });
+
+        const partielle = { consultation: { ...actOffres.consultation, offres: [{ ...actOffres.consultation.offres[0], partielle: true, perimetre: 'Chape' }, actOffres.consultation.offres[1]] } };
+        const m2 = stub({ ...routes, 'GET /api/projects/p1/act': partielle });
+        await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', partielle: false }] });
+        expect(sent(m2, 'PUT', '/act')[0].consultation.offres.find((o: any) => o.id === 'o1')).toMatchObject({ partielle: false, perimetre: '' });
+        const liste = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'list_offres' });
+        expect(liste.response.offres[0]).toMatchObject({ partielle: true, perimetre: 'Chape' });
+      });
+
+      it("n'ajoute pas l'entreprise quand la saisie est refusée", async () => {
+        const m = stub({ ...routes, 'GET /api/contacts': [{ id: 'c9', company_name: 'Durand Couverture' }] });
+        const r = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '02', entreprise: 'Durand Couverture', montant_base_ht: -1 }] });
+        expect(r.response.error).toBeDefined();
+        expect(sent(m, 'PUT', '/act')).toHaveLength(0);
+      });
+
+      it('refuse un montant invalide et ne réécrit pas une valeur identique', async () => {
+        const avecDate = { consultation: { ...actOffres.consultation, entreprises: [{ ...actOffres.consultation.entreprises[0], offre_recue_le: '2026-10-01' }, actOffres.consultation.entreprises[1]] } };
+        const m = stub({ ...routes, 'GET /api/projects/p1/act': avecDate });
+        const bad = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', montant_base_ht: -5 }] });
+        expect(bad.response.error).toBeDefined();
+        const same = await run(['projects'], 'manage_consultation', { project_id: 'p1', action: 'set_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL', montant_base_ht: 1000 }] });
+        expect(same.response.error).toBeDefined();
+        expect(sent(m, 'PUT', '/act')).toHaveLength(0);
+      });
+
+      it('demande confirmation avant de remplacer un total calculé poste par poste', async () => {
+        const m = stub(routes);
+        const args = { project_id: 'p1', action: 'set_offre', offres: [{ lot: '02', entreprise: 'Martin SAS', montant_base_ht: 4000 }] };
+        const first = await run(['projects'], 'manage_consultation', args);
+        expect(first.response.needs_confirmation).toBe(true);
+        expect(first.response.concerne[0]).toMatchObject({ total_calcule_actuel: 5000, nouveau_total: 4000 });
+        expect(sent(m, 'PUT', '/act')).toHaveLength(0);
+        await run(['projects'], 'manage_consultation', { ...args, confirm: true });
+        expect(sent(m, 'PUT', '/act')[0].consultation.offres.find((o: any) => o.id === 'o2')).toMatchObject({ montant_base: 4000, mode_saisie: 'total' });
+      });
+
+      it('retire une offre en deux temps', async () => {
+        const m = stub(routes);
+        const args = { project_id: 'p1', action: 'remove_offre', offres: [{ lot: '01', entreprise: 'Dupont SARL' }] };
+        expect((await run(['projects'], 'manage_consultation', args)).response.needs_confirmation).toBe(true);
+        expect(sent(m, 'PUT', '/act')).toHaveLength(0);
+        await run(['projects'], 'manage_consultation', { ...args, confirm: true });
+        expect(sent(m, 'PUT', '/act')[0].consultation.offres.map((o: any) => o.id)).toEqual(['o2']);
+      });
     });
   });
 

@@ -43,6 +43,8 @@ export interface DossierAgency {
   oaNumber: string | null;
   vatNumber: string | null;
   logoDataUrl: string | null;
+  /** Couleur d'accent choisie par le cabinet (thème des documents, « #RRGGBB »). Absente : l'accent d'origine du gabarit. */
+  accent?: string | null;
 }
 
 export interface DossierInput {

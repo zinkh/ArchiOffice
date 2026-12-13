@@ -4,8 +4,9 @@
 // project, proposal, or tender (server/mailLinks.ts). Same read-only,
 // non-storing principle as the rest of the mail connectors: messages are
 // listed live on demand, never stored beyond an explicit attach.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { IconBrandGoogle, IconBrandWindows, IconMailbox, IconLoader2, IconLink, IconX, IconRefresh, IconArchive, IconTrash, IconPencil, IconSearch, IconStar, IconStarFilled, IconArrowBackUp, IconArrowForwardUp } from '@tabler/icons-react';
 import { apiFetch, fetchJson } from '../lib/api';
 import type { Project, Proposal, Tender } from '../types';
@@ -13,9 +14,9 @@ import { useMailAccounts, type MailAccount, type MailProvider } from '../hooks/u
 import MailMessageView, { type MailViewAction } from '../components/MailMessageView';
 import MailFolderSidebar from '../components/MailFolderSidebar';
 import MailComposeModal from '../components/MailComposeModal';
+import MailLinkPicker, { type MailLinkLocalType } from '../components/MailLinkPicker';
+import { linkMessage } from '../lib/mailLinksApi';
 import { archiveMailMessage, deleteMailMessage } from '../lib/mailActions';
-
-type LocalType = 'project' | 'proposal' | 'tender';
 
 interface Message {
   accountId: string;
@@ -240,24 +241,19 @@ export default function Mailbox() {
 
   const hasMore = !isSearchActive && accounts.some(a => paginationFor(a.id).hasMore);
 
-  const attach = async (localType: LocalType, localId: string) => {
+  const attach = async (localType: MailLinkLocalType, localId: string) => {
     if (!attachTarget) return;
-    await apiFetch('/api/mail/links', {
-      method: 'POST',
-      body: JSON.stringify({
-        provider: attachTarget.provider,
-        connection_id: attachTarget.accountId,
-        local_type: localType,
-        local_id: localId,
-        external_message_id: attachTarget.externalMessageId,
-        external_thread_id: attachTarget.externalThreadId,
-        subject: attachTarget.subject,
-        snippet: attachTarget.snippet,
-        from_address: attachTarget.from,
-        to_addresses: attachTarget.to,
-        message_date: attachTarget.date ? new Date(attachTarget.date).toISOString() : null,
-      }),
-    });
+    await linkMessage({
+      provider: attachTarget.provider,
+      accountId: attachTarget.accountId,
+      externalMessageId: attachTarget.externalMessageId,
+      threadId: attachTarget.externalThreadId,
+      subject: attachTarget.subject,
+      snippet: attachTarget.snippet,
+      from: attachTarget.from,
+      to: attachTarget.to,
+      date: attachTarget.date,
+    }, localType, localId);
     setAttachedKeys(prev => new Set(prev).add(`${attachTarget.accountId}-${attachTarget.externalMessageId}`));
     setAttachTarget(null);
   };
@@ -412,50 +408,11 @@ export default function Mailbox() {
             <span key={a.id} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>
               <Icon size={13} />
               {a.displayName || a.email}
-              <button
-                onClick={() => setDefault(a.id)}
-                disabled={a.isDefault}
-                title={a.isDefault ? (t('mail_accounts_default') as string) : (t('mail_accounts_set_default') as string)}
-                className="disabled:opacity-100"
-                style={{ color: a.isDefault ? 'var(--tblr-warning)' : 'var(--tblr-muted)' }}
-              >
-                {a.isDefault ? <IconStarFilled size={13} /> : <IconStar size={13} />}
-              </button>
-              <button onClick={() => disconnect(a.id)} className="ml-1 hover:underline" style={{ color: 'var(--tblr-danger)' }}>{t('correspondence_disconnect')}</button>
             </span>
           );
         })}
-        <button onClick={connectGmail} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}>
-          <IconBrandGoogle size={13} /> {t('correspondence_connect_gmail')}
-        </button>
-        <button onClick={connectOutlook} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}>
-          <IconBrandWindows size={13} /> {t('correspondence_connect_outlook')}
-        </button>
-        <button onClick={() => setShowImapForm(v => !v)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}>
-          <IconMailbox size={13} /> {t('correspondence_connect_imap')}
-        </button>
+        <Link to="/settings?tab=communication" className="text-xs underline" style={{ color: 'var(--tblr-primary)' }}>{t('correspondence_open_settings')}</Link>
       </div>
-
-      {showImapForm && (
-        <form onSubmit={connectImap} className="grid grid-cols-2 gap-2 p-3 rounded-lg" style={{ border: '1px solid var(--tblr-border)' }}>
-          <input required placeholder={t('correspondence_connect_imap_host') as string} className="p-2 rounded-lg text-sm col-span-1" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} value={imapForm.host} onChange={e => setImapForm({ ...imapForm, host: e.target.value })} />
-          <input required placeholder={t('correspondence_connect_imap_port') as string} className="p-2 rounded-lg text-sm col-span-1" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} value={imapForm.port} onChange={e => setImapForm({ ...imapForm, port: e.target.value })} />
-          <input required type="email" placeholder={t('correspondence_connect_imap_username') as string} className="p-2 rounded-lg text-sm col-span-2" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} value={imapForm.username} onChange={e => setImapForm({ ...imapForm, username: e.target.value })} />
-          <input required type="password" placeholder={t('correspondence_connect_imap_password') as string} className="p-2 rounded-lg text-sm col-span-2" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} value={imapForm.password} onChange={e => setImapForm({ ...imapForm, password: e.target.value })} />
-          <p className="col-span-2 text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('correspondence_connect_imap_password_hint')}</p>
-          <p className="col-span-2 text-xs font-semibold uppercase tracking-wide mt-1" style={{ color: 'var(--tblr-muted)' }}>{t('mail_accounts_smtp_section')}</p>
-          <input placeholder={t('correspondence_connect_imap_host') as string} className="p-2 rounded-lg text-sm col-span-1" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} value={imapForm.smtpHost} onChange={e => setImapForm({ ...imapForm, smtpHost: e.target.value })} />
-          <input placeholder={t('correspondence_connect_imap_port') as string} className="p-2 rounded-lg text-sm col-span-1" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} value={imapForm.smtpPort} onChange={e => setImapForm({ ...imapForm, smtpPort: e.target.value })} />
-          <input type="email" placeholder={t('correspondence_connect_imap_username') as string} className="p-2 rounded-lg text-sm col-span-1" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} value={imapForm.smtpUsername} onChange={e => setImapForm({ ...imapForm, smtpUsername: e.target.value })} />
-          <input type="password" placeholder={t('correspondence_connect_imap_password') as string} className="p-2 rounded-lg text-sm col-span-1" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} value={imapForm.smtpPassword} onChange={e => setImapForm({ ...imapForm, smtpPassword: e.target.value })} />
-          <div className="col-span-2 flex items-center gap-2">
-            <button type="submit" disabled={imapConnecting} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-60" style={{ background: 'var(--tblr-primary)', color: 'white' }}>
-              {imapConnecting && <IconLoader2 size={13} className="animate-spin" />} {t('correspondence_connect_imap_submit')}
-            </button>
-            <button type="button" onClick={() => setShowImapForm(false)} className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('btn_close') as string}</button>
-          </div>
-        </form>
-      )}
 
       {error && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 dark:bg-red-900/20 dark:border-red-700 px-3 py-2 text-xs text-red-700 dark:text-red-400">
@@ -567,8 +524,8 @@ export default function Mailbox() {
       )}
 
       {attachTarget && (
-        <AttachPicker
-          message={attachTarget}
+        <MailLinkPicker
+          subject={attachTarget.subject}
           projects={projects}
           proposals={proposals}
           tenders={tenders}
@@ -596,82 +553,6 @@ export default function Mailbox() {
           onSent={() => loadMessages({ append: false })}
         />
       )}
-    </div>
-  );
-}
-
-function AttachPicker({ message, projects, proposals, tenders, onAttach, onClose }: {
-  message: Message;
-  projects: Project[];
-  proposals: Proposal[];
-  tenders: Tender[];
-  onAttach: (localType: LocalType, localId: string) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const [type, setType] = useState<LocalType>('project');
-  const [query, setQuery] = useState('');
-
-  const options = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = type === 'project'
-      ? projects.map(p => ({ id: p.id, label: p.name }))
-      : type === 'proposal'
-      ? proposals.map(p => ({ id: p.id, label: p.title }))
-      : tenders.map(tn => ({ id: tn.id, label: tn.title }));
-    return (q ? list.filter(o => o.label?.toLowerCase().includes(q)) : list).slice(0, 20);
-  }, [type, query, projects, proposals, tenders]);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="rounded-xl shadow-xl w-full max-w-md max-h-[80dvh] flex flex-col" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }} onClick={e => e.stopPropagation()}>
-        <div className="p-4 flex justify-between items-center" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-          <div className="min-w-0">
-            <h3 className="text-sm font-bold truncate" style={{ color: 'var(--tblr-text)' }}>{t('correspondence_link')}</h3>
-            <p className="text-xs truncate" style={{ color: 'var(--tblr-muted)' }}>{message.subject || '(Sans objet)'}</p>
-          </div>
-          <button onClick={onClose} style={{ color: 'var(--tblr-muted)' }}><IconX size={18} /></button>
-        </div>
-        <div className="p-4 space-y-3 flex-1 overflow-y-auto">
-          <div className="flex gap-2">
-            {(['project', 'proposal', 'tender'] as LocalType[]).map(opt => (
-              <button
-                key={opt}
-                onClick={() => setType(opt)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium"
-                style={opt === type
-                  ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)', border: '1px solid var(--tblr-primary)' }
-                  : { border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}
-              >
-                {t(`mailbox_attach_type_${opt}`)}
-              </button>
-            ))}
-          </div>
-          <input
-            autoFocus
-            placeholder={t('mailbox_attach_search_placeholder') as string}
-            className="w-full p-2 rounded-lg text-sm"
-            style={{ background: 'var(--tblr-bg)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-          />
-          <div className="space-y-1">
-            {options.map(o => (
-              <button
-                key={o.id}
-                onClick={() => onAttach(type, o.id)}
-                className="w-full text-left px-3 py-2 rounded-lg text-sm hover:bg-black/5 dark:hover:bg-white/5 transition-colors truncate"
-                style={{ border: '1px solid var(--tblr-border)' }}
-              >
-                {o.label || t('mailbox_attach_untitled')}
-              </button>
-            ))}
-            {options.length === 0 && (
-              <p className="text-sm text-center py-4" style={{ color: 'var(--tblr-muted)' }}>{t('correspondence_search_empty')}</p>
-            )}
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

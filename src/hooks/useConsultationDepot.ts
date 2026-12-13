@@ -112,8 +112,25 @@ export function useConsultationDepot(projectId: string) {
     await reload();
   }, [reload]);
 
+  /**
+   * Marque plusieurs remises d'un coup, en série, avec UNE seule relecture à la fin (et non une par pièce).
+   * Une pièce qui échoue n'arrête pas les suivantes : le résultat dit combien sont passées et lesquelles ont échoué.
+   */
+  const marquerPlusieurs = useCallback(async (ids: string[], statut: 'integrer' | 'rejeter' = 'integrer') => {
+    const echecs: string[] = [];
+    let reussies = 0;
+    for (const id of ids) {
+      try {
+        await apiFetch(`/api/depots/${id}/${statut === 'integrer' ? 'integrer' : 'rejeter'}`, { method: 'POST', body: JSON.stringify({}) });
+        reussies += 1;
+      } catch { echecs.push(id); }
+    }
+    await reload();
+    return { reussies, echecs };
+  }, [reload]);
+
   return {
     eligibilite, depots: donnees.depots, scelle: donnees.scelle, deadlineAt: donnees.deadline_at,
-    loading, reload, depotRecuLe, aTraiter, ouvrir, telecharger, marquer,
+    loading, reload, depotRecuLe, aTraiter, urlFichier, ouvrir, telecharger, marquer, marquerPlusieurs,
   };
 }

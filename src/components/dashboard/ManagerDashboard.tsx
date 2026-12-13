@@ -18,6 +18,7 @@ import OperationalKpis from './OperationalKpis';
 import TreasuryKpis from './TreasuryKpis';
 import { computeTreasury } from '../../lib/dashboardTreasury';
 import RoleHero from './RoleHero';
+import AgentPendingBanner from '../agents/AgentPendingBanner';
 import type { OpsKpis } from '../../lib/dashboardOps';
 import { invoiceTotal, isPaid } from '../../lib/dashboardMetrics';
 import type { Project, TeamMember } from '../../types';
@@ -116,6 +117,8 @@ export default function ManagerDashboard() {
           {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         </p>
       </div>
+
+      <AgentPendingBanner />
 
       {loadError && <ErrorState compact message={loadError} onRetry={loadAll} />}
 

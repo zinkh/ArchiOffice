@@ -6,7 +6,9 @@
 import type { BPU, BPULot, BPUChapitre, BPULigne } from '../types/bpu';
 import { natureEffective } from '../types/bpu';
 import type { AgencySettings } from './proposalExport';
-import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl, tableauGris, TABLEAU_GRIS } from './pdfLetterhead';
+import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl, piedDePageDocument, tableauGris, TABLEAU_GRIS } from './pdfLetterhead';
+import { installerLiberationSans, POLICE_LIBERATION } from './pdfPolice';
+import { optionsAvecPolice, textePdf } from './pdfTexte';
 import {
   ajouterFeuille, chargerLogo, enregistrerClasseur, nouveauClasseur, FORMAT_NOMBRE, FORMAT_QUANTITE,
   type Colonne, type Cellule,
@@ -264,9 +266,12 @@ export async function exportBPUtoPDF(bpu: BPU, { mode, projectName, settings, vi
   ]);
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const logo = await loadLogoDataUrl(settings.logoUrl);
+  const liberation = await installerLiberationSans(doc);
+  const police = { famille: liberation ? POLICE_LIBERATION : 'helvetica', liberation };
 
   const titre = mode === 'bpu' ? 'BPU — Bordereau de Prix Unitaires' : 'DQE — Détail Quantitatif Estimatif';
-  const letterhead = { title: titre, subtitle: projectName, reference: `v${bpu.version}`, margin: 14, logo };
+  // Pas de page de garde : l'identité du mandataire du groupement en pied de chaque page.
+  const letterhead = { title: titre, subtitle: projectName, reference: `v${bpu.version}`, margin: 14, logo, piedDePage: piedDePageDocument(settings) };
   const startY = drawAgencyHeader(doc, settings, letterhead);
 
   // Rappel du cadre du marché sous l'en-tête.
@@ -281,10 +286,10 @@ export async function exportBPUtoPDF(bpu: BPU, { mode, projectName, settings, vi
 
   let y = startY;
   if (cadre) {
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(police.famille, 'normal');
     doc.setFontSize(8);
     doc.setTextColor(107, 114, 128);
-    doc.text(cadre, 14, y + 1);
+    doc.text(textePdf(cadre, police), 14, y + 1);
     y += 6;
   }
 
@@ -301,7 +306,7 @@ export async function exportBPUtoPDF(bpu: BPU, { mode, projectName, settings, vi
     return line;
   });
 
-  autoTable(doc, {
+  autoTable(doc, optionsAvecPolice({
     startY: y,
     head: [head],
     body,
@@ -333,16 +338,16 @@ export async function exportBPUtoPDF(bpu: BPU, { mode, projectName, settings, vi
           .slice(0, head.length)]
       : undefined,
     footStyles: { ...tableauGris().footStyles, halign: 'right' },
-  });
+  }, police));
 
   if (mode === 'bpu') {
     const finalY = (doc as any).lastAutoTable?.finalY ?? y;
-    doc.setFont('helvetica', 'italic');
+    doc.setFont(police.famille, 'italic');
     doc.setFontSize(7.5);
     doc.setTextColor(107, 114, 128);
     doc.text(
-      "Les prix unitaires ci-dessus sont fermes et s'appliquent aux quantités réellement exécutées. "
-      + 'Le présent bordereau ne comporte pas de montant global.',
+      textePdf("Les prix unitaires ci-dessus sont fermes et s'appliquent aux quantités réellement exécutées. "
+      + 'Le présent bordereau ne comporte pas de montant global.', police),
       14, Math.min(finalY + 6, doc.internal.pageSize.getHeight() - 20),
     );
   }

@@ -7,6 +7,7 @@
 import type { Express } from 'express';
 import { tenantScopedFrom } from './tenantScopedFrom';
 import { fileMessageInProjectFolder } from './mailFiling';
+import { findMessageLinks } from './mailMessageLinks';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -114,6 +115,29 @@ export function registerMailLinkRoutes(app: Express, { supabaseAdmin, getTenantI
     } catch (error: any) {
       console.error('[GET /api/mail/links]', error.message);
       res.status(500).json({ error: error.message || 'Échec de la récupération des emails liés' });
+    }
+  });
+
+  // GET /api/mail/links/message?connection_id=&external_message_id=&thread_id=
+  // Dossiers auxquels CE message (ou sa conversation) est déjà rattaché, avec
+  // leur libellé : affiché dans la modale de lecture. Aucun appel réseau.
+  app.get('/api/mail/links/message', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const q = req.query as Record<string, unknown>;
+      const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 500) : '');
+      const externalMessageId = text(q.external_message_id);
+      const threadId = text(q.thread_id);
+      if (!externalMessageId && !threadId) {
+        return res.status(400).json({ error: 'external_message_id ou thread_id requis' });
+      }
+      const links = await findMessageLinks(supabaseAdmin, tenantId, {
+        connectionId: text(q.connection_id) || null, externalMessageId, threadId,
+      });
+      res.json({ links });
+    } catch (error: any) {
+      console.error('[GET /api/mail/links/message]', error.message);
+      res.status(500).json({ error: 'Échec de la lecture des rattachements du message' });
     }
   });
 

@@ -8,7 +8,7 @@ export type SystemRole = UserProfile['system_role'];
 /** Du plus au moins élevé : sert aussi à trier par niveau d'accès. */
 export const ROLES: SystemRole[] = ['admin', 'manager', 'pm', 'user'];
 
-export const ROLE_RANK: Record<SystemRole, number> = { admin: 0, manager: 1, pm: 2, user: 3 };
+export const ROLE_RANK: Record<SystemRole, number> = { admin: 0, manager: 1, administratif: 2, pm: 3, user: 4 };
 
 /**
  * Teinte sémantique Tabler de chaque niveau d'accès. La couleur n'est jamais seule
@@ -17,6 +17,7 @@ export const ROLE_RANK: Record<SystemRole, number> = { admin: 0, manager: 1, pm:
 const ROLE_TONE: Record<SystemRole, string> = {
   admin: 'var(--tblr-primary)',
   manager: 'var(--tblr-warning)',
+  administratif: 'var(--tblr-primary)',
   pm: 'var(--tblr-success)',
   user: 'var(--tblr-muted)',
 };

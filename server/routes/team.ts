@@ -20,6 +20,7 @@ import {
   findMembership,
   listMembershipsWithTenants,
   listTenantAdminIds,
+  invalidateMembershipCache,
   listTenantMemberIds,
   removeMembership,
   tenantMembershipsByUser,
@@ -31,9 +32,12 @@ export interface RouteDeps {
   getTenantId: (userId: string) => Promise<string>;
   requireTenantAdmin: (userId: string) => Promise<string>;
   checkQuota: (tenantId: string, resource: 'projects' | 'users' | 'documents') => Promise<void>;
+  /** Journal d'activité du cabinet : facultatif, une trace manquante ne bloque rien. */
+  logActivity?: (tenantId: string, userId: string, userName: string, action: string, target: string, targetId: string, targetType: string, category: string) => any;
+  getUserName?: (tenantId: string, userId: string, email?: string) => Promise<string>;
 }
 
-export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota }: RouteDeps) {
+export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota, logActivity, getUserName }: RouteDeps) {
   app.get("/api/team", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
@@ -118,6 +122,9 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
         // from system_role (see server/superAdminAuth.ts). Drives whether the
         // frontend renders the /admin back-office link at all.
         isSuperAdmin: await isSuperAdmin(supabaseAdmin, req.user),
+        // Administrateur sans second facteur : l'interface affiche l'inscription TOTP et rien d'autre
+        // (middleware de /api, server/adminMfaPolicy.ts).
+        mfaEnrollmentRequired: !!req.mfaEnrollmentRequired,
       });
     } catch (e: any) {
       console.error("[GET /api/me]", e); res.status(500).json({ error: "Failed to fetch profile" }); }
@@ -336,6 +343,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
       // changer au rôle que la même personne tient dans l'autre.
       await updateMembership(supabaseAdmin, { userId: id, tenantId, systemRole: role });
       const { error } = await supabaseAdmin.from('profiles').update({ system_role: role }).eq('id', id).eq('tenant_id', tenantId);
+      invalidateMembershipCache();
       if (error) throw error;
       res.json({ success: true });
     } catch (e: any) {
@@ -356,6 +364,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
       // cabinet à l'autre.
       await updateMembership(supabaseAdmin, { userId: id, tenantId, managerId: manager_id || null });
       const { error } = await supabaseAdmin.from('profiles').update({ manager_id: manager_id || null }).eq('id', id).eq('tenant_id', tenantId);
+      invalidateMembershipCache();
       if (error) throw error;
       res.json({ success: true });
     } catch (e: any) {
@@ -394,6 +403,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
       // Les personnes dont la hiérarchie pointait sur lui n'ont plus de supérieur.
       await supabaseAdmin.from('tenant_memberships').update({ manager_id: null }).eq('tenant_id', tenantId).eq('manager_id', id);
       await supabaseAdmin.from('profiles').update({ manager_id: null }).eq('manager_id', id).eq('tenant_id', tenantId);
+      invalidateMembershipCache();
       let accountBlocked = false;
       if (exclusive) {
         const { error: banErr } = await supabaseAdmin.auth.admin.updateUserById(id, { ban_duration: '876000h' });
@@ -447,6 +457,100 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
     }
   });
 
+  // Réinitialise la double authentification d'un membre qui a perdu son
+  // application d'authentification : tous ses facteurs sont supprimés, il se
+  // reconnecte avec son mot de passe seul et réactive le second facteur dans ses
+  // réglages. Supprimer un facteur vérifié ferme aussi ses sessions ouvertes
+  // (comportement de l'API d'administration de Supabase Auth). Garde-fous :
+  //  - réservé aux administrateurs, avec `confirm: true` dans le corps (une
+  //    erreur de clic ou un appel d'agent ne suffit pas) ;
+  //  - jamais sur soi-même : retirer SA protection n'est pas à faire par ce
+  //    chemin, et un compte administrateur dérobé ne doit pas pouvoir s'en servir ;
+  //  - jamais sur un compte qui exerce aussi dans un autre cabinet : la double
+  //    authentification protège le COMPTE, pas ce cabinet-ci, et un administrateur
+  //    d'un cabinet n'a pas à l'affaiblir pour les autres (voir « Plusieurs
+  //    cabinets pour une même personne ») ;
+  //  - tracée dans le journal d'activité, et la personne en est prévenue par
+  //    e-mail : une réinitialisation que personne n'a demandée doit se voir.
+  app.post("/api/team/:id/reset-mfa", async (req: any, res: any) => {
+    try {
+      const tenantId = await requireTenantAdmin(req.user.id);
+      const { id } = req.params;
+      if (req.body?.confirm !== true) {
+        return res.status(400).json({ error: 'Confirmation requise.', code: 'CONFIRM_REQUIRED' });
+      }
+      if (id === req.user.id) {
+        return res.status(400).json({
+          error: "Vous ne pouvez pas réinitialiser votre propre double authentification depuis la gestion d'équipe. Demandez à un autre administrateur ou contactez le support.",
+          code: 'MFA_RESET_SELF',
+        });
+      }
+      if (!(await findMembership(supabaseAdmin, id, tenantId))) {
+        return res.status(404).json({ error: 'Membre introuvable dans ce cabinet' });
+      }
+      const memberships = await listMembershipsWithTenants(supabaseAdmin, id);
+      if (memberships.some((m) => m.tenantId !== tenantId)) {
+        return res.status(409).json({
+          error: "Cette personne exerce aussi dans un autre cabinet : sa double authentification protège le compte entier et ne peut pas être réinitialisée depuis un seul cabinet. Contactez le support.",
+          code: 'MFA_RESET_SHARED_ACCOUNT',
+        });
+      }
+
+      const { data: listed, error: listErr } = await supabaseAdmin.auth.admin.mfa.listFactors({ userId: id });
+      if (listErr) {
+        console.error('[POST /api/team/:id/reset-mfa] list failed:', listErr.message);
+        return res.status(502).json({ error: "Les facteurs de ce compte n'ont pas pu être lus. Réessayez dans un instant." });
+      }
+      const factors: Array<{ id: string }> = listed?.factors ?? [];
+      let removed = 0;
+      for (const factor of factors) {
+        const { error: deleteErr } = await supabaseAdmin.auth.admin.mfa.deleteFactor({ id: factor.id, userId: id });
+        if (deleteErr) {
+          console.error('[POST /api/team/:id/reset-mfa] delete failed:', deleteErr.message);
+          return res.status(502).json({
+            error: `La réinitialisation s'est arrêtée après ${removed} facteur(s) supprimé(s) sur ${factors.length}. Réessayez.`,
+            removed,
+          });
+        }
+        removed += 1;
+      }
+
+      const { data: profile } = await supabaseAdmin.from('profiles').select('email, name').eq('id', id).maybeSingle();
+      const email = (profile as any)?.email as string | undefined;
+      const memberLabel = (profile as any)?.name || email || id;
+      if (removed > 0 && logActivity && getUserName) {
+        try {
+          const adminName = await getUserName(tenantId, req.user.id, req.user.email);
+          await logActivity(
+            tenantId, req.user.id, adminName,
+            `Réinitialisation de la double authentification de ${memberLabel}`, memberLabel, id, 'user', 'Équipe',
+          );
+        } catch (traceErr: any) {
+          console.error('[POST /api/team/:id/reset-mfa] activity log failed:', traceErr?.message);
+        }
+      }
+
+      let emailSent = false;
+      if (removed > 0 && email) {
+        const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).maybeSingle();
+        const cabinetName = escapeHtml((settings as any)?.agency_name || 'ArchiOffice');
+        emailSent = await sendPlatformMail(
+          email,
+          `Votre double authentification ArchiOffice a été réinitialisée`,
+          `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <p>Bonjour ${escapeHtml((profile as any)?.name || '')},</p>
+            <p>Un administrateur du cabinet <strong>${cabinetName}</strong> a réinitialisé la double authentification de votre compte ArchiOffice. Vous pouvez vous reconnecter avec votre mot de passe, puis réactiver la double authentification dans vos réglages.</p>
+            <p style="color: #666; font-size: 14px;">Si vous n'êtes pas à l'origine de cette demande, changez votre mot de passe sans attendre et prévenez votre administrateur.</p>
+          </div>`,
+        );
+      }
+      res.json({ success: true, removed, emailSent });
+    } catch (e: any) {
+      console.error("[POST /api/team/:id/reset-mfa]", e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "Échec de la réinitialisation de la double authentification" });
+    }
+  });
+
   app.get("/api/team/join-requests", async (req: any, res: any) => {
     try {
       const tenantId = await requireTenantAdmin(req.user.id);
@@ -492,6 +596,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
         email: request.email, name: request.name,
         ...(isFirstTenant ? { tenant_id: tenantId, role: 'Member', system_role: 'user' } : {}),
       }).eq('id', request.user_id);
+      invalidateMembershipCache();
       if (profileErr) return res.status(500).json({ error: profileErr.message });
 
       await supabaseAdmin.from('join_requests').update({ status: 'approved', decided_at: new Date().toISOString(), decided_by: req.user.id }).eq('id', request.id);

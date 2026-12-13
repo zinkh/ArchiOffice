@@ -13,7 +13,7 @@
 // sans que l'architecte l'ait voulu. Les documents refusés n'y sont jamais.
 import JSZip from 'jszip';
 import {
-  ARCHIVE_DOSSIER_DOE, ARCHIVE_DOSSIER_PLANS, ARCHIVE_DOSSIER_VISAS, DOE_AVIS_DOCUMENT_LABELS, DOE_AVIS_VISA_LABELS,
+  ARCHIVE_DOSSIER_DOE, ARCHIVE_DOSSIER_OBSERVATIONS, ARCHIVE_DOSSIER_PLANS, ARCHIVE_DOSSIER_VISAS, DOE_AVIS_DOCUMENT_LABELS, DOE_AVIS_VISA_LABELS,
   DOE_PIECE_LABELS, avisDocument, cheminsArchive, nomSur, pieceConnue,
   type DoeAvisVisa,
 } from '../../src/lib/doeAtelier';
@@ -129,6 +129,20 @@ export async function construireArchive(
       entrees.push({
         dossier: [ARCHIVE_DOSSIER_VISAS], nom: `Visa ${visa.numero} - ${e.nom}.pdf`, fileUrl: docVisa.file_url,
         ligne: { dossier: 'Visa', entreprise: e.nom, lot: lots, document: `Visa ${visa.numero}`, avis: DOE_AVIS_VISA_LABELS[visa.avis as DoeAvisVisa] },
+      });
+    }
+  }
+
+  // 2 bis. Récapitulatif des observations de chantier : le plus récent déposé, s'il existe.
+  {
+    const { data: recaps } = await supabaseAdmin.from('documents').select('id, name, file_url, uploaded_at')
+      .eq('tenant_id', tenantId).eq('project_id', projectId).eq('doc_type', 'DOE_OBS');
+    const dernier = ((recaps as any[]) || []).sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime())[0];
+    if (dernier?.file_url) {
+      const nom = nomAvecExtension(dernier.name || 'Observations de chantier.pdf', dernier.file_url);
+      entrees.push({
+        dossier: [ARCHIVE_DOSSIER_OBSERVATIONS], nom, fileUrl: dernier.file_url,
+        ligne: { dossier: 'Observations', entreprise: "Maîtrise d'œuvre", lot: '', document: nom, avis: '' },
       });
     }
   }

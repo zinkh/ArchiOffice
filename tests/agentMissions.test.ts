@@ -8,7 +8,7 @@ vi.mock('@zinkh/archioffice-agents/server/llm', () => ({
   getTenantAiConfig: async () => ({}),
 }));
 
-import { missionExcerpt, parseMissionPlan, runAgentMission } from '../server/agentMissions';
+import { checkMissionEvidence, MissionEvidenceError, missionExcerpt, parseMissionPlan, runAgentMission } from '../server/agentMissions';
 
 const SOURCE = 'La maîtrise d\'ouvrage demande un compte-rendu avant vendredi 16 octobre 2026.';
 
@@ -44,6 +44,40 @@ describe('missions agentiques — fidélité à la source', () => {
   it('refuse une citation trop courte pour justifier une écriture', () => {
     expect(() => parseMissionPlan(withTask({ evidence: 'avant' }), SOURCE, []))
       .toThrow(/citation exacte/);
+  });
+
+  it('tolère la typographie : apostrophe courbe, espace insécable, casse, accents', () => {
+    const source = 'Message : La maîtrise d’ouvrage demande\u00a0un compte-rendu avant vendredi.';
+    expect(checkMissionEvidence(source, 'la maitrise d\'ouvrage demande un compte-rendu', 'T')).toBeNull();
+    const plan = parseMissionPlan(withTask({ evidence: 'La maîtrise d\'ouvrage demande un compte-rendu' }), source, []);
+    expect(plan.task?.evidence).toBe('La maîtrise d\'ouvrage demande un compte-rendu');
+  });
+
+  it('tolère une citation recopiée sur une seule ligne alors que la source la coupe', () => {
+    const source = 'Bonjour,\r\nla maîtrise d\'ouvrage demande\n  un compte-rendu\navant vendredi.';
+    expect(checkMissionEvidence(source, 'la maîtrise d\'ouvrage demande un compte-rendu', 'T')).toBeNull();
+  });
+
+  it('distingue titre vide, citation courte et citation absente', () => {
+    expect(checkMissionEvidence(SOURCE, 'La maîtrise d\'ouvrage demande un compte-rendu', '')).toBe('titre_vide');
+    expect(checkMissionEvidence(SOURCE, 'avant', 'T')).toBe('citation_courte');
+    expect(checkMissionEvidence(SOURCE, '!!! ??? ...', 'T')).toBe('citation_courte');
+    expect(checkMissionEvidence(SOURCE, 'Le compte-rendu est urgent et validé', 'T')).toBe('citation_absente');
+  });
+
+  it('ne valide pas une citation reformulée, même proche de la source', () => {
+    expect(checkMissionEvidence(SOURCE, 'La maîtrise d\'ouvrage exige un compte-rendu', 'T')).toBe('citation_absente');
+  });
+
+  it('porte la raison dans l\'erreur levée', () => {
+    try {
+      parseMissionPlan(withTask({ evidence: 'Le compte-rendu est urgent et validé' }), SOURCE, []);
+      throw new Error('aurait dû lever');
+    } catch (e) {
+      expect(e).toBeInstanceOf(MissionEvidenceError);
+      expect((e as MissionEvidenceError).reason).toBe('citation_absente');
+      expect((e as MissionEvidenceError).final).toBe(false);
+    }
   });
 
   it('n\'autorise pas un passage de relais vers un agent hors du cabinet', () => {
@@ -164,6 +198,32 @@ describe('mission runner — persistence and agent handoff', () => {
     }finally{db.rpc=rpc;}
   });
 
+  it('une mission sans affaire ne consulte pas les documents des autres affaires', async () => {
+    db.getTable('agents').find(x=>x.id==='agent-1')!.docs_read_enabled=true;
+    const rpc=db.rpc;
+    const row=(id:string,project_id:string|null,name:string)=>({
+      document_id:id,document_name:name,document_version:1,project_id,phase:null,
+      chunk_id:'123e4567-e89b-12d3-a456-42661417400'+id.length,ordinal:0,page_number:null,section_title:null,
+      content:'Passage du document '+name+'.',score:0.1,
+    });
+    let limit=0;
+    db.rpc=async (name:string, params:any) => {
+      if(name==='rag_search_private_v2') {
+        limit=params.p_limit;
+        return {data:[row('galle','p-galle','RC MOE NANCY GALLE.pdf'),row('dp','p-jpm','DP 54 395.pdf'),row('modele','',' Modèle')].map(r=>({...r,project_id:r.project_id||null})),error:null};
+      }
+      return rpc.call(db,name,params);
+    };
+    mockChat.mockResolvedValueOnce({text:withTask(),usage:{inputTokens:10,outputTokens:10},toolCalls:[]});
+    try {
+      expect(await runAgentMission(db as any,{...db.getTable('agent_missions')[0]},deps)).toBe(true);
+      const saved=db.getTable('agent_missions')[0];
+      expect(saved.rag_references.map((r:any)=>r.document_name)).toEqual([' Modèle']);
+      expect(mockChat.mock.calls[0][0].messages[0].content).not.toContain('NANCY GALLE');
+      expect(limit).toBeGreaterThan(4);
+    }finally{db.rpc=rpc;}
+  });
+
   it('sans droit de lecture documentaire, aucun passage RAG ne quitte le moteur vers le modèle', async () => {
     mockChat.mockResolvedValue({
       text:withTask(),usage:{inputTokens:120,outputTokens:60},toolCalls:[],
@@ -171,6 +231,62 @@ describe('mission runner — persistence and agent handoff', () => {
     expect(await runAgentMission(db as any,{...db.getTable('agent_missions')[0]},deps)).toBe(true);
     expect(mockChat.mock.calls[0][0].messages[0].content).not.toContain('EXTRAITS DOCUMENTAIRES');
     expect(db.getTable('agent_missions')[0].rag_references).toEqual([]);
+  });
+
+  const goodPlan = () => ({ text: withTask(), usage: { inputTokens: 100, outputTokens: 50 }, toolCalls: [] });
+  const badPlan = (evidence = 'Le compte-rendu est urgent et validé') => ({
+    text: withTask({ evidence }), usage: { inputTokens: 100, outputTokens: 50 }, toolCalls: [],
+  });
+
+  it('relance une fois le modèle avec la raison du refus, puis enregistre la proposition', async () => {
+    mockChat.mockResolvedValueOnce(badPlan()).mockResolvedValueOnce(goodPlan());
+    const job = db.getTable('agent_missions')[0];
+    expect(await runAgentMission(db as any, job, deps)).toBe(true);
+    expect(mockChat).toHaveBeenCalledTimes(2);
+    const retryPrompt = mockChat.mock.calls[1][0].messages[0].content as string;
+    expect(retryPrompt).toContain('CORRECTION');
+    expect(retryPrompt).toContain('ne figure pas dans la source');
+    expect(retryPrompt).not.toContain('Le compte-rendu est urgent et validé');
+    expect(db.getTable('agent_missions')[0].status).toBe('delegated');
+    const events = db.getTable('agent_mission_events');
+    expect(events.map(e => e.kind)).toEqual(['retry', 'handoff']);
+    expect(events[0].detail).toContain('citation_absente');
+    expect(events[0].detail).toContain('Le compte-rendu est urgent et validé');
+  });
+
+  it('échoue définitivement après la relance, sans les tentatives aveugles de l\'ancien comportement', async () => {
+    mockChat.mockResolvedValue(badPlan());
+    const job = db.getTable('agent_missions')[0];
+    expect(await runAgentMission(db as any, job, deps)).toBe(false);
+    expect(mockChat).toHaveBeenCalledTimes(2);
+    const mission = db.getTable('agent_missions')[0];
+    expect(mission.status).toBe('failed');
+    expect(mission.attempts).toBe(1);
+    expect(mission.error_message).toContain('citation exacte');
+    expect(mission.error_message).toContain('citation_absente');
+    const events = db.getTable('agent_mission_events');
+    expect(events.map(e => e.kind)).toEqual(['retry', 'failed']);
+    expect(events[1].detail).toContain('Citation proposée');
+    expect(events[1].detail).toContain('Le compte-rendu est urgent et validé');
+  });
+
+  it('accepte du premier coup une citation qui ne diffère que par la typographie', async () => {
+    db.getTable('agent_missions')[0].source_excerpt = 'La maîtrise d’ouvrage demande\u00a0un compte-rendu avant vendredi.';
+    mockChat.mockResolvedValueOnce(goodPlan());
+    const job = db.getTable('agent_missions')[0];
+    expect(await runAgentMission(db as any, job, deps)).toBe(true);
+    expect(mockChat).toHaveBeenCalledTimes(1);
+    expect(db.getTable('agent_mission_events').map(e => e.kind)).toEqual(['handoff']);
+  });
+
+  it('ne relance pas pour une erreur sans lien avec la citation', async () => {
+    mockChat.mockResolvedValue({ text: 'Je vais créer la tâche.', usage: { inputTokens: 10, outputTokens: 5 }, toolCalls: [] });
+    const job = db.getTable('agent_missions')[0];
+    expect(await runAgentMission(db as any, job, deps)).toBe(false);
+    expect(mockChat).toHaveBeenCalledTimes(1);
+    const mission = db.getTable('agent_missions')[0];
+    expect(mission.status).toBe('queued');
+    expect(mission.attempts).toBe(1);
   });
 
   it('une mission en attente ne consomme aucun crédit quand le cabinet désactive l’autonomie', async () => {

@@ -2,6 +2,7 @@
 // que le .docx modifiable porte exactement le contenu du PDF. Charte du cabinet : logo et
 // coordonnées sur la première page, ligne réduite ensuite, pied de page avec l'adresse et
 // pagination « P1|2 ».
+import { wordAvecProprietes } from './documentProperties';
 import type { AgencySettings } from './proposalExport';
 import { agencyFooterLine, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
 import { STYLES_WORD_ARIAL, docxSectionChrome } from './docxRunningHeader';
@@ -140,5 +141,5 @@ export async function construireDocxPv(doc: DocPv, settings: AgencySettings): Pr
     ...await docxSectionChrome({ agencyName: cab.agencyName, documentTitle: doc.titre, firstHeader: entete, footer: pied }),
     children: enfants,
   };
-  return Packer.toBlob(new Document({ styles: STYLES_WORD_ARIAL, sections: [section] }));
+  return wordAvecProprietes(await Packer.toBlob(new Document({ styles: STYLES_WORD_ARIAL, sections: [section] })), { titre: doc.titre, settings });
 }

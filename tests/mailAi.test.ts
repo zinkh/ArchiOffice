@@ -15,7 +15,7 @@ vi.mock('@zinkh/archioffice-agents/server/llm', async (orig) => ({
 
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
 import {
-  extractAddresses, forwardSubject, parseModelJson, replyAllRecipients, replySubject, sanitizeAssist, type MailAssistContext,
+  applyExistingLinks, extractAddresses, forwardSubject, parseModelJson, replyAllRecipients, replySubject, sanitizeAssist, type MailAssistContext,
 } from '../src/lib/mailAssist';
 
 const CTX: MailAssistContext = {
@@ -149,5 +149,74 @@ describe('POST /api/mail/ai/assist', () => {
     const { token } = seed('enterprise');
     expect((await assist(token, { subject: '', body: '' })).status).toBe(400);
     expect(chat).not.toHaveBeenCalled();
+  });
+});
+
+describe('rattachement existant du message', () => {
+  function seedLinks(tenantId: string, userId: string) {
+    fakeSupabaseAdmin.seed('proposals', [{
+      id: 'prop-1', tenant_id: tenantId, title: 'Extension maison Durand', reference: 'P-26-031',
+      adresse_terrain: '12 rue des Lilas', cp_ville_terrain: '54000 Nancy', ref_cadastrale: 'AB 123', description: 'Extension de 40 m²',
+    }]);
+    fakeSupabaseAdmin.seed('email_links', [
+      { id: `${tenantId}-lk-prop`, tenant_id: tenantId, user_id: userId, provider: 'google', connection_id: 'acc-1', local_type: 'proposal', local_id: 'prop-1', external_message_id: 'msg-1', external_thread_id: 'th-1' },
+      { id: `${tenantId}-lk-fini`, tenant_id: tenantId, user_id: userId, provider: 'google', connection_id: 'acc-1', local_type: 'project', local_id: 'p-fini', external_message_id: 'msg-0', external_thread_id: 'th-1' },
+      { id: `${tenantId}-lk-autre-compte`, tenant_id: tenantId, user_id: userId, provider: 'google', connection_id: 'acc-2', local_type: 'project', local_id: 'p-en-cours', external_message_id: 'msg-1' },
+    ]);
+  }
+
+  it('GET /api/mail/links/message rend les dossiers du message et de sa conversation, pas ceux d’un autre compte', async () => {
+    const { tenantId, userId, token } = seed('enterprise') as any;
+    seedLinks(tenantId, userId);
+    const res = await request(app).get('/api/mail/links/message?connection_id=acc-1&external_message_id=msg-1&thread_id=th-1').set(authHeader(token));
+    expect(res.status).toBe(200);
+    expect(res.body.links).toEqual([
+      expect.objectContaining({ local_type: 'proposal', local_id: 'prop-1', label: 'P-26-031 Extension maison Durand', via: 'message' }),
+      expect.objectContaining({ local_type: 'project', local_id: 'p-fini', label: '24001 Ancien chantier', via: 'thread' }),
+    ]);
+    expect((await request(app).get('/api/mail/links/message').set(authHeader(token))).status).toBe(400);
+  });
+
+  it('classe dans l’affaire rattachée (même terminée) et donne la fiche de la proposition au modèle', async () => {
+    const { tenantId, userId, token } = seed('enterprise') as any;
+    seedLinks(tenantId, userId);
+    chat.mockResolvedValue({ text: JSON.stringify({ ...MODEL_ANSWER, project_id: null, lot_id: null }), usage: { inputTokens: 500, outputTokens: 200 } });
+
+    const res = await assist(token, { connection_id: 'acc-1', external_message_id: 'msg-1', thread_id: 'th-1' });
+    expect(res.status).toBe(200);
+    const s = res.body.suggestion;
+    expect(s.project).toMatchObject({ id: 'p-fini', name: 'Ancien chantier' });
+    expect(s.reasoning).toContain('déjà rattaché');
+    expect(s.linked).toEqual(expect.arrayContaining([
+      { type: 'proposal', id: 'prop-1', label: 'P-26-031 Extension maison Durand' },
+      { type: 'project', id: 'p-fini', label: '24001 Ancien chantier' },
+    ]));
+
+    const prompt: string = chat.mock.calls[0][0].messages[0].content;
+    expect(prompt).toContain('RATTACHEMENT EXISTANT');
+    expect(prompt).toContain('Référence cadastrale : AB 123');
+    expect(prompt).toContain('12 rue des Lilas');
+    expect(prompt).toContain('project_id=p-fini');
+  });
+
+  it('sans rattachement, garde le classement du modèle et une liste vide', async () => {
+    const { token } = seed('enterprise');
+    chat.mockResolvedValue({ text: JSON.stringify(MODEL_ANSWER), usage: { inputTokens: 500, outputTokens: 200 } });
+    const res = await assist(token, { connection_id: 'acc-1', external_message_id: 'inconnu' });
+    expect(res.body.suggestion.project.id).toBe('p-en-cours');
+    expect(res.body.suggestion.linked).toEqual([]);
+    expect(chat.mock.calls[0][0].messages[0].content).not.toContain('RATTACHEMENT EXISTANT');
+  });
+});
+
+describe('applyExistingLinks', () => {
+  it('garde l’affaire du modèle quand elle est rattachée, impose la rattachée sinon', () => {
+    const base = sanitizeAssist({ project_id: 'p1', lot_id: 'l1' }, CTX);
+    expect(applyExistingLinks(base, [{ type: 'project', id: 'p1', label: '26014 Villa Martin' }], CTX).lot?.id).toBe('l1');
+    const ctx: MailAssistContext = { ...CTX, projects: [...CTX.projects, { id: 'p2', code: '26020', name: 'École', lots: [] }] };
+    const forced = applyExistingLinks(base, [{ type: 'project', id: 'p2', label: '26020 École' }], ctx);
+    expect(forced.project?.id).toBe('p2');
+    expect(forced.lot).toBeNull();
+    expect(applyExistingLinks(base, [{ type: 'proposal', id: 'x', label: 'Prop' }], CTX).project?.id).toBe('p1');
   });
 });

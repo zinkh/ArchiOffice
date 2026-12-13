@@ -11,7 +11,11 @@ const SUPABASE_DIR = path.join(__dirname, '..', 'supabase');
 // migrate_add_tenant_id.sql is an earlier draft superseded by schema.sql itself
 // (same tenant_id/auth.users/RLS design, now consolidated) — applying it too
 // would just re-attempt already-applied changes.
-const SKIP_FILES = new Set(['migrate_add_tenant_id.sql']);
+//
+// migrate_rls_aal2.sql only makes sense on the hosted Supabase project: it reads
+// auth.mfa_factors and the JWT's `aal` claim, and patches storage.objects, none of
+// which exist on the vanilla local Postgres (single local user, no second factor).
+const SKIP_FILES = new Set(['migrate_add_tenant_id.sql', 'migrate_rls_aal2.sql']);
 
 function orderedSqlFiles() {
   const migrations = fs

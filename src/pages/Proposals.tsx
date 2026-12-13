@@ -1,10 +1,11 @@
 import { ProposalFollowUp, updateProposalFollowUp } from '../components/proposal/ProposalFollowUp';
-import { proposalReminderDue, proposalArchiveDue } from '../lib/proposalFollowUp';
-import { contactPatchFromProposal, fillMissingClientFields } from '../lib/proposalClient';
+import { proposalReminderDue, proposalArchiveDue, proposalCallbackDue } from '../lib/proposalFollowUp';
+import { clientFieldsFromContact, contactPatchFromProposal, fillMissingClientFields } from '../lib/proposalClient';
+import { formatPhoneFr } from '../lib/phoneFormat';
 import * as React from 'react';
 import { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { IconPlus, IconFileSpreadsheet, IconCircleCheck, IconClock, IconX, IconTrash, IconDeviceFloppy, IconSearch, IconFilter, IconEdit, IconFileText, IconFileTypePdf, IconContract, IconChevronDown, IconSend } from '@tabler/icons-react';
+import { IconPlus, IconFileSpreadsheet, IconCircleCheck, IconClock, IconX, IconTrash, IconDeviceFloppy, IconSearch, IconFilter, IconEdit, IconFileText, IconContract, IconChevronDown, IconSend, IconPhoneCall } from '@tabler/icons-react';
 import { AnimatePresence } from 'motion/react';
 import { ModalShell } from '../components/ui/ModalShell';
 import { formatCurrency, cn } from '../lib/utils';
@@ -37,6 +38,7 @@ import CorrespondenceTab from '../components/CorrespondenceTab';
 import LinkedMeetings from '../components/LinkedMeetings';
 import { ResourceAttachments } from '../components/ResourceAttachments';
 import { FeasibilityStudy } from '../components/proposal/FeasibilityStudy';
+import { IndiceHistory } from '../components/proposal/IndiceHistory';
 import { ProposalIllustrations } from '../components/proposal/ProposalIllustrations';
 import { parseProposalIllustrations, serializeProposalIllustrations, type ProposalIllustration } from '../lib/proposalIllustrations';
 import { Pagination } from '../components/ui/Pagination';
@@ -46,6 +48,7 @@ import { MAF_INTERCALAIRE_OPTIONS, TAUX_MISSION_OPTIONS } from '../lib/mafUtils'
 import { useMafCost } from '../hooks/useMafCost';
 import { useSettings } from '../hooks/useSettings';
 import { MafCostBadge } from '../components/MafCostBadge';
+import { RATIOS_INDICATIFS, RATIO_MANUEL, ratioCorrespondant, ratiosPour, type RatioKind } from '../lib/ratiosIndicatifs';
 import { operationNature, surfaceExistante, surfaceRehabilitee, coutTravauxParRatios, surfacesApresSaisieRehabilitation } from '../lib/proposalSurfaces';
 import { MiqcpComplexityWizardModal } from '../components/MiqcpComplexityWizardModal';
 import { MIQCP_PHASE_REPARTITION_GUIDE } from '../lib/miqcpGuide';
@@ -83,7 +86,7 @@ function SectionNav({ items }: { items: { id: string; label: string }[] }) {
   );
 }
 
-const FormField = ({ label, value, onChange, type = "text", required = false, options = [], id: idProp }: any) => {
+const FormField = ({ label, value, onChange, type = "text", required = false, options = [], id: idProp, onBlur }: any) => {
   const { t } = useTranslation();
   const generatedId = useId();
   const id = idProp || generatedId;
@@ -134,6 +137,7 @@ const FormField = ({ label, value, onChange, type = "text", required = false, op
           style={fieldStyle}
           value={display}
           onChange={e => onChange(e.target.value)}
+          onBlur={onBlur ? (e => onBlur(e.target.value)) : undefined}
           onFocus={type === 'number' ? (e => e.currentTarget.select()) : undefined}
         />
       )}
@@ -187,6 +191,7 @@ export default function Proposals() {
   const [exportProposal, setExportProposal] = useState<Proposal | null>(null);
   // `send` : la fenêtre s'ouvre depuis « Envoyer au client » (l'envoi y est l'action principale).
   const [exportIntent, setExportIntent] = useState<'export' | 'send' | 'sign'>('export');
+  const [savedNotice, setSavedNotice] = useState(false);
   const openExport = (p: Proposal, intent: 'export' | 'send' | 'sign') => { setExportIntent(intent); setExportProposal(p); };
   const clientEmailOf = (p: Proposal): string => {
     const contact = contacts.find(c => c.id === p.client_id);
@@ -257,6 +262,7 @@ export default function Proposals() {
     construction_cost: 0,
     ratio_rehab: 0,
     ratio_extension: 0,
+    ratio_comment: '',
     complexity_rate: 1,
     base_fee_percent: 0,
     vat_rate: 20,
@@ -388,9 +394,12 @@ export default function Proposals() {
     }
   };
 
-  const handleSubmitProposal = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Après un enregistrement : « rester » garde la fenêtre ouverte (mise à jour d'une proposition),
+  // « fermer » la referme (création), « envoyer » la referme et ouvre l'envoi au client.
+  const handleSubmitProposal = async (e: React.FormEvent | null, apres?: 'rester' | 'fermer' | 'envoyer') => {
+    e?.preventDefault();
     if (isSubmitting) return;
+    const suite = apres ?? (editingProposal ? 'rester' : 'fermer');
     setSubmitError(null);
     setIsSubmitting(true);
     try {
@@ -399,10 +408,11 @@ export default function Proposals() {
 
       // Hors ERP, les champs ERP masqués ne doivent pas rester enregistrés (ils
       // alimenteraient encore les exports et la fiche d'affaire).
+      const base = { ...newProposal, telephone: formatPhoneFr(newProposal.telephone), portable: formatPhoneFr(newProposal.portable) };
       const payload: Partial<Proposal> = isErp
-        ? { ...newProposal, is_erp: true }
+        ? { ...base, is_erp: true }
         : {
-            ...newProposal, is_erp: false,
+            ...base, is_erp: false,
             type_et_cat: '', nom_etablissement: '', avant_trav: '', apres_trav: '', surface_erp: '', surface_ert: '', effectif_public: '', effectif_personnel: '',
           };
       const res = await fetch(url, {
@@ -425,12 +435,22 @@ export default function Proposals() {
         } else {
           setProposals([saved, ...proposals]);
         }
-        setIsModalOpen(false);
         setFormTouched(false);
-        setEditingProposal(null);
-        setNewProposal(initialProposalState);
-        setTemplateId('');
-        setCostMode('manual');
+        if (suite === 'rester') {
+          // La fenêtre reste ouverte sur la proposition enregistrée : les numéros mis au format
+          // sont reportés dans le formulaire, et la suite des modifications part de cette version.
+          setEditingProposal(saved);
+          setNewProposal(prev => ({ ...prev, telephone: base.telephone, portable: base.portable }));
+          setSavedNotice(true);
+          window.setTimeout(() => setSavedNotice(false), 3000);
+        } else {
+          setIsModalOpen(false);
+          setEditingProposal(null);
+          setNewProposal(initialProposalState);
+          setTemplateId('');
+          setCostMode('manual');
+          if (suite === 'envoyer') openExport(saved, 'send');
+        }
       } else {
         const errBody = await res.json().catch(() => ({ error: `Erreur HTTP ${res.status}` }));
         // Nommer le champ refusé : « Validation error » seul ne dit pas quoi corriger.
@@ -591,6 +611,7 @@ export default function Proposals() {
   const filteredProposals = proposals.filter(p =>
     followUpView === 'archived' ? !!p.archived_at :
     followUpView === 'remind' ? proposalReminderDue(p) :
+    followUpView === 'callback' ? proposalCallbackDue(p) :
     followUpView === 'archive_due' ? proposalArchiveDue(p) : !p.archived_at
   ).filter(p =>
     p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -780,6 +801,7 @@ export default function Proposals() {
         <select id="proposal-follow-up-view" className="form-control max-w-48" value={followUpView} onChange={e => setFollowUpView(e.target.value)}>
           <option value="active">{t('proposal_fu_active')}</option>
           <option value="remind">{t('proposal_fu_due')}</option>
+          <option value="callback">{t('proposal_fu_callback_due_view')}</option>
           <option value="archive_due">{t('proposal_fu_archive_due')}</option>
           <option value="archived">{t('proposal_fu_archived')}</option>
         </select>
@@ -822,10 +844,9 @@ export default function Proposals() {
             ]}
             actions={p => (
               <div className="flex flex-wrap gap-2">
-                <button className="btn btn-secondary" onClick={() => setFollowUpProposal(p)}>{t('proposal_fu_title')}</button>
+                <button onClick={() => setFollowUpProposal(p)} title={t('proposal_fu_title')} aria-label={t('proposal_fu_title')} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-muted)', background: 'var(--tblr-surface)' }}><IconPhoneCall size={15} /></button>
                 <button disabled={!!p.archived_at} onClick={() => handleEditClick(p)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-muted)', background: 'var(--tblr-surface)' }}><IconEdit size={15} /></button>
                 <button disabled={!!p.archived_at} onClick={() => openExport(p, 'send')} title={t('proposals_send_to_client')} aria-label={t('proposals_send_to_client')} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconSend size={15} /></button>
-                <button onClick={() => openExport(p, 'export')} title={t('prop_a_export_pdf')} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconFileTypePdf size={15} /></button>
                 {!p.archived_at && p.status !== 'Accepted' && <button onClick={() => handleUpdateStatus(p, 'Accepted')} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-success)', background: 'rgba(47,179,135,0.1)' }}><IconCircleCheck size={15} /></button>}
               </div>
             )}
@@ -878,10 +899,30 @@ export default function Proposals() {
                     }}>
                       {statusLabel(proposal.status)}
                     </span>
+                    {proposalCallbackDue(proposal) && (
+                      <button
+                        onClick={() => setFollowUpProposal(proposal)}
+                        className="ml-2 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[0.6875rem] font-bold uppercase tracking-wider"
+                        style={{ color: 'var(--tblr-warning)', border: '1px solid currentColor', background: 'transparent' }}
+                        title={t('proposal_fu_callback_due', { days: Math.floor((Date.now() - Date.parse(proposal.sent_at || '')) / 86400000) })}
+                      >
+                        <IconPhoneCall size={12} aria-hidden="true" />{t('proposal_fu_callback_badge')}
+                      </button>
+                    )}
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button className="btn btn-secondary" onClick={() => setFollowUpProposal(proposal)}>{t('proposal_fu_title')}</button>
+                      <button
+                        onClick={() => setFollowUpProposal(proposal)}
+                        className="p-1.5 rounded-lg transition-colors"
+                        style={{ color: 'var(--tblr-muted)' }}
+                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--tblr-surface-2)')}
+                        onMouseLeave={e => (e.currentTarget.style.background = '')}
+                        title={t('proposal_fu_title')}
+                        aria-label={t('proposal_fu_title')}
+                      >
+                        <IconPhoneCall size={20} />
+                      </button>
                       <button
                         disabled={!!proposal.archived_at} onClick={() => handleEditClick(proposal)}
                         className="p-1.5 rounded-lg transition-colors"
@@ -909,13 +950,6 @@ export default function Proposals() {
                         aria-label={t('proposals_send_to_client')}
                       >
                         <IconSend size={20} />
-                      </button>
-                      <button
-                        onClick={() => openExport(proposal, 'export')}
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
-                        title={t('pdf_generator')}
-                      >
-                        <IconFileTypePdf size={20} />
                       </button>
                       <button
                         onClick={() => navigate('/contrats', { state: { fromProposal: proposal } })}
@@ -987,9 +1021,15 @@ export default function Proposals() {
                 <button type="button" onClick={() => { setIsModalOpen(false); setFormTouched(false); }} disabled={isSubmitting} className="btn btn-secondary">
                   {t('btn_cancel')}
                 </button>
+                {savedNotice && <span role="status" className="mr-auto self-center text-xs font-medium" style={{ color: 'var(--tblr-success)' }}>{t('proposals_saved')}</span>}
                 <button type="submit" form="proposal-form" disabled={isSubmitting} className="btn btn-primary disabled:opacity-60">
                   {isSubmitting ? t('proposals_saving') : (editingProposal ? t('proposals_update_btn') : t('proposals_create_btn'))}
                 </button>
+                {editingProposal && (
+                  <button type="button" onClick={() => handleSubmitProposal(null, 'envoyer')} disabled={isSubmitting} className="btn btn-secondary disabled:opacity-60">
+                    {t('proposals_update_send_btn')}
+                  </button>
+                )}
               </>
             }
           >
@@ -1043,6 +1083,14 @@ export default function Proposals() {
                     </div>
                     <FormField label={t('prop_f_status')} type="select" options={['Draft', 'Sent', 'Accepted', 'Rejected'].map(s => ({ id: s, name: statusLabel(s) }))} value={newProposal.status} onChange={(v: any) => setNewProposal(prev => ({...prev, status: v}))} />
                     <FormField label={t('prop_f_index')} value={newProposal.ind} onChange={(v: any) => setNewProposal(prev => ({...prev, ind: v}))} />
+                    {editingProposal && (
+                      <div className="flex items-end">
+                        <IndiceHistory
+                          proposalId={editingProposal.id} kind="proposition" currentIndice={newProposal.ind || 'A'} proposal={editingProposal as any}
+                          onRestored={() => { setIsModalOpen(false); setEditingProposal(null); void fetchProposals(); }}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1066,12 +1114,7 @@ export default function Proposals() {
                             setNewProposal(prev => ({
                               ...prev,
                               client_id: v,
-                              adresse_client: contact.address || contact.address_work_street || '',
-                              cp_client: contact.zip || contact.address_work_zip || '',
-                              ville_client: contact.city || contact.address_work_city || '',
-                              telephone: contact.phone || contact.phone_work || '',
-                              portable: contact.phone_mobile || '',
-                              email_client: contact.email || contact.email_work || ''
+                              ...clientFieldsFromContact(contact),
                             }));
                           } else {
                             setNewProposal(prev => ({...prev, client_id: v}));
@@ -1128,8 +1171,8 @@ export default function Proposals() {
                         onChange={(v: any) => setNewProposal(prev => ({...prev, ville_client: v}))} 
                       />
                     </div>
-                    <FormField label={t('prop_f_phone')} value={newProposal.telephone} onChange={(v: any) => setNewProposal(prev => ({...prev, telephone: v}))} />
-                    <FormField label={t('prop_f_mobile')} value={newProposal.portable} onChange={(v: any) => setNewProposal(prev => ({...prev, portable: v}))} />
+                    <FormField label={t('prop_f_phone')} type="tel" value={newProposal.telephone} onChange={(v: any) => setNewProposal(prev => ({...prev, telephone: v}))} onBlur={(v: string) => setNewProposal(prev => ({...prev, telephone: formatPhoneFr(v)}))} />
+                    <FormField label={t('prop_f_mobile')} type="tel" value={newProposal.portable} onChange={(v: any) => setNewProposal(prev => ({...prev, portable: v}))} onBlur={(v: string) => setNewProposal(prev => ({...prev, portable: formatPhoneFr(v)}))} />
                     <FormField label={t('prop_f_email')} type="email" value={newProposal.email_client} onChange={(v: any) => setNewProposal(prev => ({...prev, email_client: v}))} />
                   </div>
                 </div>
@@ -1391,6 +1434,42 @@ export default function Proposals() {
                           value={newProposal.ratio_extension}
                           onChange={(v: any) => setNewProposal(prev => ({...prev, ratio_extension: Number(v)}))}
                         />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {([
+                          ...(nature === 'rehabilitation' ? [{ kind: 'rehabilitation' as RatioKind, field: 'ratio_rehab' as const, label: 'Ratios indicatifs : réhabilitation' }] : []),
+                          { kind: (nature === 'neuf' ? 'neuf' : 'extension') as RatioKind, field: 'ratio_extension' as const, label: nature === 'neuf' ? 'Ratios indicatifs : construction neuve' : 'Ratios indicatifs : extension' },
+                        ]).map(({ kind, field, label }) => (
+                          <FormField
+                            key={field}
+                            label={label}
+                            type="select"
+                            options={[
+                              { id: RATIO_MANUEL, name: 'Saisie manuelle' },
+                              ...ratiosPour(kind).map(r => ({ id: r.id, name: `${r.label} : ${r.value.toLocaleString('fr-FR')} €/m²` })),
+                            ]}
+                            value={ratioCorrespondant(kind, newProposal[field])}
+                            onChange={(id: string) => {
+                              const preset = RATIOS_INDICATIFS.find(r => r.id === id);
+                              // « Saisie manuelle » ne touche pas à la valeur : on la corrige dans le champ au-dessus.
+                              if (!preset) return;
+                              setNewProposal(prev => ({
+                                ...prev,
+                                [field]: preset.value,
+                                // Le commentaire garde la main de la personne : on ne l'écrase que s'il est vide.
+                                ratio_comment: (prev.ratio_comment || '').trim() ? prev.ratio_comment : `Ratio indicatif : ${preset.label.toLowerCase()}.`,
+                              }));
+                            }}
+                          />
+                        ))}
+                        <div className="md:col-span-2">
+                          <FormField
+                            label="Commentaire sur les ratios (imprimé sous le montant des travaux)"
+                            type="textarea"
+                            value={newProposal.ratio_comment || ''}
+                            onChange={(v: string) => setNewProposal(prev => ({ ...prev, ratio_comment: v }))}
+                          />
+                        </div>
                       </div>
                       <div className="flex items-center gap-3 mt-1">
                         <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">{t('prop_f_works_amount_computed')}</span>

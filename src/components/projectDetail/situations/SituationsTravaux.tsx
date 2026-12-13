@@ -21,6 +21,8 @@ import { EtatSituationBadge } from './EtatSituationBadge';
 import type { Plateforme, SituationLiee } from './FactureEntrepriseLink';
 import type { DPGF, OffreDocument } from '../../../types/dpgf';
 import { articlesDuBordereau, lotDuMarche, membresDuGroupe, subsequentsDuGroupe, teteDuGroupe, type MarcheAccordCadreChamps } from '../../../lib/accordCadre';
+import { codesMsDuDqe, proposerLignesMs } from '../../../lib/dqeSubsequents';
+import type { BPULot } from '../../../types/bpu';
 import { telechargerMarcheSubsequent } from '../../../lib/marcheSubsequentExport';
 import { AccordCadreDialog, type ConditionsAccordCadreBody } from './AccordCadreDialog';
 import { AccordCadrePanel, SignatureDialog, type MarcheAC } from './AccordCadrePanel';
@@ -64,6 +66,8 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
   const nouvelleId = useRef<string | null>(null);
   const [dpgf, setDpgf] = useState<DPGF | null>(null);
   const [offres, setOffres] = useState<OffreDocument[]>([]);
+  // Lots du DQE : leurs chapitres « Ms1 », « Ms2 »... disent ce qui est prévu sous chaque marché subséquent.
+  const [dqeLots, setDqeLots] = useState<BPULot[]>([]);
   // Attribution de l'ACT : c'est elle qui désigne l'entreprise de chaque marché.
   const [consultation, setConsultation] = useState<ConsultationAttribution | null>(null);
   const [plateformes, setPlateformes] = useState<{ chorus_pro: boolean; superpdp: boolean }>({ chorus_pro: false, superpdp: false });
@@ -95,10 +99,12 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
     Promise.all([
       apiFetch<DPGF>(`/api/projects/${projectId}/dpgf`).catch(() => null),
       apiFetch<OffreDocument[]>(`/api/projects/${projectId}/dpgf/offres`).catch(() => []),
-    ]).then(([d, o]) => {
+      apiFetch<{ document?: { lots?: BPULot[] } } | null>(`/api/projects/${projectId}/bpu`).catch(() => null),
+    ]).then(([d, o, b]) => {
       if (!vivant) return;
       setDpgf(d && Array.isArray(d.lots) ? d : null);
       setOffres(Array.isArray(o) ? o : []);
+      setDqeLots(Array.isArray(b?.document?.lots) ? b!.document!.lots! : []);
     });
     return () => { vivant = false; };
   }, [projectId]);
@@ -208,6 +214,14 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
   );
   const groupeDe = (m: Marche) => membresDuGroupe(m, marches);
   const subsDuGroupe = (m: Marche) => subsequentsDuGroupe(groupeDe(m), marchesTries) as Marche[];
+
+  /** Ce que le DQE prévoit sous chaque marché subséquent d'un accord-cadre, aux prix de son bordereau. */
+  const dqePrevuDe = (ac: Marche): Array<{ code: string; totalHT: number }> => {
+    const prix = ac.offre_snapshot?.prix ?? null;
+    const articles = articlesDuBordereau(lotDuMarche(dpgf?.lots, ac.lot_numero), prix);
+    const libre = !prix || Object.keys(prix).length === 0;
+    return codesMsDuDqe(dqeLots, ac.lot_numero).map((c) => ({ code: c.code, totalHT: proposerLignesMs(articles, c.lignes, { libre }).totalHT }));
+  };
 
   const enregistrerConditions = async (body: ConditionsAccordCadreBody) => {
     if (!conditionsCible) return;
@@ -522,6 +536,7 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
                   onSignSubsequent={(s) => setASigner(s as Marche)}
                   onDeleteSubsequent={(s) => supprimerSubsequent(s as Marche)}
                   onPdfSubsequent={(s) => pdfSubsequent(s as Marche)}
+                  dqePrevu={dqePrevuDe(m)}
               />
                 {!m.accord_cadre_groupe_id && groupeDe(m).length > 1 && (
                   <ConsultationsSection
@@ -654,6 +669,7 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
             articles={articlesDuBordereau(lotDuMarche(dpgf?.lots, ac.lot_numero), prix)}
             bordereauFige={!!prix && Object.keys(prix).length > 0}
             cumulAutresHT={cumulAutresHT}
+            codesDqe={codesMsDuDqe(dqeLots, ac.lot_numero)}
             onClose={() => setSubEdition(null)}
             onSave={enregistrerSubsequent}
           />

@@ -45,6 +45,51 @@ l'envoi du document entier. L'outil n'est qu'un client de `POST /api/projects/:i
   de toute façon le document entier : une colonne `updated_at` (ou une fonction SQL atomique) serait
   la vraie réponse, à décider séparément.
 
+### Suivi VISA (agents et MCP : `manage_visas`)
+
+`manage_visas` (`visaSuiviTool.ts`, scope `projects`, branché dans `businessTools.ts`, donc exposé au MCP par
+`buildAgentTools(MCP_CAPS)`) est un simple client de `/api/projects/:id/visa-suivi/**`
+(`server/routes/visaSuivi.ts`) : même jeton, même cabinet, mêmes validations que l'écran. Voir
+`.claude/rules/chantier-visa.md` pour le modèle de données.
+
+- **Actions** : `list` (fiches et documents à fournir, filtres lot, entreprise, état), `recap` (tous les
+  documents, filtres lot, entreprise, état, période, `historique`), `create_fiche` (lot par id, numéro ou
+  titre, entreprise par nom ou `contact_id`, lignes), `add_lignes`, `update_ligne`, `set_etat` (état de
+  plusieurs lignes d'une fiche), `new_indice` (nouvelle ligne de la même suite, l'ancienne est conservée),
+  `update_fiche`, `remove_ligne` et `remove_fiche`.
+- **Le statut d'une fiche n'est jamais écrit** : le serveur le calcule d'après l'état des lignes
+  (`statutFiche`). L'outil change l'état des lignes, pas la fiche.
+- **Numéro d'envoi attribué par le serveur** (max + 1 par affaire, lot et entreprise, nouvel essai sur
+  `23505`) : un agent ne l'invente ni ne le fixe.
+- **Suppressions** : `remove_ligne` et `remove_fiche` passent par `needs_confirmation` puis `confirm: true`.
+- Test : `tests/agentVisaTool.test.ts`.
+
+### Veille concurrentielle : avis de résultats (agents et MCP : `manage_award_notices`)
+
+`manage_award_notices` (`awardNoticeTool.ts`, scope `tenders`, branché dans `businessTools.ts` hors de la voie `project_id`, donc
+exposé au MCP par `buildAgentTools(MCP_CAPS)`) est un simple client de `/api/award-notices/**` (`server/routes/awardNotices.ts`) :
+même jeton, même cabinet, même réservation au plan Enterprise que l'écran (le 403 `ENTERPRISE_ONLY` est relayé tel quel). Voir
+`.claude/rules/propositions-ao.md` pour le modèle de données.
+
+- **Actions** : `stats` (filtres `du`, `au`, `department`), `list`, `get` (lauréats, groupement, appels d'offres rapprochés),
+  `group_proposal` (`buyer`, `department`), `group_argument` (argumentaire rédigé par l'IA, voir ci-dessous), `preview` (lit un avis sans rien enregistrer : `text` ou `url`, lien BOAMP ou numéro d'annonce), `import` (idempotent ; `group_members`
+  facultatif pour corriger les rôles d'un texte, ignoré pour un avis lu par `url`, qui devient public), `history` (reprise de l'historique
+  du BOAMP, voir ci-dessous), `add_competitors` (`notice_id` + `tender_id`), `set_status` (`nouveau` ou `ignore`).
+- **Jamais un taux de réussite** : seul le lauréat est nommé dans un avis. Les réponses de `stats` et `group_proposal` portent un
+  `rappel`, la description de l'outil et le prompt (`systemPrompts.ts`) imposent de dire sur combien d'avis et de groupements lus
+  reposent les chiffres.
+- **`group_argument` consomme des crédits IA** (`POST /api/award-notices/group-proposal/argument`, `buyer`, `department`, `tender_id`
+  facultatifs ; le serveur recalcule le classement) : premier appel sans `confirm` rend `needs_confirmation` (sans appeler le
+  serveur), `confirm: true` seulement après l'accord explicite de l'utilisateur, jamais de la propre initiative de l'agent. La
+  réponse porte `argumentaire`, `fondee_sur` et un rappel de relecture ; 400 sans groupement lu, 402 crédit épuisé, relayés tels quels.
+- **`history` ajoute des avis PUBLICS** partagés entre cabinets (`POST /api/award-notices/history`) : une année au plus par appel,
+  100 avis par appel (`du`, `au`, `department`, `offset`). `source: 'ted'` + `country` (ISO3 étranger, jamais FRA) lit TED au lieu du BOAMP ; `url` accepte aussi un lien TED. `dry_run: true` compte sans rien écrire et se passe de confirmation ;
+  sinon premier appel sans `confirm` (`needs_confirmation`), `confirm: true` après l'accord explicite de l'utilisateur, jamais de
+  l'initiative de l'agent. La réponse rend `suite` (reprendre avec `offset = suite` tant que `fini` est faux) et `ignores`.
+- **PDF** : un PDF se lit par l'écran « Importer un avis » ; l'agent fournit le texte de l'avis ou, mieux, le lien BOAMP (`url`).
+- Aucune suppression d'avis n'existe côté API : pas de `confirm`. Rejouer `import` ne crée rien de plus ; un avis public n'est jamais modifié.
+- Test : `tests/agentAwardNoticeTool.test.ts`.
+
 ### Intervenants d'une affaire (agents et MCP)
 
 Les intervenants (`project_stakeholders`, liste « Intervenants » de la fiche) ne sont pas une
@@ -57,6 +102,22 @@ renvoie l'ensemble. Une ligne existante garde son identifiant (les présences de
 rattachent), un doublon (même contact, même rôle) est ignoré, un contact se désigne par
 `contact_id` ou par son nom exact (plusieurs fiches homonymes : refus et liste des candidats),
 un rôle est obligatoire. `remove` passe par la confirmation en deux temps de `delete_record`.
+
+### Faisabilité d'une proposition (agents et MCP)
+
+`manage_proposal_feasibility` (`proposalFeasibilityTool.ts`, scope `proposals`, exposé au MCP par `buildAgentTools(MCP_CAPS)`)
+lit et écrit l'étude de faisabilité d'une proposition (`proposal_feasibility_sections`, indice et date de diffusion). Simple client
+des routes `/api/proposals/:id/feasibility` (`server/routes/proposalFeasibility.ts`) : même jeton, mêmes plafonds, même cabinet que l'écran.
+
+- **Actions** : `list` (indice, date, rubriques avec état et longueur), `read` (texte complet, par `section_id` ou titre exact),
+  `add` (titre obligatoire, un titre déjà présent est refusé sans tenir compte de la casse), `update` (`new_title`, `content`,
+  `instructions`), `remove`, `reorder` (les rubriques non citées suivent, dans leur ordre) et `set_meta` (indice de 4 caractères au plus,
+  date `YYYY-MM-DD`, une valeur non fournie est conservée, une valeur vide efface).
+- **Jamais de perte silencieuse** : remplacer un texte déjà rédigé et `remove` passent par `needs_confirmation` puis `confirm: true` ;
+  compléter une rubrique vide n'en demande pas. Les extraits de cartes (`illustrations`) ne sont jamais touchés.
+- **Hors périmètre** : la rédaction assistée du serveur (plan Enterprise, crédits), les données publiques du terrain et les exports
+  restent sur l'écran. Une information absente s'écrit « à vérifier », jamais inventée (consigne de l'outil et du prompt).
+- Test : `tests/agentProposalFeasibility.test.ts`.
 
 ### Fiche d'un nouveau contact entreprise (agents)
 
@@ -95,7 +156,44 @@ calcule JAMAIS retenue, révision, TVA ni net à payer, et refuse une situation 
 `manage_project_notices` (list/read/write/generate, remplacer un texte rédigé passe par
 confirmation, les notices réglementaires restent des brouillons), `manage_consultation` (entreprises
 consultées de l'ACT : écrit la consultation ENTIÈRE en ne changeant que `entreprises`, jamais d'envoi
-de DCE), `create_invoice_from_note` (scope `invoices`, montants confirmés avant génération) et
+de DCE ; `list_offres`, `set_offre` et `remove_offre` saisissent les prix REÇUS par lot et par entreprise dans
+`consultation.offres[]`, jamais dans le DPGF qui reste l'estimation : `set_offre` n'écrit qu'un total HT
+(`mode_saisie: 'total'`), saisir une offre AJOUTE d'office l'entreprise aux entreprises consultées (fiche contact
+rapprochée comme pour `add`, `envoyer_dce: false` : elle a déjà le dossier) et le lot à ses lots, sans rien
+ajouter quand la saisie est refusée ; `remove_offre` ne retire jamais l'entreprise. Un montant saisi pose aussi
+`offre_recue_le` (statut « Offre reçue ») à la date du jour quand l'entreprise n'en a pas, ou à la date donnée
+(`offre_recue_le` de la ligne) ; une date déjà enregistrée n'est jamais écrasée d'office, et une entreprise
+marquée « ne répond pas » garde ce statut (avertissement dans la réponse). Un devis qui ne couvre qu'une partie
+du lot (spécialiste en chape) se marque `partielle: true` avec `perimetre` : voir `.claude/rules/act-marches.md`.
+`set_offre` accepte aussi `notes_criteres` (points par critère hors prix et valeur technique, 0 au barème du critère,
+clé = identifiant ou nom ; le prix est calculé, la valeur technique reste `note_technique` sur 100) et les commentaires
+`analyse_financiere`, `analyse_technique`, `conclusion`, `pistes_economie` ; `list_offres` rend les notes calculées
+(prix, critères, total, rang) par `consultationNotation.ts`, copie de `src/lib/actNotation.ts` (le paquet n'importe rien
+de `src/`, parité vérifiée par `tests/agentConsultationNotation.test.ts`). `set_analyse_lot` écrit
+`consultation.analyses_lots` (négociations, proposition de la maîtrise d'œuvre, décision de la commission) et `set_objet`
+écrit `consultation.marche.objet` ; `list` rend l'objet et la grille de critères. `list` accepte `include_contact_details` (fiche contact : raison sociale, SIRET, adresse, département et région déduits du code postal, e-mail, téléphone), `include_geographic_analysis` et `local_radius_km` (défaut 50) : entreprises locales, extérieures et non géolocalisées, distance à vol d'oiseau entre le chantier et la fiche contact (géocodage BAN par `/api/address-search`, aucune coordonnée enregistrée en base, `consultationGeo.ts`), chaque entreprise comptée une fois (SIRET, puis contact, puis nom), ventilation par lot ; une adresse absente ou non géocodable n'est JAMAIS classée (`non_geolocalisee` avec sa raison). Une erreur de lecture rend un code (`ACCESS_DENIED`, `PROJECT_NOT_FOUND`, `CONSULTATION_READ_FAILED`), jamais une liste vide.
+`set_postes` (`consultationPostes.ts`, testé dans `tests/agentConsultationPostes.test.ts`) saisit le DÉTAIL d'un devis dans
+le DPGF de référence : `offres: [{lot, entreprise, postes: [{numero | id, prix_unitaire | pour_memoire: true}],
+postes_ajoutes?: [{numero?, designation, unite?, quantite?, prix_unitaire | pour_memoire}]}]`. Il écrit ce que l'écran écrit
+(`dpgfs.offres`, `OffreDocument.prix`, offre « Saisie manuelle » créée au besoin, prix corrigé là où il est déjà ; mêmes
+règles que `repartirSaisie`, recopiées car ce paquet n'importe rien de `src/`), puis le lot passe en `mode_saisie:
+'postes'` avec un `montant_base` DÉDUIT des prix (jamais saisi). Ordre : la consultation d'abord (elle ajoute l'entreprise,
+le lot et la date de réception par `set_offre`), puis les prix ; un échec du second temps le dit et rejouer est sans risque.
+Un poste peut porter `quantite` : la quantité PROPOSÉE par l'entreprise, gardée dans son offre (`OffreDocument.quantites`)
+seulement si elle diffère de celle du DPGF, à la virgule près (absence = même quantité, une quantité qui reprend celle du DPGF
+efface l'ancienne) ; la réponse rend `quantites_differentes_du_dpgf`. Le total du lot suit la base de la consultation
+(`base_quantites`) : quantités du DPGF sauf quantités ACCEPTÉES (`quantitesAcceptees`, qui se posent à l'écran, jamais par l'outil)
+ou, base « entreprise », celles de l'entreprise ; voir `.claude/rules/act-marches.md`. Garde-fous : un numéro inconnu ou ambigu refuse le LOT entier (rien n'est écrit, la liste des numéros possibles est
+rendue) ; `pour_memoire` n'est jamais 0 ; remplacer un total saisi à la main demande confirmation (ancien et nouveau
+total) ; une ligne de devis qui regroupe plusieurs postes se saisit en `postes_ajoutes`, JAMAIS répartie entre postes, et
+rejouer la même ligne (même numéro et désignation) la met à jour sans la doubler ; le DPGF n'est jamais modifié.
+Limites : DPGF seulement (une consultation sur le bordereau est refusée) ; un total d'article « option » n'entre pas dans
+le total du lot, comme à l'écran. Un lot saisi poste par poste n'est
+écrasé qu'avec confirmation, `remove_offre` passe par la confirmation en deux temps ; les prix par article et
+les lignes de négociation restent à l'écran ; ne pose pas `offre_recue_le`, qui se règle par `update`. Limite :
+sans mode enregistré, une offre dont les prix sont arrivés par le portail de dépôt ou un ancien import PRO est
+lue comme « poste par poste » par l'écran, que l'outil ne détecte pas : il la remplace alors sans demander),
+`create_invoice_from_note` (scope `invoices`, montants confirmés avant génération) et
 `manage_calendar` (scope `meetings` : agenda agrégé réunions + jalons + tâches + Google, création,
 déplacement et suppression d'événements Google). Les événements Google passent par
 `POST/PATCH/DELETE /api/google-calendar/events` (`server/googleCalendarEvent.ts`, pur et testé :
@@ -107,6 +205,39 @@ reste) ; le numéro n'est jamais écrit par un agent.
 **Réponses d'agent en Markdown** : `client/chatMarkdownParser.ts` (analyse pure, testée) puis
 `ChatMarkdown.tsx` rendent titres, listes, tableaux, gras et liens sans HTML brut. Seuls http(s),
 mailto, tel et les chemins relatifs sont des liens ; un lien vers l'application navigue sans recharger.
+
+### Pages de la base de données du cabinet (agents et MCP)
+
+`kb_pages` (`AGENT_RESOURCES`, `types.ts`) donne aux agents et au MCP les pages et notes de la « Base de
+données » du cabinet (écran `/base-de-donnees` ; voir `server/routes/knowledgeBase.ts`, `src/lib/kb.ts`,
+`supabase/migrate_kb_pages.sql`). Ressource ordinaire : `create_record`, `search_records`, `get_record`,
+`update_record` et `delete_record` (hors MCP) en héritent, sans outil écrit à la main.
+
+- **Texte brut seulement.** Un agent écrit `texte` (un paragraphe par ligne) : le serveur le convertit en
+  document Tiptap (`kbTextToContent`) et recalcule le texte indexé. `content` et `properties` ne sont pas
+  des champs connus (`champs_ignores`) : un modèle ne fabrique pas de JSON Tiptap fiable, et les clés de
+  `properties` sont des identifiants de colonnes qu'il ne connaît pas.
+- **Jamais de perte silencieuse.** `PUT` avec `texte` refuse (409 `KB_RICH_CONTENT`) une page qui porte des
+  titres, listes, tableaux, fichiers ou images : la réécrire en texte brut les ferait disparaître. L'agent
+  crée alors une nouvelle page. Une page vide ou faite de simples paragraphes se réécrit (`kbIsPlainContent`).
+- **Lecture par la liste.** `search_records` et `get_record` lisent `GET /api/kb/pages` (`basePath`), puis
+  filtrent en mémoire sur `title` : la route rend les pages hors corbeille, sans le JSON, avec `texte`
+  coupé à 4 000 caractères (`texte_tronque: true`) et 500 pages au plus. La page entière reste à
+  `GET /api/kb/pages/:id`. Pas de `mergeOnUpdate` : le `PUT` est partiel.
+- **Suppression** = corbeille (`DELETE /api/kb/pages/:id`, restaurable depuis l'écran). La suppression
+  définitive (`/permanent`) est réservée à admin, manager et pm, jamais à un agent.
+- **Activée pour tous les agents** (choix du cabinet) : `AGENT_DEFAULT_ACTION_SCOPES` l'ajoute à chaque
+  métier et `supabase/migrate_agent_kb_pages_scope.sql` l'a ajoutée à tous les agents existants (y compris
+  ceux dont le périmètre était réglé à la main : elle ajoute une entrée, n'en retire aucune). Les quatre
+  métiers d'ingénierie n'ont que ce périmètre. Un cabinet la décoche agent par agent depuis `/agents/:id/edit`.
+- **Lien** : `record_url` ouvre `/base-de-donnees/:id` (`recordLinks.ts`). Les pièces jointes passent par
+  `resource_type = kb_pages` (`DOCUMENT_RESOURCE_TYPES`, copie à maintenir avec `ATTACHABLE_RESOURCE_TYPES`).
+- **À ne pas confondre** avec `search_knowledge` (RAG sur les fichiers de `documents`) et `firm_knowledge` :
+  le texte saisi dans une page n'est pas indexé par le RAG (reporté), il se retrouve par `search_records`
+  et par la recherche globale Ctrl+K.
+- Tests : `tests/agentProjectWork.test.ts` (ressource, `texte`, titre obligatoire), `tests/knowledgeBase.test.ts`
+  (liste, `texte`, refus sur page enrichie), `tests/recordLinks.test.ts`, `tests/agentAutonomy.test.ts`
+  (périmètres par défaut), `src/lib/__tests__/kbFilters.test.ts` (conversion).
 
 ### Import de notes dans un CR de chantier (agents et MCP)
 
@@ -213,6 +344,16 @@ La route répond en binaire (`audio/wav`), pas en JSON : un fichier encodé en
 base64 gonflerait le transfert d'un tiers pour rien. Le coût et le solde
 restant voyagent en en-têtes (`X-Cost-Eur-Cents`, `X-Remaining-Balance-Cents`)
 plutôt que dans un corps qui n'est déjà plus du JSON.
+
+### Lecture, modification, réécriture : jamais sur une lecture échouée
+
+Un outil qui lit un bloc entier puis le réécrit (`manage_consultation` : consultation ACT) applique les mêmes règles que les
+écrans (voir « Enregistrement automatique » dans `act-marches.md`) : (1) une lecture en échec arrête l'outil, avec un motif
+distinct (accès refusé 401/403, introuvable 404, erreur serveur) et SANS écriture ; une ligne absente (`null`) est la seule
+consultation « vide » légitime ; (2) une consultation présente mais illisible (chaîne JSON invalide) est refusée, jamais
+traitée comme `{}` ; (3) l'écriture envoie `base_updated_at` lu avec elle (409 `DOC_STALE` si la ligne a changé) ; (4) le
+serveur refuse de vider un bloc non vide (409 `EMPTY_REPLACE_REFUSED`) et l'outil ne passe jamais `confirmEmpty`. Un nouvel
+outil de ce genre reprend ce schéma et son test (`tests/agentBusinessTools.test.ts`, « jamais sur une lecture échouée »).
 
 ### Écritures d'agent : schéma, défauts, erreurs
 
@@ -524,6 +665,47 @@ tourner ses agents sur Mistral plutôt que sur Gemini ou Claude.
 ```` ```artifact ```` (docx, pdf, xlsx, csv). Tous portent la charte du cabinet
 lue dans `settings` par `server/agencyIdentity.ts` : logo et coordonnées en
 en-tête, adresse et SIRET en pied de page, pagination « P1|2 » en bas à droite.
+Ils suivent aussi le thème des documents du cabinet (`settings.document_theme` : police, accent, logo, tableaux,
+texte du pied) par `AgencyIdentity.theme` ; voir `.claude/rules/exports-charte.md`. La copie du module de thème
+du paquet (`server/documentTheme.ts`) doit rester identique à `src/lib/documentTheme.ts` (test de parité).
+
+### Remplir un modèle Word (`fill_docx_template`) et affaire ouverte à l'écran
+
+`fill_docx_template` (`docxFillTool.ts`, testé dans `tests/agentDocxFill.test.ts`) remplit un modèle `.docx` joint au chat ou rangé
+sur une fiche, au lieu de « recopier le texte dans la conversation ». Exposé aux agents qui ont `docsRead` ET le scope `projects`, et donc aussi au MCP (`buildAgentTools(MCP_CAPS)`), comme `fill_pdf_form` ci-dessous.
+
+- **Deux temps** : `inspect` rend les paragraphes numérotés (corps, tableaux, en-têtes, pieds), puis `fill` applique des
+  modifications ciblées : `{ paragraph, replace }` (tout le paragraphe), `{ paragraph, find, replace }` ou `{ find, replace }`
+  dans tout le document (400 au plus). Un texte coupé en plusieurs « runs » Word est retrouvé sur le texte complet du
+  paragraphe ; un paragraphe modifié prend la mise en forme de son premier run, un paragraphe non ciblé n'est jamais touché.
+- **Jamais d'écrasement** : le résultat est un NOUVEAU document (`« <nom> - rempli.docx »`, catégorie « Assistant IA », description
+  « Généré par IA... à vérifier ») rangé par `POST /api/documents` sur l'affaire (`project_id` de l'appel, sinon celui du modèle).
+  Ce qui ne correspond à rien est rapporté (`non_appliquees`), jamais passé sous silence ; aucune modification applicable : rien n'est déposé.
+- **Limites** : `.docx` seulement (pas de `.doc`, ni de PDF), 15 Mo, cases à cocher et listes déroulantes par simple remplacement de
+  texte (`☐` vers `☒`), pas d'image ni de champ de contenu. Les valeurs viennent de la fiche, d'un contact ou de la conversation :
+  la règle de prompt (`docxFillSection`) interdit d'inventer une identité, une adresse, un montant ou une date.
+- Le repère de chaque document joint porte désormais `[document_id: ...]` (`docContentsSection`), pour que l'agent l'appelle sans passer par `list_documents`.
+- `GET /api/documents` accepte un filtre `id` (un seul document, sans relire toute la GED).
+
+**`fill_pdf_form`** (`pdfFillTool.ts`, `tests/agentPdfFill.test.ts`) est le pendant pour un PDF à champs de formulaire (CERFA,
+formulaires administratifs ; `pdf-lib`, AcroForm) : `inspect` rend les champs (nom, type, valeur, choix possibles, lecture seule),
+`fill` pose `values: [{ field, value }]` (case : booléen ; liste ou choix unique : une option rendue par `inspect`, casse tolérée) et
+range un NOUVEAU PDF (« <nom> - rempli.pdf »), qui reste modifiable (pas d'aplatissement). Un champ inexistant, en lecture seule ou à
+choix invalide est rapporté (`non_appliquees`), jamais passé sous silence. **Un PDF sans champ (scan, PDF à plat) n'est pas rempli** :
+l'outil le dit, l'agent propose un document à part (bloc `artifact`). Pas de repérage par coordonnées. Mêmes conditions d'exposition
+que `fill_docx_template` (`docsRead` et scope `projects`) et mêmes limites (15 Mo, valeurs issues de la fiche, signature à la main).
+
+**Un `system_prompt_override` ne retire plus ces capacités** : la section « génération de fichiers » (blocs `artifact`, `attach_to`)
+et la règle de remplissage Word et PDF sont des constantes de module (`ARTIFACTS_SECTION`, `docxFillSectionFor`), reprises dans le
+prompt réécrit comme dans le prompt généré. Avant, un agent au prompt personnalisé (Sophie) ne savait pas qu'il pouvait produire un
+fichier et répondait « je ne peux pas générer de fichier Word » (`tests/agentPdfFill.test.ts`, bloc « agent au prompt personnalisé »).
+La génération de documents depuis zéro (courrier, attestation, tableau) existait déjà par les blocs `artifact` (charte du cabinet) :
+rien à ajouter côté serveur.
+
+**Affaire ouverte à l'écran** : `active_project_id` n'était pris en compte que s'il avait la forme d'un identifiant hexadécimal, alors
+que `projects.id` est un TEXT : pour une affaire dont l'identifiant n'était pas un UUID, l'agent ne recevait aucune affaire et
+redemandait « quelle opération ? ». `isPlausibleProjectId` (`routes.ts`, `tests/agentActiveProject.test.ts`) n'écarte plus que ce
+qui n'a pas la forme d'un identifiant ; le filtre par cabinet reste la vraie vérification.
 
 ### Connecteur MCP : changer d'agence sans reconnecter
 
@@ -616,14 +798,42 @@ générique : liste/dépose/supprime les pièces jointes d'une fiche donnée
 (`ProjectDetail.tsx`, ligne dépliable). Les autres ressources attachables
 pourront le réutiliser tel quel quand leur propre écran de détail existera.
 
+### Historique des échanges avec les agents, classé par affaire
+
+`supabase/migrate_agent_conversation_history.sql` ajoute à `agent_conversations` : `project_id` (affaire, `ON DELETE SET NULL`), `archived_at`,
+`message_count`, `last_message_preview`. La conversation COURANTE d'un agent est celle dont `archived_at` est NULL (index unique partiel
+`(agent_id, user_id)`) ; une personne peut donc avoir autant d'archives qu'elle veut par agent. Code : `server/conversationHistory.ts`
+(routes et `findCurrentConversation`), écran `client/AgentHistory.tsx` (`/agents/historique`, lien dans `/agents` et dans l'en-tête du chat).
+
+- **« Nouvelle discussion » archive** (`POST /api/agents/:id/conversation/new`) au lieu de supprimer ; une conversation vide est simplement retirée.
+  `DELETE /api/agents/:id/conversation` ne vise plus que la conversation courante (écran de configuration de l'agent).
+- **Classement par affaire** : posé d'office par la première affaire ouverte à l'écran (`active_project_id` du chat, déjà revérifié dans le
+  cabinet), JAMAIS écrasé ensuite ; modifiable par `PATCH /api/agent-conversations/:id` (`project_id`, ou `null` = sans affaire ; affaire d'un
+  autre cabinet : 400). Titre automatique = début du premier message.
+- **Routes** (`/api/agent-conversations`) : liste (`project_id` ou `none`, `agent_id`, `q` sur titre, aperçu ET texte des messages), lecture
+  d'une discussion, `PATCH`, `POST :id/resume` (la courante est archivée, l'archive devient courante), `DELETE :id` (définitif, messages compris).
+  Toujours limitées à la personne ET au cabinet actif : jamais l'échange d'un autre, même du même cabinet.
+- **Un échange sans réponse n'est pas enregistré** (voir le tour vide dans `routes.ts`).
+- **Instance non migrée** : `findCurrentConversation` retombe sur l'ancienne règle (une ligne par agent et personne) et la mise à jour de
+  l'historique se réduit à `updated_at` ; rien ne casse tant que la migration n'est pas jouée.
+- **Durée de conservation** : `settings.agent_history_retention_days` (`supabase/migrate_agent_history_retention.sql`, `NULL` = sans limite, défaut ;
+  7 à 3650 jours, hors bornes refusé en 400 par `PUT /api/settings`, `parseRetentionDays`). Réglée par un administrateur depuis `/agents/historique`
+  (confirmation « danger » : suppression irréversible), lisible par tous les membres. La purge quotidienne (`server/agentHistoryRetention.ts`,
+  `AGENT_HISTORY_RETENTION_INTERVAL_HOURS`, 24 h) supprime les discussions ARCHIVÉES dont `archived_at` dépasse la durée, messages d'abord (un échec
+  laisse la discussion entière) ; la conversation en cours n'est jamais purgée, et reprendre une archive la sort de la purge. Un cabinet sans durée n'est jamais touché.
+- Export et purge du cabinet vérifiés : `tenantExport.ts` lit `select(*)` sur `agent_conversations`, `agent_messages` et `settings` (les nouvelles colonnes et la durée sont donc exportées, test dans `tests/tenantExport.test.ts`) ; la purge supprime le cabinet et tout part en cascade (`tenant_id ON DELETE CASCADE`, `project_id` en `SET NULL` sans effet).
+- **Colonne d'historique dans le chat** (`client/AgentHistorySidebar.tsx`, `tests/agentHistorySidebar.test.ts`) : à gauche de `/agents/:id/chat`, visible à partir de `lg`, toutes les discussions de la personne (tous agents) regroupées par ancienneté, recherche différée, lien « Gérer » vers `/agents/historique`. Cliquer une archive appelle `POST .../resume` puis relit la discussion (ou ouvre le chat de l'autre agent) ; la discussion en cours du même agent n'appelle rien ; une lecture en échec affiche « Réessayer », jamais « aucune discussion ». Pas encore vérifié dans un navigateur.
+- Tests : `tests/agentConversationHistory.test.ts`, `tests/agentChatHistoryClassify.test.ts`, `tests/agentHistoryRetention.test.ts`, `tests/conversationResetUi.test.ts`.
+
 ### Chat des agents : pièces jointes, rappels, nouvelle discussion
 
 Panneau (`AgentChat.tsx`) et page (`AgentChatPage.tsx`) partagent les mêmes briques. Règles à garder :
 
 - **Trombone = menu** (`DocumentPicker`) : prendre une photo (`capture`, visible au doigt seulement, `pointer-coarse:`), choisir un fichier, ou reprendre un document de la GED. Le téléversement passe par `uploadChatDocument` (`chatUpload.ts`, `POST /api/documents`, catégorie « Assistant IA »). Avant, seul le glisser-déposer envoyait un fichier : rien n'existait sur téléphone. Les pièces jointes sont une rangée dans le flux (`AttachedDocChips`), pas une couche en position absolue.
+- **Coller une image (Ctrl+V)** dans le champ de saisie, panneau et page : `imagesFromClipboard` (`chatUpload.ts`, testé dans `tests/chatPasteImages.test.ts`) extrait les images du presse-papiers, les renomme `capture-AAAAMMJJ-HHMMSS.png` (une capture arrive toujours sous « image.png ») et les téléverse comme le trombone (`uploadChatDocument`, pastille de pièce jointe). Un collage de texte n'est jamais intercepté.
 - **Contrôles de saisie à 44 px** (trombone, micro, champ, envoi) sur un même axe ; libellé du champ « Votre message… » (16 px au doigt, donc on raccourcit le texte plutôt que la police).
 - **Rappels IA repliés** derrière une ligne d'alerte avec une flèche (état mémorisé dans `localStorage`, `agent_chat_suggestions_open`) ; cliquer « Rédiger un rappel » referme la liste et remplit le champ.
-- **« Nouvelle discussion »** (clé `agent_chat_clear`, bouton d'en-tête) **supprime** la conversation en cours après confirmation : l'historique des discussions n'existe pas encore (voir ROADMAP.md, « Saved conversation history »). Ne pas laisser croire à un archivage.
+- **« Nouvelle discussion »** (clé `agent_chat_clear`, bouton d'en-tête ; **icône seule dans le panneau flottant** (libellé en infobulle `title` et en `aria-label`, zone de touche de 44 px), **icône et texte dans la page `/agents/:id/chat`**) **archive** la conversation en cours après confirmation (elle part dans l'historique, voir « Historique des échanges avec les agents, classé par affaire »).
 - **Bouton « Arrêter »** (`ChatRequestStatus`) : petite pastille, zone de touche de 44 px par `before:-inset-2`.
 - **Le bouton flottant « Assistants IA » est masqué sur `/agents/:id/chat`** (il recouvrait l'envoi). Le panneau se tient 88 px au-dessus du bas, au-dessus de la pastille mobile de 60 px (`MobileShortcutBar`, boutons de 48 px).
 
@@ -639,3 +849,61 @@ TEXTE du CCTP : client de `POST /api/projects/:id/cctp/textes` (`server/routes/d
   `dry_run` et renvoie `needs_confirmation` (ancien et nouveau texte) avant `confirm: true`. `append_texte` ajoute à la suite.
 - **Marqueur « en cours »** posé par une personne : 409, `forcer: true` seulement sur demande explicite.
 - Quantités et prix restent à `manage_dpgf` : cet outil n'en écrit jamais.
+
+### Lecture paginée du CCTP, du DPGF et du BPU (`read_cctp`, `read_dpgf`, `read_bpu`)
+
+Incident de novembre 2026 : « articles incomplets en lecture MCP ». `read_cctp` plafonnait un lot à 60 articles et chaque texte à
+1 200 caractères, sans le dire : les chapitres suivants sortaient avec `articles: []` et le modèle prenait la tranche pour le tout.
+`read_dpgf` et `read_bpu` s'arrêtaient à 120 lignes avec un simple `tronque`. Les trois outils (`projectDocTools.ts`, exposés au MCP
+par `buildAgentTools(MCP_CAPS)`) suivent désormais une règle commune, à ne pas défaire : **une lecture coupée se dit et se reprend**.
+
+- **Totaux exacts, toujours** : `nb_articles_total` / `nb_articles_retournes` (CCTP), `nb_lignes_total` / `nb_lignes_retournees`
+  (DPGF), `nb_articles_lot_total` / `nb_articles_retournes` (BPU). Tous les articles sont comptés, même ceux qui ne sont pas rendus.
+- **Pagination** : le CCTP rend ses articles dans un budget de 60 000 caractères par appel (`MAX_CHARS_PER_CALL`, environ 15 000
+  jetons), le DPGF et le BPU dans la limite de 300 lignes (`MAX_LIGNES_PER_LOT`). Au-delà, `tronque: true` et
+  `suite: { offset, consigne }` : rappeler l'outil avec le même `lot` et cet `offset`, jusqu'à ce que `tronque` disparaisse. Un
+  modèle ne conclut jamais sur une lecture `tronque`.
+- **`read_cctp` : deux paramètres de plus** : `chapitre` (numéro ou titre, pour ne lire que lui) et `article` (numéro, avec `lot` :
+  texte intégral jusqu'à 30 000 caractères, `MAX_FULL_ARTICLE_CHARS`). Un texte coupé à 1 200 caractères en lecture de lot porte
+  `longueur_totale` et `texte_complet`, qui nomme l'appel à faire pour le lire en entier.
+- **Ce que compte `offset`** : les articles terminaux pour le CCTP et le BPU (une ligne à sous-articles ne compte pas), toutes les
+  lignes y compris les parents pour le DPGF. Pour le CCTP, il est relatif aux chapitres sélectionnés.
+- Tests : `tests/agentAutonomy.test.ts` (lot de 151 articles relu page par page jusqu'au dernier, chapitre seul, article entier).
+  Toute nouvelle limite sur une lecture doit livrer, avec elle, son total et sa reprise.
+
+### Modifications d'agent à valider ou annuler (CCTP et DPGF)
+
+Une écriture d'agent dans le CCTP (`POST /api/projects/:id/cctp/textes`) ou le DPGF (`.../dpgf/lignes`) est journalisée
+dans `agent_changes` (`supabase/migrate_agent_changes.sql`, `server/agentChanges.ts`) : l'état AVANT du document
+(`before_data`) et l'empreinte de l'état APRÈS (`after_hash`). La réponse de l'outil porte `change_id`. Un aperçu
+(`dry_run`) ne journalise rien ; la journalisation est en meilleur effort (instance sans la table : l'écriture reste valable).
+
+- **Routes** (`server/routes/agentChanges.ts`, limitées au cabinet ET à la personne dont le jeton a servi) :
+  `GET /api/agent-changes/pending` (jamais le contenu du document), `POST .../:id/validate` (accusé, vide `before_data`),
+  `POST .../:id/revert` (restaure `before_data`).
+- **Annuler ne remplace jamais le travail d'une personne** : le document actuel doit avoir exactement l'empreinte laissée par
+  l'agent, sinon 409 `DOC_CHANGED`. Sans `before_data` (document de plus de 4 millions de caractères, `MAX_SNAPSHOT_CHARS`),
+  409 `NOT_REVERTIBLE` : valider reste possible. L'annulation passe par le même verrou par DPGF que les écritures (`sousVerrou`).
+- **Écran** : toast animé depuis le badge Agents (`AgentPendingToasts.tsx`, « Valider » et « Annuler la modification »),
+  pastille du badge = missions + modifications, magasin `src/lib/agentChangesStore.ts` (relecture toutes les 60 s et après
+  chaque réponse d'un agent). Seul le DPGF/CCTP est couvert ; `create_record` et `update_record` ne sont pas journalisés.
+- Tests : `tests/agentChanges.test.ts`, `src/lib/__tests__/agentPending.test.ts`.
+
+## Groupes WhatsApp archivés dans une affaire (Evolution API)
+
+Un groupe WhatsApp se rattache à une affaire ; ses messages sont archivés et ses fichiers déposés dans les Documents
+(`supabase/migrate_whatsapp_groups.sql`, `server/whatsappIngest.ts`, `server/routes/whatsapp.ts`).
+
+- **Passerelle** : une instance Evolution API par cabinet (compte WhatsApp lié par QR code, donc non officiel : risque de
+  blocage du compte, confirmé par `accept_risk: true` à la création). Evolution appelle
+  `POST /api/whatsapp/webhook/:jeton` (événement `messages.upsert`), sans JWT : c'est le jeton du cabinet, dans l'adresse,
+  qui authentifie (`AUTH_EXEMPT`). Seule son empreinte sha256 est conservée (`whatsapp_connections`), rendue en clair une seule fois ;
+  le renouveler invalide l'ancienne adresse.
+- **Rattachement par l'identifiant du groupe** (`…@g.us`), jamais par son nom : `whatsapp_groups` (unique par cabinet), un groupe
+  non rattaché ou désactivé est ignoré. Les conversations privées sont toujours ignorées.
+- **Idempotence** : unicité `(group_id, wa_message_id)`, le même événement livré deux fois n'est ni réenregistré ni redéposé. La route répond
+  toujours 200 (pas de réessais en boucle) ; un fichier non repris est noté sur le message (`media_status` `failed` ou `skipped`).
+- **Fichiers** : `base64` de l'événement, sinon `EVOLUTION_API_URL` + `EVOLUTION_API_KEY` (`getBase64FromMediaMessage`). Plafond 50 Mo, mêmes
+  extensions interdites que le dépôt manuel, quota de documents respecté. Rangés dans `Général/WhatsApp`, auteur « Nom (WhatsApp) ».
+- **Reste à faire** : écran de réglages (activation, avertissement, QR code), fil visible dans la fiche affaire, création automatique de l'instance Evolution.
+- Tests : `tests/whatsapp.test.ts`.

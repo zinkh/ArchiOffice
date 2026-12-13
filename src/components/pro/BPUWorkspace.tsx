@@ -20,6 +20,7 @@ import { collectSelectedLignes, deleteSelection, parseSelection, pasteLignes, to
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { ProNotify } from './DPGFWorkspace';
 import { formatQuantite } from '../../lib/quantiteFormat';
+import { arrondirQuantite } from '../../lib/quantites';
 import { useCibleRecherche } from '../../hooks/useCibleRecherche';
 import { clePourCible, type CibleRecherche } from '../../lib/proRecherche';
 import type { BPU, BPULot, BPUChapitre, BPULigne, Tranche, NatureArticle } from '../../types/bpu';
@@ -418,7 +419,7 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
             case 'quantite': {
               // Un article qui suit la quantité d'un autre poste ne se saisit pas : elle vient de ce poste.
               if (ligne.quantiteLiee) return ligne;
-              const q = evalFormula(raw);
+              const q = arrondirQuantite(evalFormula(raw));
               return { ...ligne, quantite: q, prixTotal: q * ligne.prixUnitaire };
             }
             case 'prixUnitaire': {

@@ -558,6 +558,7 @@ export function numeroVisa(rang: number, annee: number): string {
 export const ARCHIVE_DOSSIER_PLANS = "01 - Plans de la maitrise d'oeuvre";
 export const ARCHIVE_DOSSIER_DOE = '02 - DOE des entreprises';
 export const ARCHIVE_DOSSIER_VISAS = '03 - Visas';
+export const ARCHIVE_DOSSIER_OBSERVATIONS = '04 - Observations de chantier';
 
 /** Nom de fichier ou de dossier sûr dans une archive ZIP (aucun séparateur ni caractère réservé). */
 export function nomSur(valeur: string, repli = 'document'): string {

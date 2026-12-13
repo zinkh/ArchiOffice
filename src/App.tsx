@@ -16,6 +16,8 @@ import {
 import { GlobalSearch } from './components/GlobalSearch';
 import { BrandLogo } from './components/ArchiOfficeLogo';
 import { PendingWritesIndicator } from './components/PendingWritesIndicator';
+import { OfflineQueueToast } from './components/OfflineQueueToast';
+import { DiffusionProgressCard } from './components/chantier/DiffusionProgressCard';
 import { UpdateBanner } from './components/UpdateBanner';
 import { LocalPhotoCopyBanner } from './components/LocalPhotoCopyBanner';
 import { TenantSuspendedGate } from './components/TenantSuspendedGate';
@@ -33,6 +35,7 @@ import BackgroundSendTray from './components/BackgroundSendTray';
 import { MobileNavDrawer } from './components/MobileNavDrawer';
 import { apiFetch } from './lib/api';
 import { isOfflineBuild } from './lib/authToken';
+import MfaEnrollmentGate from './components/MfaEnrollmentGate';
 import { getSyncStatus, triggerSyncNow, SyncStatusResponse } from './lib/cloudSync';
 import { useSettings } from './hooks/useSettings';
 
@@ -40,6 +43,7 @@ import { useSettings } from './hooks/useSettings';
 // instead of every page (ProjectDetail alone is ~270KB) landing in one
 // upfront bundle.
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const AgentMissions = lazy(() => import('./pages/AgentMissions'));
 const DepotOffres = lazy(() => import('./pages/DepotOffres'));
 const DepotDoe = lazy(() => import('./pages/DepotDoe'));
 const ChantierPublic = lazy(() => import('./pages/ChantierPublic'));
@@ -58,7 +62,8 @@ const Mailbox = lazy(() => import('./pages/Mailbox'));
 const ProjectTemplates = lazy(() => import('./pages/ProjectTemplates'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
 const References = lazy(() => import('./pages/References'));
-const Documents = lazy(() => import('./pages/Documents'));
+const BaseDeDonnees = lazy(() => import('./pages/BaseDeDonnees'));
+const Documents = lazy(() => import('./pages/Ged'));
 const ShareTarget = lazy(() => import('./pages/ShareTarget'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Billing = lazy(() => import('./pages/Billing'));
@@ -94,7 +99,9 @@ const DocumentTemplates = lazy(() => import('./pages/DocumentTemplates'));
 // Agent UI — @zinkh/archioffice-agents (licence propriétaire)
 import ProjectTabsBar from './components/ProjectTabsBar';
 import { projectIdFromPath, useOpenProjectTabs } from './lib/openProjectTabs';
-import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentChatPage } from '@zinkh/archioffice-agents/client';
+import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentHistory, AgentChatPage } from '@zinkh/archioffice-agents/client';
+import ActiveRecordingBanner from './components/ActiveRecordingBanner';
+import AgentPendingToasts from './components/agents/AgentPendingToasts';
 
 function SyncStatus() {
   const { t } = useTranslation();
@@ -202,7 +209,8 @@ function Header() {
   const [unreadMessages, setUnreadMessages] = useState(0);
 
   useEffect(() => {
-    const item = NAV_ITEMS.find(i => i.path === location.pathname);
+    // La base de données du cabinet porte l'identifiant de la page dans l'URL : même titre sur toutes ses pages.
+    const item = NAV_ITEMS.find(i => i.path === location.pathname || (i.path === '/base-de-donnees' && location.pathname.startsWith('/base-de-donnees/')));
     if (item) {
       setHeaderTitle(t(item.name));
     }
@@ -319,6 +327,8 @@ function Header() {
               tous les écrans, y compris téléphone : c'est là qu'elle sert. */}
           <div className="flex mr-2">
             <PendingWritesIndicator />
+            <OfflineQueueToast />
+            <DiffusionProgressCard />
           </div>
 
           {/* Search: state is scoped to the selected practice and user. */}
@@ -573,6 +583,12 @@ function ProtectedLayout() {
     return <Navigate to="/login" replace />;
   }
 
+  // Administrateur sans second facteur : le serveur refuse tout /api sauf /api/me, l'écran
+  // ne montre donc que l'inscription TOTP (server/adminMfaPolicy.ts). Jamais en build hors ligne.
+  if (!isOfflineBuild() && currentUser.mfaEnrollmentRequired) {
+    return <MfaEnrollmentGate />;
+  }
+
   // Cloud accounts (OAuth signup, or a join-request awaiting approval) can
   // reach this point with no agency attached yet — send them to agency
   // setup instead of into a workspace with no tenant. Offline desktop
@@ -608,6 +624,9 @@ function ProtectedLayout() {
   // per-column-scroll treatment only makes sense once there's room for the
   // columns to sit side by side (lg+); below that the page falls back to
   // normal, page-level scrolling like every other route.
+  // La GED (/documents) affiche une navigation, une liste et un volet de détail côte à côte : elle prend toute la
+  // largeur disponible au lieu des 1400 px du cadre commun (le fond et les marges restent ceux des autres pages).
+  const isWideRoute = location.pathname === '/documents';
   const isFullBleedRoute = /^\/projects\/[^/]+$/.test(location.pathname) || /^\/agents\/[^/]+\/chat$/.test(location.pathname);
 
   // Le cadre et <main> sont en `overflow: hidden` sur ces routes : personne ne doit les faire défiler. Mais un
@@ -618,20 +637,38 @@ function ProtectedLayout() {
     if (e.target === el && (el.scrollTop !== 0 || el.scrollLeft !== 0)) { el.scrollTop = 0; el.scrollLeft = 0; }
   };
 
+  // Même garde-fou pour TOUS les conteneurs `overflow: hidden` en dessous (panneau de la fiche affaire, onglet PRO,
+  // éditeurs) : un `scrollIntoView` les décale aussi, le contenu « monte » sous la barre d'outils et laisse un vide en
+  // bas. Les événements de défilement ne remontent pas : on les écoute en phase de capture. Seuls les conteneurs
+  // réellement `hidden` sont ramenés à zéro ; un conteneur `auto` ou `scroll` défile normalement.
+  const resetHiddenOverflowScroll = (e: React.UIEvent<HTMLElement>) => {
+    const el = e.target;
+    if (!(el instanceof HTMLElement) || el === e.currentTarget) return;
+    if (el.scrollTop === 0 && el.scrollLeft === 0) return;
+    const { overflowX, overflowY } = window.getComputedStyle(el);
+    const masque = (v: string) => v === 'hidden' || v === 'clip';
+    if (masque(overflowX) && masque(overflowY)) { el.scrollTop = 0; el.scrollLeft = 0; }
+  };
+
   return (
     <AgentChatProvider>
     <div
-      className={cn('flex font-sans overflow-x-hidden', isFullBleedRoute ? 'min-h-dvh lg:h-dvh lg:overflow-hidden' : 'min-h-dvh')}
+      // `overflow-x-clip` et non `hidden` : `hidden` fait de cette racine un conteneur de défilement
+      // (l'autre axe passe à `auto`), et tout `position: sticky` de l'application s'y accroche au lieu
+      // de la fenêtre, donc ne colle plus (aperçu de la veille des appels d'offres).
+      className={cn('flex font-sans overflow-x-clip', isFullBleedRoute ? 'min-h-dvh lg:h-dvh lg:overflow-hidden' : 'min-h-dvh')}
       style={{ background: 'var(--tblr-bg)', color: 'var(--tblr-text)' }}
       onScroll={isFullBleedRoute ? resetStrayScroll : undefined}
+      onScrollCapture={isFullBleedRoute ? resetHiddenOverflowScroll : undefined}
     >
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 lg:min-h-0">
         <Header />
         <div className="md:hidden"><ProjectTabsBar variant="strip" /></div>
+        <ActiveRecordingBanner />
 
         <main
-          className={isFullBleedRoute ? 'flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden' : 'flex-1 min-h-0 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 md:pb-6 max-w-[1400px] w-full mx-auto'}
+          className={isFullBleedRoute ? 'flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden' : cn('flex-1 min-h-0 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 md:pb-6 w-full', isWideRoute ? 'max-w-none' : 'max-w-[1400px] mx-auto')}
           onScroll={isFullBleedRoute ? resetStrayScroll : undefined}
         >
           <Outlet />
@@ -659,6 +696,9 @@ function ProtectedLayout() {
 
       {/* Progression des messages envoyés en arrière-plan (fenêtre de message refermée). */}
       <BackgroundSendTray />
+
+      {/* Propositions des agents à valider : toasts qui jaillissent du badge « Agents ». */}
+      <AgentPendingToasts />
     </div>
     </AgentChatProvider>
   );
@@ -717,6 +757,8 @@ export default function App() {
               <Route path="/tenders/:id" element={<TenderDetail />} />
               <Route path="/specifications" element={<Specifications />} />
               <Route path="/specifications/:specId" element={<Specifications />} />
+              <Route path="/base-de-donnees" element={<BaseDeDonnees />} />
+              <Route path="/base-de-donnees/:pageId" element={<BaseDeDonnees />} />
               <Route path="/team" element={<Team />} />
               <Route path="/gantt" element={<Gantt />} />
               <Route path="/calendar" element={<CalendarPage />} />
@@ -744,6 +786,8 @@ export default function App() {
               <Route path="/agents/:id/edit" element={<AgentConfig />} />
               <Route path="/agents/alertes" element={<AgentAlerts />} />
               <Route path="/agents/apprentissage" element={<AgentLearning />} />
+              <Route path="/agents/historique" element={<AgentHistory />} />
+              <Route path="/agents/missions" element={<AgentMissions />} />
               <Route path="/admin" element={<RequireSuperAdmin><AdminDashboard /></RequireSuperAdmin>} />
               <Route path="/admin/tenants/:id" element={<RequireSuperAdmin><AdminTenantDetail /></RequireSuperAdmin>} />
               <Route path="/admin/support" element={<RequireSuperAdmin><AdminSupport /></RequireSuperAdmin>} />

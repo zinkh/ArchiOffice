@@ -19,8 +19,10 @@ import { handleDocumentUpload } from '../documentUpload';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { isOwnStorageRef } from '../externalStorage/externalRef';
 import { isProjectArchived } from './projectArchive';
+import { peutGererStagiaires, RESOURCE_TYPE_STAGIAIRES } from '../../src/lib/stagiairesAccess';
 import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
+import { resolveFolderForDocument } from './documentFolders';
 import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 
 // Ressources auxquelles une pièce jointe peut se rattacher au-delà d'un
@@ -46,10 +48,28 @@ import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from
 // colonne tenant_id qu'il compare par ailleurs.
 export const ATTACHABLE_RESOURCE_TYPES: string[] = [
   'projects', 'contacts', 'proposals', 'tenders', 'permits', 'meetings',
-  'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas',
+  'receptions', 'reserves', 'contrats_moe', 'ordres_de_service', 'visas', 'visa_documents',
   'notes_honoraires', 'marches_entreprises', 'tasks', 'milestones', 'agents',
-  'agency_library', 'custom_references', 'ftm', 'devis_travaux_modificatifs',
+  'agency_library', 'custom_references', 'ftm', 'devis_travaux_modificatifs', 'kb_pages',
+  'stagiaires',
 ];
+
+/** Type MIME porté par les pièces jointes qui sont des liens web (aucun fichier derrière). */
+export const LINK_MIME_TYPE = 'text/uri-list';
+
+/** Adresse web http(s) normalisée, ou null : jamais de javascript:, data:, file:... */
+export function normalizeWebLink(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let value = raw.trim();
+  if (!value || value.length > 2000) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) value = `https://${value}`;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname.includes('.')) return null;
+    return parsed.toString();
+  } catch { return null; }
+}
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -62,19 +82,43 @@ export interface RouteDeps {
   /** Facultatif : sans lui (tests anciens), un classement ne déplace pas le fichier. */
   relocateBusinessFile?: RelocateBusinessFile;
   requireRole: (...roles: string[]) => (req: any, res: any, next: any) => Promise<void>;
+  /** Rôle système de l'appelant : réserve les pièces des stagiaires (données personnelles) aux rôles autorisés. Sans lui, elles sont refusées. */
+  getSystemRole?: (tenantId: string, userId: string) => Promise<string | null>;
 }
 
-export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole }: RouteDeps) {
+export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole, getSystemRole }: RouteDeps) {
+  /** Pièces des fiches de stagiaires : conventions, attestations... visibles des seuls rôles qui gèrent les stagiaires. */
+  async function peutVoirStagiaires(tenantId: string, userId: string): Promise<boolean> {
+    if (!getSystemRole) return false;
+    return peutGererStagiaires(await getSystemRole(tenantId, userId));
+  }
+
+  // Toute route d'un document précis : une pièce de stagiaire n'existe pas (404) pour les autres rôles.
+  app.use('/api/documents/:id', async (req: any, res: any, next: any) => {
+    try {
+      if (!req.user) return next();
+      const tenantId = await getTenantId(req.user.id);
+      const { data: doc } = await supabaseAdmin.from('documents').select('resource_type').eq('id', req.params.id).eq('tenant_id', tenantId).maybeSingle();
+      if (doc?.resource_type === RESOURCE_TYPE_STAGIAIRES && !(await peutVoirStagiaires(tenantId, req.user.id))) {
+        return res.status(404).json({ error: 'Document introuvable.' });
+      }
+      next();
+    } catch (e: any) { console.error(e); res.status(500).json({ error: 'Failed to verify document access' }); }
+  });
+
   // Dossier d'un document selon son rattachement (affaire, phase, ressource) :
   // règle partagée avec la migration des fichiers existants, voir
   // server/externalStorage/documentFolders.ts.
-  const { loadFolderProject, folderPathForResource } = createDocumentFolderResolver(supabaseAdmin);
+  const { loadFolderProject, folderPathForResource, loadFolderNames } = createDocumentFolderResolver(supabaseAdmin);
 
   app.get("/api/documents", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const { project_id, resource_type, resource_id } = req.query;
+      const { project_id, resource_type, resource_id, id } = req.query;
       const query = supabaseAdmin.from('documents').select('*').eq('tenant_id', tenantId);
+      // Un seul document par identifiant (outil agent de remplissage de modèle) :
+      // évite de relire toute la GED pour retrouver une pièce déjà connue.
+      if (typeof id === 'string' && id) query.eq('id', id);
       // resource_type/resource_id (fiche permis, devis, appel d'offres...)
       // et project_id (l'onglet Documents d'une affaire) filtrent
       // indépendamment — aucun des deux n'implique l'autre, puisque
@@ -84,7 +128,8 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       if (project_id) query.eq('project_id', project_id as string);
       const { data, error } = await query;
       if (error) throw error;
-      res.json(data);
+      const visible = (await peutVoirStagiaires(tenantId, req.user.id)) ? data : (data || []).filter((d: any) => d.resource_type !== RESOURCE_TYPE_STAGIAIRES);
+      res.json(visible);
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to fetch documents" }); }
   });
 
@@ -127,6 +172,9 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
         return res.status(400).json({ error: `resource_type "${resourceTypeRaw}" non pris en charge.` });
       }
       const resourceType = resourceTypeRaw || 'projects';
+      if (resourceType === RESOURCE_TYPE_STAGIAIRES && !(await peutVoirStagiaires(tenantId, req.user.id))) {
+        return res.status(403).json({ error: 'Réservé aux administrateurs, managers et au profil administratif.' });
+      }
       const resourceIdVal = req.body.resource_id || (resourceType === 'projects' ? projectIdVal : null);
       if (resourceType === 'agency_library') {
         // Pas de table à interroger : c'est le cabinet lui-même la
@@ -140,30 +188,36 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       }
 
       const phaseVal = phase || null;
+      // Dossier libre sous la phase (GED) : facultatif, de la même affaire et de la même phase.
+      const folderIdVal: string | null = req.body.folder_id || null;
+      if (folderIdVal) {
+        const resolved = await resolveFolderForDocument(supabaseAdmin, tenantId, folderIdVal, projectIdVal, phaseVal);
+        if (resolved.error) return res.status(400).json({ error: resolved.error });
+      }
       const id = crypto.randomUUID();
       const phaseSegment = phaseVal ? `${safeSegment(phaseVal)}/` : '';
       const stored = await storeBusinessFile({
         tenantId,
         bucket: 'documents',
         folderPath: resourceType === 'projects'
-          ? buildDocumentFolderPath(await loadFolderProject(projectIdVal, tenantId), phaseVal)
+          ? buildDocumentFolderPath(await loadFolderProject(projectIdVal, tenantId), phaseVal, await loadFolderNames(folderIdVal, tenantId))
           : await folderPathForResource(resourceType, resourceIdVal, tenantId),
         fileName: file.originalname,
         supabasePath: `${tenantId}/${projectIdVal || resourceIdVal || 'general'}/${phaseSegment}${id}/${sanitizeFilename(file.originalname)}`,
       }, file.buffer, file.mimetype);
       const file_url = stored.fileUrl;
       const uploaded_at = new Date().toISOString();
-      const { error: e1 } = await supabaseAdmin.from('documents').insert({ id, tenant_id: tenantId, project_id: projectIdVal, resource_type: resourceType, resource_id: resourceIdVal, name, category, phase: phaseVal, version: 1, file_url, storage_backend: stored.storageBackend, mime_type: file.mimetype, size_bytes: stored.sizeBytes, uploaded_by, uploaded_at, description, indice: indice || 'A', doc_statut: 'en_cours', emetteur: emetteur || null, doc_type: doc_type || null, contact_id: contact_id || null, contact_name: contact_name || null, validation_status: 'pending' });
+      const { error: e1 } = await supabaseAdmin.from('documents').insert({ id, tenant_id: tenantId, project_id: projectIdVal, resource_type: resourceType, resource_id: resourceIdVal, name, category, phase: phaseVal, version: 1, file_url, storage_backend: stored.storageBackend, mime_type: file.mimetype, size_bytes: stored.sizeBytes, uploaded_by, uploaded_at, description, indice: indice || 'A', doc_statut: 'en_cours', emetteur: emetteur || null, doc_type: doc_type || null, contact_id: contact_id || null, contact_name: contact_name || null, validation_status: 'pending', ...(folderIdVal ? { folder_id: folderIdVal } : {}) });
       if (e1) throw e1;
       await supabaseAdmin.from('document_versions').insert({ id: crypto.randomUUID(), tenant_id: tenantId, document_id: id, version: 1, file_url, storage_backend: stored.storageBackend, uploaded_by, uploaded_at, description, size_bytes: stored.sizeBytes });
       // Partage automatique (si le cabinet l'a demandé pour ce type de document) : en
       // arrière-plan et sans jamais retarder ni faire échouer le dépôt.
-      void enqueueAutoContribution(supabaseAdmin, tenantId, {
+      if (resourceType !== RESOURCE_TYPE_STAGIAIRES) void enqueueAutoContribution(supabaseAdmin, tenantId, {
         id, name, file_url, size_bytes: stored.sizeBytes, mime_type: file.mimetype, doc_type: doc_type || null,
       });
       // Explicit per-upload opt-in. Analyse actual uploaded bytes, not a
       // guessed summary from the file name. A failure must not undo storage.
-      if (String(req.body.analyze_with_agents || '') === 'true' &&
+      if (resourceType !== RESOURCE_TYPE_STAGIAIRES && String(req.body.analyze_with_agents || '') === 'true' &&
           await isAgentMissionEnabled(supabaseAdmin, tenantId)) {
         try {
           const agentId = String(req.body.mission_agent_id || '');
@@ -193,11 +247,62 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
     } catch (e: any) { console.error(e); res.status(e.status || 500).json({ error: e.message || "Failed to upload document", ...(e.code === 'EXTERNAL_STORAGE_REQUIRED' ? { code: e.code } : {}) }); }
   });
 
+  // Lien vers un site web rattaché à une fiche (pièce jointe sans fichier) :
+  // une ligne `documents` avec storage_backend='link' et mime_type=LINK_MIME_TYPE,
+  // file_url portant l'adresse elle-même. Aucun fichier stocké, donc ni version,
+  // ni quota, ni nettoyage de stockage à la suppression.
+  app.post("/api/documents/link", async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const resourceType = String(req.body?.resource_type || '');
+      const resourceId = String(req.body?.resource_id || '');
+      if (!ATTACHABLE_RESOURCE_TYPES.includes(resourceType) || resourceType === 'projects') {
+        return res.status(400).json({ error: `resource_type "${resourceType}" non pris en charge pour un lien.` });
+      }
+      if (resourceType === RESOURCE_TYPE_STAGIAIRES && !(await peutVoirStagiaires(tenantId, req.user.id))) {
+        return res.status(403).json({ error: 'Réservé aux administrateurs, managers et au profil administratif.' });
+      }
+      const url = normalizeWebLink(req.body?.url);
+      if (!url) return res.status(400).json({ error: "Adresse invalide : saisissez un lien commençant par http:// ou https://." });
+      if (resourceType === 'agency_library') {
+        if (resourceId !== tenantId) return res.status(400).json({ error: 'resource_id invalide pour la bibliothèque du cabinet.' });
+      } else {
+        if (!resourceId) return res.status(400).json({ error: 'resource_id est requis.' });
+        if (!(await assertTenantEntity(supabaseAdmin, resourceType, resourceId, tenantId))) {
+          return res.status(400).json({ error: `Fiche "${resourceType}" introuvable pour ce cabinet.` });
+        }
+      }
+      const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+      const name = (rawName || new URL(url).hostname.replace(/^www\./, '')).slice(0, 200);
+      const category = typeof req.body?.category === 'string' && req.body.category.trim() ? req.body.category.trim() : 'Lien';
+      const uploaded_by = await getUserName(tenantId, req.user.id, req.user.email);
+      const id = crypto.randomUUID();
+      const uploaded_at = new Date().toISOString();
+      const { error } = await supabaseAdmin.from('documents').insert({
+        id, tenant_id: tenantId, project_id: null, resource_type: resourceType, resource_id: resourceId,
+        name, category, phase: null, version: 1, file_url: url, storage_backend: 'link', mime_type: LINK_MIME_TYPE,
+        size_bytes: null, uploaded_by, uploaded_at, description: null, indice: 'A', doc_statut: 'en_cours', validation_status: 'pending',
+      });
+      if (error) throw error;
+      logActivity(tenantId, req.user.id, uploaded_by, `Ajout du lien "${name}"`, name, id, 'document', 'Documents');
+      res.status(201).json({ id, name, file_url: url, mime_type: LINK_MIME_TYPE, uploaded_at });
+    } catch (e: any) { console.error(e); res.status(e.status || 500).json({ error: "Failed to add link" }); }
+  });
+
   // admin/manager/pm only — any authenticated tenant member (including the
   // base 'user' role) could previously delete any document (security audit
   // finding); there's no per-document ownership/project-membership model
   // yet to check against, so this is the narrowest fix available today.
-  app.delete("/api/documents/:id", requireRole('admin', 'manager', 'pm'), async (req: any, res: any) => {
+  const requireDeleteRole = async (req: any, res: any, next: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data: doc } = await supabaseAdmin.from('documents').select('resource_type').eq('id', req.params.id).eq('tenant_id', tenantId).maybeSingle();
+      // Une pièce de stagiaire se supprime par les rôles qui gèrent les stagiaires, les autres documents par ceux d'avant.
+      const roles = doc?.resource_type === RESOURCE_TYPE_STAGIAIRES ? ['admin', 'manager', 'administratif'] : ['admin', 'manager', 'pm'];
+      return requireRole(...roles)(req, res, next);
+    } catch (e: any) { console.error(e); res.status(500).json({ error: 'Failed to verify role' }); }
+  };
+  app.delete("/api/documents/:id", requireDeleteRole, async (req: any, res: any) => {
     try {
       const tenantId = req.tenantId as string;
       const { id } = req.params;
@@ -239,7 +344,8 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
         // Derived from the authenticated caller, not the request body — see the
         // same fix on POST /api/documents above.
         const uploaded_by = await getUserName(tenantId, req.user.id, req.user.email);
-        const { data: doc } = await supabaseAdmin.from('documents').select('version, project_id, phase, indice').eq('id', id).eq('tenant_id', tenantId).single();
+        // `select('*')` : folder_id n'existe pas sur une instance dont la base n'a pas la migration des dossiers.
+        const { data: doc } = await supabaseAdmin.from('documents').select('*').eq('id', id).eq('tenant_id', tenantId).single();
         const newVersion = ((doc as any)?.version || 1) + 1;
         const currentIndice = (doc as any)?.indice || 'A';
         const nextIndice = String.fromCharCode(currentIndice.charCodeAt(0) + 1);
@@ -252,7 +358,12 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
         const stored = await storeBusinessFile({
           tenantId,
           bucket: 'documents',
-          folderPath: buildDocumentFolderPath(await loadFolderProject((doc as any)?.project_id || null, tenantId), existingPhase),
+          // Une nouvelle version rejoint le dossier libre du document, tant que la phase ne change pas.
+          folderPath: buildDocumentFolderPath(
+            await loadFolderProject((doc as any)?.project_id || null, tenantId), existingPhase,
+            (doc as any)?.folder_id && (phaseVal || null) === ((doc as any)?.phase || null)
+              ? await loadFolderNames((doc as any).folder_id, tenantId) : [],
+          ),
           fileName: file.originalname,
           supabasePath: `${tenantId}/${projectId}/${phaseSegment}${id}/v${newVersion}-${sanitizeFilename(file.originalname)}`,
         }, file.buffer, file.mimetype);
@@ -260,6 +371,8 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
         const uploaded_at = new Date().toISOString();
         const updateFields: any = { name, category, description, version: newVersion, file_url, storage_backend: stored.storageBackend, uploaded_at, indice: nextIndice, doc_statut: 'en_cours', emetteur: emetteur || null, doc_type: doc_type || null };
         if (phaseVal !== undefined) updateFields.phase = phaseVal;
+        // Un dossier libre ne vaut que pour sa phase : changer de phase en déposant une version en sort le document.
+        if ((doc as any)?.folder_id && (phaseVal || null) !== ((doc as any)?.phase || null)) updateFields.folder_id = null;
         if (contact_id !== undefined) updateFields.contact_id = contact_id || null;
         if (contact_name !== undefined) updateFields.contact_name = contact_name || null;
         if (validation_status !== undefined) updateFields.validation_status = validation_status;
@@ -286,23 +399,49 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
         if (validation_status !== undefined) updateFields.validation_status = validation_status;
         if (validation_comments !== undefined) updateFields.validation_comments = validation_comments || null;
 
+        // Dossier libre sous la phase : choisi explicitement (folder_id, vide pour le retirer), sinon
+        // retiré tout seul quand le document change d'affaire ou de phase (un dossier ne vaut que
+        // pour son affaire et sa phase). Une instance non migrée n'a pas la colonne : rien n'est écrit.
+        {
+          const { data: curDoc } = await supabaseAdmin.from('documents').select('*').eq('id', id).eq('tenant_id', tenantId).maybeSingle();
+          const current = curDoc as any;
+          if (current) {
+            const nextProject = 'project_id' in updateFields ? updateFields.project_id : (current.project_id || null);
+            const nextPhase = 'phase' in updateFields ? updateFields.phase : (current.phase || null);
+            const requested = req.body.folder_id !== undefined ? (req.body.folder_id || null) : undefined;
+            if (requested) {
+              const resolved = await resolveFolderForDocument(supabaseAdmin, tenantId, requested, nextProject || null, nextPhase || null);
+              if (resolved.error) return res.status(400).json({ error: resolved.error });
+              updateFields.folder_id = requested;
+            } else if (requested === null) {
+              if (current.folder_id) updateFields.folder_id = null;
+            } else if (current.folder_id && ((nextProject || null) !== (current.project_id || null) || (nextPhase || 'Général') !== (current.phase || 'Général'))) {
+              updateFields.folder_id = null;
+            }
+          }
+        }
+
         // Classement : un fichier hébergé sur l'espace du cabinet suit son document dans
         // l'arborescence du drive. Si le fournisseur refuse, rien n'est changé en base
         // (jamais un document rangé ici et stocké là).
         let relocated: { from: string; to: string; fromFolder: string[]; fileName: string } | null = null;
         if (relocateBusinessFile) {
           const { data: current } = await supabaseAdmin.from('documents')
-            .select('file_url, project_id, phase, name').eq('id', id).eq('tenant_id', tenantId).maybeSingle();
+            .select('*').eq('id', id).eq('tenant_id', tenantId).maybeSingle();
           const cur = current as any;
           const targetProject = 'project_id' in updateFields ? updateFields.project_id : (cur?.project_id || null);
-          const moved = cur?.file_url && ((targetProject || null) !== (cur.project_id || null) || (phaseVal || null) !== (cur.phase || null));
+          // Le dossier libre fait partie du chemin : changer de dossier déplace le fichier chez le fournisseur,
+          // comme changer de phase. (updateFields.folder_id est posé plus haut quand le dossier change.)
+          const targetFolder: string | null = 'folder_id' in updateFields ? updateFields.folder_id : (cur?.folder_id || null);
+          const moved = cur?.file_url && ((targetProject || null) !== (cur.project_id || null) || (phaseVal || null) !== (cur.phase || null)
+            || (targetFolder || null) !== (cur.folder_id || null));
           if (moved) {
-            const folderPath = buildDocumentFolderPath(await loadFolderProject(targetProject || null, tenantId), phaseVal);
+            const folderPath = buildDocumentFolderPath(await loadFolderProject(targetProject || null, tenantId), phaseVal, await loadFolderNames(targetFolder, tenantId));
             const fileName = cur.name || name || 'document';
             const newUrl = await relocateBusinessFile(tenantId, cur.file_url, folderPath, fileName);
             if (newUrl && newUrl !== cur.file_url) {
               updateFields.file_url = newUrl;
-              relocated = { from: cur.file_url, to: newUrl, fileName, fromFolder: buildDocumentFolderPath(await loadFolderProject(cur.project_id || null, tenantId), cur.phase || null) };
+              relocated = { from: cur.file_url, to: newUrl, fileName, fromFolder: buildDocumentFolderPath(await loadFolderProject(cur.project_id || null, tenantId), cur.phase || null, await loadFolderNames(cur.folder_id, tenantId)) };
             }
           }
         }

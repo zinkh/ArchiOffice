@@ -7,20 +7,22 @@ import {
   IconDownload, IconMessageDots, IconMail, IconAlertTriangle,
   IconClipboardList, IconCurrencyEuro, IconPercentage, IconStar,
   IconX, IconEdit, IconEye, IconSend, IconCircleCheck, IconSearch, IconArrowsExchange, IconAdjustments, IconGavel,
+  IconChevronDown,
 } from '@tabler/icons-react';
 import { apiFetch, fetchJson } from '../lib/api';
+import { useLectureGarantie } from '../hooks/useLectureGarantie';
 import { cn } from '../lib/utils';
 import type { Contact, ProjectLot } from '../types';
 import type { Referentiels, CorpsEtat } from '../types/library';
 import { useSettings } from '../hooks/useSettings';
-import { generateRAO, generateComparatifExcel } from '../lib/actAnalysisExport';
+import { generateRAO, generateRAODetaille, generateComparatifExcel } from '../lib/actAnalysisExport';
 import {
   exportEntreprisesConsulteesToExcel, exportEntreprisesConsulteesToPDF, groupByLot,
   exportLotsToExcel, exportLotsToPDF,
 } from '../lib/actExport';
 import { EntrepriseAutocomplete } from './EntrepriseAutocomplete';
 import ACTEntreprisesTable from './ACTEntreprisesTable';
-import { completerEmailsContact, destinatairesEntreprise } from '../lib/actEntreprises';
+import { completerEmailsContact, completerTelephoneContact, destinatairesEntreprise, todayIso } from '../lib/actEntreprises';
 import { EntrepriseSearchDialog, type EntrepriseChoisie } from './EntrepriseSearchDialog';
 import { EntrepriseAddForm, type NouvelleEntreprise } from './EntrepriseAddForm';
 import { useQualifications } from '../hooks/useQualifications';
@@ -28,6 +30,8 @@ import { ContactModal } from './ContactModal';
 import { isEntrepriseContact, CONTACT_CATEGORY_ENTREPRISE } from '../lib/contactCategories';
 import NegociationPhase from './act/NegociationPhase';
 import LignesOffreEditor from './act/LignesOffreEditor';
+import { RemiseInput } from './act/negociationUi';
+import { brutDeOffre, libelleRemise, montantRemise, montantsAvecRemise, remiseActive, type RemiseCommerciale } from '../lib/remiseCommerciale';
 import {
   montantAttribution, offresAuPrixCourant, trouverNegociation,
   type DonneesNegociation,
@@ -36,23 +40,45 @@ import { genererPVOuverture } from '../lib/actNegociationExport';
 import MarcheDocumentsPanel, { type OperationMarche } from './act/MarcheDocumentsPanel';
 import MarchesPhase from './act/MarchesPhase';
 import AttributionDirecte from './act/AttributionDirecte';
+import { useMiseEnPageExport } from './act/MiseEnPageExportDialog';
+import { AnalyseLotDetail, AnalyseOffreDetail } from './act/AnalyseDetailEditors';
+import { classerOffres } from '../lib/actNotation';
+import type { AnalyseLot, AnalyseOffre } from '../lib/actAnalyseDetail';
 import { attribuerSansOffre, estAttributionDirecte, retirerAttribution } from '../lib/attributionDirecte';
-import type { ParametresMarche } from '../lib/actMarche';
+import { objetDuMarche, type ParametresMarche } from '../lib/actMarche';
 import { useConsultationDepot } from '../hooks/useConsultationDepot';
+import { marquageEnvoi } from '../lib/dceEnvoiGroupe';
+import { entreprisesDeLaReponse, marquerDiffusee, questionsAReprendre, reponseDiffusable, type QuestionRecue } from '../lib/depotQuestions';
+import DceEnvoiGroupeDialog from './act/DceEnvoiGroupeDialog';
+import DceAdditifPanel from './act/DceAdditifPanel';
+import DceEnvoiDocumentsPanel from './act/DceEnvoiDocumentsPanel';
+import { marquerRevisionNotifiee, type DceRevision } from '../lib/dceRevisions';
+import {
+  ecartsQuantites, quantitesAcceptees, quantitesEntreprise, totalLotQuantites, type BaseQuantites,
+} from '../lib/quantitesEntreprise';
+import { quantitesApresReponses, type LotQuantitesAConfirmer, type ReponseQuantite } from '../lib/quantitesConfirmation';
+import { totauxSaisisEntreprise } from '../lib/quantitesOffre';
 import DepotsRecusPanel from './act/DepotsRecusPanel';
+import OffresHorsPlateformePanel from './act/OffresHorsPlateformePanel';
+import { getAccessToken } from '../lib/authToken';
+import {
+  ajouterOffresRecues, CATEGORIE_OFFRES_RECUES, marquerOffreRecue, marquerOffresRecues, offresRecues, retirerOffreRecue, type OffreFichierRecu, type PieceRecue,
+} from '../lib/offresRecues';
+import type { ContexteDocumentsRecus } from './pro/OffreImportDialog';
 import DepotSettingsDialog from './act/DepotSettingsDialog';
 import InviterDepotDialog from './act/InviterDepotDialog';
 import OffrePostesDialog from './act/OffrePostesDialog';
-import ComparatifPrixUnitaires from './act/ComparatifPrixUnitaires';
+import ComparatifPrixUnitaires, { type ChangementRattachement } from './act/ComparatifPrixUnitaires';
+import { rattacherPoste } from '../lib/postesAjoutes';
 import { OffreImportDialog } from './pro/OffreImportDialog';
 import { useOffresDocument, type CibleDocument } from '../hooks/useOffresDocument';
 import {
-  aDesPrix, ajoutsEntreprise, chapitresDuLot, comparatifDepuisOffres, modeEffectif, prixEntreprise, totalLotPostes,
-  type EntrepriseComparee, type ModeSaisie,
+  aDesPrix, ajoutsEntreprise, chapitresDuLot, comparatifDepuisOffres, modeEffectif, prixEntreprise,
+  type EntrepriseComparee, type ModeSaisie, type PrixSaisi,
 } from '../lib/comparatifPrix';
 import type { Lot as LotDocument, OffreDocument } from '../types/dpgf';
 import { lignesIndices, type DocumentDce } from '../lib/dceIndices';
-import DceFichiersPicker from './act/DceFichiersPicker';
+import DceMatrice from './act/DceMatrice';
 import DceVersementPro from './act/DceVersementPro';
 import { genererPiecesMarchePdf } from '../lib/marchePieces';
 import { rattacherPieces, type SpecPieceDce } from '../lib/dceVersement';
@@ -67,6 +93,13 @@ interface DCEDocument {
   lots_ids: string[];
   /** Documents de l'affaire joints à cette pièce (indice lu sur leur fiche). */
   document_ids?: string[];
+  /**
+   * Dossier partagé (zip, document ou lien externe) : accessible sur la page de dépôt de l'entreprise,
+   * jamais joint au mail ni repris dans le tableau d'indices.
+   */
+  partage?: boolean;
+  /** Liens externes (https) d'un dossier partagé. */
+  liens_externes?: Array<{ libelle: string; url: string }>;
 }
 
 interface EntrepriseConsultee {
@@ -83,12 +116,22 @@ interface EntrepriseConsultee {
   relance_le?: string;
   offre_recue_le?: string;
   ne_repond_pas?: boolean;
+  visite_creneau_id?: string;
+  visite_presence?: import('../lib/actVisites').PresenceVisite;
+  /** Créneau cité dans le dernier message de convocation (ou d'envoi du DCE) et date de ce message. */
+  visite_convoquee_creneau_id?: string;
+  visite_convoquee_le?: string;
+  /** Date du message « quantités à confirmer » (ouvre la confirmation sur la page de dépôt de l'entreprise). */
+  quantites_demandees_le?: string;
+  observation?: string;
 }
 
 interface CritereNotation {
   id: string;
   nom: string;
   poids: number;
+  /** Barème en points d'un critère noté par offre (5 par défaut) ; la valeur technique est sur 100 (voir actNotation.ts). */
+  points_max?: number;
 }
 
 interface PieceAdmin {
@@ -105,22 +148,42 @@ interface QuestionReponse {
   reponse?: string;
   date_reponse?: string;
   publique: boolean;
+  /** Question posée depuis la page de dépôt : objet, lot visé et origine. */
+  objet?: string;
+  lot_id?: string;
+  source?: 'depot';
+  /** Diffusion par mail d'une réponse publique : entreprises déjà destinataires et date du dernier envoi. */
+  diffusee_a?: string[];
+  diffusee_le?: string;
 }
 
-interface Offre {
+interface Offre extends AnalyseOffre {
   id: string;
   lot_id: string;
   entreprise_id: string;
   montant_base: number;
   note_technique: number;
+  /** Points obtenus par critère (hors prix et valeur technique), de 0 à son barème (voir actNotation.ts). */
+  notes_criteres?: Record<string, number>;
   conforme: boolean;
   motif_nc?: string;
+  /** Devis qui ne chiffre qu'une partie du lot (spécialiste en chape, par exemple) : jamais classé ni noté. */
+  partielle?: boolean;
+  /** Ce que couvre l'offre partielle, en clair (« Chape liquide uniquement »). */
+  perimetre?: string;
   /**
    * Comment l'offre de ce lot a été saisie. « total » : montant_base est tapé.
    * « postes » : les prix unitaires sont dans les offres du document de
    * référence et montant_base en est déduit. Absent : voir modeEffectif.
    */
   mode_saisie?: ModeSaisie;
+  /**
+   * Remise commerciale consentie sur le prix de l'offre. `montant_base` reste LE prix final (celui que lisent le
+   * classement, la négociation et l'attribution) ; `montant_brut` mémorise le prix avant remise, seulement quand une
+   * remise s'applique (voir src/lib/remiseCommerciale.ts).
+   */
+  remise?: RemiseCommerciale;
+  montant_brut?: number;
 }
 
 interface Attribution {
@@ -143,6 +206,8 @@ interface ComparatifArticle {
   is_subtotal?: boolean;
   /** Entreprise qui a ajouté ce poste, absent du marché : la ligne est colorée. */
   ajoute_par?: string;
+  /** Propositions d'entreprises rattachées à cet article (leur montant est déjà dans `prix`). */
+  propositions?: { entrepriseId: string; entrepriseNom: string; designation: string; montant: number }[];
 }
 
 interface ComparatifLot {
@@ -152,10 +217,19 @@ interface ComparatifLot {
 
 interface Consultation extends DonneesNegociation {
   dce_documents: DCEDocument[];
+  /** Additifs au DCE : pièces modifiées, motif, entreprises prévenues (jsonb). */
+  dce_revisions?: DceRevision[];
+  /** Base du total et du classement des offres « poste par poste » : quantités du MOE (sauf acceptées) ou de chaque entreprise. */
+  base_quantites?: BaseQuantites;
   entreprises: EntrepriseConsultee[];
+  creneaux_visite?: import('../lib/actVisites').CreneauVisite[];
+  /** Lieu et consignes de la visite de site, cités dans le mail d'envoi du DCE. */
+  visite_site?: import('../lib/actVisites').VisiteSite;
   criteres: CritereNotation[];
   pieces_admin: PieceAdmin[];
   questions: QuestionReponse[];
+  /** Fin des questions des entreprises (page de dépôt) : au-delà, elles sont refusées. */
+  date_limite_questions?: string;
   offres: Offre[];
   attributions: Attribution[];
   comparatif: ComparatifLot[];
@@ -163,6 +237,10 @@ interface Consultation extends DonneesNegociation {
   marche?: ParametresMarche;
   /** Document dont les articles et l'estimation servent à comparer les offres (DPGF par défaut). */
   document_reference?: CibleDocument;
+  /** Pièces d'offre remises hors plateforme (PDF, contenu d'un ZIP), rangées dans les documents de l'affaire. */
+  offres_recues_fichiers?: OffreFichierRecu[];
+  /** Négociations à mener, propositions de la maîtrise d'œuvre et de la commission, par lot (version détaillée du RAO). */
+  analyses_lots?: Record<string, AnalyseLot>;
 }
 
 type Phase = 'preparation' | 'criteres' | 'portail' | 'collecte' | 'negociation' | 'analyse' | 'marches';
@@ -248,10 +326,20 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const [consultation, setConsultation] = useState<Consultation>(EMPTY_CONSULTATION);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
-  // Enregistrement automatique : rien n'est écrit avant la fin de la lecture
-  // (une saisie arrivée trop tôt écraserait la consultation enregistrée par
-  // une consultation vide), et un échec relance une tentative plus tard.
-  const [loaded, setLoaded] = useState(false);
+  // Enregistrement automatique : rien n'est écrit avant que la LECTURE ait réussi (`useLectureGarantie`, plus bas :
+  // `loaded` n'est vrai qu'alors). Une lecture en échec ne pose JAMAIS la consultation vide par défaut comme si elle
+  // avait été lue : c'est ce qui a effacé la consultation SELIA le 11/12/2026. Un échec d'ÉCRITURE relance une
+  // tentative plus tard, sauf un refus du serveur (conflit, vidage), qui demande un choix à la personne.
+  /** `stale` : la consultation a changé ailleurs depuis sa lecture ; `empty` : l'envoi viderait une consultation non vide. */
+  const [blocage, setBlocage] = useState<null | 'stale' | 'empty'>(null);
+  /** `updated_at` lu avec la consultation : l'écriture n'a lieu que si la ligne n'a pas changé depuis. */
+  const baseUpdatedAt = useRef<string | null>(null);
+  /** Question dont la réponse publique est en cours de diffusion par mail. */
+  const [diffusionPour, setDiffusionPour] = useState<string | null>(null);
+  /** Fenêtre « demander la confirmation des quantités » ouverte. */
+  const [confirmationQuantites, setConfirmationQuantites] = useState(false);
+  /** Réponses des entreprises aux quantités à confirmer (page de dépôt). */
+  const [reponsesQuantites, setReponsesQuantites] = useState<Array<ReponseQuantite & { entrepriseId: string }>>([]);
   const [saveError, setSaveError] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const editVersion = useRef(0);
@@ -271,7 +359,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const [extraContacts, setExtraContacts] = useState<Contact[]>([]);
   const allContacts = useMemo(() => {
     const byId = new Map(contacts.map(c => [c.id, c]));
-    for (const c of extraContacts) byId.set(c.id, c);
+    for (const c of extraContacts) byId.set(c.id, { ...byId.get(c.id), ...c });
     return [...byId.values()];
   }, [contacts, extraContacts]);
   const entrepriseContacts = useMemo(() => allContacts.filter(isEntrepriseContact), [allContacts]);
@@ -378,12 +466,31 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     } catch (err) { console.error('Échec de la synchronisation des adresses vers le contact:', err); }
   }, [allContacts, entrepriseContacts, corpsEtat, corpsEtatCodesFromContact]);
 
+  /** Reporte sur la fiche contact le numéro saisi sur la ligne (voir completerTelephoneContact). */
+  const syncTelephoneToContact = useCallback(async (e: EntrepriseConsultee, numero: string) => {
+    const contact = allContacts.find(c => c.id === e.contact_id);
+    if (!contact) return;
+    const patch = completerTelephoneContact(contact, numero);
+    if (!patch) return;
+    try {
+      await apiFetch(`/api/contacts/${contact.id}`, { method: 'PUT', body: JSON.stringify(patch) });
+      setExtraContacts(prev => [...prev.filter(c => c.id !== contact.id), { ...contact, ...patch }]);
+    } catch (err) { console.error('Échec de la synchronisation du téléphone vers le contact:', err); }
+  }, [allContacts]);
+
   // Q&R form
   const [showQRForm, setShowQRForm] = useState(false);
   const [qrForm, setQrForm] = useState({ entreprise_id: '', question: '', reponse: '', publique: false });
   const [repondreId, setRepondreId] = useState<string | null>(null);
 
   // Lignes « options / variantes » dépliées dans la collecte (clé lot:entreprise).
+  // Blocs « par lot » de la collecte repliés (les lots sont dépliés par défaut).
+  const [lotsReplies, setLotsReplies] = useState<Set<string>>(new Set());
+  const basculerLot = (lotId: string) => setLotsReplies(prev => {
+    const n = new Set(prev);
+    if (n.has(lotId)) n.delete(lotId); else n.add(lotId);
+    return n;
+  });
   const [lignesOuvertes, setLignesOuvertes] = useState<Set<string>>(new Set());
   const basculerLignes = (cle: string) => setLignesOuvertes(prev => {
     const n = new Set(prev);
@@ -397,46 +504,77 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
 
   // ── Load ──────────────────────────────────────────────────────────────────
 
-  const load = useCallback(async () => {
-    try {
-      const data = await apiFetch<any>(`/api/projects/${projectId}/act`);
-      if (data?.consultation && Object.keys(data.consultation).length > 0) {
-        // Une consultation enregistrée avant le passage à plusieurs corps
-        // d'état par entreprise ne porte que l'ancien champ singulier — migré
-        // à la lecture plutôt que perdu, jamais réécrit tant que rien d'autre
-        // ne change (l'enregistrement suivant l'actera).
-        const entreprises = (data.consultation.entreprises || []).map((e: any) =>
-          e.corps_etat_codes ? e : { ...e, corps_etat_codes: e.corps_etat_code ? [e.corps_etat_code] : [] }
-        );
-        setConsultation({ ...EMPTY_CONSULTATION, ...data.consultation, entreprises });
-      }
-      if (data?.act_phase) setPhase(data.act_phase as Phase);
-    } catch { /* first load */ }
-    finally { setLoaded(true); }
-  }, [projectId]);
+  const lire = useCallback(() => apiFetch<any>(`/api/projects/${projectId}/act`), [projectId]);
+  const lecture = useLectureGarantie<any>(lire, data => {
+    baseUpdatedAt.current = typeof data?.updated_at === 'string' ? data.updated_at : null;
+    if (data?.consultation && Object.keys(data.consultation).length > 0) {
+      // Une consultation enregistrée avant le passage à plusieurs corps
+      // d'état par entreprise ne porte que l'ancien champ singulier : migré
+      // à la lecture plutôt que perdu, jamais réécrit tant que rien d'autre
+      // ne change (l'enregistrement suivant l'actera).
+      const entreprises = (data.consultation.entreprises || []).map((e: any) =>
+        e.corps_etat_codes ? e : { ...e, corps_etat_codes: e.corps_etat_code ? [e.corps_etat_code] : [] }
+      );
+      setConsultation({ ...EMPTY_CONSULTATION, ...data.consultation, entreprises });
+    }
+    if (data?.act_phase) setPhase(data.act_phase as Phase);
+  });
+  /** Vrai seulement après une lecture RÉUSSIE (ou une première ouverture : ligne absente) : la condition pour écrire. */
+  const loaded = lecture.pret;
 
-  useEffect(() => { load(); }, [load]);
+  // Questions posées par les entreprises depuis la page de dépôt : reprises dans la consultation, où la
+  // réponse est saisie. Comparées par identifiant, donc rejouables sans doublon ; reprises aussi au retour
+  // sur l'onglet, une question pouvant arriver pendant que l'écran est ouvert.
+  useEffect(() => {
+    if (!loaded) return;
+    let vivant = true;
+    const reprendre = async () => {
+      try {
+        const recues = await apiFetch<QuestionRecue[]>(`/api/projects/${projectId}/depot/questions`);
+        if (!vivant || !Array.isArray(recues)) return;
+        setConsultation(prev => {
+          const nouvelles = questionsAReprendre(prev.questions, recues);
+          if (nouvelles.length === 0) return prev;
+          editVersion.current += 1;
+          setDirty(true);
+          return { ...prev, questions: [...prev.questions, ...nouvelles] };
+        });
+      } catch { /* boîte de réception indisponible : rien à reprendre */ }
+    };
+    void reprendre();
+    window.addEventListener('focus', reprendre);
+    return () => { vivant = false; window.removeEventListener('focus', reprendre); };
+  }, [loaded, projectId]);
 
-  const save = useCallback((c: Consultation, p: Phase): Promise<void> => {
+  const save = useCallback((c: Consultation, p: Phase, opts?: { confirmEmpty?: boolean }): Promise<void> => {
     // Les écritures partent l'une après l'autre : deux requêtes en vol
     // pourraient sinon se doubler, et la plus ancienne gagner.
     const version = editVersion.current;
     const run = async () => {
+      // Garde ultime : rien ne s'écrit tant que la lecture n'a pas réussi, ni tant qu'un refus du serveur attend un choix.
+      if (!lectureReussie.current || (blocageRef.current && !opts?.confirmEmpty)) return;
       setSaving(true);
       try {
-        await apiFetch(`/api/projects/${projectId}/act`, {
+        const ecrit = await apiFetch<any>(`/api/projects/${projectId}/act${opts?.confirmEmpty ? '?confirmEmpty=1' : ''}`, {
           method: 'PUT',
-          body: JSON.stringify({ consultation: c, act_phase: p }),
+          body: JSON.stringify({ consultation: c, act_phase: p, base_updated_at: baseUpdatedAt.current ?? undefined }),
           // Une requête qui ne répond jamais finit en échec (nouvel essai), au lieu de bloquer la chaîne d'écritures.
           signal: AbortSignal.timeout(30_000),
         });
+        if (typeof ecrit?.updated_at === 'string') baseUpdatedAt.current = ecrit.updated_at;
         setSaveError(false);
+        setBlocage(null);
         // Une modification faite pendant l'écriture reste à enregistrer.
         if (editVersion.current === version) setDirty(false);
-      } catch (e) {
+      } catch (e: any) {
         console.error(e);
-        setSaveError(true);
-        setTimeout(() => setRetryTick(t => t + 1), AUTOSAVE_RETRY_MS);
+        const code = (e as { code?: string } | null)?.code;
+        if (code === 'DOC_STALE') { setBlocage('stale'); setSaveError(true); }
+        else if (code === 'EMPTY_REPLACE_REFUSED') { setBlocage('empty'); setSaveError(true); }
+        else {
+          setSaveError(true);
+          setTimeout(() => setRetryTick(t => t + 1), AUTOSAVE_RETRY_MS);
+        }
       } finally { setSaving(false); }
     };
     saveChain.current = saveChain.current.then(run, run);
@@ -452,10 +590,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   // Enregistrement automatique, quelques instants après la dernière modification :
   // ajouter une entreprise ou changer un lot n'exige plus d'appuyer sur « Sauvegarder ».
   useEffect(() => {
-    if (!dirty || !loaded) return;
+    if (!dirty || !loaded || blocage) return;
     const timer = setTimeout(() => { void save(consultation, phase); }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [consultation, phase, dirty, loaded, retryTick, save]);
+  }, [consultation, phase, dirty, loaded, blocage, retryTick, save]);
 
   // Fermer ou recharger la page avec une saisie non envoyée (délai de 1,2 s, ou échec en cours de nouvel
   // essai) : confirmation du navigateur. Le démontage ci-dessous ne s'exécute pas sur un rechargement.
@@ -467,11 +605,16 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   }, [dirty, saveError]);
 
   // Quitter l'onglet avant l'échéance du délai ne perd pas la dernière saisie.
-  const latest = useRef({ consultation, phase, dirty, loaded, save });
-  latest.current = { consultation, phase, dirty, loaded, save };
+  const latest = useRef({ consultation, phase, dirty, loaded, blocage, save });
+  latest.current = { consultation, phase, dirty, loaded, blocage, save };
+  // Lus par `save` (garde ultime) : la lecture réussie et le blocage en cours, sans fermeture périmée.
+  const lectureReussie = useRef(false);
+  lectureReussie.current = loaded;
+  const blocageRef = useRef<null | 'stale' | 'empty'>(null);
+  blocageRef.current = blocage;
   useEffect(() => () => {
-    const { consultation: c, phase: p, dirty: d, loaded: l, save: doSave } = latest.current;
-    if (d && l) void doSave(c, p);
+    const { consultation: c, phase: p, dirty: d, loaded: l, blocage: b, save: doSave } = latest.current;
+    if (d && l && !b) void doSave(c, p);
   }, []);
 
   const updateEntreprise = (id: string, patch: Partial<EntrepriseConsultee>) => {
@@ -584,8 +727,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     [lots],
   );
 
+  // Les dossiers partagés (zip, liens) n'entrent ni dans les pièces jointes du mail ni dans le tableau d'indices.
   const dcePieces = useMemo(
-    () => consultation.dce_documents.map(d => ({
+    () => consultation.dce_documents.filter(d => !d.partage).map(d => ({
+      id: d.id,
       libelle: d.nom || TYPE_DOC_LABELS[d.type_doc] || d.type_doc,
       tous_lots: d.tous_lots,
       lots_ids: d.lots_ids,
@@ -594,6 +739,33 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     })),
     [consultation.dce_documents],
   );
+  const dcePartages = useMemo(
+    () => consultation.dce_documents.filter(d => d.partage).map(d => ({
+      id: d.id,
+      libelle: d.nom,
+      tous_lots: d.tous_lots,
+      lots_ids: d.lots_ids,
+      document_ids: d.document_ids ?? [],
+      liens_externes: d.liens_externes ?? [],
+    })),
+    [consultation.dce_documents],
+  );
+
+  /** Crée la pièce d'un dossier partagé pour les lots de l'entreprise (vide : tous les lots). */
+  const ajouterPartage = (partage: { libelle: string; documentId?: string; url?: string }, lotsIds: string[]): string => {
+    const id = crypto.randomUUID();
+    const piece: DCEDocument = {
+      id, nom: partage.libelle, type_doc: 'Autre', partage: true,
+      tous_lots: lotsIds.length === 0, lots_ids: lotsIds,
+      document_ids: partage.documentId ? [partage.documentId] : [],
+      liens_externes: partage.url ? [{ libelle: partage.libelle, url: partage.url }] : [],
+    };
+    update({ ...consultation, dce_documents: [...consultation.dce_documents, piece] });
+    return id;
+  };
+  const retirerPartage = (id: string) => {
+    update({ ...consultation, dce_documents: consultation.dce_documents.filter(d => d.id !== id) });
+  };
 
   // Documents de l'affaire proposés pour composer le DCE. Un échec de lecture
   // laisse la liste vide : les pièces restent des intitulés, comme avant.
@@ -631,6 +803,23 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const docs = useOffresDocument(projectId, cibleDocument);
   const lotsDocument = useMemo<LotDocument[]>(() => docs.document?.lots ?? [], [docs.document]);
   const libelleDocument = cibleDocument === 'dpgf' ? 'DPGF' : 'bordereau';
+  const autreCible: CibleDocument = cibleDocument === 'dpgf' ? 'bpu' : 'dpgf';
+  const libelleAutre = autreCible === 'dpgf' ? 'DPGF' : 'bordereau';
+  // L'autre document existe-t-il pour cette affaire ? (null : inconnu). Sans lui, on ne propose pas d'y basculer.
+  const [autreExiste, setAutreExiste] = useState<boolean | null>(null);
+  useEffect(() => {
+    let annule = false;
+    setAutreExiste(null);
+    apiFetch<any>(`/api/projects/${projectId}/${autreCible}`)
+      .then(r => { if (!annule) setAutreExiste(!!(autreCible === 'dpgf' ? r?.lots?.length : r?.document?.lots?.length)); })
+      .catch(() => { if (!annule) setAutreExiste(null); });
+    return () => { annule = true; };
+  }, [projectId, autreCible]);
+  // Pourquoi la saisie poste par poste est indisponible : le réglage est partagé par toute l'équipe, donc le dire clairement.
+  const problemeDocument: string | null = docs.chargement ? null
+    : docs.erreur ? `Le ${libelleDocument} de référence n’a pas pu être lu (${docs.erreur}). Vérifiez vos droits d’accès à cette affaire.`
+      : !docs.document ? `Le document de référence de la consultation est le ${libelleDocument}, mais cette affaire n’a pas de ${libelleDocument} renseigné (onglet PRO), ou il ne contient aucun lot.`
+        : null;
   const [saisieOuverte, setSaisieOuverte] = useState<{ lotId: string; entreprise: EntrepriseConsultee } | null>(null);
   const [importOuvert, setImportOuvert] = useState<{ entreprise?: EntrepriseConsultee } | null>(null);
 
@@ -659,8 +848,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   // Le comparatif lu par l'analyse, la négociation et l'export Excel se déduit
   // des offres pour les lots rattachés au document ; les autres gardent leur saisie manuelle.
   const comparatifEffectif = useMemo(
-    () => comparatifDepuisOffres(lotsDocument, docs.offres, entreprisesDuLot, consultation.comparatif),
-    [lotsDocument, docs.offres, entreprisesDuLot, consultation.comparatif],
+    () => comparatifDepuisOffres(lotsDocument, docs.offres, entreprisesDuLot, consultation.comparatif, consultation.base_quantites ?? 'moe'),
+    [lotsDocument, docs.offres, entreprisesDuLot, consultation.comparatif, consultation.base_quantites],
   );
   const lotsSansDocument = useMemo(
     () => lots.filter(l => !lotsDocument.some(d => d.projectLotId === l.id)),
@@ -670,7 +859,18 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const totalPostesLot = (lotId: string, entrepriseId: string, offres: OffreDocument[]): number => {
     const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
     if (!lotDoc) return 0;
-    return totalLotPostes(lotDoc, prixEntreprise(offres, entrepriseId), ajoutsEntreprise(offres, entrepriseId, lotDoc.id)) ?? 0;
+    // Le total suit la base de quantités choisie : c'est lui qui nourrit le classement de l'analyse.
+    return totalLotQuantites(
+      lotDoc, prixEntreprise(offres, entrepriseId), ajoutsEntreprise(offres, entrepriseId, lotDoc.id),
+      latest.current.consultation.base_quantites ?? 'moe', quantitesEntreprise(offres, entrepriseId), quantitesAcceptees(offres, entrepriseId),
+    ) ?? 0;
+  };
+
+  /** Change la base de comparaison : les offres « poste par poste » sont recalculées par l'effet de lecture ci-dessous. */
+  const changerBaseQuantites = (base_quantites: BaseQuantites) => {
+    const c = latest.current.consultation;
+    if ((c.base_quantites ?? 'moe') === base_quantites) return;
+    update({ ...c, base_quantites });
   };
 
   /** Modifie (ou crée) l'offre d'un lot x entreprise sur la consultation la plus récente. */
@@ -683,9 +883,13 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     update({ ...c, offres });
   };
 
+  /** Remise commerciale déjà saisie sur l'offre d'un lot x entreprise (le prix poste par poste est brut, la remise s'y applique). */
+  const remiseDe = (lotId: string, entrepriseId: string): RemiseCommerciale | undefined =>
+    latest.current.consultation.offres.find(o => o.lot_id === lotId && o.entreprise_id === entrepriseId)?.remise;
+
   const changerMode = (lotId: string, entrepriseId: string, mode: ModeSaisie) => {
     if (mode === 'postes') {
-      patchOffre(lotId, entrepriseId, { mode_saisie: 'postes', montant_base: totalPostesLot(lotId, entrepriseId, docs.offres) });
+      patchOffre(lotId, entrepriseId, { mode_saisie: 'postes', ...montantsAvecRemise(totalPostesLot(lotId, entrepriseId, docs.offres), remiseDe(lotId, entrepriseId)) });
     } else {
       // Le dernier total calculé reste dans montant_base : il sert de point de départ à la saisie du total.
       patchOffre(lotId, entrepriseId, { mode_saisie: 'total' });
@@ -695,12 +899,150 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
   const enregistrerSaisie = async (
     lotId: string, entreprise: EntrepriseConsultee, lotDoc: LotDocument,
     prix: Parameters<typeof docs.ecrireSaisie>[0]['prix'], ajouts: Parameters<typeof docs.ecrireSaisie>[0]['postesAjoutes'],
+    quantites?: Parameters<typeof docs.ecrireSaisie>[0]['quantites'], acceptees?: Parameters<typeof docs.ecrireSaisie>[0]['acceptees'],
+    totauxSaisis?: Parameters<typeof docs.ecrireSaisie>[0]['totauxSaisis'],
   ) => {
     const idsLot = chapitresDuLot(lotDoc).flatMap(c => c.lignes.map(l => l.id));
     const suivantes = await docs.ecrireSaisie({
-      entreprise: { id: entreprise.id, nom: entreprise.nom }, lotId: lotDoc.id, idsLot, prix, postesAjoutes: ajouts,
+      entreprise: { id: entreprise.id, nom: entreprise.nom }, lotId: lotDoc.id, idsLot, prix, postesAjoutes: ajouts, quantites, acceptees, totauxSaisis,
     });
-    patchOffre(lotId, entreprise.id, { mode_saisie: 'postes', montant_base: totalPostesLot(lotId, entreprise.id, suivantes) });
+    patchOffre(lotId, entreprise.id, { mode_saisie: 'postes', ...montantsAvecRemise(totalPostesLot(lotId, entreprise.id, suivantes), remiseDe(lotId, entreprise.id)) });
+  };
+
+  /**
+   * Accepte (ou retire l'acceptation de) la quantité qu'une entreprise a remise sur un poste. Ne modifie QUE son
+   * offre : le DPGF / DQE reste celui du maître d'œuvre. Les prix et postes ajoutés de l'entreprise sont réécrits tels quels.
+   */
+  const accepterQuantite = async (lotId: string, entrepriseId: string, ligneId: string, accepte: boolean) => {
+    const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
+    const entreprise = latest.current.consultation.entreprises.find(e => e.id === entrepriseId);
+    if (!lotDoc || !entreprise) return;
+    const idsLot = chapitresDuLot(lotDoc).flatMap(c => c.lignes.map(l => l.id));
+    const quantites = quantitesEntreprise(docs.offres, entrepriseId);
+    const acceptees = new Set(quantitesAcceptees(docs.offres, entrepriseId));
+    if (accepte) acceptees.add(ligneId); else acceptees.delete(ligneId);
+    const prixTous = prixEntreprise(docs.offres, entrepriseId);
+    const prix: Record<string, PrixSaisi> = {};
+    for (const id of idsLot) prix[id] = prixTous[id];
+    await enregistrerSaisie(lotId, entreprise, lotDoc, prix, ajoutsEntreprise(docs.offres, entrepriseId, lotDoc.id), quantites, acceptees);
+  };
+
+
+  /**
+   * Rattache (ou détache) des postes ajoutés par des entreprises à un article du document. Ne modifie que leurs offres :
+   * les prix et quantités saisis sont réécrits tels quels, le DPGF / DQE reste celui du maître d'œuvre. Un lot à la fois,
+   * une écriture par entreprise, calculées depuis les offres lues UNE fois (plusieurs changements d'un coup ne se
+   * marchent donc pas dessus) ; une entreprise qui échoue arrête la série et l'erreur remonte à l'écran.
+   */
+  const rattacherPostes = async (lotId: string, changements: ChangementRattachement[]) => {
+    const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
+    if (!lotDoc) throw new Error('Ce lot n’est pas rattaché à un lot du document.');
+    const idsLot = new Set(chapitresDuLot(lotDoc).flatMap(c => c.lignes.map(l => l.id)));
+    if (changements.some(c => c.ligneId !== null && !idsLot.has(c.ligneId))) throw new Error('Le poste choisi n’existe plus dans le document.');
+    const parEntreprise = new Map<string, ChangementRattachement[]>();
+    for (const c of changements) parEntreprise.set(c.entrepriseId, [...(parEntreprise.get(c.entrepriseId) ?? []), c]);
+    for (const [entrepriseId, liste] of parEntreprise) {
+      const entreprise = latest.current.consultation.entreprises.find(e => e.id === entrepriseId);
+      if (!entreprise) continue;
+      const avant = ajoutsEntreprise(docs.offres, entrepriseId, lotDoc.id);
+      const apres = liste.reduce((postes, c) => rattacherPoste(postes, c.posteId, c.ligneId), avant);
+      if (apres === avant) continue;
+      const prixTous = prixEntreprise(docs.offres, entrepriseId);
+      const prix: Record<string, PrixSaisi> = {};
+      for (const id of idsLot) prix[id] = prixTous[id];
+      await enregistrerSaisie(lotId, entreprise, lotDoc, prix, apres);
+    }
+  };
+
+  /** Par entreprise, ses postes dont la quantité diffère du dossier et n'est pas déjà acceptée (à lui faire confirmer). */
+  const quantitesAConfirmerParEntreprise = useMemo(() => {
+    const out: Record<string, LotQuantitesAConfirmer[]> = {};
+    for (const e of consultation.entreprises) {
+      const quantites = quantitesEntreprise(docs.offres, e.id);
+      if (Object.keys(quantites).length === 0) continue;
+      const acceptees = quantitesAcceptees(docs.offres, e.id);
+      const prix = prixEntreprise(docs.offres, e.id);
+      const groupes: LotQuantitesAConfirmer[] = [];
+      for (const lotDoc of lotsDocument) {
+        if (!lotDoc.projectLotId || !e.lots_ids.includes(lotDoc.projectLotId)) continue;
+        const lignes = ecartsQuantites(lotDoc, prix, quantites, acceptees).filter(x => !x.acceptee).map(x => ({
+          ligneId: x.ligneId, code: x.code, titre: x.titre, unite: x.unite, quantiteDossier: x.quantiteMoe, quantiteEntreprise: x.quantiteEntreprise,
+        }));
+        const lot = lots.find(l => l.id === lotDoc.projectLotId);
+        if (lignes.length) groupes.push({ lot: lot ? `Lot ${lot.lot_number} ${lot.lot_title}` : `Lot ${lotDoc.numero} ${lotDoc.titre}`, lignes });
+      }
+      if (groupes.length) out[e.id] = groupes;
+    }
+    return out;
+  }, [consultation.entreprises, docs.offres, lotsDocument, lots]);
+
+  const chargerReponsesQuantites = useCallback(() => {
+    if (!projectId) return;
+    apiFetch<Array<{ entreprise_id: string; ligne_id: string; choix: ReponseQuantite['choix']; quantite: number | null }>>(
+      `/api/projects/${encodeURIComponent(projectId)}/depot/quantites/reponses`,
+    ).then(r => setReponsesQuantites((r || []).map(x => ({
+      entrepriseId: x.entreprise_id, ligneId: x.ligne_id, choix: x.choix, ...(x.quantite != null ? { quantite: x.quantite } : {}),
+    })))).catch(() => {});
+  }, [projectId]);
+  useEffect(() => { chargerReponsesQuantites(); }, [chargerReponsesQuantites]);
+
+  /**
+   * Applique à l'offre d'une entreprise les réponses qu'elle a données sur la page de dépôt. Ne modifie QUE son
+   * offre (jamais le DPGF / DQE) et jamais d'elle-même : c'est l'architecte qui déclenche.
+   */
+  const appliquerReponsesQuantites = async (lotId: string, entrepriseId: string) => {
+    const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
+    const entreprise = latest.current.consultation.entreprises.find(e => e.id === entrepriseId);
+    if (!lotDoc || !entreprise) return;
+    const dossier = new Map<string, number>();
+    for (const c of chapitresDuLot(lotDoc)) for (const l of c.lignes) dossier.set(l.id, l.quantite || 0);
+    const idsLot = [...dossier.keys()];
+    const reponses = reponsesQuantites.filter(r => r.entrepriseId === entrepriseId && dossier.has(r.ligneId));
+    const suite = quantitesApresReponses(quantitesEntreprise(docs.offres, entrepriseId), reponses, dossier);
+    const quantites: Record<string, number> = {};
+    for (const [id, q] of Object.entries(suite)) if (typeof q === 'number') quantites[id] = q;
+    const prixTous = prixEntreprise(docs.offres, entrepriseId);
+    const prix: Record<string, PrixSaisi> = {};
+    for (const id of idsLot) prix[id] = prixTous[id];
+    await enregistrerSaisie(lotId, entreprise, lotDoc, prix, ajoutsEntreprise(docs.offres, entrepriseId, lotDoc.id), quantites, quantitesAcceptees(docs.offres, entrepriseId));
+  };
+
+  /**
+   * Range les documents d'une offre remise hors plateforme dans les documents de l'affaire (catégorie
+   * « Consultation - offres reçues ») et les référence dans la consultation. Rend les pièces NON envoyées :
+   * la fenêtre ne garde que celles-là, un nouvel essai ne crée donc aucun doublon.
+   */
+  const enregistrerDocumentsRecus = async (pieces: PieceRecue[], ctx: ContexteDocumentsRecus): Promise<PieceRecue[]> => {
+    const token = await getAccessToken();
+    const entreprise = ctx.entrepriseId ? latest.current.consultation.entreprises.find(e => e.id === ctx.entrepriseId) : undefined;
+    const nouvelles: OffreFichierRecu[] = [];
+    const restantes: PieceRecue[] = [];
+    for (const p of pieces) {
+      try {
+        const form = new FormData();
+        form.append('file', p.file);
+        form.append('project_id', projectId);
+        form.append('name', `${ctx.entrepriseNom} - ${p.file.name}`);
+        form.append('category', CATEGORIE_OFFRES_RECUES);
+        form.append('phase', 'ACT');
+        form.append('description', `Offre remise hors plateforme par ${ctx.entrepriseNom}${p.archive ? ` (archive ${p.archive}, ${p.chemin})` : ''}`);
+        form.append('uploaded_by', 'ACT');
+        const r = await fetch('/api/documents', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+        const doc = await r.json().catch(() => ({}));
+        if (!r.ok || !doc?.id) throw new Error(doc?.error || 'envoi refusé');
+        nouvelles.push({
+          id: crypto.randomUUID(), entreprise_id: ctx.entrepriseId, entreprise_nom: ctx.entrepriseNom,
+          lots_ids: entreprise?.lots_ids ?? [], document_id: doc.id, file_url: doc.file_url, nom: p.file.name,
+          chemin: p.chemin !== p.file.name ? p.chemin : undefined, archive: p.archive, taille: p.file.size,
+          recu_le: ctx.dateReception, statut: 'recu', origine: 'hors_plateforme',
+        });
+      } catch {
+        restantes.push(p);
+      }
+    }
+    if (nouvelles.length > 0) update(ajouterOffresRecues(latest.current.consultation, nouvelles));
+    if (nouvelles.length === 0 && restantes.length > 0) throw new Error("Aucun document n'a pu être enregistré : vérifiez le format et la taille (50 Mo au plus par fichier), puis réessayez.");
+    return restantes;
   };
 
   /** Un bordereau importé passe en « poste par poste » les lots de l'entreprise qu'il chiffre. */
@@ -713,7 +1055,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     for (const lotId of entreprise.lots_ids) {
       const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
       if (!lotDoc || !aDesPrix(lotDoc, saved.prix)) continue;
-      const patch = { mode_saisie: 'postes' as const, montant_base: totalPostesLot(lotId, entreprise.id, suivantes) };
+      const remise = offresConsultation.find(o => o.lot_id === lotId && o.entreprise_id === entreprise.id)?.remise;
+      const patch = { mode_saisie: 'postes' as const, ...montantsAvecRemise(totalPostesLot(lotId, entreprise.id, suivantes), remise) };
       offresConsultation = offresConsultation.some(o => o.lot_id === lotId && o.entreprise_id === entreprise.id)
         ? offresConsultation.map(o => (o.lot_id === lotId && o.entreprise_id === entreprise.id ? { ...o, ...patch } : o))
         : [...offresConsultation, { id: crypto.randomUUID(), lot_id: lotId, entreprise_id: entreprise.id, note_technique: 0, conforme: true, ...patch }];
@@ -735,10 +1078,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
         const offre = offres.find(o => o.lot_id === lotId && o.entreprise_id === e.id);
         const mode = modeEffectif(offre?.mode_saisie, offre?.montant_base ?? 0, aDesPrix(lotsDocument.find(l => l.projectLotId === lotId)!, prixEntreprise(docs.offres, e.id)));
         if (mode !== 'postes') continue;
-        const total = totalPostesLot(lotId, e.id, docs.offres);
-        if (offre && offre.mode_saisie === 'postes' && offre.montant_base === total) continue;
+        const montants = montantsAvecRemise(totalPostesLot(lotId, e.id, docs.offres), offre?.remise);
+        if (offre && offre.mode_saisie === 'postes' && offre.montant_base === montants.montant_base && offre.montant_brut === montants.montant_brut) continue;
         change = true;
-        const patch = { mode_saisie: 'postes' as const, montant_base: total };
+        const patch = { mode_saisie: 'postes' as const, ...montants };
         offres = offre
           ? offres.map(o => (o === offre ? { ...o, ...patch } : o))
           : [...offres, { id: crypto.randomUUID(), lot_id: lotId, entreprise_id: e.id, note_technique: 0, conforme: true, ...patch }];
@@ -746,12 +1089,12 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     }
     if (change) update({ ...c, offres });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, docs.chargement, docs.document, docs.offres]);
+  }, [loaded, docs.chargement, docs.document, docs.offres, consultation.base_quantites]);
 
   // ── Phase helpers ─────────────────────────────────────────────────────────
 
   const goPhase = (p: Phase) => {
-    void save(consultation, p);
+    if (loaded) void save(consultation, p);
     setPhase(p);
   };
 
@@ -763,15 +1106,94 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     () => offresAuPrixCourant(consultation.offres, consultation.negociations),
     [consultation.offres, consultation.negociations],
   );
+  // Analyse détaillée : offres et lots dont le volet de notes et de commentaires est ouvert.
+  const [detailsOuverts, setDetailsOuverts] = useState<Set<string>>(new Set());
+  const basculerDetail = (cle: string) => setDetailsOuverts(prev => {
+    const suite = new Set(prev);
+    if (suite.has(cle)) suite.delete(cle); else suite.add(cle);
+    return suite;
+  });
+  // Fenêtre de mise en page (vertical ou horizontal, saut de page) commune au RAO et au PV d'ouverture.
+  const { demander: demanderMiseEnPage, dialogue: dialogueMiseEnPage } = useMiseEnPageExport();
   const consultationCourante = useMemo(
     () => ({ ...consultation, offres: offresCourantes, comparatif: comparatifEffectif }),
     [consultation, offresCourantes, comparatifEffectif],
   );
 
+  // Mettre sa version de côté : copie locale + fichier téléchargé, AVANT de recharger la version enregistrée.
+  // Jamais d'écrasement silencieux dans un sens ni dans l'autre.
+  const mettreDeCoteEtRecharger = () => {
+    const contenu = JSON.stringify({ projet: projectId, mis_de_cote_le: new Date().toISOString(), act_phase: phase, consultation }, null, 2);
+    try { localStorage.setItem(`archioffice_act_version_de_cote_${projectId}`, contenu); } catch { /* stockage plein ou indisponible */ }
+    try {
+      const url = URL.createObjectURL(new Blob([contenu], { type: 'application/json' }));
+      const lien = document.createElement('a');
+      lien.href = url;
+      lien.download = `consultation-act-version-de-cote-${new Date().toISOString().slice(0, 10)}.json`;
+      lien.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch { /* la copie locale ci-dessus reste */ }
+    editVersion.current += 1;
+    setBlocage(null);
+    setSaveError(false);
+    setDirty(false);
+    lecture.reessayer();
+  };
+  const confirmerVidage = () => { void save(consultation, phase, { confirmEmpty: true }); };
+
   // ── RENDER ────────────────────────────────────────────────────────────────
+
+  // Tant que la lecture n'a pas réussi, on n'affiche PAS la consultation vide par défaut : une saisie faite dessus
+  // serait écrasée par la lecture, ou pire, enregistrée par-dessus la vraie consultation.
+  if (lecture.etat === 'chargement') {
+    return (
+      <div className="flex items-center gap-2 p-8 text-[var(--tblr-muted)]" role="status">
+        <div className="w-4 h-4 border-2 border-[var(--tblr-primary)] border-t-transparent rounded-full animate-spin" />
+        Chargement de la consultation…
+      </div>
+    );
+  }
+  if (lecture.etat === 'erreur') {
+    return (
+      <div role="alert" className="rounded-lg p-8 text-center space-y-3" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
+        <p className="font-bold text-[var(--tblr-text)]">Impossible de lire la consultation : rien n'a été modifié.</p>
+        <p className="text-sm text-[var(--tblr-muted)] max-w-xl mx-auto">
+          La lecture a échoué. Pour ne jamais remplacer la consultation enregistrée par une consultation vide, la saisie et
+          l'enregistrement sont désactivés tant que la lecture n'a pas réussi.
+        </p>
+        {lecture.erreur?.message && <p className="text-xs text-[var(--tblr-muted)]">{lecture.erreur.message}</p>}
+        <button type="button" onClick={lecture.reessayer} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">
+          Réessayer
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
+      {dialogueMiseEnPage}
+      {blocage && (
+        <div role="alert" className="rounded-lg p-4 space-y-2 text-sm" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
+          {blocage === 'stale' ? (
+            <>
+              <p className="font-bold text-[var(--tblr-text)]">La consultation a été modifiée ailleurs depuis sa lecture : rien n'a été enregistré.</p>
+              <p className="text-[var(--tblr-muted)]">Autre onglet, collègue ou agent IA : pour ne rien écraser, l'enregistrement automatique est suspendu. Votre version est mise de côté (copie locale et fichier téléchargé), puis la version enregistrée est rechargée.</p>
+              <button type="button" onClick={mettreDeCoteEtRecharger} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">
+                Mettre ma version de côté et recharger
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="font-bold text-[var(--tblr-text)]">Enregistrement refusé : la consultation envoyée est vide.</p>
+              <p className="text-[var(--tblr-muted)]">Le serveur contient une consultation avec des éléments (entreprises, offres, documents) et l'envoi n'en contient aucun. Rien n'a été écrit. Si la page s'est mal chargée, rechargez la version enregistrée. Si vous avez bien tout retiré, confirmez.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={mettreDeCoteEtRecharger} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">Recharger la version enregistrée</button>
+                <button type="button" onClick={confirmerVidage} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-text)]">Oui, j'ai tout retiré : enregistrer vide</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Stepper */}
       <div className="rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -814,7 +1236,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             </span>
             <button
               onClick={() => save(consultation, phase)}
-              disabled={saving}
+              disabled={saving || !!blocage}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 transition"
             >
               <IconCheck size={12} />
@@ -909,74 +1331,51 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
               </button>
               </div>
             </div>
-            <DceVersementPro projectId={projectId} projectName={projectName} lots={lots} dce={consultation.dce_documents}
+            <DceVersementPro projectId={projectId} projectName={projectName} codeAffaire={operation?.code || projectName} lots={lots} dce={consultation.dce_documents}
               documentsAffaire={documentsAffaire} onVerser={verserAuDce} />
-            <div className="p-5 space-y-3">
-              {consultation.dce_documents.length === 0 && (
-                <p className="text-sm text-[var(--tblr-muted)] italic text-center py-4">Aucun document DCE. Cliquez sur "Ajouter" pour commencer.</p>
-              )}
-              {consultation.dce_documents.map((doc, idx) => (
-                <div key={doc.id} className="flex items-start gap-3 p-3 rounded-lg bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)]">
-                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <select
-                      className="px-2.5 py-1.5 text-xs border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
-                      value={doc.type_doc}
-                      onChange={e => {
-                        const docs = [...consultation.dce_documents];
-                        docs[idx] = { ...doc, type_doc: e.target.value as DCEDocument['type_doc'], nom: TYPE_DOC_LABELS[e.target.value] || '' };
-                        update({ ...consultation, dce_documents: docs });
-                      }}
-                    >
-                      {Object.entries(TYPE_DOC_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                    </select>
-                    <input
-                      className="px-2.5 py-1.5 text-xs border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
-                      placeholder="Intitulé précis"
-                      value={doc.nom}
-                      onChange={e => {
-                        const docs = [...consultation.dce_documents];
-                        docs[idx] = { ...doc, nom: e.target.value };
-                        update({ ...consultation, dce_documents: docs });
-                      }}
-                    />
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <label className="flex items-center gap-1.5 text-xs text-[var(--tblr-muted)] cursor-pointer">
-                        <input type="checkbox" checked={doc.tous_lots} onChange={e => {
-                          const docs = [...consultation.dce_documents];
-                          docs[idx] = { ...doc, tous_lots: e.target.checked };
-                          update({ ...consultation, dce_documents: docs });
-                        }} className="rounded w-3.5 h-3.5" />
-                        Tous les lots
-                      </label>
-                      {!doc.tous_lots && lots.map(lot => (
-                        <label key={lot.id} className="flex items-center gap-1 text-xs text-[var(--tblr-muted)] cursor-pointer">
-                          <input type="checkbox"
-                            checked={doc.lots_ids.includes(lot.id)}
-                            onChange={e => {
-                              const docs = [...consultation.dce_documents];
-                              const ids = e.target.checked ? [...doc.lots_ids, lot.id] : doc.lots_ids.filter(i => i !== lot.id);
-                              docs[idx] = { ...doc, lots_ids: ids };
-                              update({ ...consultation, dce_documents: docs });
-                            }}
-                            className="rounded w-3.5 h-3.5"
-                          />
-                          Lot {lot.lot_number}
-                        </label>
-                      ))}
-                    </div>
-                    <div className="sm:col-span-3">
-                      <DceFichiersPicker documents={documentsAffaire} value={doc.document_ids ?? []} label={`Documents joints à ${doc.nom || 'la pièce'}`}
-                        onChange={ids => {
-                          const docs = [...consultation.dce_documents];
-                          docs[idx] = { ...doc, document_ids: ids };
-                          update({ ...consultation, dce_documents: docs });
-                        }} />
-                    </div>
-                  </div>
-                  <button onClick={() => update({ ...consultation, dce_documents: consultation.dce_documents.filter(d => d.id !== doc.id) })} className="p-1 text-zinc-300 hover:text-red-500 transition-colors flex-shrink-0 mt-1"><IconTrash size={13} /></button>
-                </div>
-              ))}
+            <div className="p-5">
+              <DceMatrice
+                pieces={consultation.dce_documents}
+                lots={lots}
+                documentsAffaire={documentsAffaire}
+                typeLabels={TYPE_DOC_LABELS}
+                onChange={dce_documents => update({ ...consultation, dce_documents })}
+                onAjouter={() => {
+                  const newDoc: DCEDocument = { id: crypto.randomUUID(), nom: '', type_doc: 'RC', tous_lots: true, lots_ids: [] };
+                  update({ ...consultation, dce_documents: [...consultation.dce_documents, newDoc] });
+                }}
+              />
             </div>
+            <DceEnvoiDocumentsPanel
+              pieces={consultation.dce_documents.map(d => ({
+                id: d.id, libelle: d.nom || TYPE_DOC_LABELS[d.type_doc] || d.type_doc,
+                tous_lots: d.tous_lots, lots_ids: d.lots_ids, document_ids: d.document_ids, partage: d.partage,
+              }))}
+              documents={documentsAffaire}
+              entreprises={consultation.entreprises}
+              contexte={{ projectId, projectName, lots, pieces: dcePieces, documents: documentsAffaire, depotActif: false }}
+            />
+            <DceAdditifPanel
+              projectId={projectId}
+              pieces={consultation.dce_documents.map(d => ({
+                id: d.id, nom: d.nom, libelle: d.nom || TYPE_DOC_LABELS[d.type_doc] || d.type_doc,
+                tous_lots: d.tous_lots, lots_ids: d.lots_ids, document_ids: d.document_ids, partage: d.partage,
+              }))}
+              documents={documentsAffaire}
+              revisions={consultation.dce_revisions ?? []}
+              entreprises={consultation.entreprises}
+              contexte={{ projectId, projectName, lots, pieces: dcePieces, documents: documentsAffaire, depotActif: false }}
+              onChangeRevisions={dce_revisions => update({ ...consultation, dce_revisions })}
+              // Mise à jour fonctionnelle : la fenêtre d'envoi reste ouverte pendant plusieurs envois et plusieurs rendus.
+              onNotifiee={(revisionId, entrepriseId) => {
+                editVersion.current += 1;
+                setDirty(true);
+                setConsultation(prev => ({
+                  ...prev,
+                  dce_revisions: (prev.dce_revisions ?? []).map(r => (r.id === revisionId ? marquerRevisionNotifiee(r, entrepriseId, todayIso()) : r)),
+                }));
+              }}
+            />
           </div>
 
           {/* Entreprises consultées */}
@@ -990,14 +1389,14 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => settings && exportEntreprisesConsulteesToExcel(consultation.entreprises, lots, settings, projectName)}
+                  onClick={() => settings && exportEntreprisesConsulteesToExcel(consultation.entreprises, lots, settings, projectName, consultation.creneaux_visite, allContacts)}
                   disabled={!settings}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 transition"
                 >
                   <IconDownload size={13} /> Excel
                 </button>
                 <button
-                  onClick={() => settings && exportEntreprisesConsulteesToPDF(consultation.entreprises, lots, settings, projectName)}
+                  onClick={() => settings && exportEntreprisesConsulteesToPDF(consultation.entreprises, lots, settings, projectName, consultation.creneaux_visite, allContacts)}
                   disabled={!settings}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-700 text-white hover:bg-zinc-800 disabled:opacity-50 transition"
                 >
@@ -1046,13 +1445,23 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
               depotRecuLe={depot.depotRecuLe}
               onInviterDepot={e => setInviterPour(e.id)}
               entreprises={consultation.entreprises}
+              creneauxVisite={consultation.creneaux_visite || []}
+              settings={settings}
+              onChangeCreneaux={creneaux_visite => update({ ...consultation, creneaux_visite })}
+              visiteSite={consultation.visite_site}
+              onChangeVisiteSite={visite_site => update({ ...consultation, visite_site })}
               onChange={next => update({ ...consultation, entreprises: next as EntrepriseConsultee[] })}
               dcePieces={dcePieces}
+              dcePartages={dcePartages}
+              onAjouterPartage={ajouterPartage}
+              onRetirerPartage={retirerPartage}
+              onDocumentDepose={() => setDocsVersion(v => v + 1)}
               documentsAffaire={documentsAffaire}
               projectId={projectId}
               depotDeadlineAt={depot.deadlineAt}
               genererPiecesMarche={() => genererPiecesMarchePdf({ consultation: consultation as any, lots, operation: { nom: projectName, ...operation } })}
               entrepriseContacts={entrepriseContacts}
+              contactsTelephone={allContacts}
               corpsEtatOptions={corpsEtatOptions}
               lotOptions={lotOptions}
               onChangeCorpsEtat={changeCorpsEtat}
@@ -1065,6 +1474,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
               }}
               onCreateContact={(rowId, name) => setContactModalFor({ rowId, name })}
               onSyncEmails={(e, avant) => void syncEmailsToContact(e as EntrepriseConsultee, avant)}
+              onSyncTelephone={(e, numero) => void syncTelephoneToContact(e as EntrepriseConsultee, numero)}
             />
           </div>
         </div>
@@ -1113,6 +1523,15 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                       onChange={e => { const cr = [...consultation.criteres]; cr[idx] = { ...c, poids: parseInt(e.target.value) || 0 }; update({ ...consultation, criteres: cr }); }} />
                     <span className="text-xs text-[var(--tblr-muted)]">%</span>
                   </div>
+                  {c.id !== 'prix' && c.id !== 'tech' && (
+                    <div className="flex items-center gap-1.5 flex-shrink-0" title="Barème de notation de ce critère : les points saisis par offre vont de 0 à ce nombre">
+                      <input type="number" min={1} max={100} aria-label={`Barème en points du critère ${c.nom || 'sans nom'}`}
+                        className="w-14 text-sm text-center px-2 py-2 border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
+                        value={c.points_max ?? 5}
+                        onChange={e => { const cr = [...consultation.criteres]; cr[idx] = { ...c, points_max: Math.max(1, parseInt(e.target.value) || 5) }; update({ ...consultation, criteres: cr }); }} />
+                      <span className="text-xs text-[var(--tblr-muted)]">pts</span>
+                    </div>
+                  )}
                   <button onClick={() => update({ ...consultation, criteres: consultation.criteres.filter(x => x.id !== c.id) })} className="p-1 text-zinc-300 hover:text-red-500"><IconTrash size={13} /></button>
                 </div>
               ))}
@@ -1209,7 +1628,17 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                 <h3 className="text-sm font-bold text-[var(--tblr-text)] uppercase tracking-wider flex items-center gap-2">
                   <IconMessageDots size={15} /> Questions / Réponses
                 </h3>
-                <p className="text-[0.6875rem] text-[var(--tblr-muted)] mt-0.5">Centralisez les questions des entreprises et les réponses publiques</p>
+                <p className="text-[0.6875rem] text-[var(--tblr-muted)] mt-0.5">Centralisez les questions des entreprises et les réponses publiques. Celles posées depuis la page de dépôt arrivent ici.</p>
+                <label className="mt-2 flex items-center gap-2 text-[0.6875rem] text-[var(--tblr-muted)]">
+                  Date limite des questions
+                  <input type="datetime-local" aria-label="Date limite des questions des entreprises"
+                    className="text-xs px-2 py-1 border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none"
+                    value={consultation.date_limite_questions || ''}
+                    onChange={e => update({ ...consultation, date_limite_questions: e.target.value || undefined })} />
+                  {consultation.date_limite_questions && (
+                    <button type="button" className="underline" onClick={() => update({ ...consultation, date_limite_questions: undefined })}>Retirer</button>
+                  )}
+                </label>
               </div>
               <button onClick={() => setShowQRForm(!showQRForm)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700">
                 <IconPlus size={13} /> Nouvelle question
@@ -1268,12 +1697,33 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">{q.entreprise_nom}</span>
                         <span className="text-[0.6875rem] text-[var(--tblr-muted)]">{new Date(q.date_question).toLocaleDateString('fr-FR')}</span>
                         {q.publique && <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold">Publique</span>}
+                        {q.source === 'depot' && <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-full bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 font-bold">Page de dépôt</span>}
+                        {q.lot_id && (() => { const l = lots.find(x => x.id === q.lot_id); return l ? <span className="text-[0.6875rem] text-[var(--tblr-muted)]">Lot {l.lot_number}</span> : null; })()}
                       </div>
-                      <p className="text-sm text-zinc-700 dark:text-zinc-300 bg-[var(--tblr-surface-2)] rounded-lg px-3 py-2">{q.question}</p>
+                      {q.objet && <p className="text-xs font-semibold mb-1">{q.objet}</p>}
+                      <p className="text-sm text-zinc-700 dark:text-zinc-300 bg-[var(--tblr-surface-2)] rounded-lg px-3 py-2 whitespace-pre-line">{q.question}</p>
+                      <label className="mt-1.5 inline-flex items-center gap-1.5 text-[0.6875rem] text-[var(--tblr-muted)] cursor-pointer">
+                        <input type="checkbox" className="rounded w-3.5 h-3.5" checked={q.publique}
+                          onChange={e => update({ ...consultation, questions: consultation.questions.map(x => (x.id === q.id ? { ...x, publique: e.target.checked } : x)) })} />
+                        Réponse communiquée à toutes les entreprises du lot (sans citer l'auteur)
+                      </label>
                       {q.reponse ? (
                         <div className="mt-2 ml-4 pl-3 border-l-2 border-blue-300">
                           <p className="text-xs text-[var(--tblr-muted)] mb-0.5">Réponse — {q.date_reponse && new Date(q.date_reponse).toLocaleDateString('fr-FR')}</p>
                           <p className="text-sm text-blue-700 dark:text-blue-300">{q.reponse}</p>
+                          {reponseDiffusable(q) && (
+                            <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                              <button type="button" onClick={() => setDiffusionPour(q.id)}
+                                className="text-xs px-2.5 py-1 rounded-lg font-bold border border-[var(--tblr-border)] hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1">
+                                <IconSend size={11} /> Diffuser par mail
+                              </button>
+                              {q.diffusee_le && (
+                                <span className="text-[0.6875rem] text-[var(--tblr-muted)]">
+                                  Diffusée le {new Date(q.diffusee_le).toLocaleDateString('fr-FR')} à {(q.diffusee_a ?? []).length} entreprise{(q.diffusee_a ?? []).length > 1 ? 's' : ''}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         repondreId === q.id ? (
@@ -1304,12 +1754,42 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         )
                       )}
                     </div>
-                    <button onClick={() => update({ ...consultation, questions: consultation.questions.filter(x => x.id !== q.id) })} className="p-1 text-zinc-300 hover:text-red-500 flex-shrink-0"><IconTrash size={13} /></button>
+                    <button onClick={() => {
+                      update({ ...consultation, questions: consultation.questions.filter(x => x.id !== q.id) });
+                      // Une question de la page de dépôt quitte aussi la boîte de réception, sinon elle serait reprise au prochain chargement.
+                      if (q.source === 'depot') void apiFetch(`/api/projects/${projectId}/depot/questions/${encodeURIComponent(q.id)}`, { method: 'DELETE' }).catch(() => {});
+                    }} className="p-1 text-zinc-300 hover:text-red-500 flex-shrink-0" aria-label="Supprimer la question"><IconTrash size={13} /></button>
                   </div>
                 </div>
               ))}
               {consultation.questions.length === 0 && <div className="px-4 py-8 text-center text-[var(--tblr-muted)] italic text-sm">Aucune question enregistrée.</div>}
             </div>
+            {(() => {
+              const q = consultation.questions.find(x => x.id === diffusionPour);
+              if (!q || !reponseDiffusable(q)) return null;
+              return (
+                <DceEnvoiGroupeDialog
+                  titre="Diffuser la réponse par mail"
+                  mode="reponse"
+                  dejaDiffusee={new Set(q.diffusee_a ?? [])}
+                  entreprises={entreprisesDeLaReponse(consultation.entreprises, q)}
+                  contexte={{
+                    projectId, projectName, lots, pieces: [], documents: [], depotActif: false,
+                    questionReponse: { objet: q.objet, question: q.question, reponse: q.reponse as string },
+                  }}
+                  // Mise à jour fonctionnelle : la fenêtre reste ouverte pendant plusieurs envois et plusieurs rendus.
+                  onEnvoye={entrepriseId => {
+                    editVersion.current += 1;
+                    setDirty(true);
+                    setConsultation(prev => ({
+                      ...prev,
+                      questions: prev.questions.map(x => (x.id === q.id ? marquerDiffusee(x, entrepriseId, todayIso()) : x)),
+                    }));
+                  }}
+                  onClose={() => setDiffusionPour(null)}
+                />
+              );
+            })()}
           </div>
         </div>
       )}
@@ -1326,6 +1806,22 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             onChangeConsultation={next => update(next as Consultation)}
             onImporterActe={res => update({ ...consultation, entreprises: res.entreprises as EntrepriseConsultee[], offres: res.offres as Offre[] })}
             onOpenSettings={() => setReglagesDepotOuverts(true)}
+            onSaisirDetail={(entrepriseId, lotId) => {
+              const e = consultation.entreprises.find(x => x.id === entrepriseId);
+              if (!e) return;
+              if (!lotDocumentDe(lotId)) { window.alert(`Aucun lot du ${libelleDocument} n’est rattaché à ce lot (onglet PRO) : la saisie poste par poste est impossible.`); return; }
+              setSaisieOuverte({ lotId, entreprise: e });
+            }}
+          />
+          <OffresHorsPlateformePanel
+            projectId={projectId}
+            offres={offresRecues(consultation)}
+            lots={lots}
+            consultation={consultation as any}
+            onChangeConsultation={next => update(next as Consultation)}
+            onMarquer={(id, statut) => update(marquerOffreRecue(consultation, id, statut))}
+            onMarquerPlusieurs={(ids, statut) => update(marquerOffresRecues(consultation, ids, statut))}
+            onRetirer={id => update(retirerOffreRecue(consultation, id))}
           />
           {/* Document de référence : ses articles et son estimation servent à saisir et comparer les offres poste par poste. */}
           <div className="rounded-lg p-4 flex flex-wrap items-center justify-between gap-3" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
@@ -1336,14 +1832,30 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                   ? 'Lecture du document de référence…'
                   : docs.document
                     ? `Les prix unitaires se saisissent ou s’importent sur les articles du ${libelleDocument}, et se comparent à son estimation.`
-                    : `Aucun ${libelleDocument} n’est renseigné dans l’onglet PRO : seul le total du lot peut être saisi.`}
+                    : 'Seul le total du lot peut être saisi tant que le document de référence n’est pas disponible.'}
               </p>
+              {problemeDocument && (
+                <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-red-600 dark:text-red-400">
+                  <IconAlertTriangle size={13} className="shrink-0" />
+                  <span>{problemeDocument}</span>
+                  {autreExiste !== false && (
+                    <button
+                      type="button" onClick={() => update({ ...consultation, document_reference: autreCible })}
+                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-text)] hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      Passer au {libelleAutre}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg overflow-hidden border border-[var(--tblr-border)]" role="group" aria-label="Document de référence">
                 {(['dpgf', 'bpu'] as const).map(c => (
                   <button
                     key={c} type="button" aria-pressed={cibleDocument === c}
+                    disabled={c === autreCible && autreExiste === false}
+                    title={c === autreCible && autreExiste === false ? `Cette affaire n’a pas de ${libelleAutre} (onglet PRO)` : undefined}
                     onClick={() => cibleDocument !== c && update({ ...consultation, document_reference: c })}
                     className={cn('px-3 py-1.5 text-xs font-bold', c === 'bpu' && 'border-l border-[var(--tblr-border)]', cibleDocument === c ? 'bg-[var(--tblr-primary-lt)] text-[var(--tblr-primary)]' : 'bg-[var(--tblr-surface)]')}
                   >
@@ -1364,22 +1876,31 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             const lotDoc = lotDocumentDe(lot.id);
             return (
               <div key={lot.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
-                <div className="p-5 border-b border-[var(--tblr-border)]">
-                  <h3 className="text-sm font-bold text-[var(--tblr-text)] flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[0.6875rem] font-black">Lot {lot.lot_number}</span>
-                    {lot.lot_title}
+                <div className={cn('p-5', !lotsReplies.has(lot.id) && 'border-b border-[var(--tblr-border)]')}>
+                  <h3 className="text-sm font-bold text-[var(--tblr-text)]">
+                    <button
+                      type="button" aria-expanded={!lotsReplies.has(lot.id)} onClick={() => basculerLot(lot.id)}
+                      className="flex items-center gap-2 w-full text-left"
+                    >
+                      <IconChevronDown size={16} className={cn('shrink-0 transition-transform', lotsReplies.has(lot.id) && '-rotate-90')} />
+                      <span className="px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[0.6875rem] font-black">Lot {lot.lot_number}</span>
+                      {lot.lot_title}
+                    </button>
                   </h3>
                   <div className="flex items-center justify-between gap-3 mt-0.5">
                     <p className="text-[0.6875rem] text-[var(--tblr-muted)]">{entreprisesLot.length} entreprise(s) consultée(s) sur ce lot</p>
                     <button
-                      onClick={() => genererPVOuverture(lots, consultation, projectName, settings ?? {}, lot.id)}
+                      onClick={() => demanderMiseEnPage({
+                        document: 'pv', titre: `PV d'ouverture, lot ${lot.lot_number}`, sautPour: 'chaque lot',
+                        action: m => genererPVOuverture(lots, consultation, projectName, settings ?? {}, lot.id, m),
+                      })}
                       className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-[0.6875rem] font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition"
                     >
                       <IconDownload size={12} /> PV d'ouverture
                     </button>
                   </div>
                 </div>
-                <div className="overflow-x-auto">
+                {!lotsReplies.has(lot.id) && (<div className="overflow-x-auto">
                   <table className="w-full text-sm min-w-[600px]">
                     <thead className="bg-[var(--tblr-surface-2)]">
                       <tr>
@@ -1389,6 +1910,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Note technique /100</th>
                         <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Conforme</th>
                         <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Motif NC</th>
+                        <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Offre partielle</th>
                         <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">Options / variantes</th>
                       </tr>
                     </thead>
@@ -1422,7 +1944,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                 >Total du lot</button>
                                 <button
                                   type="button" aria-pressed={modeLigne === 'postes'} disabled={!lotDoc}
-                                  title={lotDoc ? undefined : `Aucun lot du ${libelleDocument} n’est rattaché à ce lot (onglet PRO)`}
+                                  title={lotDoc ? undefined : (problemeDocument ?? `Aucun lot du ${libelleDocument} n’est rattaché à ce lot (onglet PRO)`)}
                                   onClick={() => modeLigne !== 'postes' && changerMode(lot.id, entreprise.id, 'postes')}
                                   className={cn('px-2.5 py-1 text-xs font-bold border-l border-[var(--tblr-border)] disabled:opacity-40', modeLigne === 'postes' ? 'bg-[var(--tblr-primary-lt)] text-[var(--tblr-primary)]' : 'bg-[var(--tblr-surface)]')}
                                 >Poste par poste</button>
@@ -1432,7 +1954,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                               {modeLigne === 'postes' ? (
                                 <div className="text-right">
                                   <div className="font-bold tabular-nums text-sm">{offre.montant_base ? fmt(offre.montant_base) : <span className="text-[var(--tblr-muted)]">·</span>}</div>
-                                  <div className="text-[0.6875rem] text-[var(--tblr-muted)]">calculé d’après les postes</div>
+                                  <div className="text-[0.6875rem] text-[var(--tblr-muted)]">{remiseActive(offre.remise) ? 'après remise, d’après les postes' : 'calculé d’après les postes'}</div>
                                   <div className="flex justify-end gap-1.5 mt-1.5">
                                     <button type="button" onClick={() => setSaisieOuverte({ lotId: lot.id, entreprise })}
                                       className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[var(--tblr-primary)] text-white hover:opacity-90">Saisir les postes</button>
@@ -1442,10 +1964,23 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                 </div>
                               ) : (
                                 <input type="number" min={0} step={100}
+                                  aria-label={remiseActive(offre.remise) ? `Montant HT avant remise, ${entreprise.nom}` : `Montant HT, ${entreprise.nom}`}
                                   className="w-full text-right px-2 py-1.5 text-sm border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
-                                  value={offre.montant_base || ''}
-                                  onChange={e => updateOffre({ montant_base: parseFloat(e.target.value) || 0, mode_saisie: 'total' })}
+                                  value={brutDeOffre(offre) || ''}
+                                  onChange={e => updateOffre({ ...montantsAvecRemise(parseFloat(e.target.value) || 0, offre.remise), mode_saisie: 'total' })}
                                   placeholder="0.00" />
+                              )}
+                              <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5 text-[0.6875rem] text-[var(--tblr-muted)]">
+                                <span className="font-medium">Remise commerciale</span>
+                                <RemiseInput
+                                  label={`Remise commerciale, ${entreprise.nom}`} remise={offre.remise}
+                                  onChange={r => updateOffre(montantsAvecRemise(brutDeOffre(offre), r))}
+                                />
+                              </div>
+                              {remiseActive(offre.remise) && offre.montant_brut != null && (
+                                <div className="mt-1 text-right text-[0.6875rem] tabular-nums text-[var(--tblr-muted)]">
+                                  {fmt(offre.montant_brut)} − {fmt(montantRemise(offre.montant_brut, offre.remise))} ({libelleRemise(offre.remise)}) = <span className="font-bold text-[var(--tblr-text)]">{fmt(offre.montant_base)}</span>
+                                </div>
                               )}
                             </td>
                             <td className="px-4 py-3">
@@ -1468,6 +2003,20 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                   onChange={e => updateOffre({ motif_nc: e.target.value })} />
                               )}
                             </td>
+                            <td className="px-4 py-3">
+                              <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                                <input type="checkbox" checked={!!offre.partielle}
+                                  onChange={e => updateOffre({ partielle: e.target.checked, ...(e.target.checked ? {} : { perimetre: '' }) })}
+                                  className="w-4 h-4 rounded accent-amber-600" />
+                                Partielle
+                              </label>
+                              {offre.partielle && (
+                                <input className="mt-1.5 w-full min-w-[9rem] text-xs px-2 py-1.5 border border-amber-300 dark:border-amber-700 rounded-lg bg-white dark:bg-zinc-900 outline-none"
+                                  placeholder="Périmètre (ex. chape uniquement)" aria-label={`Périmètre de l'offre partielle de ${entreprise.nom}`}
+                                  value={offre.perimetre || ''}
+                                  onChange={e => updateOffre({ perimetre: e.target.value })} />
+                              )}
+                            </td>
                             <td className="px-4 py-3 text-center">
                               <button
                                 type="button" aria-expanded={lignesOuvertes.has(cleLignes)} onClick={() => basculerLignes(cleLignes)}
@@ -1479,7 +2028,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                           </tr>
                           {lignesOuvertes.has(cleLignes) && (
                             <tr className="bg-[var(--tblr-surface-2)]/40">
-                              <td colSpan={7} className="px-4 py-3">
+                              <td colSpan={8} className="px-4 py-3">
                                 <LignesOffreEditor
                                   lotId={lot.id} entrepriseId={entreprise.id} negociations={consultation.negociations}
                                   onChange={negociations => update({ ...consultation, negociations })}
@@ -1491,11 +2040,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         );
                       })}
                       {entreprisesLot.length === 0 && (
-                        <tr><td colSpan={7} className="px-4 py-6 text-center text-[var(--tblr-muted)] italic text-sm">Aucune entreprise affectée à ce lot (phase 1).</td></tr>
+                        <tr><td colSpan={8} className="px-4 py-6 text-center text-[var(--tblr-muted)] italic text-sm">Aucune entreprise affectée à ce lot (phase 1).</td></tr>
                       )}
                     </tbody>
                   </table>
-                </div>
+                </div>)}
               </div>
             );
           })}
@@ -1509,7 +2058,35 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             entreprisesDuLot={entreprisesDuLot}
             documentLabel={libelleDocument}
             onExport={() => generateComparatifExcel(lots, consultationCourante, projectName, settings ?? {})}
+            base={consultation.base_quantites ?? 'moe'}
+            onChangeBase={changerBaseQuantites}
+            onAccepterQuantite={(lotId, entrepriseId, ligneId, accepte) => { void accepterQuantite(lotId, entrepriseId, ligneId, accepte); }}
+            reponses={reponsesQuantites}
+            onAppliquerReponses={(lotId, entrepriseId) => { void appliquerReponsesQuantites(lotId, entrepriseId); }}
+            nbADemander={Object.keys(quantitesAConfirmerParEntreprise).length}
+            onDemanderConfirmation={() => setConfirmationQuantites(true)}
+            onRattacher={rattacherPostes}
           />
+          {confirmationQuantites && (
+            <DceEnvoiGroupeDialog
+              titre="Demander aux entreprises de confirmer leurs quantités"
+              mode="quantites"
+              entreprises={consultation.entreprises.filter(e => !!quantitesAConfirmerParEntreprise[e.id])}
+              contexte={{
+                projectId, projectName, lots, pieces: [], documents: [], depotActif: !!depot.eligibilite?.eligible,
+                depotIndisponible: depot.eligibilite?.message, deadlineAt: depot.deadlineAt, quantites: quantitesAConfirmerParEntreprise,
+              }}
+              onEnvoye={entrepriseId => {
+                editVersion.current += 1;
+                setDirty(true);
+                setConsultation(prev => ({
+                  ...prev,
+                  entreprises: prev.entreprises.map(e => (e.id === entrepriseId ? { ...e, ...marquageEnvoi(e, 'quantites', todayIso(), false) } : e)),
+                }));
+              }}
+              onClose={() => setConfirmationQuantites(false)}
+            />
+          )}
 
           {/* ── Comparatif manuel : seulement pour les lots sans article de référence ── */}
           {lotsSansDocument.length > 0 && (
@@ -1711,6 +2288,12 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                           Ajouté par {article.ajoute_par}
                                         </span>
                                       )}
+                                      {article.propositions?.map(p => (
+                                        <span key={`${p.entrepriseId}-${p.designation}`} className="mt-1 block rounded px-1.5 py-0.5 text-[0.6875rem] bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200"
+                                              title={p.designation}>
+                                          Proposition de {p.entrepriseNom} rattachée : {p.designation}
+                                        </span>
+                                      ))}
                                     </td>
                                     <td className="px-3 py-2">
                                       <input type="number" min={0} step={100}
@@ -1773,10 +2356,16 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
           <div className="flex items-center justify-between rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
             <div>
               <p className="text-sm font-bold text-[var(--tblr-text)]">Rapport d'Analyse des Offres (RAO)</p>
-              <p className="text-[0.6875rem] text-[var(--tblr-muted)]">Génère un PDF comparatif pour tous les lots ou par lot</p>
+              <p className="text-[0.6875rem] text-[var(--tblr-muted)]">Le RAO global reprend les entreprises consultées et leurs réponses, les prix de chaque offre par lot et la synthèse des entreprises retenues. Le RAO d'un lot ne porte que sur ce lot.</p>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => generateRAO(lots, consultationCourante, projectName, settings ?? {})}
+              <button onClick={() => demanderMiseEnPage({
+                document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)', reglages: ['classement', 'estimation'], choixVersion: true,
+                action: (m, v) => (v.detail
+                  // Version détaillée : offres au prix courant, avec celles de l'ouverture pour le « montant à l'ouverture ».
+                  ? generateRAODetaille(lots, { ...consultationCourante, offres_ouverture: consultation.offres, objet: objetDuMarche(consultation.marche, projectName, operation?.adresse) }, projectName, settings ?? {}, v.format, m)
+                  : generateRAO(lots, consultationCourante, projectName, settings ?? {}, undefined, m)),
+              })}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">
                 <IconDownload size={14} /> RAO Global
               </button>
@@ -1786,20 +2375,19 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
           {/* Par lot */}
           {lots.map(lot => {
             const offresLot = offresCourantes.filter(o => o.lot_id === lot.id);
-            const offresConformes = offresLot.filter(o => o.conforme && o.montant_base > 0);
+            // Une offre partielle ne couvre pas tout le lot : ni moins-disant, ni notée, ni classée.
+            const offresConformes = offresLot.filter(o => o.conforme && !o.partielle && o.montant_base > 0);
             const minMontant = offresConformes.length > 0 ? Math.min(...offresConformes.map(o => o.montant_base)) : 0;
             const attribution = consultation.attributions.find(a => a.lot_id === lot.id);
             const poidsPrix = consultation.criteres.find(c => c.id === 'prix')?.poids ?? 60;
-            const poidsTech = consultation.criteres.find(c => c.id === 'tech')?.poids ?? 40;
-
-            const scored = offresLot.map(offre => {
-              const entreprise = consultation.entreprises.find(e => e.id === offre.entreprise_id);
-              const notePrix = offre.conforme && offre.montant_base > 0 && minMontant > 0
-                ? minMontant / offre.montant_base * 100 : 0;
-              const noteGlobale = offre.conforme
-                ? notePrix * poidsPrix / 100 + (offre.note_technique || 0) * poidsTech / 100 : 0;
-              return { offre, entreprise, notePrix, noteGlobale };
-            }).sort((a, b) => b.noteGlobale - a.noteGlobale);
+            // Notes et classement : un seul calcul, partagé avec les rapports (actNotation.ts).
+            const critereNotes = consultation.criteres.filter(c => c.id !== 'prix');
+            const scored = classerOffres(offresLot, consultation.criteres).map(ligne => ({
+              ligne, offre: ligne.offre, entreprise: consultation.entreprises.find(e => e.id === ligne.offre.entreprise_id),
+            }));
+            // Offres non notables à la suite (partielles d'abord), comme avant.
+            scored.sort((x, y) => Number(!!x.offre.partielle) - Number(!!y.offre.partielle) || (y.ligne.total ?? -1) - (x.ligne.total ?? -1));
+            const nbColonnes = 5 + critereNotes.length + 3;
 
             return (
               <div key={lot.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -1813,7 +2401,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                       </span>
                     )}
                   </h3>
-                  <button onClick={() => generateRAO(lots, consultationCourante, projectName, settings ?? {}, lot.id)}
+                  <button onClick={() => demanderMiseEnPage({
+                    document: 'rao', titre: `Rapport d'analyse des offres, lot ${lot.lot_number}`, sautPour: 'chaque partie',
+                    colonnes: ['ecart', 'conformite', 'notes', 'classement'], reglages: ['estimation'],
+                    action: m => generateRAO(lots, consultationCourante, projectName, settings ?? {}, lot.id, m),
+                  })}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition">
                     <IconDownload size={13} /> RAO Lot
                   </button>
@@ -1837,31 +2429,45 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Entreprise</th>
                         <th className="px-4 py-2.5 text-right text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Montant HT</th>
                         <th className="px-4 py-2.5 text-right text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">% / moins-disant</th>
-                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Note prix ({poidsPrix}%)</th>
-                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Note tech. ({poidsTech}%)</th>
+                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Note prix (/{poidsPrix})</th>
+                        {critereNotes.map(c => (
+                          <th key={c.id} className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">{c.nom || 'Critère'} (/{c.poids})</th>
+                        ))}
                         <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">NOTE GLOBALE</th>
+                        <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Détail</th>
                         <th className="px-4 py-2.5 text-center text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">Attribuer</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--tblr-border)]">
-                      {scored.map(({ offre, entreprise, notePrix, noteGlobale }, rank) => {
+                      {scored.map(({ ligne, offre, entreprise }) => {
+                        const rank = ligne.rang !== null ? ligne.rang - 1 : 99;
+                        const cleDetail = `offre:${offre.id}`;
+                        const offreBase = consultation.offres.find(o => o.id === offre.id) ?? offre;
                         const isAttribue = attribution?.entreprise_id === offre.entreprise_id;
                         const pctMinDisant = minMontant > 0 && offre.montant_base > 0
                           ? ((offre.montant_base - minMontant) / minMontant * 100).toFixed(1) : '—';
                         return (
-                          <tr key={offre.id} className={cn(
+                          <React.Fragment key={offre.id}>
+                          <tr className={cn(
                             'hover:bg-zinc-50 dark:hover:bg-zinc-800/30 transition-colors',
                             isAttribue && 'bg-green-50 dark:bg-green-900/10',
                             !offre.conforme && 'bg-red-50/50 dark:bg-red-900/10',
                           )}>
                             <td className="px-4 py-3 text-center">
-                              {offre.conforme ? (
+                              {offre.partielle ? (
+                                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">Partielle</span>
+                              ) : offre.conforme && ligne.rang === null ? (
+                                <span className="text-xs text-[var(--tblr-muted)]">—</span>
+                              ) : offre.conforme ? (
                                 <span className={cn('text-sm font-black', rank === 0 ? 'text-yellow-500' : rank === 1 ? 'text-[var(--tblr-muted)]' : rank === 2 ? 'text-amber-600' : 'text-[var(--tblr-muted)]')}>
                                   {rank === 0 ? '🥇' : rank === 1 ? '🥈' : rank === 2 ? '🥉' : `#${rank + 1}`}
                                 </span>
                               ) : <span className="text-red-500 text-xs font-bold">NC</span>}
                             </td>
-                            <td className="px-4 py-3 font-medium text-zinc-800 dark:text-zinc-200">{entreprise?.nom || '—'}</td>
+                            <td className="px-4 py-3 font-medium text-zinc-800 dark:text-zinc-200">
+                              {entreprise?.nom || '—'}
+                              {offre.partielle && <span className="block text-[0.6875rem] font-normal text-amber-700 dark:text-amber-300">Offre partielle{offre.perimetre ? ` : ${offre.perimetre}` : ''}</span>}
+                            </td>
                             <td className="px-4 py-3 text-right font-bold text-[var(--tblr-text)]">
                               {fmt(offre.montant_base)}
                               {(() => {
@@ -1872,18 +2478,26 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                               })()}
                             </td>
                             <td className="px-4 py-3 text-right text-[var(--tblr-muted)] text-xs">
-                              {offre.conforme && pctMinDisant !== '—' ? `+${pctMinDisant}%` : '—'}
+                              {offre.conforme && !offre.partielle && pctMinDisant !== '—' ? `+${pctMinDisant}%` : '—'}
                             </td>
                             <td className="px-4 py-3 text-center font-bold" style={{ color: offre.conforme ? '#206bc4' : '#d63939' }}>
-                              {offre.conforme ? notePrix.toFixed(1) : 'NC'}
+                              {!offre.conforme ? 'NC' : offre.partielle ? '—' : (ligne.notePrix ?? 0).toFixed(1)}
                             </td>
-                            <td className="px-4 py-3 text-center font-bold text-indigo-600 dark:text-indigo-400">
-                              {offre.conforme ? (offre.note_technique || '—') : 'NC'}
+                            {critereNotes.map((c, i) => (
+                              <td key={c.id} className="px-4 py-3 text-center font-bold text-indigo-600 dark:text-indigo-400">
+                                {!offre.conforme ? 'NC' : offre.partielle ? '—' : (ligne.criteres[i]?.note ?? 0).toFixed(1)}
+                              </td>
+                            ))}
+                            <td className="px-4 py-3 text-center">
+                              <span className={cn('text-sm font-black px-2 py-0.5 rounded-lg', offre.conforme && !offre.partielle && rank === 0 ? 'bg-green-100 text-green-700' : 'text-[var(--tblr-muted)]')}>
+                                {!offre.conforme ? 'NC' : offre.partielle ? '—' : (ligne.total ?? 0).toFixed(1)}
+                              </span>
                             </td>
                             <td className="px-4 py-3 text-center">
-                              <span className={cn('text-sm font-black px-2 py-0.5 rounded-lg', offre.conforme && rank === 0 ? 'bg-green-100 text-green-700' : 'text-[var(--tblr-muted)]')}>
-                                {offre.conforme ? noteGlobale.toFixed(1) : 'NC'}
-                              </span>
+                              <button type="button" aria-expanded={detailsOuverts.has(cleDetail)} onClick={() => basculerDetail(cleDetail)}
+                                className="px-2 py-1 rounded-lg text-[0.6875rem] font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-muted)] hover:bg-zinc-200 dark:hover:bg-zinc-700">
+                                {detailsOuverts.has(cleDetail) ? 'Fermer' : 'Notes et avis'}
+                              </button>
                             </td>
                             <td className="px-4 py-3 text-center">
                               {offre.conforme && (
@@ -1904,11 +2518,40 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                               )}
                             </td>
                           </tr>
+                          {detailsOuverts.has(cleDetail) && (
+                            <tr>
+                              <td colSpan={nbColonnes} className="p-0">
+                                <AnalyseOffreDetail
+                                  offre={offreBase}
+                                  criteres={consultation.criteres}
+                                  onChange={patch => update({ ...consultation, offres: consultation.offres.map(o => (o.id === offre.id ? { ...o, ...patch } : o)) })}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                          </React.Fragment>
                         );
                       })}
-                      {scored.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-[var(--tblr-muted)] italic text-sm">Aucune offre saisie pour ce lot (phase 4).</td></tr>}
+                      {scored.length === 0 && <tr><td colSpan={nbColonnes} className="px-4 py-8 text-center text-[var(--tblr-muted)] italic text-sm">Aucune offre saisie pour ce lot (phase 4).</td></tr>}
                     </tbody>
                   </table>
+                </div>
+                {/* Négociations et propositions du lot : matière de la version détaillée du RAO. */}
+                <div className="border-t border-[var(--tblr-border)]">
+                  <button type="button" aria-expanded={detailsOuverts.has(`lot:${lot.id}`)} onClick={() => basculerDetail(`lot:${lot.id}`)}
+                    className="w-full px-5 py-2.5 text-left text-xs font-bold text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]">
+                    {detailsOuverts.has(`lot:${lot.id}`) ? 'Masquer' : 'Négociations et propositions du lot (rapport détaillé)'}
+                  </button>
+                  {detailsOuverts.has(`lot:${lot.id}`) && (
+                    <AnalyseLotDetail
+                      lotId={lot.id}
+                      analyse={consultation.analyses_lots?.[lot.id]}
+                      onChange={patch => update({
+                        ...consultation,
+                        analyses_lots: { ...(consultation.analyses_lots ?? {}), [lot.id]: { ...(consultation.analyses_lots?.[lot.id] ?? {}), ...patch } },
+                      })}
+                    />
+                  )}
                 </div>
               </div>
             );
@@ -1973,7 +2616,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             entreprise={{ id: entreprise.id, nom: entreprise.nom }}
             prixInitial={prixEntreprise(docs.offres, entreprise.id)}
             ajoutsInitiaux={ajoutsEntreprise(docs.offres, entreprise.id, lotDoc.id)}
-            onSave={(prix, ajouts) => enregistrerSaisie(lotId, entreprise, lotDoc, prix, ajouts)}
+            quantitesInitiales={quantitesEntreprise(docs.offres, entreprise.id)}
+            accepteesInitiales={quantitesAcceptees(docs.offres, entreprise.id)}
+            totauxInitiaux={totauxSaisisEntreprise(docs.offres, entreprise.id)}
+            onSave={(prix, ajouts, quantites, acceptees, totaux) => enregistrerSaisie(lotId, entreprise, lotDoc, prix, ajouts, quantites, acceptees, totaux)}
             onClose={() => setSaisieOuverte(null)}
           />
         ) : null;
@@ -1987,6 +2633,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
           entrepriseInitiale={importOuvert.entreprise ? { id: importOuvert.entreprise.id, nom: importOuvert.entreprise.nom } : undefined}
           onClose={() => setImportOuvert(null)}
           onConfirm={confirmerImport}
+          onDocumentsRecus={enregistrerDocumentsRecus}
         />
       )}
 

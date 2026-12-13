@@ -1,0 +1,11 @@
+-- Thème des documents générés (PDF, Excel, Word) : apparence réglée par cabinet.
+--
+--   settings.document_theme : objet JSON
+--     { "police": "sans" | "serif" | "mono",
+--       "couleurAccent": "#RRGGBB" | null,
+--       "logoHauteurMm": 8 à 30,
+--       "styleTableau": "gris" | "filets" | "accent",
+--       "piedDePageTexte": "" }
+--   NULL (défaut) = charte sobre d'origine : noir, blanc et nuances de gris. Le
+--   serveur normalise le thème avant de l'enregistrer (src/lib/documentTheme.ts).
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS document_theme JSONB;

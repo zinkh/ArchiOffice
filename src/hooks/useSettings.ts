@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { AgencySettings } from '../lib/proposalExport';
 import { getActiveTenantId } from '../lib/activeTenant';
+import { setActiveDocumentTheme } from '../lib/documentTheme';
+import { setActiveAgencySettings } from '../lib/documentProperties';
 
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000];
 
@@ -15,7 +17,10 @@ function cacheKey(): string {
 function readCachedSettings(): AgencySettings | null {
   try {
     const raw = localStorage.getItem(cacheKey());
-    return raw ? (JSON.parse(raw) as AgencySettings) : null;
+    const cached = raw ? (JSON.parse(raw) as AgencySettings) : null;
+    // Hors ligne, les documents gardent l'apparence choisie par le cabinet.
+    if (cached) { setActiveDocumentTheme(cached.documentTheme); setActiveAgencySettings(cached); }
+    return cached;
   } catch {
     return null;
   }
@@ -51,6 +56,8 @@ export function useSettings() {
       const data = await res.json();
       if (!data || data.error) throw new Error('Réponse de réglages invalide');
       loadedRef.current = true;
+      setActiveDocumentTheme(data.documentTheme);
+      setActiveAgencySettings(data);
       setSettings(data);
       writeCachedSettings(data);
       return true;

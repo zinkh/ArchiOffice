@@ -101,6 +101,8 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
       }
       const { data: archives } = await supabaseAdmin.from('documents').select('*')
         .eq('tenant_id', tenantId).eq('project_id', projet.id).eq('doc_type', 'DOE_ARCHIVE');
+      const { data: recapsObs } = await supabaseAdmin.from('documents').select('*')
+        .eq('tenant_id', tenantId).eq('project_id', projet.id).eq('doc_type', 'DOE_OBS');
 
       res.json({
         disponible: dossier.disponible,
@@ -110,7 +112,7 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
         archive_prete: dossier.archive_prete,
         entreprises: dossier.entreprises.map(e => ({
           key: e.key, nom: e.nom, contact_id: e.contact_id, email: e.email, lots: e.lots,
-          request: demandePublique(e.request), statut: e.statut, couverture: e.couverture,
+          request: demandePublique(e.request), requises: e.requises, dispenses: e.dispenses, statut: e.statut, couverture: e.couverture,
           avis_suggere: e.avis_suggere, prochaine_relance: e.prochaine_relance,
           documents: e.documents.map(docPublic),
           visa: e.visa ? visaPublic(e.visa, documentsVisas) : null,
@@ -118,6 +120,9 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
         })),
         non_affectes: dossier.non_affectes.map(docPublic),
         archives: ((archives as any[]) || [])
+          .sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime())
+          .map(a => ({ id: a.id, name: a.name, size_bytes: a.size_bytes ?? null, uploaded_at: a.uploaded_at, uploaded_by: a.uploaded_by ?? null, file_url: a.file_url })),
+        recaps_observations: ((recapsObs as any[]) || [])
           .sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime())
           .map(a => ({ id: a.id, name: a.name, size_bytes: a.size_bytes ?? null, uploaded_at: a.uploaded_at, uploaded_by: a.uploaded_by ?? null, file_url: a.file_url })),
         moa: { nom: projet.client ?? null, email: isValidEmail(projet.client_email) ? projet.client_email : null },
@@ -167,6 +172,45 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
     } catch (e: any) {
       console.error('[PUT doe/settings]', e?.message);
       res.status(500).json({ error: "Les réglages n'ont pas pu être enregistrés." });
+    }
+  });
+
+  // ── Dérogation : pièce non requise pour une entreprise ─────────────────────
+  // `dispense: true` déclare la pièce non requise pour cette seule entreprise (les
+  // réglages de l'opération et les autres entreprises ne changent pas) ; `false`
+  // rétablit l'exigence. Le statut se recalcule à la lecture suivante.
+  app.put('/api/projects/:projectId/doe/dispenses', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const projet = await operation(req, res, tenantId);
+      if (!projet) return;
+      const b = req.body || {};
+      if (!pieceConnue(b.piece)) return res.status(400).json({ error: 'Pièce inconnue.' });
+      if (typeof b.dispense !== 'boolean') return res.status(400).json({ error: 'Indiquez si la pièce est non requise.' });
+      const dossier = await chargerDossier(supabaseAdmin, tenantId, projet.id);
+      if (!exigerDisponible(dossier, res)) return;
+      const entreprise = trouverEntreprise(dossier, b.entreprise_key);
+      if (!entreprise) return res.status(404).json({ error: 'Entreprise introuvable pour cette opération.' });
+
+      const retirer = await supabaseAdmin.from('doe_piece_dispenses').delete()
+        .eq('tenant_id', tenantId).eq('project_id', projet.id)
+        .eq('entreprise_key', entreprise.key).eq('piece', b.piece);
+      if (retirer.error) {
+        if (tableAbsente(retirer.error)) return res.status(503).json({ error: MIGRATION_ABSENTE, code: 'doe_indisponible' });
+        throw retirer.error;
+      }
+      if (b.dispense) {
+        const motif = typeof b.motif === 'string' && b.motif.trim() ? b.motif.trim().slice(0, MAX_COMMENTAIRE) : null;
+        const { error } = await supabaseAdmin.from('doe_piece_dispenses').insert({
+          id: crypto.randomUUID(), tenant_id: tenantId, project_id: projet.id,
+          entreprise_key: entreprise.key, piece: b.piece, motif, created_by: req.user.id,
+        });
+        if (error) throw error;
+      }
+      res.json({ ok: true, piece: b.piece, dispense: b.dispense });
+    } catch (e: any) {
+      console.error('[PUT doe/dispenses]', e?.message);
+      res.status(500).json({ error: "La dérogation n'a pas pu être enregistrée." });
     }
   });
 
@@ -382,10 +426,10 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
       const maintenant = new Date();
 
       // Photographie du dossier au moment du visa.
-      const pieces: PieceVisee[] = piecesConcernees(entreprise, dossier.requises).map(k => {
+      const pieces: PieceVisee[] = piecesConcernees(entreprise, entreprise.requises).map(k => {
         const docs = entreprise.documents.filter(d => d.doe_piece === k);
         return {
-          piece: k, label: DOE_PIECE_LABELS[k], requise: dossier.requises.includes(k),
+          piece: k, label: DOE_PIECE_LABELS[k], requise: entreprise.requises.includes(k),
           statut: entreprise.couverture.validees.includes(k) ? 'validee' as const
             : entreprise.couverture.enAttente.includes(k) ? 'en_attente' as const : 'manquante' as const,
           documents: docs.map(d => ({
@@ -498,6 +542,40 @@ export function registerDoeAtelierRoutes(app: Express, deps: RouteDeps) {
     } catch (e: any) {
       console.error('[POST doe/visas]', e?.message);
       res.status(e?.status || 500).json({ error: e?.status ? e.message : "Le visa n'a pas pu être émis." });
+    }
+  });
+
+  // ── Récapitulatif des observations de fin de chantier ──────────────────────
+  // PDF produit par le navigateur (export « Récapitulatif de fin de chantier ») : déposé comme document de
+  // l'affaire, il entre ensuite dans l'archive du DOE sous « 04 - Observations de chantier » (le plus récent).
+  app.post('/api/projects/:projectId/doe/observations', handleDocumentUpload('file'), async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const projet = await operation(req, res, tenantId);
+      if (!projet) return;
+      if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu.' });
+      if (req.file.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ error: 'Le récapitulatif doit être un PDF.' });
+      await checkQuota(tenantId, 'documents');
+      const deposePar = await getUserName(tenantId, req.user.id, req.user.email);
+      const id = crypto.randomUUID();
+      const nom = `Observations de chantier - ${new Date().toISOString().slice(0, 10)}.pdf`;
+      const stocke = await storeBusinessFile({
+        tenantId, bucket: 'documents', folderPath: [...dossierDoe(projet, 'x').slice(0, -1), 'Observations'],
+        fileName: nom, supabasePath: `${tenantId}/${projet.id}/AOR/${id}/${nom.replace(/[^A-Za-z0-9._-]+/g, '_')}`,
+      }, req.file.buffer, 'application/pdf');
+      const uploadedAt = new Date().toISOString();
+      const { error } = await supabaseAdmin.from('documents').insert({
+        id, tenant_id: tenantId, project_id: projet.id, resource_type: 'projects', resource_id: projet.id,
+        name: nom, category: 'DOE', phase: 'AOR', version: 1, file_url: stocke.fileUrl, storage_backend: stocke.storageBackend,
+        mime_type: 'application/pdf', size_bytes: stocke.sizeBytes, uploaded_by: deposePar, uploaded_at: uploadedAt,
+        description: 'Récapitulatif des observations de fin de chantier, tous comptes-rendus confondus.',
+        indice: 'A', doc_statut: 'en_cours', doc_type: 'DOE_OBS',
+      });
+      if (error) throw error;
+      res.status(201).json({ id, name: nom, size_bytes: stocke.sizeBytes, uploaded_at: uploadedAt, uploaded_by: deposePar, file_url: stocke.fileUrl });
+    } catch (e: any) {
+      console.error('[POST doe/observations]', e?.message);
+      res.status(e?.status || 500).json({ error: e?.status ? e.message : "Le récapitulatif n'a pas pu être enregistré." });
     }
   });
 

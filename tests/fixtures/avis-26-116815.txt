@@ -1,0 +1,183 @@
+1/6
+Avis de résultats de concours
+Attention : les informations contenues dans l'extrait PDF peuvent dans certains cas ne pas présenter le texte
+intégral de l'annonce. Les extraits PDF des annonces du BOAMP ne constituent pas le format officiel, pour
+consulter le texte intégral au format officiel du présent avis, cliquez sur https://www.boamp.fr/pages/avis/?
+q=idweb:26-116815
+Département(s) de publication : 67
+Annonce n° 26-116815
+Section 1 - Acheteur
+1.1 Acheteur
+Nom officiel : HUS-Etablissement support du GHT 10
+Forme juridique de l’acheteur : Organisme de droit public
+Activité du pouvoir adjudicateur : Santé
+Section 2 - Procédure
+2.1 Procédure
+Titre : Concours de maitrise d'oeuvre implantation construction d'un nouveau bâtiment pour la
+pharmacie et de thérapie cellulaire sur le site du Pôle logistique des Hôpitaux Universitaires de
+Strasbourg
+Description : Cf. les documents de consultation
+Identifiant de la procédure : dac29aeb-83f7-410d-ae1d-b65c99068810
+Identifiant interne : DIT-2026005
+Type de procédure : Ouverte
+2.1.1 Objet
+Nature du marché : Services
+Nomenclature principale ( cpv ): 71200000 Services d'architecture
+Nomenclature supplémentaire ( cpv ): 71200000 Services d'architecture
+2.1.2 Lieu d’exécution
+Subdivision pays (NUTS) : Bas-Rhin ( FRF11 )
+Pays : France
+2.1.4 Informations générales
+2/6
+Informations complémentaires : Le groupement lauréat est composé des membres
+suivants : Grabli Architecture Sasu (mandataire), Toa Architectes Associés, Egis Industrie
+Et Process, Egis Bâtiments Nord Est, 2bconcept Consulting, Acoustb, Atelier Gregory
+Tissot Sarl
+Base juridique :
+Directive 2014/24/UE
+Section 5 - Lot
+5.1 Identifiant technique du lot : LOT-0000
+Titre : Concours de maitrise d'oeuvre implantation construction d'un nouveau bâtiment pour la
+pharmacie et de thérapie cellulaire sur le site du Pôle logistique des Hôpitaux Universitaires de
+Strasbourg
+Description : Cf. les documents de consultation
+Identifiant interne : S-PF-1794164
+5.1.1 Objet
+Nature du marché : Services
+Nomenclature principale ( cpv ): 71200000 Services d'architecture
+Nomenclature supplémentaire ( cpv ): 71200000 Services d'architecture
+5.1.2 Lieu d’exécution
+Ville : Strasbourg
+Code postal : 67000
+Subdivision pays (NUTS) : Bas-Rhin ( FRF11 )
+Pays : France
+Informations complémentaires :
+5.1.6 Informations générales
+Projet de passation de marché non financé par des fonds de l’UE
+5.1.10 Critères d’attribution
+Critère :
+Type : Qualité
+Description : Valeur technique de l'offre
+Catégorie du critère d’attribution seuil : Pondération (pourcentage, valeur exacte)
+Nombre critère d’attribution : 65
+Critère :
+Type : Qualité
+Description : Rapport qualité-prix
+Catégorie du critère d’attribution seuil : Pondération (pourcentage, valeur exacte)
+3/6
+Nombre critère d’attribution : 20
+Critère :
+Type : Qualité
+Description : Méthodologie et organisation des travaux
+Catégorie du critère d’attribution seuil : Pondération (pourcentage, valeur exacte)
+Nombre critère d’attribution : 10
+Critère :
+Type : Qualité
+Description : Approche environnementale
+Catégorie du critère d’attribution seuil : Pondération (pourcentage, valeur exacte)
+Nombre critère d’attribution : 5
+5.1.16 Informations complémentaires, médiation et réexamen
+Organisation chargée des procédures de recours : Tribunal administratif de Strasbourg
+Organisation qui fournit des précisions concernant l’introduction des recours : Tribunal
+administratif de Strasbourg
+Section 6 - Résultats
+6.1 Résultat – Identifiants des lots : LOT-0000
+Au moins un lauréat a été choisi.
+6.1.2 Informations sur les lauréats
+Lauréat :
+Nom officiel : Groupement GRABLI Architecture
+Offre :
+Identifiant de l’offre : TEN-0001
+Identifiant du lot ou groupe de lots : LOT-0000
+L’offre est une variante : non
+Informations relatives au marché :
+Titre : Concours de maitrise d'oeuvre implantation construction d'un
+nouveau bâtiment pour la pharmacie et de thérapie cellulaire sur le site du
+Pôle logistique des Hôpitaux Universitaires de Strasbourg
+Date à laquelle le lauréat a été choisi : 05/11/2026
+6.1.4 Informations statistiques
+Offres ou demandes de participation reçues :
+Type de soumissions reçues : Offres
+Nombre d’offres ou de demandes de participation reçues : 4
+4/6
+Type de soumissions reçues : Offres reçues de soumissionnaires de micro, petite
+ou moyenne taille
+Nombre d’offres ou de demandes de participation reçues : 3
+Section 8 - Organisations
+8.1 ORG-0001
+Nom officiel : Avenue-Web Systèmes
+Numéro d’enregistrement : 26F20610-CC43-7E56-74DFBE9C8874CCD5
+Ville : Seyssinet-Pariset
+Code postal : 38170
+Subdivision pays (NUTS) : Isère ( FRK24 )
+Pays : France
+Adresse électronique : publications-joue@aws-france.com
+Téléphone : +33480041260
+Rôles de cette organisation :
+TED eSender
+8.1 ORG-0002
+Nom officiel : HUS-Etablissement support du GHT 10
+Numéro d’enregistrement : 80424
+Adresse postale : 1 place de l'hôpital
+Ville : Strasbourg
+Code postal : 67091
+Subdivision pays (NUTS) : Bas-Rhin ( FRF11 )
+Pays : France
+Point de contact : - GHT 10 Direction des achats
+Adresse électronique : csja-ght@chru-strasbourg.fr
+Téléphone : 0388116349
+Adresse internet : https://www.chru-strasbourg.fr/
+Profil de l’acheteur : https://www.marches-publics.info
+Rôles de cette organisation :
+Acheteur
+8.1 ORG-0003
+Nom officiel : Tribunal administratif de Strasbourg
+Numéro d’enregistrement : 26F20630-B703-CA9B-50E7D722EE8D27A0
+5/6
+Adresse postale : 31, avenue de la Paix
+Ville : Strasbourg
+Code postal : 67070
+Subdivision pays (NUTS) : Bas-Rhin ( FRF11 )
+Pays : France
+Adresse électronique : greffe.ta-strasbourg@juradm.fr
+Téléphone : 0388212323
+Télécopieur : 0388364466
+Rôles de cette organisation :
+Organisation chargée des procédures de recours
+8.1 ORG-0004
+Nom officiel : Tribunal administratif de Strasbourg
+Numéro d’enregistrement : 26F2063F-B597-A1F8-0D30B16E84EA2A85
+Adresse postale : 31, avenue de la Paix
+Ville : Strasbourg
+Code postal : 67070
+Subdivision pays (NUTS) : Bas-Rhin ( FRF11 )
+Pays : France
+Adresse électronique : greffe.ta-strasbourg@juradm.fr
+Téléphone : 0388212323
+Télécopieur : 0388364466
+Rôles de cette organisation :
+Organisation qui fournit des précisions concernant l’introduction des recours
+8.1 ORG-0005
+Nom officiel : Groupement GRABLI Architecture
+Taille de l’opérateur économique : Micro, petite ou moyenne
+Numéro d’enregistrement : 1794164-1-0-1
+Adresse postale : 18 Rue du Faubourg du Temple
+Ville : Paris
+Code postal : 75011
+Subdivision pays (NUTS) : Paris ( FR101 )
+Pays : France
+Adresse électronique : agence@grabli-architecture.com
+6/6
+Téléphone : 0142234305
+Rôles de cette organisation :
+Soumissionnaire
+Bénéficiaire effectif
+Nationalité du propriétaire : France
+Lauréat de ces lots : LOT-0000
+Informations relatives à l’avis
+Identifiant/version de l’avis : f1358a9c-a1ee-4d29-89d0-b8de7b4353f1 - 01
+Type de formulaire : Résultats
+Type d’avis : Avis de résultats de concours
+Date d’envoi de l’avis : 02/12/2026 à 15:11
+Langues dans lesquelles l’avis en question est officiellement disponible : français
+Date d'envoi du présent avis à la publication : 02/12/2026

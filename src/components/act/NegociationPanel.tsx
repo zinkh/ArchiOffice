@@ -10,14 +10,15 @@ import type { ProjectLot } from '../../types';
 import type { AgencySettings } from '../../lib/proposalExport';
 import { cn } from '../../lib/utils';
 import {
-  BASE_KEY, aujourdhui, clesLignes, gainObtenu, montantCourant, montantOuverture,
-  montantVerifie, negociationVide, objectifTotal, remplacerNegociation, reperesLot,
+  BASE_KEY, aujourdhui, baseA, baseBruteCourante, clesLignes, gainObtenu, montantCourant, montantOuverture,
+  montantVerifie, negociationVide, objectifTotal, remiseCourante, remplacerNegociation, reperesLot,
   resteAObtenir, statutNegociation, toursOrdonnes, totalA, trouverNegociation,
   type Negociation, type OffreMontant, type TourNegociation,
 } from '../../lib/actNegociation';
+import { libelleRemise, montantRemise, remiseActive } from '../../lib/remiseCommerciale';
 import { genererFicheNegociation, type ConsultationNegociationExport } from '../../lib/actNegociationExport';
 import LignesOffreEditor from './LignesOffreEditor';
-import { BOUTON, CARTE_STYLE, CHAMP, ENTETE_TH, Ecart, NumInput, StatutPastille, eur } from './negociationUi';
+import { BOUTON, CARTE_STYLE, CHAMP, ENTETE_TH, Ecart, NumInput, RemiseInput, StatutPastille, eur } from './negociationUi';
 
 interface Props {
   lots: ProjectLot[];
@@ -43,7 +44,16 @@ export default function NegociationPanel({ lots, consultation, projectName, sett
   return (
     <div className="space-y-5">
       {lots.map(lot => {
-        const entreprisesLot = consultation.entreprises.filter(e => (e.lots_ids ?? []).includes(lot.id));
+        const attributionLot = consultation.attributions.find(a => a.lot_id === lot.id);
+        // Seules les entreprises ayant remis une offre se négocient : celles qui ne répondent pas
+        // ou n'ont rien chiffré n'apparaissent pas (sauf négociation déjà ouverte ou lot attribué).
+        const entreprisesLot = consultation.entreprises.filter(e => {
+          if (!(e.lots_ids ?? []).includes(lot.id)) return false;
+          if (attributionLot?.entreprise_id === e.id || trouverNegociation(negs, lot.id, e.id)) return true;
+          if (e.ne_repond_pas) return false;
+          const o = consultation.offres.find(x => x.lot_id === lot.id && x.entreprise_id === e.id);
+          return !!o && o.montant_base > 0;
+        });
         const repere = reperesLot(consultation.offres, negs, lot.id, 'courant');
         const repereOuverture = reperesLot(consultation.offres, negs, lot.id, 'ouverture');
         const attribution = consultation.attributions.find(a => a.lot_id === lot.id);
@@ -61,7 +71,7 @@ export default function NegociationPanel({ lots, consultation, projectName, sett
               </dl>
             </div>
             {entreprisesLot.length === 0 && (
-              <p className="px-4 py-6 text-center text-sm italic text-[var(--tblr-muted)]">Aucune entreprise affectée à ce lot (phase 1).</p>
+              <p className="px-4 py-6 text-center text-sm italic text-[var(--tblr-muted)]">Aucune entreprise n'a remis d'offre pour ce lot.</p>
             )}
             <ul className="divide-y divide-[var(--tblr-border)]">
               {entreprisesLot.map(ent => {
@@ -125,6 +135,9 @@ function Fiche({ lot, entreprise, offre, neg, negs, onNegociations, onPdf }: Fic
   const libelle = (cle: string) => (cle === BASE_KEY ? 'Base' : courante.lignes.find(l => l.id === cle)?.libelle ?? cle);
   const tours = toursOrdonnes(courante);
   const reste = resteAObtenir(offre, courante);
+  // La remise en vigueur est celle du dernier tour qui en a saisi une : on retrouve son rang pour l'indiquer.
+  const remiseEnVigueur = remiseCourante(courante);
+  const rangRemise = tours.reduce((rang, t, i) => (t.remise ? i + 1 : rang), 0);
 
   const ajouterTour = () => {
     const tour: TourNegociation = { id: crypto.randomUUID(), date: aujourdhui(), montants: {} };
@@ -182,9 +195,23 @@ function Fiche({ lot, entreprise, offre, neg, negs, onNegociations, onPdf }: Fic
                     onChange={v => majRecord('objectifs', cle, v)}
                   />
                 </td>
-                <td className="px-3 py-2 text-right font-bold">{eur(montantCourant(offre, courante, cle))}</td>
+                <td className="px-3 py-2 text-right font-bold">{eur(cle === BASE_KEY ? baseBruteCourante(offre, courante) : montantCourant(offre, courante, cle))}</td>
               </tr>
             ))}
+            {remiseActive(remiseEnVigueur) && (
+              <>
+                <tr className="text-[var(--tblr-muted)]">
+                  <td className="px-3 py-2 font-medium">Remise commerciale ({libelleRemise(remiseEnVigueur)})</td>
+                  <td colSpan={3} className="px-3 py-2 text-right text-[0.6875rem]">saisie au tour {rangRemise}</td>
+                  <td className="px-3 py-2 text-right font-bold">− {eur(montantRemise(baseBruteCourante(offre, courante), remiseEnVigueur))}</td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-medium">Base après remise</td>
+                  <td colSpan={3} />
+                  <td className="px-3 py-2 text-right font-bold">{eur(baseA(offre, courante, 'courant'))}</td>
+                </tr>
+              </>
+            )}
             <tr className="font-bold">
               <td className="px-3 py-2">Total base + options</td>
               <td className="px-3 py-2 text-right">{eur(totalA(offre, courante, 'ouverture'))}</td>
@@ -246,6 +273,14 @@ function Fiche({ lot, entreprise, offre, neg, negs, onNegociations, onPdf }: Fic
                   />
                 </label>
               ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--tblr-muted)]">
+              <span className="font-medium">Remise commerciale sur la base</span>
+              <RemiseInput
+                label={`Remise, tour ${i + 1}`} remise={t.remise} placeholder="inchangée"
+                onChange={r => majTour(t.id, { remise: r })}
+              />
+              <span>Saisissez 0 pour retirer une remise accordée à un tour précédent. Elle s'applique au prix de base, pas aux options.</span>
             </div>
             <input aria-label={`Remarque du tour ${i + 1}`} className={cn(CHAMP, 'w-full')} placeholder="Remarque (arguments, concessions, pièces demandées)"
               value={t.remarque ?? ''} onChange={e => majTour(t.id, { remarque: e.target.value })} />

@@ -5,8 +5,9 @@
 // Le client envoie le PDF (généré dans le navigateur, avec les photos) et les
 // identifiants des contacts cochés. Il n'envoie JAMAIS d'adresse : le serveur
 // rejoue la liste des destinataires depuis l'opération (lots, intervenants,
-// observations du compte-rendu) et n'écrit qu'à ceux-là, à l'adresse de leur
-// fiche. Un identifiant étranger à l'opération est simplement ignoré.
+// observations du compte-rendu, intervenants des entreprises) et n'écrit qu'à
+// ceux-là, à l'adresse de leur fiche contact ou de leur ligne d'intervenant
+// (clé `intervenant:<id>`). Un identifiant étranger à l'opération est ignoré.
 //
 // L'envoi passe par le SMTP du cabinet, comme les autres envois avec pièce
 // jointe (POST /api/send-email) : les comptes Gmail/Outlook connectés n'ont pas
@@ -18,8 +19,8 @@ import { sendEmailLimiter } from '../rateLimit';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { handleDocumentUpload } from '../documentUpload';
 import { resolveEmailSender } from '../emailSender';
-import { sendViaAccount } from '../mailSend';
-import { combinedSendError, sendMailWithSenderFallback } from '../smtpSend';
+import { hydraterIntervenants } from '../lotIntervenantsRead';
+import { hasOwnSmtp, sendViaBestRoute } from '../mailRoute';
 import {
   buildDiffusionMail, buildDiffusionRecipients, MAX_DIFFUSION_RECIPIENTS,
   type DiffusionRecipient,
@@ -44,6 +45,40 @@ const MIN_RESPONSE_WINDOW_MS = 2_000;
 /** Un compte-rendu avec ses photos reste sous ce poids ; au-delà, la plupart des boîtes refuseraient le message. */
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
+/** Envois simultanés en mode arrière-plan : assez pour aller vite, peu pour ne pas saturer le SMTP ni la mémoire (le PDF est en mémoire). */
+const BACKGROUND_SEND_CONCURRENCY = 3;
+/** Un envoi « en cours » plus ancien que cela est considéré comme perdu (redémarrage du serveur) : un nouvel envoi est permis. */
+const JOB_STALE_MS = 15 * 60 * 1000;
+/** Un envoi terminé reste consultable ce temps, puis est oublié. */
+const JOB_KEEP_MS = 30 * 60 * 1000;
+
+/** Avancement d'un envoi en arrière-plan, en mémoire : au pire perdu au redémarrage, le client relit alors le statut du compte-rendu. */
+interface DiffusionJob {
+  total: number;
+  done: number;
+  sent: { contact_id: string; name: string; email: string; observations: number }[];
+  failed: { contact_id: string; name: string; email: string; error: string }[];
+  skipped: { contact_id: string; name: string }[];
+  finished: boolean;
+  statut: string;
+  error?: string;
+  startedAt: number;
+  updatedAt: number;
+}
+const diffusionJobs = new Map<string, DiffusionJob>();
+
+/** Exécute `worker` sur chaque élément, `limit` à la fois. Le worker ne doit jamais lever (les envois rapportent leurs échecs). */
+async function runPool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const lanes = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await worker(item);
+    }
+  });
+  await Promise.all(lanes);
+}
+
 const parseContactIds = (raw: unknown): string[] => {
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -53,12 +88,34 @@ const parseContactIds = (raw: unknown): string[] => {
   }
 };
 
+const MAX_SUBJECT_CHARS = 300;
+const MAX_NOTE_CHARS = 4000;
+
+/** Texte saisi par la personne (objet, remarque) : chaîne tronquée, vide si absente ou d'un autre type. */
+const cleanText = (raw: unknown, max: number): string => (typeof raw === 'string' ? raw.slice(0, max).trim() : '');
+
 const safeFilename = (name: unknown, fallback: string): string => {
   const base = typeof name === 'string' ? name.replace(/[\r\n\\/"]/g, '_').trim() : '';
   return (base || fallback).slice(0, 120);
 };
 
 export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity }: RouteDeps) {
+  // Avancement d'un envoi lancé avec `background=1` : le client l'interroge pour animer la progression.
+  // Les listes détaillées ne sont rendues qu'à la fin.
+  app.get("/api/reports/:reportId/diffuse/progress", async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const job = diffusionJobs.get(`${tenantId}:${req.params.reportId}`);
+      if (!job) return res.json({ found: false });
+      const base = { found: true, total: job.total, done: job.done, finished: job.finished, statut: job.statut, age_ms: Date.now() - job.startedAt };
+      if (!job.finished) return res.json({ ...base, sent: job.sent.length, failed: job.failed.length });
+      return res.json({ ...base, sent: job.sent, failed: job.failed, skipped: job.skipped, error: job.error });
+    } catch (error: any) {
+      console.error('[GET /api/reports/:reportId/diffuse/progress]', error);
+      res.status(500).json({ error: 'Avancement indisponible.' });
+    }
+  });
+
   // `startedAt` est pris AVANT le téléversement du PDF : sur une connexion lente il peut durer plusieurs dizaines
   // de secondes, et la passerelle compte son délai depuis le début de la requête, pas depuis la fin de l'envoi du fichier.
   const markStart = (req: any, _res: any, next: any) => { req.diffusionStartedAt = Date.now(); next(); };
@@ -81,6 +138,16 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
       const { data: report } = await tenantScopedFrom(supabaseAdmin, tenantId, 'site_reports').select('*').eq('id', reportId).maybeSingle();
       if (!report) return res.status(404).json({ error: 'Compte-rendu introuvable.' });
       const projectId = (report as any).project_id;
+      const background = ['1', 'true'].includes(String(req.body?.background));
+      const jobKey = `${tenantId}:${reportId}`;
+      if (background) {
+        // Oublie les anciens envois, puis refuse un second lancement tant que le premier tourne : sinon un double clic enverrait en double.
+        for (const [key, job] of diffusionJobs) if (job.finished && Date.now() - job.updatedAt > JOB_KEEP_MS) diffusionJobs.delete(key);
+        const running = diffusionJobs.get(jobKey);
+        if (running && !running.finished && Date.now() - running.updatedAt < JOB_STALE_MS) {
+          return res.status(409).json({ error: 'Un envoi de ce compte-rendu est déjà en cours.', code: 'DIFFUSION_RUNNING' });
+        }
+      }
 
       const [projectRes, lotsRes, stakeholdersRes, linksRes, settingsRes, profileRes] = await Promise.all([
         tenantScopedFrom(supabaseAdmin, tenantId, 'projects').select('name, project_code, address').eq('id', projectId).maybeSingle(),
@@ -113,10 +180,16 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
           : Promise.resolve({ data: [] }),
       ]);
       const previousObservations = ((previousRes.data || []) as any[]).filter(o => !observationIds.includes(o.id));
+      // Intervenants saisis par entreprise dans l'onglet DET > Entreprises. Une instance non migrée n'a pas la table :
+      // la diffusion reste celle des fiches contacts, sans erreur.
+      const intervenantsRes = await tenantScopedFrom(supabaseAdmin, tenantId, 'lot_intervenants')
+        .select('id, lot_id, entreprise, nom, role, email, contact_id').eq('project_id', projectId);
+      // Nom et adresse relus sur la fiche contact de chaque intervenant (une fiche corrigée corrige l'envoi).
+      const intervenants: any[] = intervenantsRes.error ? [] : await hydraterIntervenants(supabaseAdmin, tenantId, intervenantsRes.data || []);
 
       const allowed = buildDiffusionRecipients({
         lots, stakeholders, contacts: (contactsRes.data || []) as any[], observations: (observationsRes.data || []) as any[],
-        previousObservations,
+        previousObservations, intervenants,
       });
       const chosen = allowed.filter(r => requestedIds.includes(r.contactId));
       const addressable = chosen.filter(r => r.email);
@@ -134,6 +207,7 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
       const { data: defaultAccount } = await tenantScopedFrom(supabaseAdmin, tenantId, 'email_connections')
         .select('*').eq('user_id', req.user.id).eq('is_default', true).maybeSingle();
       const smtpConfigured = !!(smtpHost && smtpUser && smtpPass);
+      const ownSmtp = hasOwnSmtp(settings);
       if (!defaultAccount && !smtpConfigured) {
         return res.status(500).json({ error: 'Aucun moyen d\'envoi : connectez votre boîte mail (Gmail, Outlook) dans la messagerie, ou renseignez le serveur SMTP dans les réglages du cabinet.' });
       }
@@ -164,6 +238,11 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
         projectAddress: project.address,
         agencyName: settings.agency_name,
         signature: (profileRes.data as any)?.mail_signature,
+        // Modèles du cabinet (Réglages > E-mail), puis objet et remarque saisis pour CETTE diffusion.
+        subjectTemplate: settings.cr_mail_subject_template,
+        bodyTemplate: settings.cr_mail_body_template,
+        subject: cleanText(req.body?.subject, MAX_SUBJECT_CHARS),
+        note: cleanText(req.body?.note, MAX_NOTE_CHARS),
       };
 
       const sent: { contact_id: string; name: string; email: string; observations: number }[] = [];
@@ -175,31 +254,12 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
         const mail = buildDiffusionMail(r, ctx);
         const attachments = [{ filename, content: file.buffer, contentType: 'application/pdf' }];
         try {
-          // Le SMTP du cabinet d'abord : le message part de l'adresse de l'agence. La boîte connectée de la
-          // personne (dont l'adresse est la sienne) ne sert qu'en repli, ou quand le cabinet n'a pas de SMTP.
-          let smtpError: unknown = null;
-          let sentBySmtp = false;
-          if (transporter) {
-            try {
-              await sendMailWithSenderFallback(transporter, {
-                from, replyTo, to: r.email,
-                subject: mail.subject, text: mail.text, html: mail.html,
-                attachments,
-              }, smtpUser);
-              sentBySmtp = true;
-            } catch (err) {
-              console.warn('[POST /api/reports/:reportId/diffuse] envoi par le SMTP du cabinet impossible', (err as any)?.message);
-              smtpError = err;
-              if (!defaultAccount) throw err;
-            }
-          }
-          if (!sentBySmtp) {
-            try {
-              await sendViaAccount(supabaseAdmin, defaultAccount, { to: r.email, subject: mail.subject, text: mail.text, html: mail.html, attachments });
-            } catch (accountErr) {
-              throw smtpError ? new Error(combinedSendError(defaultAccount, accountErr, smtpError)) : accountErr;
-            }
-          }
+          // SMTP propre au cabinet d'abord, sinon la boîte connectée de la personne : jamais l'adresse du SMTP
+          // de la plateforme tant qu'une boîte est connectée (server/mailRoute.ts).
+          await sendViaBestRoute(
+            { supabaseAdmin, transporter, smtpUser, defaultAccount, ownSmtp, from, replyTo },
+            { to: r.email, subject: mail.subject, text: mail.text, html: mail.html, attachments },
+          );
           sent.push({ contact_id: r.contactId, name: r.name, email: r.email, observations: r.observations.length + r.previousObservations.length });
         } catch (err: any) {
           console.error('[POST /api/reports/:reportId/diffuse] envoi impossible', r.contactId, err?.message);
@@ -220,6 +280,26 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
       };
 
       const skipped = withoutEmail.map(r => ({ contact_id: r.contactId, name: r.name }));
+      if (background) {
+        // Réponse immédiate : les envois se poursuivent sur le serveur, le client suit l'avancement
+        // (GET .../diffuse/progress) et la personne continue de travailler pendant ce temps.
+        const now = Date.now();
+        const job: DiffusionJob = { total: addressable.length, done: 0, sent, failed, skipped, finished: false, statut: (report as any).statut, startedAt: now, updatedAt: now };
+        diffusionJobs.set(jobKey, job);
+        void runPool(addressable, BACKGROUND_SEND_CONCURRENCY, async (r) => {
+          await send(r);
+          job.done += 1;
+          job.updatedAt = Date.now();
+        })
+          .then(finalize)
+          .then(statut => { job.statut = statut; })
+          .catch(err => {
+            console.error('[POST /api/reports/:reportId/diffuse] finalisation', err);
+            job.error = 'Le statut du compte-rendu n\'a pas pu être mis à jour.';
+          })
+          .finally(() => { job.finished = true; job.updatedAt = Date.now(); });
+        return res.status(202).json({ pending: true, background: true, total: addressable.length, skipped });
+      }
       const allDone = Promise.all(addressable.map(send)).then(finalize);
       // Au-delà de DIFFUSION_RESPONSE_DEADLINE_MS, on répond « en cours » avant que la passerelle
       // ne coupe (504 sans corps) : les envois se poursuivent et le statut passe à « diffusé » à

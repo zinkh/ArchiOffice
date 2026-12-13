@@ -1,6 +1,8 @@
 import { ZohoSignConnection, SignatureProviderSettings } from '../components/proposal/SignatureProviderSettings';
 import { DriveAccessPanel } from '../components/DriveAccessPanel';
+import { KnowledgeSharingSettings } from '../components/KnowledgeSharingSettings';
 import { DeleteProjectCard } from '../components/settings/DeleteProjectCard';
+import { DocumentThemeCard } from '../components/settings/DocumentThemeCard';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../db';
@@ -16,14 +18,18 @@ import {
   IconShieldLock, IconUserCircle
 } from '@tabler/icons-react';
 import { cn } from '../lib/utils';
-import { IconLanguage } from '@tabler/icons-react';
+import { IconLanguage, IconDatabase } from '@tabler/icons-react';
+import { StorageUsageCard } from '../components/StorageUsageCard';
 import { apiFetch } from '../lib/api';
+import { CR_TEMPLATE_VARIABLES, DEFAULT_CR_BODY_TEMPLATE, DEFAULT_CR_SUBJECT_TEMPLATE } from '../lib/crDiffusion';
 import { getAccessToken, isOfflineBuild } from '../lib/authToken';
-import { checkCloudLinkStatus, upgradeToCloud, retryImport, reconnectCloud } from '../lib/cloudSync';
+import { checkCloudLinkStatus, upgradeToCloud, retryImport, reconnectCloud, isCloudMfaChallenge } from '../lib/cloudSync';
 import { CloudReconnectForm } from '../components/CloudReconnectForm';
+import { CloudMfaStep } from '../components/CloudMfaStep';
 import { TurnstileField } from '../components/TurnstileField';
 import { useCaptcha } from '../lib/turnstile';
 import { desktopBridge } from '../lib/desktopBridge';
+import { signatureParDefaut } from '../lib/mailSignatureCabinet';
 import { changeLanguageLazy } from '../i18n';
 import EmailTemplatesSettings from '../components/EmailTemplatesSettings';
 import type { ProjectCategory } from '../types';
@@ -33,6 +39,7 @@ import { MailAccountsCard } from '../components/MailAccountsCard';
 import { LocalPhotoCopyCard } from '../components/LocalPhotoCopyCard';
 import { McpConnectionsCard } from '../components/McpConnectionsCard';
 import { TelegramConnectionsCard } from '../components/TelegramConnectionsCard';
+import { WhatsAppGroupsCard } from '../components/WhatsAppGroupsCard';
 import { AgentMailInboxCard } from '../components/AgentMailInboxCard';
 import { AgentMailReviewCard } from '../components/AgentMailReviewCard';
 import { AgentMissionsCard } from '../components/AgentMissionsCard';
@@ -41,6 +48,7 @@ import { AgencyMethodologyLibraryCard } from '../components/AgencyMethodologyLib
 import { AutomationIntegrationsCard } from '../components/AutomationIntegrationsCard';
 import StorageTreeMigrationCard from '../components/StorageTreeMigrationCard';
 import { SwapText } from '../components/ui/SwapText';
+import { normalizeChantierDefaultView } from '../lib/chantierDefaultView';
 
 // ─── Plugin registry ──────────────────────────────────────────────────────────
 
@@ -285,6 +293,17 @@ const PLUGIN_REGISTRY: PluginDef[] = [
     iconLabel: 'GC',
   },
   {
+    id: 'carddav',
+    name: 'CardDAV (envoi)',
+    vendor: 'Nextcloud, kDrive, iCloud et serveurs compatibles',
+    description: "Choisissez quelles catégories de contacts du cabinet sont envoyées vers votre carnet d'adresses CardDAV lors d'une synchronisation (l'import CardDAV → ArchiOffice reste actif sans réglage). Le contact modifié le plus récemment l'emporte, et rien n'est jamais supprimé.",
+    category: 'crm',
+    status: 'active',
+    iconBg: 'bg-sky-50',
+    iconColor: 'text-sky-700',
+    iconLabel: 'CD',
+  },
+  {
     id: 'ted',
     name: 'TED (API)',
     vendor: 'Office des publications de l\'Union européenne',
@@ -325,6 +344,7 @@ export default function Settings() {
   const navigate = useNavigate();
   const [settings, setSettings] = useState({
     id: 'general',
+    documentTheme: null as unknown,
     agencyName: '',
     address: '',
     phone: '',
@@ -337,6 +357,8 @@ export default function Settings() {
     language: 'fr',
     senderOption: 'agency' as 'agency' | 'personal',
     defaultEmailTemplate: '',
+    crMailSubjectTemplate: '',
+    crMailBodyTemplate: '',
     logoUrl: '',
     smtpHost: '',
     smtpPort: '587',
@@ -357,6 +379,7 @@ export default function Settings() {
     invoicePaymentTermsDays: 30,
     archiveRetentionYears: 10,
     desktopLockMode: 'advisory',
+    chantierDefaultView: 'all',
     defaultLeaveDaysCongesPayes: 25,
     defaultLeaveDaysRtt: 0,
     maf_enabled: false,
@@ -385,6 +408,7 @@ export default function Settings() {
     tender_boamp_enabled: false,
     tender_ted_enabled: false,
     googleContactsSyncCategories: [] as string[],
+    carddavSyncCategories: [] as string[],
   });
   const [contactCategories, setContactCategories] = useState<{ id: string; name: string }[]>([]);
 
@@ -476,6 +500,21 @@ export default function Settings() {
   // Défi Turnstile partagé par la reconnexion et la bascule vers le cloud
   // (jamais affichés ensemble) : voir server/localCloudUpgrade.ts.
   const cloudCaptcha = useCaptcha();
+  // Second facteur (TOTP) : le serveur répond par un défi quand le compte cloud
+  // est protégé (server/cloudMfa.ts). Partagé par la reconnexion et la bascule,
+  // jamais affichées ensemble.
+  const [cloudMfaTicket, setCloudMfaTicket] = useState<string | null>(null);
+  const [cloudMfaCode, setCloudMfaCode] = useState('');
+  const cloudMfaAnswer = () => (cloudMfaTicket ? { ticket: cloudMfaTicket, code: cloudMfaCode } : undefined);
+  const abandonCloudMfa = () => {
+    setCloudMfaTicket(null);
+    setCloudMfaCode('');
+    // Le jeton Turnstile du premier temps est consommé : nouveau défi.
+    cloudCaptcha.reset();
+  };
+  // Un défi périmé ou épuisé ramène à la saisie du mot de passe ; un mauvais
+  // code laisse le défi en place pour une nouvelle tentative.
+  const isMfaExpiredMessage = (message: string) => /expir|tentatives/i.test(message);
 
   // Chorus Pro
   const [chorusProStatus, setChorusProStatus] = useState<{ connected: boolean; sandbox?: boolean } | null>(null);
@@ -512,6 +551,11 @@ export default function Settings() {
     mailSenderEmail: '',
   });
   const [emailNotice, setEmailNotice] = useState<string | null>(null);
+  // Signature du cabinet, posée en repli quand la signature personnelle reste vide (voir MailComposeModal).
+  const signatureCabinet = signatureParDefaut({
+    nom: userSettings.name || currentUser?.name,
+    agencyName: settings.agencyName, address: settings.address, phone: settings.phone, email: settings.email,
+  });
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1026,18 +1070,30 @@ export default function Settings() {
     setCloudReconnectError(null);
     setIsReconnectingCloud(true);
     try {
-      await reconnectCloud(cloudReconnectPassword, cloudCaptcha.token);
+      const result = await reconnectCloud(cloudReconnectPassword, cloudCaptcha.token, cloudMfaAnswer());
+      if (isCloudMfaChallenge(result)) {
+        setCloudMfaTicket(result.mfa_ticket);
+        setCloudMfaCode('');
+        return;
+      }
       cloudCaptcha.reset();
       setCloudReconnectPassword('');
+      setCloudMfaTicket(null);
+      setCloudMfaCode('');
       setShowCloudReconnectForm(false);
       // La session cloud est rétablie — enchaîner directement sur la relance
       // de l'import plutôt que de laisser l'utilisateur recliquer un second
       // bouton pour la même intention.
       await handleRetryCloudImport();
     } catch (err: any) {
-      setCloudReconnectError(err?.message || 'Échec de la reconnexion.');
-      // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
-      cloudCaptcha.reset();
+      const message = err?.message || 'Échec de la reconnexion.';
+      if (cloudMfaTicket && !isMfaExpiredMessage(message)) {
+        setCloudMfaCode('');
+      } else {
+        // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
+        abandonCloudMfa();
+      }
+      setCloudReconnectError(message);
     } finally {
       setIsReconnectingCloud(false);
     }
@@ -1049,12 +1105,23 @@ export default function Settings() {
     setCloudUpgradeError(null);
     setIsUpgradingToCloud(true);
     try {
-      const result = await upgradeToCloud(cloudUpgradeEmail, cloudUpgradePassword, cloudCaptcha.token);
+      const result = await upgradeToCloud(cloudUpgradeEmail, cloudUpgradePassword, cloudCaptcha.token, cloudMfaAnswer());
+      if (isCloudMfaChallenge(result)) {
+        setCloudMfaTicket(result.mfa_ticket);
+        setCloudMfaCode('');
+        setIsUpgradingToCloud(false);
+        return;
+      }
       navigate(`/cloud-import-progress?phase=export&exportJobId=${result.exportJobId}&importJobId=${result.importJobId}`);
     } catch (err: any) {
-      setCloudUpgradeError(err?.message || 'Échec de la bascule vers le cloud.');
-      // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
-      cloudCaptcha.reset();
+      const message = err?.message || 'Échec de la bascule vers le cloud.';
+      if (cloudMfaTicket && !isMfaExpiredMessage(message)) {
+        setCloudMfaCode('');
+      } else {
+        // Un jeton Turnstile n'est utilisable qu'une fois : nouveau défi.
+        abandonCloudMfa();
+      }
+      setCloudUpgradeError(message);
       setIsUpgradingToCloud(false);
     }
   };
@@ -1287,13 +1354,21 @@ export default function Settings() {
     { key: 'notifications', label: 'Notifications', icon: IconBell, adminOnly: true },
     { key: 'integrations', label: 'Intégrations', icon: IconPuzzle, adminOnly: true },
     { key: 'donnees', label: 'Données et RGPD', icon: IconShieldLock, adminOnly: true },
+    // Visible de tous : un collaborateur y voit sa propre part, l'équipe entière n'est rendue qu'aux administrateurs.
+    { key: 'stockage', label: 'Stockage', icon: IconDatabase, adminOnly: false },
     { key: 'profil', label: 'Mon profil', icon: IconUserCircle, adminOnly: false },
   ] as const;
   const visibleTabs = SETTINGS_TABS.filter(tab => isAdmin || !tab.adminOnly);
-  const [activeTab, setActiveTab] = useState<string>('cabinet');
+  const [activeTab, setActiveTab] = useState<string>(() => new URLSearchParams(location.search).get('tab') || 'cabinet');
   useEffect(() => {
     if (!visibleTabs.some(tab => tab.key === activeTab)) setActiveTab('profil');
   }, [isAdmin]);
+  // Un lien vers `?tab=…` (le cartouche « Stockage » de la barre latérale) doit aussi fonctionner quand la page
+  // des paramètres est déjà ouverte : l'état initial ne lit l'adresse qu'au premier affichage.
+  useEffect(() => {
+    const wanted = new URLSearchParams(location.search).get('tab');
+    if (wanted && SETTINGS_TABS.some(tab => tab.key === wanted && (isAdmin || !tab.adminOnly))) setActiveTab(wanted);
+  }, [location.search]);
 
   // ── Marketplace helpers ────────────────────────────────────────────────────
 
@@ -1984,6 +2059,43 @@ export default function Settings() {
       </div>
     );
 
+    if (pluginId === 'carddav') return (
+      <div className="space-y-4">
+        <div className="p-3 rounded-lg text-xs" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>
+          <p className="font-bold mb-1" style={{ color: 'var(--tblr-text)' }}>Import et envoi</p>
+          <p>L'import (CardDAV → ArchiOffice) reste actif sans réglage, depuis Contacts › CardDAV. Les catégories cochées ci-dessous sont en plus envoyées vers votre carnet d'adresses à chaque synchronisation. Aucune catégorie cochée : rien n'est envoyé. Les contacts marqués « Personnel » ne sont jamais envoyés, et aucune fiche n'est supprimée du carnet ni d'ArchiOffice.</p>
+        </div>
+        {contactCategories.length === 0 ? (
+          <p className="text-xs italic" style={{ color: 'var(--tblr-muted)' }}>
+            Aucune catégorie de contact définie pour l'instant — créez-en depuis Contacts › Catégories.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {contactCategories.map(cat => {
+              const selected = (settings as any).carddavSyncCategories.includes(cat.name);
+              return (
+                <label key={cat.id} className="flex items-center justify-between p-2.5 rounded-lg border cursor-pointer" style={{ background: 'var(--tblr-surface-2)', borderColor: 'var(--tblr-border)' }}>
+                  <span className="text-sm" style={{ color: 'var(--tblr-text)' }}>{cat.name}</span>
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={e => {
+                      const current: string[] = (settings as any).carddavSyncCategories;
+                      const next = e.target.checked ? [...current, cat.name] : current.filter(n => n !== cat.name);
+                      setSettings({ ...settings, carddavSyncCategories: next } as any);
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        )}
+        {renderSaveButton('carddav', () => saveSection('carddav', {
+          carddavSyncCategories: (settings as any).carddavSyncCategories,
+        }))}
+      </div>
+    );
+
     if (pluginId === 'ted') return (
       <div className="space-y-4">
         <div className="flex items-center justify-between p-3 rounded-lg border" style={{ background: 'var(--tblr-surface-2)', borderColor: 'var(--tblr-border)' }}>
@@ -2451,6 +2563,9 @@ export default function Settings() {
               logoUrl: settings.logoUrl,
             }))}
           </div>
+
+          {/* ── Apparence des documents générés (PDF, Excel, Word) ── */}
+          <DocumentThemeCard key={JSON.stringify(settings.documentTheme ?? null)} value={settings.documentTheme}agencyName={settings.agencyName} logoUrl={settings.logoUrl} />
         </>
       )}
 
@@ -2488,6 +2603,9 @@ export default function Settings() {
           {/* Bot Telegram : actions immédiates (générer un code, révoquer). */}
           <TelegramConnectionsCard />
 
+          {/* Groupes WhatsApp archivés dans les affaires (passerelle Evolution API) : réservé aux administrateurs. */}
+          {isAdmin && <WhatsAppGroupsCard />}
+
           {/* Courrier entrant : choisir l'agent de triage engage le cabinet. Le domaine de
               l'alias se règle ici, par cabinet (settings.mail_inbox_domain). */}
           {isAdmin && <AgentMailInboxCard />}
@@ -2497,7 +2615,10 @@ export default function Settings() {
           <AgentMailReviewCard />
 
           {/* Missions persistantes et validation humaine des tâches proposées. */}
-          <AgentMissionsCard />
+          <div className="space-y-3">
+            <h2 className="subheader">Missions des agents IA</h2>
+            <AgentMissionsCard />
+          </div>
           <RagSettingsCard />
         </>
       )}
@@ -2697,6 +2818,31 @@ export default function Settings() {
             }))}
           </div>
 
+          {/* ── Chantier : vue par défaut des listes (CR de chantier, AOR, GPA) ── */}
+          <div className="rounded-xl p-5 space-y-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('settings_chantier_view_title')}</h2>
+              <p className="text-xs mt-1" style={{ color: 'var(--tblr-muted)' }}>{t('settings_chantier_view_help')}</p>
+            </div>
+            <div className="max-w-md">
+              <label htmlFor="chantier-default-view" className="block text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('settings_chantier_view_label')}</label>
+              <select
+                id="chantier-default-view"
+                className="w-full p-2 rounded-lg text-sm"
+                style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
+                value={normalizeChantierDefaultView(settings.chantierDefaultView)}
+                onChange={e => setSettings({ ...settings, chantierDefaultView: e.target.value })}
+              >
+                <option value="reserves">{t('settings_chantier_view_reserves')}</option>
+                <option value="open">{t('settings_chantier_view_open')}</option>
+                <option value="all">{t('settings_chantier_view_all')}</option>
+              </select>
+            </div>
+            {renderSaveButton('chantierView', () => saveSection('chantierView', {
+              chantierDefaultView: normalizeChantierDefaultView(settings.chantierDefaultView),
+            }))}
+          </div>
+
           {currentUser?.system_role === 'admin' && <DeleteProjectCard />}
 
           {/* ── Synchronisation desktop : verrouillage des documents ── */}
@@ -2829,6 +2975,38 @@ export default function Settings() {
               onChange={e => setSettings({...settings, defaultEmailTemplate: e.target.value})} />
             {renderSaveButton('email', () => saveSection('email', {
               senderOption: settings.senderOption, defaultEmailTemplate: settings.defaultEmailTemplate,
+            }))}
+          </div>
+
+          {/* ── Message de diffusion des comptes-rendus de chantier ── */}
+          <div className="rounded-xl p-5 space-y-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>Diffusion des comptes-rendus de chantier</h2>
+              <p className="text-xs mt-1" style={{ color: 'var(--tblr-muted)' }}>
+                Objet et texte d'introduction des messages envoyés avec « Diffuser ». Laissez vide pour le modèle par défaut.
+                Vous pouvez encore les adapter, et ajouter une remarque particulière, à chaque envoi.
+              </p>
+            </div>
+            <label className="block text-sm">
+              <span className="font-semibold">Objet</span>
+              <input type="text" className="tblr-input mt-1 w-full" maxLength={300}
+                placeholder={DEFAULT_CR_SUBJECT_TEMPLATE}
+                value={settings.crMailSubjectTemplate ?? ''}
+                onChange={e => setSettings({ ...settings, crMailSubjectTemplate: e.target.value })} />
+            </label>
+            <label className="block text-sm">
+              <span className="font-semibold">Texte d'introduction</span>
+              <textarea className="tblr-input mt-1 w-full" rows={4} maxLength={4000}
+                placeholder={DEFAULT_CR_BODY_TEMPLATE}
+                value={settings.crMailBodyTemplate ?? ''}
+                onChange={e => setSettings({ ...settings, crMailBodyTemplate: e.target.value })} />
+            </label>
+            <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
+              Variables : {CR_TEMPLATE_VARIABLES.map(v => `{${v.key}} (${v.label.toLowerCase()})`).join(', ')}.
+            </p>
+            {renderSaveButton('crmail', () => saveSection('crmail', {
+              crMailSubjectTemplate: (settings.crMailSubjectTemplate ?? '').trim() || null,
+              crMailBodyTemplate: (settings.crMailBodyTemplate ?? '').trim() || null,
             }))}
           </div>
 
@@ -3081,6 +3259,9 @@ export default function Settings() {
 
       {isAdmin && activeTab === 'donnees' && (
         <>
+          {/* ── Mémoire technique collective (déplacée depuis /documents) ── */}
+          <KnowledgeSharingSettings />
+
           {/* ── Archivage — RGPD : export complet de l'activité du cabinet ── */}
           <div className="rounded-xl p-5 space-y-3" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
             <h2 className="text-sm font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>Archivage</h2>
@@ -3193,6 +3374,15 @@ export default function Settings() {
                     Se reconnecter au cloud
                   </button>
                 </div>
+              ) : cloudMfaTicket ? (
+                <CloudMfaStep
+                  code={cloudMfaCode}
+                  error={cloudReconnectError}
+                  busy={isReconnectingCloud}
+                  onCodeChange={setCloudMfaCode}
+                  onSubmit={handleReconnectCloud}
+                  onCancel={() => { abandonCloudMfa(); setCloudReconnectError(null); }}
+                />
               ) : (
                 <form onSubmit={handleReconnectCloud} className="space-y-3 max-w-sm">
                   <div>
@@ -3280,6 +3470,15 @@ export default function Settings() {
                     Se reconnecter au cloud
                   </button>
                 </div>
+              ) : cloudMfaTicket ? (
+                <CloudMfaStep
+                  code={cloudMfaCode}
+                  error={cloudReconnectError}
+                  busy={isReconnectingCloud}
+                  onCodeChange={setCloudMfaCode}
+                  onSubmit={handleReconnectCloud}
+                  onCancel={() => { abandonCloudMfa(); setCloudReconnectError(null); }}
+                />
               ) : (
                 <CloudReconnectForm
                   email={cloudLinkedEmail}
@@ -3316,6 +3515,15 @@ export default function Settings() {
                 >
                   <IconCloud size={13} /> Relier ce poste à un compte cloud
                 </button>
+              ) : cloudMfaTicket ? (
+                <CloudMfaStep
+                  code={cloudMfaCode}
+                  error={cloudUpgradeError}
+                  busy={isUpgradingToCloud}
+                  onCodeChange={setCloudMfaCode}
+                  onSubmit={handleUpgradeToCloud}
+                  onCancel={() => { abandonCloudMfa(); setCloudUpgradeError(null); }}
+                />
               ) : (
                 <form onSubmit={handleUpgradeToCloud} className="space-y-3 max-w-sm">
                   <div>
@@ -3422,6 +3630,8 @@ export default function Settings() {
           </div>
         </>
       )}
+
+      {activeTab === 'stockage' && <StorageUsageCard />}
 
       {/* ── User section ── */}
       {activeTab === 'profil' && <DriveAccessPanel key={currentUser?.tenantId} />}
@@ -3542,10 +3752,23 @@ export default function Settings() {
           maxLength={2000}
           value={userSettings.mailSignature}
           onChange={e => setUserSettings({ ...userSettings, mailSignature: e.target.value })}
-          placeholder={t('settings_mail_signature_placeholder') as string}
+          placeholder={(signatureCabinet || t('settings_mail_signature_placeholder')) as string}
           className="w-full p-2.5 rounded-lg text-sm resize-y"
           style={{ background: 'var(--tblr-bg)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
         />
+        {signatureCabinet && (
+          <div className="space-y-1.5">
+            <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('settings_mail_signature_fallback_hint')}</p>
+            <button
+              type="button"
+              onClick={() => setUserSettings({ ...userSettings, mailSignature: signatureCabinet })}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium"
+              style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
+            >
+              {t('settings_mail_signature_use_agency')}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ── Contacts personnels ── */}

@@ -7,7 +7,10 @@ import rateLimit from 'express-rate-limit';
 import { streamTenantExport } from '../tenantExport';
 import { createTenantBackupInBackground } from '../tenantBackup';
 import { assertTenantEntity } from '../assertTenantEntity';
+import { SETTINGS_SECRET_COLUMN_SET } from '../settingsSecrets';
 import { buildMailInboxAlias, isMailInboxConfigured, normalizeMailInboxDomain } from '../agentMailInbox';
+import { normaliserTheme } from '../../src/lib/documentTheme';
+import { parseRetentionDays, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS } from '../agentHistoryRetention';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -18,11 +21,7 @@ export interface RouteDeps {
 // Never echo these back to the browser: GET /api/settings is reachable by any
 // tenant member, not just admins, and these columns hold live SMTP/OAuth/API
 // credentials in plaintext.
-const SECRET_COLS = new Set([
-  'smtp_pass', 'zoho_client_secret', 'zoho_refresh_token', 'zoho_books_refresh_token', 'zoho_sign_refresh_token', 'docuseal_api_key', 'firma_workspace_api_key', 'ragic_api_key',
-  'odoo_api_key', 'superpdp_client_secret', 'chorus_pro_piste_client_secret',
-  'chorus_pro_technical_password',
-]);
+const SECRET_COLS = SETTINGS_SECRET_COLUMN_SET;
 
 // SMTP test emails can be triggered by any tenant admin config change attempt;
 // cap it so the server can't be turned into an open mail relay probe.
@@ -50,14 +49,20 @@ const toSnake: Record<string, string> = {
   invoicePaymentTermsDays: 'invoice_payment_terms_days',
   archiveRetentionYears: 'archive_retention_years',
   desktopLockMode: 'desktop_lock_mode',
+  chantierDefaultView: 'chantier_default_view',
   onboardingCompletedAt: 'onboarding_completed_at',
   defaultLeaveDaysCongesPayes: 'default_leave_days_conges_payes',
   defaultLeaveDaysRtt: 'default_leave_days_rtt',
   architectName: 'architect_name', oaNumber: 'oa_number',
   notificationArchiveDays: 'notification_archive_days',
+  agentHistoryRetentionDays: 'agent_history_retention_days',
   googleContactsSyncCategories: 'google_contacts_sync_categories',
+  carddavSyncCategories: 'carddav_sync_categories',
   mailTriageAgentId: 'mail_triage_agent_id',
   mailInboxDomain: 'mail_inbox_domain',
+  crMailSubjectTemplate: 'cr_mail_subject_template',
+  crMailBodyTemplate: 'cr_mail_body_template',
+  documentTheme: 'document_theme',
 };
 const toCamel: Record<string, string> = Object.fromEntries(Object.entries(toSnake).map(([k, v]) => [v, k]));
 
@@ -113,7 +118,7 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
         'zoho_books_org_id',
         'num_prefix_devis', 'num_prefix_facture', 'num_prefix_honoraires', 'num_prefix_affaire',
         'num_affaire_sep_prefix', 'num_affaire_sep_seq', 'num_affaire_digits',
-        'invoice_payment_terms_days', 'archive_retention_years', 'desktop_lock_mode',
+        'invoice_payment_terms_days', 'archive_retention_years', 'desktop_lock_mode', 'chantier_default_view',
         'onboarding_completed_at',
         'maf_enabled', 'maf_numero_adherent', 'maf_taux_contrat_permil', 'maf_declaration_year',
         'ragic_api_key', 'ragic_account',
@@ -124,10 +129,12 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
         'chorus_pro_technical_login', 'chorus_pro_technical_password', 'chorus_pro_sandbox',
         'default_leave_days_conges_payes', 'default_leave_days_rtt',
         'architect_name', 'oa_number',
-        'notification_archive_days',
+        'notification_archive_days', 'agent_history_retention_days',
         'tender_boamp_enabled', 'tender_ted_enabled',
-        'google_contacts_sync_categories',
+        'google_contacts_sync_categories', 'carddav_sync_categories',
         'mail_triage_agent_id', 'mail_inbox_domain',
+        'cr_mail_subject_template', 'cr_mail_body_template',
+        'document_theme',
       ]);
       const numericCols = new Set(['maf_taux_contrat_permil', 'maf_declaration_year', 'default_leave_days_conges_payes', 'default_leave_days_rtt', 'num_affaire_digits', 'invoice_payment_terms_days', 'archive_retention_years']);
       const filteredData: any = Object.fromEntries(
@@ -143,12 +150,30 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
 
       if (Object.keys(filteredData).length === 0) { res.json({ success: true }); return; }
 
+      // Thème des documents générés : jamais enregistré tel que reçu. Les champs
+      // invalides retombent sur le défaut et les valeurs sont bornées (couleur
+      // « #RRGGBB », police et style en vocabulaire fermé, pied de page sans
+      // caractère de contrôle). Un thème vide ou null rétablit la charte sobre.
+      if ('document_theme' in filteredData) {
+        filteredData.document_theme = filteredData.document_theme == null ? null : normaliserTheme(filteredData.document_theme);
+      }
+
       // Domaine de l'alias de courrier entrant : saisi par le cabinet, donc
       // normalisé et validé avant d'être affiché comme adresse de réception.
       if ('mail_inbox_domain' in filteredData) {
         const domain = normalizeMailInboxDomain(filteredData.mail_inbox_domain);
         if (domain === null) return res.status(400).json({ error: "Domaine de réception invalide (exemple : agents.moncabinet.fr)." });
         filteredData.mail_inbox_domain = domain || null;
+      }
+
+      // Durée de conservation de l'historique des agents : sans limite (vide) ou 7 à 3650 jours.
+      // Une valeur hors bornes est refusée, jamais arrondie : elle entraîne des suppressions.
+      if ('agent_history_retention_days' in filteredData) {
+        const days = parseRetentionDays(filteredData.agent_history_retention_days);
+        if (days === undefined) {
+          return res.status(400).json({ error: `La durée de conservation de l'historique doit être un nombre entier de jours entre ${MIN_RETENTION_DAYS} et ${MAX_RETENTION_DAYS}, ou vide pour une conservation sans limite.` });
+        }
+        filteredData.agent_history_retention_days = days;
       }
 
       // Durée de conservation des affaires archivées : de 1 à 50 ans, vide = 10 ans.
@@ -164,6 +189,11 @@ export function registerSettingsRoutes(app: Express, { supabaseAdmin, getTenantI
       // Mode de verrouillage de la synchronisation desktop : vocabulaire fermé.
       if ('desktop_lock_mode' in filteredData && !['off', 'advisory', 'enforced'].includes(filteredData.desktop_lock_mode)) {
         return res.status(400).json({ error: "Mode de verrouillage inconnu (off, advisory ou enforced attendu)." });
+      }
+
+      // Vue par défaut des listes de chantier : vocabulaire fermé.
+      if ('chantier_default_view' in filteredData && !['reserves', 'open', 'all'].includes(filteredData.chantier_default_view)) {
+        return res.status(400).json({ error: "Vue par défaut inconnue (reserves, open ou all attendu)." });
       }
 
       // L'agent de triage référencé doit appartenir à CE cabinet — même

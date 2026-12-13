@@ -52,6 +52,10 @@ export interface DoeEntrepriseVue {
   email: string | null;
   lots: Array<{ id: string; lot_number: string; lot_title: string }>;
   request: DoeDemandeVue | null;
+  /** Pièces exigées de cette entreprise (réglages de l'opération moins les dérogations). */
+  requises: DoePieceKey[];
+  /** Pièces déclarées non requises pour cette entreprise. */
+  dispenses: Array<{ piece: DoePieceKey; motif: string | null }>;
   statut: DoeStatut;
   couverture: Couverture;
   avis_suggere: DoeAvisVisa;
@@ -88,6 +92,8 @@ export interface DoeEtat {
   entreprises: DoeEntrepriseVue[];
   non_affectes: DoeDocumentVue[];
   archives: DoeArchiveVue[];
+  /** Récapitulatifs des observations de chantier déposés (joints à l'archive : le plus récent). */
+  recaps_observations?: DoeArchiveVue[];
   moa: { nom: string | null; email: string | null };
 }
 
@@ -166,6 +172,10 @@ export function useDoeAtelier(projectId: string) {
     modifierDocument: (id: string, maj: { doe_piece?: DoePieceKey | null; validation_status?: DoeAvisDocument; validation_comments?: string | null; entreprise_key?: string }) =>
       geste(() => apiFetch(`/api/doe/documents/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(maj) })),
 
+    /** Déclare une pièce non requise pour une entreprise (`dispense: true`), ou rétablit l'exigence. */
+    dispenserPiece: (key: string, piece: DoePieceKey, dispense: boolean, motif?: string) =>
+      geste(() => apiFetch(`${base}/dispenses`, { method: 'PUT', body: JSON.stringify({ entreprise_key: key, piece, dispense, motif }) })),
+
     supprimerDocument: (id: string) => geste(() => apiFetch(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE' })),
 
     deposerDocument: (key: string, fichier: File, piece: DoePieceKey | '', lotId: string) =>
@@ -188,6 +198,18 @@ export function useDoeAtelier(projectId: string) {
     emettreVisa: (key: string, avis: DoeAvisVisa, observations: string, envoyer: boolean, email?: string) =>
       geste(() => apiFetch<{ visa: DoeVisaVue; envoye: boolean; raison?: string }>(
         `${base}/visas`, json({ entreprise_key: key, avis, observations, envoyer, email }))),
+
+    /** Dépose le PDF du récapitulatif des observations : il entrera dans l'archive du DOE. */
+    deposerRecapObservations: (pdf: Blob, nom: string) => geste(() => {
+      const form = new FormData();
+      form.append('file', new File([pdf], nom, { type: 'application/pdf' }));
+      // fetch global (comme deposerDocument) : l'intercepteur pose le jeton, le navigateur fixe la frontière multipart.
+      return fetch(`${base}/observations`, { method: 'POST', body: form }).then(async res => {
+        const corps = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(corps?.error || res.statusText);
+        return corps as DoeArchiveVue;
+      });
+    }),
 
     archiver: (opts: {
       destinataire?: string; envoyer: boolean; inclure_plans: boolean; plans_tous: boolean;

@@ -6,7 +6,9 @@
 //
 // Extrait de templateExport.ts, qui dessinait la même chose en dur et le fait
 // désormais par ici.
+import { appliquerProprietesPdf, proprietesDocument, setActiveAgencySettings } from './documentProperties';
 import type { AgencySettings } from './proposalExport';
+import { accentOu, eclaircir, fondEnteteTableau, getActiveDocumentTheme, policePdf, setActiveDocumentTheme, themeDe } from './documentTheme';
 
 export interface LogoImage {
   dataUrl: string;
@@ -39,6 +41,12 @@ export interface LetterheadOptions {
    * l'écran ; `null` : l'en-tête reste celui du cabinet.
    */
   mandataire?: CotraitantIdentity | null;
+  /**
+   * Texte du pied de page, à la place de la ligne du cabinet (nom, adresse,
+   * coordonnées, SIRET). Une fonction le donne page par page ; une chaîne vide
+   * ne laisse que la pagination.
+   */
+  piedDePage?: string | ((page: number) => string);
 }
 
 // ── Groupement actif ─────────────────────────────────────────────────────────
@@ -125,6 +133,9 @@ const GRIS_FILET: [number, number, number] = [209, 213, 219];
 
 /** Ligne de pied de page : tout ce qui est renseigné, séparé par des points médians. */
 export function agencyFooterLine(s: AgencySettings): string {
+  // Texte de pied de page choisi par le cabinet (thème des documents) : il remplace la ligne composée.
+  const personnalise = themeDe(s).piedDePageTexte;
+  if (personnalise) return personnalise;
   return [
     s.agencyName,
     s.address,
@@ -134,6 +145,28 @@ export function agencyFooterLine(s: AgencySettings): string {
     s.oaNumber ? `OA ${s.oaNumber}` : '',
     s.vatNumber ? `TVA ${s.vatNumber}` : '',
   ].filter(Boolean).join('  ·  ');
+}
+
+/**
+ * Pied de page d'un document de groupement : l'identité du mandataire (nom, adresse,
+ * contact, SIRET) quand c'est un cotraitant, sinon la ligne du cabinet. La TVA et le
+ * numéro d'ordre du cabinet ne sont jamais mêlés à ceux d'un autre.
+ */
+export function piedDePageMandataire(s: AgencySettings): string {
+  const m = mandataireActif;
+  if (!m) return agencyFooterLine(s);
+  return [m.titre, m.adresse, m.telephone ? `Tél : ${m.telephone}` : '', m.email, m.siret ? `SIRET ${m.siret}` : '']
+    .filter(Boolean).join('  ·  ');
+}
+
+/**
+ * LE point qui dit quelle identité s'imprime en pied de page, pour tout PDF : celle du mandataire du groupement
+ * (le cabinet quand il l'est lui-même, voir `piedDePageMandataire`). Avec une page de garde, celle-ci ne porte
+ * aucun pied (son bloc de dates est dans le corps) : seules les pages suivantes l'impriment. À passer en
+ * `piedDePage` de `drawAgencyFooters`.
+ */
+export function piedDePageDocument(s: AgencySettings, { pageDeGarde = false }: { pageDeGarde?: boolean } = {}): (page: number) => string {
+  return (page: number) => (pageDeGarde && page === 1 ? '' : piedDePageMandataire(s));
 }
 
 /**
@@ -154,16 +187,17 @@ export async function loadLogoDataUrl(
       el.src = logoUrl;
     });
     const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
+    const echelle = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight));
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * echelle));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * echelle));
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    ctx.drawImage(img, 0, 0);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     return {
       dataUrl: canvas.toDataURL('image/png'),
       format: 'PNG',
-      width: img.naturalWidth,
-      height: img.naturalHeight,
+      width: canvas.width,
+      height: canvas.height,
     };
   } catch {
     return null;
@@ -201,24 +235,26 @@ export function drawCompactHeader(
   pdf: any, agencySettings: AgencySettings, opts: Pick<LetterheadOptions, 'title' | 'subtitle' | 'margin' | 'mandataire'>,
 ): number {
   const settings = enteteDe(agencySettings, opts).settings;
+  const theme = themeDe(agencySettings);
+  const police = policePdf(theme);
   const pageW = pdf.internal.pageSize.getWidth();
   const margin = opts.margin ?? 14;
   const base = 8;
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont(police, 'bold');
   pdf.setFontSize(8);
-  pdf.setTextColor(...GRIS_TEXTE);
+  pdf.setTextColor(...accentOu(theme, GRIS_TEXTE));
   const agence = settings.agencyName || '';
   pdf.text(agence, margin, base);
 
   const placeDroite = pageW - margin * 2 - pdf.getTextWidth(agence) - 8;
   const document = [opts.title, opts.subtitle].filter(Boolean).join('  |  ');
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont(police, 'normal');
   pdf.setTextColor(...GRIS_DOUX);
   const [ligne] = pdf.splitTextToSize(document, Math.max(placeDroite, 20)) as string[];
   pdf.text(ligne ?? '', pageW - margin, base, { align: 'right' });
 
-  pdf.setDrawColor(...GRIS_FILET);
+  pdf.setDrawColor(...accentOu(theme, GRIS_FILET));
   pdf.setLineWidth(0.25);
   pdf.line(margin, base + 2.5, pageW - margin, base + 2.5);
   marquerEntete(pdf, pageCourante(pdf));
@@ -235,29 +271,30 @@ export function drawAgencyHeader(
 ): number {
   if (pageCourante(pdf) > 1) return drawCompactHeader(pdf, agencySettings, opts);
   const { settings, logo, partners } = enteteDe(agencySettings, opts);
+  const theme = themeDe(agencySettings);
+  const police = policePdf(theme);
   marquerEntete(pdf, 1);
   const pageW = pdf.internal.pageSize.getWidth();
   const margin = opts.margin ?? 14;
   let y = margin;
 
-  // Logo à gauche, hauteur bornée, rapport conservé.
+  // Logo à gauche, hauteur choisie par le cabinet (thème), rapport conservé.
   let textX = margin;
   if (logo) {
-    const hMax = 14;
-    const h = hMax;
+    const h = theme.logoHauteurMm;
     const w = (logo.width / logo.height) * h;
     try {
-      pdf.addImage(logo.dataUrl, logo.format, margin, y, w, h);
+      pdf.addImage(logo.dataUrl, logo.format, margin, y, w, h, undefined, 'SLOW');
       textX = margin + w + 5;
     } catch { /* un logo illisible ne doit pas emporter l'export */ }
   }
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont(police, 'bold');
   pdf.setFontSize(11);
-  pdf.setTextColor(...GRIS_TEXTE);
+  pdf.setTextColor(...accentOu(theme, GRIS_TEXTE));
   pdf.text(settings.agencyName || '', textX, y + 4.5);
 
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont(police, 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(...GRIS_DOUX);
   let infoY = y + 9;
@@ -268,7 +305,7 @@ export function drawAgencyHeader(
   // Titre du document, à droite.
   // Le titre ne doit jamais passer sur le bloc de gauche : il est réduit (12 à 8 pt)
   // puis coupé à la place restante.
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont(police, 'bold');
   pdf.setTextColor(...GRIS_TEXTE);
   pdf.setFontSize(12);
   let titre = opts.title;
@@ -285,21 +322,22 @@ export function drawAgencyHeader(
   }
   pdf.text(titre, pageW - margin, y + 4.5, { align: 'right' });
   if (opts.subtitle) {
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont(police, 'normal');
     pdf.setFontSize(8.5);
     pdf.setTextColor(...GRIS_DOUX);
     pdf.text(opts.subtitle, pageW - margin, y + 9.5, { align: 'right' });
   }
   const droite = [opts.reference, opts.date || new Date().toLocaleDateString('fr-FR')].filter(Boolean).join('  ·  ');
   if (droite) {
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont(police, 'normal');
     pdf.setFontSize(7.5);
     pdf.setTextColor(...GRIS_DOUX);
     pdf.text(droite, pageW - margin, y + 14, { align: 'right' });
   }
 
-  y = Math.max(infoY, y + 16);
-  pdf.setDrawColor(...GRIS_FILET);
+  // Le bloc d'en-tête fait au moins 16 mm, davantage quand le logo choisi est plus haut.
+  y = Math.max(infoY, y + Math.max(16, logo ? theme.logoHauteurMm + 2 : 0));
+  pdf.setDrawColor(...accentOu(theme, GRIS_FILET));
   pdf.setLineWidth(0.4);
   pdf.line(margin, y, pageW - margin, y);
 
@@ -340,7 +378,7 @@ export function drawPartnerLogos(
     }
     if (x + w > pageW - margin) break;
     try {
-      pdf.addImage(logo.dataUrl, logo.format, x, logoTop + (PARTNER_LOGO_HEIGHT - h) / 2, w, h);
+      pdf.addImage(logo.dataUrl, logo.format, x, logoTop + (PARTNER_LOGO_HEIGHT - h) / 2, w, h, undefined, 'SLOW');
     } catch { /* un logo illisible ne doit pas emporter l'export */ }
     x += w + PARTNER_LOGO_GAP;
   }
@@ -497,21 +535,24 @@ export async function loadGroupementHeader(
 export function drawAgencyFooters(pdf: any, settings: AgencySettings, opts: LetterheadOptions): void {
   const margin = opts.margin ?? 14;
   const total = pdf.internal.getNumberOfPages();
-  const ligne = agencyFooterLine(settings);
+  const ligneCabinet = agencyFooterLine(settings);
+  const theme = themeDe(settings);
+  const police = policePdf(theme);
 
   for (let p = 1; p <= total; p++) {
     pdf.setPage(p);
+    const ligne = typeof opts.piedDePage === 'function' ? opts.piedDePage(p) : (opts.piedDePage ?? ligneCabinet);
     // Taille lue page par page, APRÈS setPage : un document qui mêle portrait et paysage (annexe de plans) a des
     // pages de tailles différentes. Lue une seule fois avant la boucle, c'était celle de la dernière page, et le
     // pied des pages portrait se dessinait à 210 mm au lieu de 297 mm, en plein milieu du contenu.
     const pageW = pdf.internal.pageSize.getWidth();
     const pageH = pdf.internal.pageSize.getHeight();
     if (p > 1 && !pagesAvecEntete.get(pdf)?.has(p)) drawCompactHeader(pdf, settings, opts);
-    pdf.setDrawColor(...GRIS_FILET);
+    pdf.setDrawColor(...accentOu(theme, GRIS_FILET));
     pdf.setLineWidth(0.25);
     pdf.line(margin, pageH - 11, pageW - margin, pageH - 11);
 
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont(police, 'normal');
     pdf.setFontSize(6.5);
     pdf.setTextColor(...GRIS_DOUX);
     // Le pied peut être long : on le tronque plutôt que de le laisser
@@ -520,11 +561,13 @@ export function drawAgencyFooters(pdf: any, settings: AgencySettings, opts: Lett
     const [premiere] = pdf.splitTextToSize(ligne, dispo) as string[];
     pdf.text(premiere ?? '', margin, pageH - 7);
 
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont(police, 'bold');
     pdf.setFontSize(7.5);
     pdf.setTextColor(...GRIS_TEXTE);
     pdf.text(`P${p}|${total}`, pageW - margin, pageH - 7, { align: 'right' });
   }
+  // Métadonnées du fichier : cabinet (auteur, coordonnées légales) et affaire active (sujet, mots-clés).
+  appliquerProprietesPdf(pdf, proprietesDocument({ titre: opts.title, settings }));
 }
 
 // ── Tableaux : nuances de gris, comme le reste de la charte ───────────────────
@@ -538,14 +581,32 @@ export const TABLEAU_GRIS = {
   texte: GRIS_TEXTE,
 };
 
-/** Options autoTable communes : entête gris foncé, lignes alternées, pied de page libre en bas. */
+/**
+ * Options autoTable communes. Thème par défaut : entête gris foncé, lignes
+ * alternées, pied de page libre en bas. Le cabinet peut choisir à la place un
+ * entête blanc sous filet, ou un entête de sa couleur d'accent (documentTheme.ts).
+ */
 export function tableauGris(margin = 14): Record<string, any> {
-  return {
+  const theme = getActiveDocumentTheme();
+  const base = {
     margin: { left: margin, right: margin, top: 17, bottom: 18 },
-    styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2 },
-    headStyles: { fillColor: TABLEAU_GRIS.entete, textColor: 255, fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: TABLEAU_GRIS.alterne },
-    footStyles: { fillColor: TABLEAU_GRIS.entete, textColor: 255, fontStyle: 'bold' },
+    styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2, font: policePdf(theme) },
+  };
+  const fond = fondEnteteTableau(theme, TABLEAU_GRIS.entete);
+  if (fond === null) {
+    // Style « filets » : pas de fond, entête en gras souligné, pas de lignes alternées.
+    return {
+      ...base,
+      headStyles: { fillColor: [255, 255, 255], textColor: TABLEAU_GRIS.texte, fontStyle: 'bold', lineWidth: { bottom: 0.4 }, lineColor: accentOu(theme, TABLEAU_GRIS.texte) },
+      footStyles: { fillColor: [255, 255, 255], textColor: TABLEAU_GRIS.texte, fontStyle: 'bold', lineWidth: { top: 0.4 }, lineColor: accentOu(theme, TABLEAU_GRIS.texte) },
+    };
+  }
+  const alterne = theme.styleTableau === 'accent' && theme.couleurAccent ? eclaircir(fond, 0.08) : TABLEAU_GRIS.alterne;
+  return {
+    ...base,
+    headStyles: { fillColor: fond, textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: alterne },
+    footStyles: { fillColor: fond, textColor: 255, fontStyle: 'bold' },
   };
 }
 
@@ -557,7 +618,11 @@ export function tableauGris(margin = 14): Record<string, any> {
 export async function fetchAgencySettings(): Promise<AgencySettings> {
   try {
     const r = await fetch('/api/settings');
-    return r.ok ? ((await r.json()) ?? {}) : {};
+    const reglages: AgencySettings = r.ok ? ((await r.json()) ?? {}) : {};
+    // Les générateurs qui passent par ici n'ont pas les réglages sous la main : ils lisent le thème actif.
+    setActiveDocumentTheme(reglages.documentTheme);
+    setActiveAgencySettings(reglages);
+    return reglages;
   } catch {
     return {};
   }

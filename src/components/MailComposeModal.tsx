@@ -12,10 +12,13 @@
 // (À + Cc) et transférer (nouveau message, pièces jointes d'origine
 // seulement sur case cochée). Les destinataires se saisissent à la main ou se
 // choisissent dans les contacts du cabinet.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconX, IconPaperclip, IconSend, IconBrandGoogle, IconBrandWindows, IconMailbox } from '@tabler/icons-react';
+import { IconX, IconPaperclip, IconSend, IconBrandGoogle, IconBrandWindows, IconMailbox, IconFolderShare } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
+import { useSettings } from '../hooks/useSettings';
+import { signatureEffective } from '../lib/mailSignatureCabinet';
+import { ajouterAuCorps, retirerDuCorps, type ElementDossierPartage } from '../lib/dossierPartageMail';
 import { getAccessToken } from '../lib/authToken';
 import { applyTenantHeader } from '../lib/activeTenant';
 import { fileToEmailAttachment, MAX_EMAIL_TOTAL_BYTES, type EmailAttachment } from '../lib/emailAttachments';
@@ -54,8 +57,25 @@ export interface MailForwardAttachment {
   url: string;
 }
 
+/**
+ * Dossier partagé (zip, lien externe) d'un envoi de consultation : cité dans le corps du message
+ * et accessible sur la page de dépôt de l'entreprise, hors limite de pièces jointes.
+ */
+export interface MailDossierPartage {
+  elements: ElementDossierPartage[];
+  /** En-tête du bloc dans le corps du message. */
+  entete: string;
+  /** Texte du corps avant lequel le bloc est inséré (à défaut, en fin de corps). */
+  ancre?: string;
+  /** Mise en garde quand l'espace de dépôt est indisponible : seuls les liens externes sont alors accessibles. */
+  avertissement?: string;
+  onOuvrir: () => void;
+  onRetirer: (id: string) => void;
+}
+
 interface MailComposeModalProps {
   accounts: MailAccount[];
+  dossierPartage?: MailDossierPartage;
   replyTo?: MailReplyContext | null;
   initial?: MailComposeInitial;
   forwardAttachments?: MailForwardAttachment[];
@@ -63,8 +83,12 @@ interface MailComposeModalProps {
   initialFiles?: File[];
   title?: string;
   onClose: () => void;
-  onSent?: () => void;
+  /** Appelé une fois le message parti, avec ses destinataires et son objet (ex. pour consigner une diffusion). */
+  onSent?: (envoi: MailSentInfo) => void;
 }
+
+/** Ce qui a été envoyé, transmis à `onSent`. */
+export interface MailSentInfo { to: string; cc: string; subject: string }
 
 interface ContactOption { id: string; label: string; email: string }
 
@@ -118,55 +142,97 @@ function removeCcAddress(cc: string, address: string | null | undefined): string
 
 const formatSize = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} Ko` : `${(bytes / (1024 * 1024)).toFixed(1)} Mo`);
 
+const MAX_SUGGESTIONS = 6;
+
+const normalise = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** Dernier fragment saisi (après la dernière virgule ou point-virgule) : celui qu'on complète. */
+function currentToken(value: string): string {
+  return value.split(/[,;]/).pop()?.trim() ?? '';
+}
+
+/** Contacts de l'agence correspondant au fragment saisi (nom, société ou adresse), hors adresses déjà présentes. */
+function suggestContacts(contacts: ContactOption[], value: string): ContactOption[] {
+  const token = normalise(currentToken(value));
+  if (token.length < 1) return [];
+  const present = splitAddresses(value).slice(0, -1).map(a => (a.match(/<([^>]+)>/)?.[1] || a).trim().toLowerCase());
+  return contacts
+    .filter(c => !present.includes(c.email.toLowerCase()) && normalise(c.label).includes(token))
+    .slice(0, MAX_SUGGESTIONS);
+}
+
+/** Remplace le fragment en cours de saisie par l'adresse du contact choisi. */
+function applyContact(value: string, email: string): string {
+  const head = value.split(/[,;]/).slice(0, -1).map(s => s.trim()).filter(Boolean);
+  return [...head, email].join(', ');
+}
+
 function RecipientField({ label, value, onChange, disabled, required, contacts }: {
   label: string; value: string; onChange: (v: string) => void; disabled?: boolean; required?: boolean; contacts: ContactOption[];
 }) {
-  const { t } = useTranslation();
-  const [picked, setPicked] = useState('');
-  const listId = `mail-contacts-${label}`;
-  const add = (raw: string) => {
-    const match = contacts.find(c => c.label === raw);
-    if (!match) { setPicked(raw); return; }
-    const current = value.split(',').map(a => a.trim()).filter(Boolean);
-    if (!current.some(a => a.toLowerCase() === match.email.toLowerCase())) onChange([...current, match.email].join(', '));
-    setPicked('');
-  };
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const suggestions = useMemo(() => (open && !disabled ? suggestContacts(contacts, value) : []), [open, disabled, contacts, value]);
+  const listId = `mail-suggest-${label.replace(/\W+/g, '-')}`;
+  const choose = (c: ContactOption) => { onChange(applyContact(value, c.email)); setOpen(false); setActive(0); };
   return (
-    <div className="space-y-1.5">
+    <div className="relative">
       <input
         required={required}
         type="text"
+        role="combobox"
         aria-label={label}
+        aria-expanded={suggestions.length > 0}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        autoComplete="off"
         placeholder={label}
         value={value}
-        onChange={e => onChange(e.target.value)}
+        onChange={e => { onChange(e.target.value); setOpen(true); setActive(0); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={e => {
+          if (suggestions.length === 0) return;
+          if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => (i + 1) % suggestions.length); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => (i - 1 + suggestions.length) % suggestions.length); }
+          else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(suggestions[active] ?? suggestions[0]); }
+          else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
+        }}
         disabled={disabled}
         className="w-full p-2 rounded-lg text-sm disabled:opacity-60"
         style={{ background: 'var(--tblr-bg)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
       />
-      {!disabled && contacts.length > 0 && (
-        <>
-          <input
-            list={listId}
-            aria-label={`${label} : ${t('mail_compose_add_contact')}`}
-            placeholder={t('mail_compose_add_contact') as string}
-            value={picked}
-            onChange={e => add(e.target.value)}
-            className="w-full p-1.5 rounded-lg text-xs"
-            style={{ background: 'var(--tblr-bg)', border: '1px dashed var(--tblr-border)', color: 'var(--tblr-text)' }}
-          />
-          <datalist id={listId}>
-            {contacts.map(c => <option key={c.id} value={c.label} />)}
-          </datalist>
-        </>
+      {suggestions.length > 0 && (
+        <ul
+          id={listId}
+          role="listbox"
+          className="absolute left-0 right-0 z-10 mt-1 rounded-lg shadow-lg overflow-hidden"
+          style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
+        >
+          {suggestions.map((c, i) => (
+            <li
+              key={c.id}
+              role="option"
+              aria-selected={i === active}
+              // mousedown (et non click) : le champ perdrait le focus, donc la liste, avant le clic.
+              onMouseDown={e => { e.preventDefault(); choose(c); }}
+              onMouseEnter={() => setActive(i)}
+              className="px-3 py-1.5 text-sm cursor-pointer truncate"
+              style={i === active ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' } : { color: 'var(--tblr-text)' }}
+            >
+              {c.label}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
 
-export default function MailComposeModal({ accounts, replyTo, initial, forwardAttachments, initialFiles, title, onClose, onSent }: MailComposeModalProps) {
+export default function MailComposeModal({ accounts, replyTo, initial, forwardAttachments, initialFiles, title, dossierPartage, onClose, onSent }: MailComposeModalProps) {
   const { t } = useTranslation();
   const { currentUser } = useUser();
+  const { settings: reglagesCabinet } = useSettings();
   const sendable = accounts.filter(canSendNatively);
   const noSendableAccount = sendable.length === 0;
 
@@ -183,8 +249,48 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
   );
   // La signature personnelle (Réglages → Mon profil) est posée d'office sous
   // le corps, modifiable ou supprimable avant l'envoi ; le texte cité ou
-  // transféré vient après elle.
-  const [body, setBody] = useState(`${initial?.body || ''}${currentUser?.mailSignature ? `\n\n${currentUser.mailSignature}` : ''}${initial?.quote || ''}`);
+  // transféré vient après elle. Sans signature personnelle, on pose celle du
+  // cabinet (nom, agence, adresse, contact tirés des réglages).
+  const identiteSignature = useMemo(() => ({
+    nom: (reglagesCabinet?.architectName as string | undefined) || currentUser?.name,
+    agencyName: reglagesCabinet?.agencyName,
+    address: reglagesCabinet?.address,
+    phone: reglagesCabinet?.phone,
+    email: reglagesCabinet?.email,
+  }), [reglagesCabinet, currentUser?.name]);
+  const signatureInitiale = signatureEffective(currentUser?.mailSignature, identiteSignature);
+  const [body, setBody] = useState(`${initial?.body || ''}${signatureInitiale ? `\n\n${signatureInitiale}` : ''}${initial?.quote || ''}`);
+  // Les réglages du cabinet peuvent n'arriver qu'après l'ouverture de la fenêtre : la signature
+  // de repli est alors posée à leur arrivée, une seule fois, sans toucher à ce qui a été saisi.
+  const [signaturePosee, setSignaturePosee] = useState(!!signatureInitiale);
+  useEffect(() => {
+    if (signaturePosee) return;
+    const signature = signatureEffective(currentUser?.mailSignature, identiteSignature);
+    if (!signature) return;
+    setSignaturePosee(true);
+    setBody(prev => {
+      const citation = initial?.quote || '';
+      if (citation && prev.endsWith(citation)) return `${prev.slice(0, prev.length - citation.length)}\n\n${signature}${citation}`;
+      return `${prev.replace(/\s+$/, '')}\n\n${signature}`;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identiteSignature, signaturePosee]);
+
+  // Le bloc « dossier partagé » du corps suit les éléments ajoutés ou retirés.
+  const elementsPartages = dossierPartage?.elements;
+  const partagesCites = useRef<Map<string, ElementDossierPartage>>(new Map());
+  useEffect(() => {
+    if (!dossierPartage) return;
+    const actuels = new Map((elementsPartages ?? []).map(e => [e.id, e]));
+    setBody(prev => {
+      let suivant = prev;
+      for (const [id, el] of partagesCites.current) if (!actuels.has(id)) suivant = retirerDuCorps(suivant, dossierPartage.entete, el);
+      for (const [id, el] of actuels) if (!partagesCites.current.has(id)) suivant = ajouterAuCorps(suivant, dossierPartage.entete, el, dossierPartage.ancre);
+      return suivant;
+    });
+    partagesCites.current = actuels;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elementsPartages]);
   const [files, setFiles] = useState<File[]>(() => initialFiles ?? []);
   const [forwardIds, setForwardIds] = useState<Set<string>>(new Set());
   const [contacts, setContacts] = useState<ContactOption[]>([]);
@@ -216,6 +322,14 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
     [files, forwardAttachments, forwardIds],
   );
   const overLimit = totalBytes > MAX_EMAIL_TOTAL_BYTES;
+
+  // Fermer sans envoyer (clic à l'extérieur, croix) perdrait le message et ses pièces jointes :
+  // on demande confirmation dès qu'il y a quelque chose à perdre.
+  const requestClose = () => {
+    const hasContent = !!(to.trim() || subject.trim() || body.trim()) || files.length > 0;
+    if (hasContent && !window.confirm(t('mail_compose_discard_confirm') as string)) return;
+    onClose();
+  };
 
   const toggleForward = (id: string) => setForwardIds(prev => {
     const next = new Set(prev);
@@ -321,14 +435,14 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
       label: subject.trim(),
       step: t('mail_bg_step_prepare_start') as string,
       run,
-      onSent,
+      onSent: onSent ? () => onSent({ to, cc, subject }) : undefined,
       describeError: (err: any) => (err?.code === 'INSUFFICIENT_SCOPE' ? t('mail_reconnect_banner') as string : err?.message || t('mail_action_error') as string),
     });
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={requestClose}>
       <form
         onSubmit={send}
         className="rounded-xl shadow-xl w-full max-w-lg max-h-[85dvh] flex flex-col"
@@ -337,7 +451,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
       >
         <div className="p-4 flex justify-between items-center" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
           <h3 className="text-base font-bold" style={{ color: 'var(--tblr-text)' }}>{heading}</h3>
-          <button type="button" onClick={onClose} aria-label={t('btn_close') as string} style={{ color: 'var(--tblr-muted)' }}><IconX size={18} /></button>
+          <button type="button" onClick={requestClose} aria-label={t('btn_close') as string} style={{ color: 'var(--tblr-muted)' }}><IconX size={18} /></button>
         </div>
 
         <div className="p-4 space-y-3 flex-1 overflow-y-auto">
@@ -422,6 +536,13 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
                 e.target.value = '';
               }} />
             </label>
+            {dossierPartage && (
+              <button type="button" onClick={dossierPartage.onOuvrir}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium"
+                style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}>
+                <IconFolderShare size={13} /> Ajouter un dossier (zip, lien)
+              </button>
+            )}
             {files.map((f, i) => (
               <span key={`${f.name}-${i}`} className="inline-flex items-center gap-1 text-xs pl-2 pr-1 py-1 rounded-lg" style={{ background: 'var(--tblr-bg)', color: 'var(--tblr-muted)' }}>
                 {f.name}
@@ -430,6 +551,30 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
               </span>
             ))}
           </div>
+
+          {dossierPartage && (dossierPartage.elements.length > 0 || dossierPartage.avertissement) && (
+            <div className="space-y-1.5">
+              {dossierPartage.elements.length > 0 && (
+                <>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {dossierPartage.elements.map(el => (
+                      <span key={el.id} className="inline-flex items-center gap-1 text-xs pl-2 pr-1 py-1 rounded-lg" style={{ background: 'var(--tblr-bg)', color: 'var(--tblr-text)', border: '1px dashed var(--tblr-border)' }}>
+                        <IconFolderShare size={12} aria-hidden /> {el.libelle}
+                        <button type="button" aria-label={`Retirer le dossier ${el.libelle}`} onClick={() => dossierPartage.onRetirer(el.id)}
+                          className="px-1 rounded hover:text-red-500">×</button>
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
+                    Dossier partagé : cité dans le message et accessible depuis l'espace de dépôt de l'entreprise, hors limite de pièces jointes. « × » le retire du dossier de consultation.
+                  </p>
+                </>
+              )}
+              {dossierPartage.avertissement && (
+                <p className="text-xs" role="status" style={{ color: 'var(--tblr-muted)' }}>{dossierPartage.avertissement}</p>
+              )}
+            </div>
+          )}
 
           <p className="text-xs" style={{ color: overLimit ? 'var(--tblr-danger)' : 'var(--tblr-muted)', fontWeight: overLimit ? 600 : 400 }}
             role={overLimit ? 'alert' : undefined}>

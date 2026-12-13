@@ -6,6 +6,7 @@
 //   - un CCTP par bâtiment : seuls ses articles (`cctpPourBatiment`).
 // Charte du cabinet : en-tête avec logo, pied de page avec adresse et mentions,
 // pagination « P1|2 », nuances de gris. jsPDF et docx sont chargés à la demande.
+import { wordAvecProprietes } from './documentProperties';
 import type { Batiment, DPGF, ImageArticle, Ligne } from '../types/dpgf';
 import { imagesDeLigne } from './cctpImages';
 import { estPhoto } from './fichePhoto';
@@ -13,12 +14,14 @@ import { enregistrerPdf, type Sortie } from './exportSortie';
 import type { AgencySettings } from './proposalExport';
 import { partnerLogosParagraph } from './docxPartnerLogos';
 import { docxSectionChrome } from './docxRunningHeader';
-import { agencyFooterLine, drawAgencyFooters, ENTETE_REDUIT_BAS, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
+import { drawAgencyFooters, piedDePageDocument, piedDePageMandataire, ENTETE_REDUIT_BAS, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
 import { chargerPhotoCouverture, donneesPageDeGarde, drawPageDeGardePdf, pageDeGardeDocx, type CouvertureOptions } from './pageDeGarde';
 import { batimentsDeLigne, batimentsDuNoeud, batimentsParOrdre, cctpPourBatiment } from './batimentsArticles';
 import { libellesLots, resoudreVariables, type ContexteCctp, type NoeudCctp } from './cctpVariables';
 import { ORIENTATION_CCTP, orientationPdf, suffixeLot, type Orientation } from './exportOrientation';
 import { mettreEnLignes, paragraphesRiches, type StyleRiche } from './cctpRichText';
+import { textePdf } from './pdfTexte';
+import { installerLiberationSans, POLICE_LIBERATION } from './pdfPolice';
 
 /** Fiches rappelées sous l'article : les photos (descriptions pour l'IA) n'en sont pas. */
 const fichesRappelees = (l: Ligne): string[] => (l.fichesTechniques ?? [])
@@ -176,29 +179,35 @@ function dimensionsImage(img: ImageChargee, largeurMax: number, hauteurMax: numb
 
 export async function exportCctpPdf(doc: DPGF, opts: CctpExportOptions): Promise<void> {
   const [{ default: JsPDF }, logo] = await Promise.all([import('jspdf'), loadLogoDataUrl(opts.settings.logoUrl)]);
-  const pdf = new JsPDF({ orientation: orientationPdf(opts.orientation ?? ORIENTATION_CCTP), unit: 'mm', format: 'a4' });
+  const pdf = new JsPDF({ orientation: orientationPdf(opts.orientation ?? ORIENTATION_CCTP), unit: 'mm', format: 'a4', compress: true });
+  // Liberation Sans (≤, ≥, ≈, ≠, →...) ; à défaut Helvetica, et textePdf remplace alors ces symboles.
+  const liberation = await installerLiberationSans(pdf);
+  const famille = liberation ? POLICE_LIBERATION : 'helvetica';
   const margin = 18;
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
   const largeur = pageW - margin * 2;
+  const garde = await pageDeGardeCctp(doc, opts);
   const letterhead = {
     title: cctpTitre(opts), subtitle: opts.projectName, reference: `v${doc.version}`, margin, logo,
+    // Page de garde : ni nom ni adresse en pied (elle porte son bloc de dates). Pages suivantes : le mandataire.
+    piedDePage: piedDePageDocument(opts.settings, { pageDeGarde: true }),
   };
   // Page de garde, puis le texte à la page suivante sous l'en-tête réduit (agence | document).
-  drawPageDeGardePdf(pdf, opts.settings, logo, await pageDeGardeCctp(doc, opts), margin);
+  drawPageDeGardePdf(pdf, opts.settings, logo, garde, margin);
   pdf.addPage();
   let y = Math.max(ENTETE_REDUIT_BAS, margin) + 2;
   const basDePage = pageH - 18;
   const place = (h: number) => { if (y + h > basDePage) { pdf.addPage(); y = Math.max(ENTETE_REDUIT_BAS, margin) + 2; } };
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont(famille,'bold');
   pdf.setFontSize(16);
   pdf.setTextColor(...GRIS_TEXTE);
   pdf.text(SOUS_TITRE, margin, y + 4);
   y += 10;
   const portee = [opts.batiment ? libelleBatiment(opts.batiment) : '', opts.lot ? suffixeLot(opts.lot) : ''].filter(Boolean).join(' · ');
   if (portee) {
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont(famille,'normal');
     pdf.setFontSize(11);
     pdf.setTextColor(...GRIS_DOUX);
     pdf.text(portee, margin, y + 2);
@@ -206,11 +215,11 @@ export async function exportCctpPdf(doc: DPGF, opts: CctpExportOptions): Promise
   }
 
   const ecrire = (valeur: string, taille: number, style: 'normal' | 'bold' | 'italic', couleur: [number, number, number], retrait = 0, apres = 1.5) => {
-    pdf.setFont('helvetica', style);
+    pdf.setFont(famille,style);
     pdf.setFontSize(taille);
     pdf.setTextColor(...couleur);
     const hLigne = taille * 0.42;
-    for (const paragraphe of valeur.split(/\n/)) {
+    for (const paragraphe of textePdf(valeur, { liberation }).split(/\n/)) {
       const lignes = pdf.splitTextToSize(paragraphe || ' ', largeur - retrait) as string[];
       for (const ligne of lignes) {
         place(hLigne);
@@ -226,19 +235,19 @@ export async function exportCctpPdf(doc: DPGF, opts: CctpExportOptions): Promise
   const ecrireRiche = (valeur: string, taille: number, couleur: [number, number, number], retrait = 0, apres = 1.5) => {
     const police = (s: StyleRiche) => (s.b && s.i ? 'bolditalic' : s.b ? 'bold' : s.i ? 'italic' : 'normal');
     const mesurer = (t: string, s: StyleRiche) => {
-      pdf.setFont('helvetica', police(s));
+      pdf.setFont(famille,police(s));
       pdf.setFontSize(taille);
       return pdf.getTextWidth(t);
     };
     const hLigne = taille * 0.42;
-    for (const paragraphe of paragraphesRiches(valeur)) {
+    for (const paragraphe of paragraphesRiches(textePdf(valeur, { liberation }))) {
       for (const ligne of mettreEnLignes(paragraphe, largeur - retrait, mesurer)) {
         place(hLigne);
         const base = y + hLigne * 0.8;
         let x = margin + retrait;
         for (const m of ligne) {
           const rgb = hexVersRgb(m.color, couleur);
-          pdf.setFont('helvetica', police(m));
+          pdf.setFont(famille,police(m));
           pdf.setFontSize(taille);
           pdf.setTextColor(...rgb);
           pdf.text(m.text, x, base);
@@ -263,9 +272,10 @@ export async function exportCctpPdf(doc: DPGF, opts: CctpExportOptions): Promise
     else if (b.niveau === 2) { place(26); y += 2; ecrire(`${b.numero}  ${b.titre}`, 11, 'bold', GRIS_TEXTE, 0, 1.5); }
     else { place(18); ecrire(`${b.numero}  ${b.titre}`, 10, 'bold', GRIS_TEXTE, retrait, 1); }
     if (b.batiments) ecrire(`Bâtiments concernés : ${b.batiments.join(', ')}`, 8.5, 'italic', GRIS_DOUX, retrait, 1);
-    if (b.localisation) ecrire(`Localisation : ${b.localisation}`, 8.5, 'italic', GRIS_DOUX, retrait, 1);
     if (b.fiches) ecrire(`Fiches techniques : ${b.fiches.join(', ')}`, 8.5, 'italic', GRIS_DOUX, retrait, 1);
-    if (b.texte) ecrireRiche(b.texte, 9.5, GRIS_TEXTE, retrait, 2.5);
+    if (b.texte) ecrireRiche(b.texte, 9.5, GRIS_TEXTE, retrait, b.localisation ? 1 : 2.5);
+    // La localisation (pièce, ouvrage) vient sous le texte de l'article.
+    if (b.localisation) ecrire(`Localisation : ${b.localisation}`, 8.5, 'italic', GRIS_DOUX, retrait, 2.5);
     for (const illustration of b.images ?? []) {
       const img = images.get(illustration.fileUrl);
       if (!img) continue;
@@ -310,20 +320,27 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
   );
   const bandeau = await partnerLogosParagraph();
   if (bandeau) headerChildren.push(bandeau);
+  const garde = await pageDeGardeCctp(doc, opts);
+  const pagination = new Paragraph({
+    alignment: AlignmentType.RIGHT,
+    children: [
+      new TextRun({ text: 'P', bold: true, size: 15, color: '111827' }),
+      new TextRun({ children: [PageNumber.CURRENT], bold: true, size: 15, color: '111827' }),
+      new TextRun({ text: '|', bold: true, size: 15, color: '111827' }),
+      new TextRun({ children: [PageNumber.TOTAL_PAGES], bold: true, size: 15, color: '111827' }),
+    ],
+  });
+  // Pages suivantes : identité du mandataire ; la page de garde n'a que la pagination (son bloc de dates est dans le corps).
   const footerChildren = [
     new Paragraph({
       border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' } },
-      children: [new TextRun({ text: agencyFooterLine(settings), size: 13, color: '6B7280' })],
+      children: [new TextRun({ text: piedDePageMandataire(settings), size: 13, color: '6B7280' })],
     }),
-    new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      children: [
-        new TextRun({ text: 'P', bold: true, size: 15, color: '111827' }),
-        new TextRun({ children: [PageNumber.CURRENT], bold: true, size: 15, color: '111827' }),
-        new TextRun({ text: '|', bold: true, size: 15, color: '111827' }),
-        new TextRun({ children: [PageNumber.TOTAL_PAGES], bold: true, size: 15, color: '111827' }),
-      ],
-    }),
+    pagination,
+  ];
+  const firstFooterChildren = [
+    new Paragraph({ border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' } }, children: [] }),
+    pagination,
   ];
 
   const retrait = (niveau: number) => ({ left: Math.max(0, niveau - 3) * 360 });
@@ -347,7 +364,6 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
       children: [new TextRun({ text: texte, italics: true, size: 17, color: '6B7280' })],
     }));
     if (b.batiments) mention(`Bâtiments concernés : ${b.batiments.join(', ')}`);
-    if (b.localisation) mention(`Localisation : ${b.localisation}`);
     if (b.fiches) mention(`Fiches techniques : ${b.fiches.join(', ')}`);
     for (const segments of paragraphesRiches(b.texte)) {
       const brut = segments.map(x => x.text).join('');
@@ -364,6 +380,8 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
         })),
       }));
     }
+    // La localisation (pièce, ouvrage) vient sous le texte de l'article.
+    if (b.localisation) mention(`Localisation : ${b.localisation}`);
     for (const illustration of b.images ?? []) {
       const img = images.get(illustration.fileUrl);
       if (!img) continue;
@@ -382,7 +400,7 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
   }
 
   const paysage = (opts.orientation ?? ORIENTATION_CCTP) === 'paysage';
-  const chrome = await docxSectionChrome({ agencyName: cab.agencyName, documentTitle: cctpTitre(opts), firstHeader: headerChildren, footer: footerChildren, orientation: opts.orientation ?? ORIENTATION_CCTP });
+  const chrome = await docxSectionChrome({ agencyName: cab.agencyName, documentTitle: cctpTitre(opts), firstHeader: headerChildren, footer: footerChildren, firstFooter: firstFooterChildren, orientation: opts.orientation ?? ORIENTATION_CCTP });
   const document_ = new Document({
     // Sans style par défaut, Word retombe sur Times New Roman : la charte est en Arial.
     styles: {
@@ -398,14 +416,14 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
     // sous l'en-tête réduit dès sa première page ; la pagination continue d'une section à l'autre.
     sections: [{
       ...chrome,
-      children: await pageDeGardeDocx(await pageDeGardeCctp(doc, opts), paysage ? { largeurMax: 620, hauteurMax: 250 } : { largeurMax: 600, hauteurMax: 380 }),
+      children: await pageDeGardeDocx(garde, paysage ? { largeurMax: 620, hauteurMax: 250 } : { largeurMax: 600, hauteurMax: 380 }),
     }, {
       ...chrome,
       properties: { ...chrome.properties, titlePage: false as any },
       children: body,
     }],
   });
-  const blob = await Packer.toBlob(document_);
+  const blob = await wordAvecProprietes(await Packer.toBlob(document_), { titre: cctpTitre(opts), settings, categorie: 'CCTP' });
   if (opts.sortie) { await opts.sortie(cctpNomFichier(opts, 'docx'), blob); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

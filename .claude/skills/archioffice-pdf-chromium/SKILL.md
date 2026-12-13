@@ -34,6 +34,9 @@ tableau récapitulatif, une fiche par référence.
   Les images viennent de la couverture, des documents de l'affaire (images ou catégorie « Références - images ») ou, pour une
   référence manuelle, de sa galerie et des documents `resource_type = 'custom_references'` (ajouté à `ATTACHABLE_RESOURCE_TYPES`).
   Elles sont réduites à 1800 px (JPEG) avant le rendu ; un fichier sur un drive externe n'est pas lu.
+- **Thème des documents du cabinet** (`settings.document_theme`) : seule la **couleur d'accent** est reprise (`DossierAgency.accent`,
+  lue par `loadAgency`, validée `#RRGGBB` dans `buildDossierHtml`) ; sans choix, `#b2242a`. Police et mise en page de la fiche, et
+  les panneaux d'affichage, ne suivent pas le thème. Test : `tests/documentThemeExtension.test.ts`.
 - Pagination « 01 / 12 » sur le document entier (couverture comptée, sans pied) : c'est le gabarit de la fiche, qui l'emporte sur « P1|2 ».
 - Tests : `tests/referencesDossier.test.ts`. Pas encore de PPTX.
 

@@ -13,6 +13,10 @@ import { erreurTranchesJson, donneesPourContrat, totauxParTranche, tranchesActiv
 import { serializeProposalIllustrations } from '../../src/lib/proposalIllustrations';
 import { dispatchWebhookEvent } from '../webhookDispatch';
 
+import { projectRowFromProposal } from '../../src/lib/proposalToProject';
+import { nextProjectCode } from '../projectCode';
+import { snapshotBeforeIndiceChange } from '../proposalRevisions';
+
 export interface RouteDeps {
   supabaseAdmin: any;
   getTenantId: (userId: string) => Promise<string>;
@@ -101,6 +105,12 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
         updateData.next_follow_up_at = followUpDate(updateData.sent_at);
       }
       if (p.status === 'Accepted' || p.status === 'Rejected') updateData.next_follow_up_at = null;
+      // Changer d'indice (A vers B) met d'abord de côté une copie complète de l'indice quitté (historique des indices).
+      // Copie impossible : la modification est refusée, rien n'est écrit (server/proposalRevisions.ts).
+      if (typeof p.ind === 'string' && await snapshotBeforeIndiceChange({
+        res, supabaseAdmin, tenantId, proposalId: id, kind: 'proposition',
+        oldIndice: oldProposal.ind, newIndice: p.ind, row: oldProposal, userId: req.user.id,
+      })) return;
       const { error: updErr } = await supabaseAdmin.from('proposals').update(updateData).eq('id', id).eq('tenant_id', tenantId);
       if (updErr) throw updErr;
 
@@ -120,28 +130,16 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
           const { data: clientData } = await supabaseAdmin.from('contacts').select('first_name, last_name').eq('id', p.client_id).eq('tenant_id', tenantId).single();
           if (clientData) clientName = `${clientData.first_name || ''} ${clientData.last_name || ''}`.trim();
         }
-        const { error: projErr } = await supabaseAdmin.from('projects').insert({
-          id: projectId, tenant_id: tenantId,
-          name: p.title, client: clientName, status: 'Planning', budget: p.amount, description: p.description,
-          start_date: new Date().toISOString().split('T')[0],
-          end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          address: p.adresse_terrain ? `${p.adresse_terrain}, ${p.cp_ville_terrain || ''}` : '',
-          reference: p.reference, projet_detail: p.projet_detail, is_entreprise: p.is_entreprise,
-          nom_societe: p.nom_societe, rcs: p.rcs, representant: p.representant, qualite: p.qualite,
-          adresse_client: p.adresse_client, cp_client: p.cp_client, ville_client: p.ville_client,
-          telephone: p.telephone, portable: p.portable, email_client: p.email_client,
-          adresse_terrain: p.adresse_terrain, cp_ville_terrain: p.cp_ville_terrain,
-          ban_id_terrain: p.ban_id_terrain, city_code_terrain: p.city_code_terrain,
-          ref_cadastrale: p.ref_cadastrale, zone_plu: p.zone_plu, surface_parcelle: p.surface_parcelle,
-          nom_etablissement: p.nom_etablissement, avant_trav: p.avant_trav, apres_trav: p.apres_trav,
-          type_et_cat: p.type_et_cat, type_projet: p.type_projet, categorie_projet: p.categorie_projet,
-          surface_plancher: p.surface_plancher, surface_plancher_ext: p.surface_plancher_ext,
-          surface_erp: p.surface_erp, surface_ert: p.surface_ert,
-          effectif_public: p.effectif_public, effectif_personnel: p.effectif_personnel,
-          ind: p.ind, date_modification: p.date_modification,
-          maf_intercalaire: p.maf_intercalaire, taux_mission: p.taux_mission, part_interet: p.part_interet
-        });
+        // Toutes les informations de la proposition passent dans l'affaire (src/lib/proposalToProject.ts).
+        // La ligne enregistrée complète le corps de la requête : un champ absent du formulaire n'est pas perdu.
+        // Le numéro d'affaire est attribué ici, à la suite du dernier numéro du cabinet (server/projectCode.ts) :
+        // celui que la proposition porte éventuellement (`project_code`) n'est qu'une référence de devis.
+        const projectRow = projectRowFromProposal({ ...oldProposal, ...p, id }, { projectId, tenantId, clientName, today: new Date() });
+        projectRow.project_code = await nextProjectCode(supabaseAdmin, tenantId);
+        const { error: projErr } = await supabaseAdmin.from('projects').insert(projectRow);
         if (projErr) throw projErr;
+        // Les réunions préparées sur la proposition rejoignent l'affaire (le lien à la proposition reste).
+        await supabaseAdmin.from('meetings').update({ project_id: projectId }).eq('proposal_id', id).eq('tenant_id', tenantId).is('project_id', null);
         // Copy specialties to cotraitants
         if (specialties_list && Array.isArray(specialties_list) && specialties_list.length > 0) {
           const cots = specialties_list.map((spec: any) => ({ id: crypto.randomUUID(), project_id: projectId, tenant_id: tenantId, specialty: spec.specialty_name, contact_id: spec.contact_id || null }));
@@ -202,6 +200,12 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
         } catch (err) {
           console.error('Failed to auto-create ContratMOE from accepted proposal:', err);
         }
+        // Une proposition convertie est rangée d'elle-même : elle n'attend plus de réponse
+        // du client, donc ni relance ni rappel téléphonique. « Restaurer » la rouvre.
+        const { error: archiveErr } = await supabaseAdmin.from('proposals')
+          .update({ archived_at: new Date().toISOString(), archive_reason: 'converted', next_follow_up_at: null })
+          .eq('id', id).eq('tenant_id', tenantId);
+        if (archiveErr) console.error('Failed to archive converted proposal:', archiveErr.message);
         dispatchWebhookEvent(supabaseAdmin, tenantId, 'proposal.accepted', { id, title: p.title, amount: p.amount, client_id: p.client_id || null, project_id: projectId });
       } else if (p.status === 'Rejected' && oldProposal?.status !== 'Rejected') {
         dispatchWebhookEvent(supabaseAdmin, tenantId, 'proposal.declined', { id, title: p.title, amount: p.amount, client_id: p.client_id || null });

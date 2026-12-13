@@ -179,6 +179,15 @@ maximum). `MailComposeModal` la pose sous le corps d'un nouveau message ou d'une
 réponse ; elle reste modifiable avant l'envoi. Les envois automatiques hors
 session (relances, alertes) ne la portent pas : aucune personne à qui l'attribuer.
 
+**Signature de repli du cabinet** : tant que `profiles.mail_signature` est vide, `signatureEffective` /
+`signatureParDefaut` (`src/lib/mailSignatureCabinet.ts`, testé) composent la signature à partir des réglages
+du cabinet (nom de la personne, `agency_name`, `address`, `phone`, `email`), champ absent = ligne absente, sans
+nom ni agence = aucune signature. Rien n'est écrit en dur. `MailComposeModal` la pose (à l'arrivée des
+réglages si ceux-ci ne sont pas encore lus, une seule fois) et `POST /api/send-email` applique le même repli
+côté serveur (`applyMailSignature` ne la double jamais). Réglages > Mon profil l'affiche en aperçu et propose
+« Utiliser la signature du cabinet ». Texte brut seulement : les routes Gmail et Outlook ne reçoivent que
+`text`, donc pas de logo en signature tant qu'elles n'acceptent pas de `html`.
+
 **Rattacher un email à une opération le classe dans sa boîte d'origine**
 (`server/mailFiling.ts`, appelé par `POST /api/mail/links`). Uniquement pour
 `local_type = 'project'`, avec un `connection_id`, sauf `file_in_mailbox: false` :
@@ -206,3 +215,20 @@ et plafonne à 60 caractères. Trois règles à ne pas défaire :
    (proposer de reconnecter, comme pour l'archivage).
 3. **Retirer le lien ne remet pas le message en place** : le classement dans la
    boîte est un geste de l'architecte, pas un état que l'application maintient.
+
+### Rattachements d'un message dans la modale de lecture et Proposition IA
+
+`MailMessageView` affiche sous les en-têtes les dossiers auxquels le message est rattaché
+(`MailLinksBar`, `GET /api/mail/links/message?connection_id=&external_message_id=&thread_id=`,
+`server/mailMessageLinks.ts::findMessageLinks`) et permet d'en ajouter (`MailLinkPicker`, partagé
+avec la liste de `/mailbox`) ou d'en retirer. Un message est retrouvé par son identifiant puis par
+sa conversation (lien `via: 'thread'`, non supprimable depuis ce message). Un lien sans
+`connection_id` vaut pour tout compte. Après un classement Outlook ou IMAP, la modale garde le
+NOUVEL identifiant rendu par `POST /api/mail/links` pour relire les rattachements.
+
+`POST /api/mail/ai/assist` reçoit `connection_id`, `external_message_id`, `thread_id` et relit
+lui-même les rattachements en base (jamais une liste d'identifiants venue du client). La fiche de
+chaque affaire, proposition ou appel d'offres rattaché (adresse, cadastre, PLU, objet, maître
+d'ouvrage, intervenants : `loadLinkedDossiers`) est donnée au modèle comme donnée, et
+`applyExistingLinks` (`src/lib/mailAssist.ts`) impose l'affaire rattachée au classement, même
+terminée. Une proposition devenue affaire (`projects.source_proposal_id`) apporte son affaire.
