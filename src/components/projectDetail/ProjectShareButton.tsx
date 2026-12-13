@@ -10,7 +10,8 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
  * affiché en permanence (on ne le consulte pas tous les jours) : il s'ouvre dans une fenêtre et ne charge ses données
  * (partages, contacts du cabinet) qu'à ce moment. Réservé aux administrateurs et managers, comme le panneau lui-même.
  */
-export function ProjectShareButton({ projectId }: { projectId: string }) {
+/** `tile` : tuile du plan d'actions de l'aperçu ; `icon` : icône seule (en-tête de la fiche complète), comme l'archivage. */
+export function ProjectShareButton({ projectId, variant = 'tile' }: { projectId: string; variant?: 'tile' | 'icon' }) {
   const { t } = useTranslation();
   const titleId = useId();
   const [open, setOpen] = useState(false);
@@ -18,8 +19,16 @@ export function ProjectShareButton({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <ActionTile icon={<IconUsersGroup size={20} />} label={t('project_share_button')}
-        title={t('share_panel_hint')} onClick={() => setOpen(true)} />
+      {variant === 'icon' ? (
+        <button type="button" onClick={() => setOpen(true)}
+          className="p-2 text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)] rounded-lg transition"
+          title={t('project_share_button')} aria-label={t('project_share_button')}>
+          <IconUsersGroup size={18} aria-hidden />
+        </button>
+      ) : (
+        <ActionTile icon={<IconUsersGroup size={20} />} label={t('project_share_button')}
+          title={t('share_panel_hint')} onClick={() => setOpen(true)} />
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setOpen(false); }}>

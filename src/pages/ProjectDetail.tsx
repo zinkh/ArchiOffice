@@ -2109,6 +2109,20 @@ export default function ProjectDetail() {
                 >
                   <IconArrowLeft size={16} /> {t('project_overview_back_to_summary')}
                 </button>
+                {/* Partager et archiver restent à portée dans la fiche complète (administrateurs et managers). */}
+                <div className="flex items-center gap-1">
+                  {(currentUser?.system_role === 'admin' || currentUser?.system_role === 'manager') && (
+                    <ProjectShareButton projectId={project.id} variant="icon" />
+                  )}
+                  <ProjectArchiveControl
+                    projectId={project.id}
+                    archivedAt={project.archived_at}
+                    retentionUntil={project.retention_until}
+                    canArchive={currentUser?.system_role === 'admin' || currentUser?.system_role === 'manager'}
+                    canReopen={currentUser?.system_role === 'admin'}
+                    onChanged={fetchFullProject}
+                  />
+                </div>
               </div>
             )}
             {activeTab === 'HONOS' && (
