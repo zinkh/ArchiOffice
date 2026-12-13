@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  eventDetail, eventLabel, matchesFilter, missionContext, missionTitle, priorityLabel, shortDate,
+  dossierLabel, eventDetail, eventLabel, matchesFilter, missionAfterHandling, missionContext, missionNeighbours, missionTitle,
+  plainAgentText, priorityLabel, shortDate,
 } from '../../components/agentMissions/missionLabels';
 
 const base = {
@@ -43,5 +44,33 @@ describe('libellés des missions d\'agents', () => {
     const now = new Date('2026-12-09T10:00:00');
     expect(shortDate('2026-12-09T08:05:00', now)).toMatch(/^Aujourd'hui, 08:05$/);
     expect(shortDate('2026-12-08T08:05:00', now)).toContain('8 déc');
+  });
+});
+
+describe('navigation, dossier et texte des agents', () => {
+  it('donne les voisins et la mission suivante une fois celle-ci traitée', () => {
+    const ids = ['a', 'b', 'c'];
+    expect(missionNeighbours(ids, 'b')).toEqual({ index: 1, prev: 'a', next: 'c' });
+    expect(missionNeighbours(ids, 'a')).toMatchObject({ prev: null, next: 'b' });
+    expect(missionNeighbours(ids, 'zz')).toMatchObject({ index: -1, prev: null, next: null });
+    expect(missionAfterHandling(ids, 'b')).toBe('c');
+    expect(missionAfterHandling(ids, 'c')).toBe('b');
+    expect(missionAfterHandling(['a'], 'a')).toBeNull();
+  });
+
+  it('nomme le dossier : proposition et appel d\'offres préfixés, affaire seule', () => {
+    expect(dossierLabel({ project_label: null, dossier: { type: 'proposal', id: '1', label: 'PR-7 École' } })).toBe('Proposition PR-7 École');
+    expect(dossierLabel({ project_label: '2412 Maison', dossier: { type: 'project', id: '2', label: '2412 Maison' } })).toBe('2412 Maison');
+    expect(dossierLabel({ project_label: null, dossier: null })).toBe('Sans affaire');
+  });
+
+  it('retire le balisage Markdown de l\'analyse', () => {
+    const raw = '### Synthèse\n**Demande** : renvoyer le *CCTP*\n- point `un`\n\n\n---\nFin';
+    expect(plainAgentText(raw)).toBe('Synthèse\nDemande : renvoyer le CCTP\n• point un\n\nFin');
+  });
+
+  it('nomme les nouveaux événements', () => {
+    expect(eventLabel('edited')).toBe('Corrigée');
+    expect(eventLabel('executed')).toBe('Action exécutée');
   });
 });

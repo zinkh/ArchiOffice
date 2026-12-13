@@ -1,9 +1,13 @@
 // Détail d'une mission : proposition, références documentaires repliables, journal des relais.
 import { useState } from 'react';
-import { IconCheck, IconChevronDown, IconFileText, IconRefresh, IconX } from '@tabler/icons-react';
 import {
-  type MissionSummary, STATUS_LABEL, eventDetail, eventLabel, priorityLabel, shortDate, sourceLabel,
+  IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconFileText, IconPaperclip, IconPencil, IconRefresh, IconSend, IconX,
+} from '@tabler/icons-react';
+import {
+  DOSSIER_KIND, type MissionPlan, type MissionSummary, STATUS_LABEL, eventDetail, eventLabel, plainAgentText,
+  priorityLabel, shortDate, sourceLabel,
 } from './missionLabels';
+import { MissionEditor } from './MissionEditor';
 import { StatusBadge } from './StatusBadge';
 
 export interface MissionEvent { id: string; kind: string; detail: string; created_at: string }
@@ -14,16 +18,22 @@ export interface MissionReference {
 }
 export interface MissionDetailData extends MissionSummary {
   events: MissionEvent[];
+  plan?: MissionPlan | null;
   rag_references?: MissionReference[];
   specialist_rag_references?: MissionReference[];
 }
+
+export type MissionActionKind = 'approve-task' | 'execute' | 'cancel' | 'retry';
+export interface MissionNav { position: number; total: number; onPrev: (() => void) | null; onNext: (() => void) | null }
 
 type Props = {
   detail: MissionDetailData;
   agentName: (id: string | null | undefined) => string | null;
   busy: boolean;
-  onAction: (kind: 'approve-task' | 'cancel' | 'retry') => void;
+  nav: MissionNav | null;
+  onAction: (kind: MissionActionKind) => void;
   onVerify: (ref: MissionReference) => Promise<string>;
+  onEdited: () => void;
 };
 
 const CANCELLABLE = ['queued', 'running', 'delegated', 'review', 'failed'];
@@ -104,8 +114,63 @@ function ReferenceItem({ reference, onVerify }: { reference: MissionReference; o
   );
 }
 
-export function MissionDetail({ detail, agentName, busy, onAction, onVerify }: Props) {
+function NavBar({ nav }: { nav: MissionNav }) {
+  return (
+    <div className="ml-auto flex items-center gap-1" aria-label="Parcourir les missions">
+      <button type="button" className="btn btn-ghost !px-1.5" disabled={!nav.onPrev} onClick={() => nav.onPrev?.()}
+        title="Mission précédente (flèche gauche)" aria-label="Mission précédente">
+        <IconChevronLeft size={16} aria-hidden />
+      </button>
+      <span className="tabular-nums text-[0.75rem]" style={{ color: 'var(--tblr-muted)' }}>{nav.position} / {nav.total}</span>
+      <button type="button" className="btn btn-ghost !px-1.5" disabled={!nav.onNext} onClick={() => nav.onNext?.()}
+        title="Mission suivante (flèche droite)" aria-label="Mission suivante">
+        <IconChevronRight size={16} aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+/** Mail que l'agent propose d'envoyer, tel qu'il partira après validation. */
+function ProposedMail({ plan }: { plan: MissionPlan }) {
+  const action = plan.action!;
+  const sent = plan.execution?.sent_at;
+  return (
+    <Section title={sent ? 'Mail envoyé' : 'Action proposée : répondre par mail'}>
+      <div className="space-y-2 rounded-lg p-3" style={{ border: '1px solid var(--tblr-border)' }}>
+        <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-[0.8125rem]">
+          <dt style={{ color: 'var(--tblr-muted)' }}>À</dt>
+          <dd style={{ color: action.to ? 'var(--tblr-text)' : 'var(--tblr-danger)' }}>{action.to || 'Destinataire à choisir'}</dd>
+          <dt style={{ color: 'var(--tblr-muted)' }}>Objet</dt>
+          <dd style={{ color: 'var(--tblr-text)' }}>{action.subject || 'Sans objet'}</dd>
+          {sent && <><dt style={{ color: 'var(--tblr-muted)' }}>Envoyé</dt><dd style={{ color: 'var(--tblr-text)' }}>{shortDate(sent)}{plan.execution?.from ? ' depuis ' + plan.execution.from : ''}</dd></>}
+        </dl>
+        {action.body && (
+          <p className="text-[0.8125rem] whitespace-pre-line pt-2" style={{ color: 'var(--tblr-text)', borderTop: '1px solid var(--tblr-border)' }}>
+            {action.body}
+          </p>
+        )}
+        {action.documents.length > 0 && (
+          <ul className="flex flex-wrap gap-2 pt-1">
+            {action.documents.map(d => (
+              <li key={d.id} className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[0.75rem]"
+                style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)' }}>
+                <IconPaperclip size={13} aria-hidden /> {d.name}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+export function MissionDetail({ detail, agentName, busy, nav, onAction, onVerify, onEdited }: Props) {
   const [refsOpen, setRefsOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const plan = detail.plan || null;
+  const mail = plan?.action?.kind === 'reply_email' ? plan.action : null;
+  const dossier = plan?.dossier || null;
+  const analysis = detail.result_text ? plainAgentText(detail.result_text) : '';
   const task = detail.task_proposal;
   const references = [...(detail.rag_references || []), ...(detail.specialist_rag_references || [])];
   const title = task?.title || detail.source_subject || detail.instruction;
@@ -119,6 +184,7 @@ export function MissionDetail({ detail, agentName, busy, onAction, onVerify }: P
           <StatusBadge status={detail.status} />
           <span>{shortDate(detail.created_at)}</span>
           {coordinator && <span>· {coordinator}{specialist ? ' puis ' + specialist : ''}</span>}
+          {nav && <NavBar nav={nav} />}
         </div>
         <h2 className="text-base font-bold leading-snug" style={{ color: 'var(--tblr-text)' }}>{title}</h2>
         {task?.description && (
@@ -128,9 +194,21 @@ export function MissionDetail({ detail, agentName, busy, onAction, onVerify }: P
           <p role="alert" className="text-[0.8125rem]" style={{ color: 'var(--tblr-danger)' }}>{detail.error_message}</p>
         )}
         <div className="flex flex-wrap gap-2 pt-1">
+          {detail.status === 'review' && mail && (
+            <button type="button" disabled={busy || editing || !mail.to} onClick={() => onAction('execute')} className="btn btn-primary"
+              title={mail.to ? 'Envoie le mail depuis votre boîte, puis crée la tâche close' : 'Choisissez d\'abord le destinataire'}>
+              <IconSend size={16} aria-hidden /> Valider et exécuter
+            </button>
+          )}
           {detail.status === 'review' && (
-            <button type="button" disabled={busy} onClick={() => onAction('approve-task')} className="btn btn-primary">
+            <button type="button" disabled={busy || editing} onClick={() => onAction('approve-task')}
+              className={mail ? 'btn btn-secondary' : 'btn btn-primary'}>
               <IconCheck size={16} aria-hidden /> Valider et créer la tâche
+            </button>
+          )}
+          {detail.status === 'review' && !editing && (
+            <button type="button" disabled={busy} onClick={() => setEditing(true)} className="btn btn-secondary">
+              <IconPencil size={16} aria-hidden /> Corriger
             </button>
           )}
           {detail.status === 'failed' && (
@@ -146,8 +224,16 @@ export function MissionDetail({ detail, agentName, busy, onAction, onVerify }: P
         </div>
       </header>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-        <Fact label="Affaire" value={detail.project_label || 'Sans affaire'} />
+      {editing && (
+        <MissionEditor key={detail.id} missionId={detail.id} task={task} plan={plan}
+          onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onEdited(); }} />
+      )}
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+        <Fact label={dossier ? DOSSIER_KIND[dossier.type] : 'Affaire'}
+          value={dossier && dossier.type !== 'project' ? dossier.label : detail.project_label || dossier?.label || 'Non identifiée'} />
+        {task && <Fact label="Attribuée à" value={task.assignee_name || 'Personne'} />}
+        <Fact label="Action" value={mail ? (plan?.execution?.sent_at ? 'Mail envoyé' : 'Répondre par mail') : 'Créer une tâche'} />
         <Fact label="Source" value={detail.source_sender || sourceLabel(detail.source_type)} />
         {task && <Fact label="Priorité" value={priorityLabel(task.priority)} />}
         {task && <Fact label="Échéance" value={task.due_date ? new Date(task.due_date).toLocaleDateString('fr-FR') : 'Non précisée'} />}
@@ -165,9 +251,11 @@ export function MissionDetail({ detail, agentName, busy, onAction, onVerify }: P
         </Section>
       )}
 
-      {detail.result_text && detail.result_text !== task?.description && (
+      {mail && plan && !editing && <ProposedMail plan={plan} />}
+
+      {analysis && analysis !== task?.description && (
         <Section title="Analyse de l'agent">
-          <p className="text-[0.8125rem] whitespace-pre-line" style={{ color: 'var(--tblr-text)' }}>{detail.result_text}</p>
+          <p className="text-[0.8125rem] whitespace-pre-line" style={{ color: 'var(--tblr-text)' }}>{analysis}</p>
         </Section>
       )}
 

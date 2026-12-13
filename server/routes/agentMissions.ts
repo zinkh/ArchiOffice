@@ -4,6 +4,7 @@ import type { Express } from 'express';
 import { enqueueAgentMission, missionEvent } from '../agentMissions';
 import { getAgentMissionSettings, isAgentMissionEnabled } from '../agentMissionSettings';
 import { filterStoredReferences, missionSourceLabel } from '../missionScope';
+import { createMissionTask, registerAgentMissionActionRoutes } from './agentMissionActions';
 
 export interface MissionRouteDeps {
   supabaseAdmin: any;
@@ -63,21 +64,26 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
     return out;
   }
 
+  // Après /settings (PATCH /:id la masquerait) et avant GET /:id : /options et /dossier-documents ne sont pas des identifiants.
+  registerAgentMissionActionRoutes(app, { db, getTenantId, baseUrl });
+
   app.get('/api/agent-missions', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
       const { data, error } = await db.from('agent_missions')
-        .select('id,source_type,source_ref,source_excerpt,coordinator_agent_id,delegate_agent_id,project_id,instruction,status,task_proposal,result_text,error_message,created_task_id,created_at,updated_at')
+        .select('id,source_type,source_ref,source_excerpt,plan,coordinator_agent_id,delegate_agent_id,project_id,instruction,status,task_proposal,result_text,error_message,created_task_id,created_at,updated_at')
         .eq('tenant_id', tenantId).eq('created_by', req.user.id)
         .order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
       const rows: any[] = data || [];
       const projects = await projectLabels(tenantId, rows.map(r => r.project_id));
       // La source entière reste dans le détail : la liste n'en garde que l'objet et l'expéditeur.
-      const missions = rows.map(({ source_excerpt, ...m }) => {
+      const missions = rows.map(({ source_excerpt, plan, ...m }) => {
         const label = missionSourceLabel(source_excerpt);
         return {
           ...m,
+          dossier: plan?.dossier || null,
+          action_kind: plan?.action?.kind || null,
           source_subject: label.subject,
           source_sender: label.sender,
           project_label: m.project_id ? projects.get(m.project_id) || null : null,
@@ -271,36 +277,17 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
         .eq('tenant_id', tenantId).eq('id', taskId).maybeSingle();
       let task: any = existing;
       if (!task) {
-        const today = new Date().toISOString().slice(0, 10);
-        const due = mission.task_proposal.due_date || null;
-        const response = await fetch(baseUrl + '/api/tasks', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: req.headers.authorization || '',
-            'X-Tenant-Id': req.activeTenantId || tenantId,
-          },
-          body: JSON.stringify({
-            id: taskId,
-            title: mission.task_proposal.title,
-            description: (mission.task_proposal.description || '') +
-              '\n\nSource vérifiée : ' + mission.task_proposal.evidence,
-            project_id: mission.project_id,
-            start_date: today, end_date: due && due >= today ? due : today,
-            due_date: due, status: 'todo', priority: mission.task_proposal.priority || 'normal',
-          }),
-        });
-        const json = await response.json().catch(() => ({}));
-        if (!response.ok) {
+        const created = await createMissionTask(baseUrl, req, tenantId, mission, taskId, false);
+        if (!created.ok) {
           const { data: raced } = await db.from('tasks').select('id')
             .eq('tenant_id', tenantId).eq('id', taskId).maybeSingle();
           if (!raced) {
             await db.from('agent_missions').update({ status: 'review' })
               .eq('id', mission.id).eq('tenant_id', tenantId).eq('status', 'applying');
-            return res.status(response.status).json({ error: json.error || 'Création refusée par la validation des tâches.' });
+            return res.status(created.status).json({ error: created.error });
           }
           task = raced;
-        } else task = json;
+        } else task = created.task;
       }
       const { data: done, error } = await db.from('agent_missions').update({
         status: 'completed', completed_at: new Date().toISOString(),
