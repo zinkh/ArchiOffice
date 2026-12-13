@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconUsersGroup, IconX } from '@tabler/icons-react';
+import { ActionTile } from './ActionTile';
 import ProjectSharesPanel from '../ProjectSharesPanel';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 
@@ -17,13 +18,8 @@ export function ProjectShareButton({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}
-        className="w-full flex items-center justify-center gap-2 py-2.5 px-1.5 rounded-lg border transition-colors hover:bg-[var(--tblr-surface-2)]"
-        style={{ borderColor: 'var(--tblr-border)' }}
-        title={t('share_panel_hint')}>
-        <IconUsersGroup size={17} aria-hidden style={{ color: 'var(--tblr-muted)' }} />
-        <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_share_button')}</span>
-      </button>
+      <ActionTile icon={<IconUsersGroup size={20} />} label={t('project_share_button')}
+        title={t('share_panel_hint')} onClick={() => setOpen(true)} />
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setOpen(false); }}>
