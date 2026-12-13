@@ -5865,6 +5865,8 @@ export default {
       "opr_export_all_empty": "Aucun PV à exporter.",
       "opr_reopen": "Rouvrir la signature",
   "proposals_send_to_client": "Envoyer au client",
+  "proposals_send_attach_feasibility": "Joindre l'étude de faisabilité",
+  "proposals_send_attach_feasibility_short": "Étude",
   "proposals_send_preparing": "Préparation du PDF…",
   "proposals_send_pdf_error": "Impossible de préparer le PDF à envoyer. Réessayez.",
   "proposals_send_mail_subject": "Proposition d'honoraires {{reference}} - {{title}}",

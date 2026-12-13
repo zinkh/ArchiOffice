@@ -15,6 +15,7 @@ import { dispatchWebhookEvent } from '../webhookDispatch';
 
 import { projectRowFromProposal } from '../../src/lib/proposalToProject';
 import { nextProjectCode } from '../projectCode';
+import { snapshotBeforeIndiceChange } from '../proposalRevisions';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -104,6 +105,12 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
         updateData.next_follow_up_at = followUpDate(updateData.sent_at);
       }
       if (p.status === 'Accepted' || p.status === 'Rejected') updateData.next_follow_up_at = null;
+      // Changer d'indice (A vers B) met d'abord de côté une copie complète de l'indice quitté (historique des indices).
+      // Copie impossible : la modification est refusée, rien n'est écrit (server/proposalRevisions.ts).
+      if (typeof p.ind === 'string' && await snapshotBeforeIndiceChange({
+        res, supabaseAdmin, tenantId, proposalId: id, kind: 'proposition',
+        oldIndice: oldProposal.ind, newIndice: p.ind, row: oldProposal, userId: req.user.id,
+      })) return;
       const { error: updErr } = await supabaseAdmin.from('proposals').update(updateData).eq('id', id).eq('tenant_id', tenantId);
       if (updErr) throw updErr;
 

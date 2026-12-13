@@ -413,3 +413,17 @@ sinon). Migration `supabase/migrate_award_notices.sql`.
 - **Agents et MCP** : `manage_award_notices` (`packages/archioffice-agents/src/server/awardNoticeTool.ts`, scope `tenders`),
   voir `.claude/rules/agents-mcp.md`. Test : `tests/agentAwardNoticeTool.test.ts`.
 - Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`, `tests/awardGroupArgument.test.ts`.
+
+### Historique des indices (proposition et étude de faisabilité)
+
+Changer l'indice (`proposals.ind`, `proposals.feasibility_indice`) met d'abord de côté une COPIE COMPLÈTE de l'état quitté
+dans `proposal_revisions` (`supabase/migrate_proposal_revisions.sql`, appliquée), avec le résumé des écarts avec l'indice précédent
+(`src/lib/proposalRevisions.ts`, pur, partagé). Si la copie échoue : 500 `SNAPSHOT_FAILED`, rien n'est écrit. Table absente
+(instance non migrée) : le changement passe sans copie. Les copies ne sont jamais purgées (`EXPORT_TABLES` de `tenantExport.ts`).
+
+- Routes (`server/routes/proposalRevisions.ts`) : `GET /api/proposals/:id/revisions?kind=`, `GET .../:revisionId`, `PUT .../:revisionId` (motif),
+  `POST .../:revisionId/restore` : crée un NOUVEL indice sans effacer l'actuel (copie `reason = 'restauration'` d'abord) ; refusée (409) si
+  signature en cours ou proposition archivée ; statut, signature, suivi et archivage ne sont jamais réécrits.
+- **Envoi au client** : `ProposalExportModal` propose « Joindre l'étude de faisabilité » (seulement si l'étude a des rubriques, jamais pour
+  la signature) ; le PDF de l'étude (`exportFeasibilityPdf(..., { download: false })`) rejoint le message en pièce jointe.
+- Pas encore fait : écran « Historique des indices » (liste, lecture seule, réexport, bouton Restaurer).

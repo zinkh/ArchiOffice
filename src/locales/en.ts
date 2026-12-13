@@ -5715,6 +5715,8 @@ export default {
       "opr_export_all_empty": "No report to export.",
       "opr_reopen": "Reopen the signature",
   "proposals_send_to_client": "Send to client",
+  "proposals_send_attach_feasibility": "Attach the feasibility study",
+  "proposals_send_attach_feasibility_short": "Study",
   "proposals_send_preparing": "Preparing the PDF…",
   "proposals_send_pdf_error": "Could not prepare the PDF to send. Please try again.",
   "proposals_send_mail_subject": "Fee proposal {{reference}} - {{title}}",
