@@ -13,13 +13,14 @@ import { isYesNoQuestion } from './confirmationQuestion.js';
 import { QuickReplyButtons } from './QuickReplyButtons.js';
 import { ChatRequestStatus, ConsultedAgentLinks, type AgentConsultation } from './ChatRequestStatus.js';
 import { useConversationReset } from './useConversationReset.js';
+import { AgentHistorySidebar } from './AgentHistorySidebar.js';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   IconArrowLeft, IconRobot, IconChevronDown, IconAlertTriangle, IconSend, IconDownload,
   IconFileSpreadsheet, IconFileText, IconFileTypeCsv, IconFileTypePdf, IconX, IconMicrophone,
-  IconPlayerStopFilled, IconMessagePlus,
+  IconPlayerStopFilled, IconMessagePlus, IconHistory,
 } from '@tabler/icons-react';
 import { AttachedDocChips } from './AttachedDocChips.js';
 import { apiFetch } from '@/src/lib/api';
@@ -326,7 +327,13 @@ export default function AgentChatPage() {
   if (!agentId) return null;
 
   return (
-    <div className="flex flex-col lg:h-full">
+    <div className="flex lg:h-full">
+      <AgentHistorySidebar
+        currentAgentId={agentId}
+        refreshKey={messages.length}
+        onOpen={(id, sameAgent) => { if (sameAgent) void loadConversation(id); else navigate(`/agents/${id}/chat`); }}
+      />
+    <div className="flex flex-col lg:h-full flex-1 min-w-0">
       {resetDialog}
       {/* Topbar — même traitement que ProjectDetail.tsx (bouton retour, identité, actions) */}
       <div
@@ -386,6 +393,15 @@ export default function AgentChatPage() {
             {t('agent_chat_credits', { amount: (tokenBalance / 100).toFixed(2) })}
           </div>
         )}
+        <Link
+          to="/agents/historique"
+          className="min-h-11 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[0.75rem] shrink-0 hover:bg-[var(--tblr-surface-2)] transition-colors"
+          style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-muted)' }}
+          title={t('agent_history_title') as string}
+          aria-label={t('agent_history_title') as string}
+        >
+          <IconHistory size={15} /> <span className="hidden sm:inline">{t('agent_history_link')}</span>
+        </Link>
         <button
           onClick={resetConversation}
           disabled={loading || loadingHistory || resetBusy}
@@ -517,6 +533,7 @@ export default function AgentChatPage() {
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }

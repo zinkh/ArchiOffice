@@ -365,9 +365,9 @@ multipart à `POST /api/reports/:reportId/diffuse` (`server/routes/siteReportDif
 module, un seul enregistrement à la fois). Quitter l'écran (autre onglet du chantier, autre compte rendu, autre
 page) ne coupe donc PAS le micro. Sans panneau affiché, le contrôleur sauvegarde lui-même l'audio dans le brouillon
 (`recordingDrafts`, une écriture à la fois) ; au retour, le panneau attend ces écritures (`flushRecordingWrites`),
-relit le brouillon et reprend l'audio en direct (`attachRecordingSink`). `ActiveRecordingBanner` (dans
-`ProtectedLayout`) rappelle l'enregistrement quand aucun panneau n'est affiché, avec « Retourner à la réunion » et
-« Arrêter ». Ce qui y met fin : l'arrêt explicite, la fermeture de la page (`pagehide`, avec confirmation
+relit le brouillon et reprend l'audio en direct (`attachRecordingSink`). `ActiveRecordingBanner` (petite pastille fixe en bas à droite, dans
+`ProtectedLayout`) rappelle l'enregistrement quand aucun panneau n'est affiché : compteur (retour à la réunion) et bouton d'arrêt.
+Ce qui y met fin : l'arrêt explicite, la fermeture de la page (`pagehide`, avec confirmation
 `beforeunload` tant qu'on enregistre), un changement de compte ou de cabinet, une coupure du micro. Démarrer une
 seconde réunion est refusé tant que la première tourne. Tests : `tests/activeRecording.test.ts`,
 `tests/meetingRecordingPanel.test.ts`, `e2e/meeting-recording.spec.ts` (sortie et retour d'écran).

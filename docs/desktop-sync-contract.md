@@ -107,7 +107,7 @@ Le cabinet crée des dossiers dans l'écran Documents (GED) : `document_folders`
 - **Le client ne crée, ne renomme ni ne supprime de dossier** : cela se fait dans l'application (un dossier créé depuis l'Explorateur n'a pas de nœud à lui). Un fichier déposé hors de tout dossier libre reste à la racine de sa phase.
 - **Journal** : créer, renommer ou supprimer un dossier change le chemin de ses fichiers ; le déclencheur de `document_folders` écrit un événement `scope` sur l'affaire (`prj:<id>`), comme un changement de nom d'affaire, et le client relit alors son dossier (`supabase/migrate_desktop_sync_folders.sql`). Déplacer un fichier est un `upsert` du document, par le déclencheur existant.
 - **Instance non migrée** : sans la table `document_folders`, ou sans `documents.folder_id`, l'arborescence reste celle d'avant (aucun dossier libre, aucune erreur).
-- **Limites** : un fichier et un dossier qui porteraient le même nom dans un même dossier ne sont pas dédoublonnés entre eux (les noms de fichiers le sont, voir plus haut). Comme pour une phase, un déplacement demandé par le desktop ne déplace pas le fichier chez le fournisseur de stockage, alors que le classement depuis l'écran Documents le fait.
+- **Limites** : un fichier et un dossier qui porteraient le même nom dans un même dossier ne sont pas dédoublonnés entre eux (les noms de fichiers le sont, voir plus haut). Un déplacement demandé par le desktop (changement de phase ou de dossier) déplace aussi le fichier chez le fournisseur de stockage, comme le classement depuis l'écran Documents : si le fournisseur refuse, la réponse est une erreur `STORAGE_MOVE_FAILED` et ni le document ni le fichier ne bougent.
 
 ## 5. Téléchargement (hydratation)
 
@@ -311,7 +311,7 @@ Le contrat passe par l'interface `ExternalStorageProvider` : aucun appel n'est p
 
 **Règles propres au contrat :**
 
-1. **Un renommage ou un changement de phase fait depuis l'Explorateur ou le Finder ne déplace pas le fichier dans le drive.** `PATCH /nodes/{id}` ne modifie que la base ; l'arborescence du drive et celle du poste peuvent donc diverger. Le chemin du drive n'est jamais exposé comme un chemin de travail.
+1. **Un renommage fait depuis l'Explorateur ou le Finder ne renomme pas le fichier dans le drive.** Un déplacement (phase ou dossier) le déplace, en revanche, et `PATCH /nodes/{id}` renvoie `STORAGE_MOVE_FAILED` si le fournisseur refuse ; l'arborescence du drive et celle du poste peuvent donc diverger après un renommage. Le chemin du drive n'est jamais exposé comme un chemin de travail.
 2. **Le dossier racine d'ArchiOffice ne doit pas être synchronisé en écriture par un autre client** (client de bureau Nextcloud ou kDrive, par exemple). Une modification faite ainsi change les octets sans passer par les versions ni les verrous, et fait diverger `size` et `sha256`. Le serveur détecte l'écart à la lecture (`X-Content-SHA256` ne correspond plus) et le signale ; il ne le corrige pas. Si un cabinet souhaite ce client en lecture, le dossier doit y être en lecture seule.
 3. **Les suppressions** : la suppression logique de l'appareil n'appelle pas `deleteFile`. Le fichier du drive n'est supprimé qu'à la purge de la corbeille (30 jours), et le comportement de la corbeille du fournisseur à ce moment n'est pas garanti par le contrat.
 4. **Capacité à tester** avant de promettre une taille maximale : dépôt de 100 Mo, 500 Mo et 1 Go sur un Nextcloud et sur un kDrive réels, avec délais et limites du serveur mandataire. Le comportement de kDrive sur de gros fichiers n'a pas été vérifié.

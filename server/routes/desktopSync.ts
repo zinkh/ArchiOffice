@@ -26,7 +26,10 @@ import { DANGEROUS_EXTENSIONS } from '../documentUpload';
 import { getConnectionById } from '../externalStorage/externalConnection';
 import { isExternalRef, parseExternalRef } from '../externalStorage/externalRef';
 import { signExternalTicket } from '../externalStorage/externalTicket';
-import type { RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
+import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
+import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
+import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
+import { folderPath } from '../../src/lib/gedFolders';
 import { parseStorageRef } from '../storagePaths';
 import { listMembershipsWithTenants } from '../tenantMemberships';
 import { buildEvents, currentCursor, getFloor, maybePrune, parseCursor, parseLimit, readChangeRows } from '../desktop/changes';
@@ -49,6 +52,8 @@ export interface DesktopRouteDeps {
   checkQuota: (tenantId: string, resource: 'projects' | 'users' | 'documents') => Promise<void>;
   storeBusinessFile: StoreBusinessFile;
   removeBusinessFile: RemoveBusinessFile;
+  /** Déplace le fichier chez le fournisseur externe quand un document change de phase ou de dossier. */
+  relocateBusinessFile?: RelocateBusinessFile;
   getSystemRole: (tenantId: string, userId: string) => Promise<string | null>;
 }
 
@@ -488,8 +493,44 @@ export function registerDesktopSyncRoutes(app: Express, deps: DesktopRouteDeps) 
     }
     if (Object.keys(update).length === 0) throw new DesktopError(400, 'NOTHING_TO_UPDATE', 'Aucune modification demandée.');
 
+    // Classement : un fichier hébergé sur l'espace du cabinet suit son document dans l'arborescence du drive,
+    // comme depuis l'application (PUT /api/documents/:id). Si le fournisseur refuse, rien n'est changé en base.
+    let relocated: { from: string; to: string; fileName: string; oldPath: string[] } | null = null;
+    if (deps.relocateBusinessFile && doc.file_url) {
+      const phaseKey = (p: string | null | undefined) => p || DEFAULT_PHASE_CODE;
+      const targetProject: string | null = 'project_id' in update ? update.project_id : (doc.project_id || null);
+      const targetPhase: string | null = 'phase' in update ? update.phase : (doc.phase || null);
+      const targetFolder: string | null = 'folder_id' in update ? update.folder_id : (doc.folder_id || null);
+      const moved = (targetProject || null) !== (doc.project_id || null) || phaseKey(targetPhase) !== phaseKey(doc.phase)
+        || (targetFolder || null) !== (doc.folder_id || null);
+      if (moved) {
+        const { loadFolderProject } = createDocumentFolderResolver(db);
+        const libres = await loadFolders(ctx);
+        const oldPath = buildDocumentFolderPath(await loadFolderProject(doc.project_id || null, ctx.tenantId), doc.phase || null, folderPath(doc.folder_id, libres));
+        const newPath = buildDocumentFolderPath(await loadFolderProject(targetProject, ctx.tenantId), targetPhase, folderPath(targetFolder, libres));
+        const fileName = doc.name || 'document';
+        try {
+          const newUrl = await deps.relocateBusinessFile(ctx.tenantId, doc.file_url, newPath, fileName);
+          if (newUrl && newUrl !== doc.file_url) {
+            update.file_url = newUrl;
+            relocated = { from: doc.file_url, to: newUrl, fileName, oldPath };
+          }
+        } catch (e: any) {
+          throw new DesktopError(e?.status || 502, 'STORAGE_MOVE_FAILED', `${e?.message || "Le fournisseur de stockage a refusé le déplacement."} Le document n'a pas été déplacé.`);
+        }
+      }
+    }
     const { error } = await db.from('documents').update(update).eq('id', doc.id).eq('tenant_id', ctx.tenantId);
-    if (error) throw error;
+    if (error) {
+      // Le fichier a déjà bougé : on le remet à sa place plutôt que de le laisser orphelin.
+      if (relocated && deps.relocateBusinessFile) await deps.relocateBusinessFile(ctx.tenantId, relocated.to, relocated.oldPath, relocated.fileName).catch(() => {});
+      throw error;
+    }
+    if (relocated) {
+      // La version courante pointe sur le même fichier : sa référence suit. Les anciennes versions ne bougent pas.
+      await db.from('document_versions').update({ file_url: relocated.to })
+        .eq('tenant_id', ctx.tenantId).eq('document_id', doc.id).eq('file_url', relocated.from);
+    }
     const node = await respondNode(ctx, doc.id);
     res.set('ETag', `"${node.etag}"`).json(node);
   }));

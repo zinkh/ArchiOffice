@@ -64,6 +64,7 @@ describe('ACT data', () => {
     const tenantId = makeTenant();
     const { token } = makeUser(tenantId);
     const projectId = 'project-1';
+    fakeSupabaseAdmin.seed('projects', [{ id: projectId, tenant_id: tenantId, name: 'Villa' }]);
 
     const first = await request(app).put(`/api/projects/${projectId}/act`).set(authHeader(token)).send({ companies: ['Acme'] });
     expect(first.status).toBe(201);

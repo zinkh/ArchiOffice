@@ -85,7 +85,7 @@ critères de recherche ; **Effacer** agit sur les critères sans modifier le tri
 
 ## Habillage « cartes »
 
-La fenêtre est posée sur un fond légèrement teinté (gris clair en thème clair, gris foncé en thème sombre). L'arbre, la liste et le panneau de droite sont des cartes aux angles arrondis séparées par un espace, qui remplace les anciens traits de séparation ; la poignée de glissement des volets n'a pas bougé. Les états de synchronisation s'affichent dans une pastille arrondie teintée de la couleur de l'état. La couleur d'accent suit celle choisie dans Windows (`HKCU\\Software\\Microsoft\\Windows\\DWM\\AccentColor`), avec repli sur le bleu par défaut si elle est trop claire ou trop sombre pour le thème courant. Les arrondis sont dessinés en GDI, sans lissage des bords : à valider sur un poste Windows 11 réel, à 100 %, 150 % et en thème sombre.
+La fenêtre est posée sur un fond légèrement teinté (gris clair en thème clair, gris foncé en thème sombre). L'arbre, la liste et le panneau de droite sont des cartes aux angles discrètement arrondis (rayon de 4 unités logiques, celui des contrôles de Windows 11) séparées par un espace, qui remplace les anciens traits de séparation ; la poignée de glissement des volets n'a pas bougé. Les états de synchronisation s'affichent dans une pastille arrondie teintée de la couleur de l'état. La couleur d'accent suit celle choisie dans Windows (`HKCU\\Software\\Microsoft\\Windows\\DWM\\AccentColor`), avec repli sur le bleu par défaut si elle est trop claire ou trop sombre pour le thème courant. Les arrondis sont dessinés en GDI, sans lissage des bords : à valider sur un poste Windows 11 réel, à 100 %, 150 % et en thème sombre.
 
 ## Sens des vues et périmètre
 

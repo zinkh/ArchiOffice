@@ -4,6 +4,7 @@ import { IconAlertTriangle, IconArchive, IconArchiveOff, IconCircleCheck, IconDo
 import { fetchJson } from '../../lib/api';
 import { getAccessToken } from '../../lib/authToken';
 import { downloadBlob } from '../../lib/panneaux';
+import { ActionTile } from './ActionTile';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { ARCHIVE_REASON_MAX_CHARS, type ArchiveCheckItem } from '../../lib/projectArchive';
 
@@ -119,40 +120,44 @@ export function ProjectArchiveControl({ projectId, archivedAt, retentionUntil, c
 
   const buttonClass = 'min-h-11 sm:min-h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border text-[0.8125rem] font-semibold whitespace-nowrap transition-colors hover:bg-[var(--tblr-surface-2)] outline-none focus-visible:ring-2 focus-visible:ring-blue-500';
 
+  const tile = variant === 'tile';
+  const retention = retentionUntil ? t('project_archive_retention', { date: new Date(retentionUntil).toLocaleDateString() }) : undefined;
+
   return (
     <>
       {notice && (
-        <span role="status" className="max-w-[16rem] text-xs leading-tight" style={{ color: 'var(--tblr-muted)' }}>{notice}</span>
+        <span role="status" className={tile ? 'col-span-2 text-xs leading-tight' : 'max-w-[16rem] text-xs leading-tight'} style={{ color: 'var(--tblr-muted)' }}>{notice}</span>
       )}
-      {archived && canArchive && (
+      {archived && canArchive && (tile ? (
+        <ActionTile icon={<IconDownload size={20} />} label={t('project_archive_dossier_download')}
+          onClick={() => { void downloadDossier(); }} disabled={downloading} className="order-last col-span-2" />
+      ) : (
         <button type="button" onClick={() => { void downloadDossier(); }} disabled={downloading}
           className="p-2 text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)] rounded-lg transition disabled:opacity-50"
           title={t('project_archive_dossier_download')} aria-label={t('project_archive_dossier_download')}>
           <IconDownload size={18} aria-hidden />
         </button>
-      )}
+      ))}
       {archived ? (
-        canReopen ? (
+        canReopen ? (tile ? (
+          <ActionTile icon={<IconArchiveOff size={20} />} label={t('project_archive_reopen')}
+            title={retention} onClick={() => open('reopen')} />
+        ) : (
           <button type="button" onClick={() => open('reopen')} className={buttonClass}
             style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
-            title={retentionUntil ? t('project_archive_retention', { date: new Date(retentionUntil).toLocaleDateString() }) : undefined}>
+            title={retention}>
             <IconArchiveOff size={16} aria-hidden />
             {t('project_archive_reopen')}
           </button>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold" style={{ color: 'var(--tblr-muted)' }}>
+        )) : (
+          <span className="only:col-span-2 min-h-14 xl:justify-center inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold" style={{ color: 'var(--tblr-muted)' }}>
             <IconArchive size={16} aria-hidden />
             {t('projects_archived_badge')}
           </span>
         )
-      ) : canArchive && (variant === 'tile' ? (
-        <button type="button" onClick={() => open('archive')}
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-1.5 rounded-lg border transition-colors hover:bg-[var(--tblr-surface-2)]"
-          style={{ borderColor: 'var(--tblr-border)' }}
-          title={t('project_archive_intro')}>
-          <IconArchive size={17} aria-hidden style={{ color: 'var(--tblr-muted)' }} />
-          <span className="text-[0.6875rem] font-medium leading-tight" style={{ color: 'var(--tblr-text)' }}>{t('project_archive_button')}</span>
-        </button>
+      ) : canArchive && (tile ? (
+        <ActionTile icon={<IconArchive size={20} />} label={t('project_archive_button')}
+          title={t('project_archive_intro')} onClick={() => open('archive')} />
       ) : (
         <button type="button" onClick={() => open('archive')}
           className="p-2 text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)] rounded-lg transition"
