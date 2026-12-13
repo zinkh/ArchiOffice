@@ -1376,7 +1376,7 @@ export async function createApp() {
   registerKnowledgeBaseRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   // Synchronisation desktop (Explorateur Windows, Finder macOS) : /api/desktop/v1.
   registerDesktopAiRoutes(app, { supabaseAdmin, getTenantId, maybeRefreshMonthlyCredits, reserveAiCredit, refundAiCredit, estimateReserveCents, settleAiCredit });
-  registerDesktopSyncRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, getSystemRole });
+  registerDesktopSyncRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, getSystemRole });
   // Client de bureau seulement (répond 404 ailleurs) : ouverture d'un fichier dans
   // l'Explorateur et migration vers l'arborescence lisible.
   registerDesktopStorageRoutes(app, {
