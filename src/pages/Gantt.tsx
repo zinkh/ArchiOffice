@@ -60,7 +60,7 @@ export default function Gantt() {
       const [projectsData, milestonesData, tasksData, teamData] = await Promise.all([
         apiFetch('/api/projects'),
         apiFetch('/api/milestones'),
-        apiFetch('/api/tasks'),
+        apiFetch('/api/tasks?exclude_auto=1'),
         apiFetch('/api/team'),
       ]);
       // Une affaire archivée est rangée : elle n'a plus de ligne au planning.

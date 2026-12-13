@@ -2,7 +2,8 @@ import { useState, FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { launchOriginRef } from '../../lib/launchOrigin';
 import { useTranslation } from 'react-i18next';
-import { IconX, IconAlertTriangle, IconLoader2, IconTrash, IconExternalLink } from '@tabler/icons-react';
+import { useNavigate } from 'react-router-dom';
+import { IconX, IconAlertTriangle, IconLoader2, IconTrash, IconExternalLink, IconEyeOff, IconRobot } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
 import { TASK_STATUSES, TASK_PRIORITIES } from '../../schemas/task.schema';
 import type { Project, TeamMember, Task, TaskStatus, TaskPriority } from '../../types';
@@ -22,6 +23,9 @@ export interface TaskFormInitial {
   priority?: TaskPriority;
   assignee_id?: string | null;
   dependencies?: string[];
+  /** Tâche née du chantier : origine affichée, et « Masquer » à la place de « Supprimer ». */
+  source_type?: Task['source_type'];
+  source_ref?: Task['source_ref'];
 }
 
 export interface TaskFormModalProps {
@@ -47,7 +51,9 @@ export interface TaskFormModalProps {
  */
 export function TaskFormModal({ initial, projects, team, allTasks = [], lockProject, onClose, onSaved, onDeleted, onOpenProject }: TaskFormModalProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const isEdit = !!initial.id;
+  const isAuto = isEdit && !!initial.source_type;
   const today = new Date().toISOString().slice(0, 10);
 
   const [projectId, setProjectId] = useState(initial.project_id || '');
@@ -105,7 +111,7 @@ export function TaskFormModal({ initial, projects, team, allTasks = [], lockProj
   }
 
   async function handleDelete() {
-    if (!initial.id || !confirm(t('task_delete_confirm') as string)) return;
+    if (!initial.id || !confirm(t(isAuto ? 'task_dismiss_confirm' : 'task_delete_confirm') as string)) return;
     setDeleting(true);
     setError(null);
     try {
@@ -156,6 +162,24 @@ export function TaskFormModal({ initial, projects, team, allTasks = [], lockProj
         )}
 
         <form onSubmit={handleSubmit} className="overflow-y-auto p-5 space-y-4">
+          {isAuto && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)' }}>
+              <IconRobot size={14} className="shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                {t('task_source_origin', { source: initial.source_ref?.label || t(`task_source_${initial.source_type}`) })}
+              </span>
+              {initial.project_id && initial.source_ref?.tab && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/projects/${initial.project_id}?tab=${initial.source_ref!.tab}`)}
+                  className="flex items-center gap-1 font-medium hover:underline"
+                  style={{ color: 'var(--tblr-primary)' }}
+                >
+                  <IconExternalLink size={12} /> {t('task_source_open')}
+                </button>
+              )}
+            </div>
+          )}
           <div>
             <label className={labelCls} style={labelStyle}>{t('calendar_field_title')} *</label>
             <input required value={title} onChange={e => setTitle(e.target.value)} className={inputCls} style={inputStyle} />
@@ -242,8 +266,8 @@ export function TaskFormModal({ initial, projects, team, allTasks = [], lockProj
                 className="flex items-center gap-1.5 px-3 py-2 text-xs rounded border transition-colors hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-60"
                 style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-danger)' }}
               >
-                {deleting ? <IconLoader2 size={13} className="animate-spin" /> : <IconTrash size={13} />}
-                {t('calendar_event_delete')}
+                {deleting ? <IconLoader2 size={13} className="animate-spin" /> : isAuto ? <IconEyeOff size={13} /> : <IconTrash size={13} />}
+                {isAuto ? t('task_dismiss') : t('calendar_event_delete')}
               </button>
             ) : <span />}
             <div className="flex gap-3">
