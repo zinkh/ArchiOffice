@@ -198,6 +198,34 @@ describe('mission runner — persistence and agent handoff', () => {
     }finally{db.rpc=rpc;}
   });
 
+  it('reconnaît le dossier cité, propose une réponse par mail et attribue la tâche à un membre', async () => {
+    const job = db.getTable('agent_missions')[0];
+    job.source_excerpt = 'De : Jean <jean@entreprise.fr>\nAffaire 2412 Maison Martin : ' + SOURCE;
+    db.seed('projects', [{ id: 'p-2412', tenant_id: 'tenant-1', name: 'Maison Martin', project_code: '2412' }]);
+    db.seed('documents', [{ id: 'doc-cr', tenant_id: 'tenant-1', project_id: 'p-2412', name: 'CR 12.pdf', resource_type: 'projects', uploaded_at: '2026-10-01' }]);
+    db.seed('profiles', [{ id: 'user-2', tenant_id: 'tenant-1', name: 'Claire Petit', email: 'claire@cabinet.fr' }]);
+    db.seed('tenant_memberships', [
+      { id: 'm1', user_id: 'user-1', tenant_id: 'tenant-1', is_default: true },
+      { id: 'm2', user_id: 'user-2', tenant_id: 'tenant-1', is_default: true },
+    ]);
+    const output = JSON.parse(withTask({ assignee_id: 'user-2' }));
+    output.delegate_agent_id = null;
+    output.dossier = { type: 'project', id: 'p-2412' };
+    output.action = { kind: 'reply_email', to: 'jean@entreprise.fr', subject: 'CR', body: 'Ci-joint.', document_ids: ['doc-cr', 'doc-inconnu'] };
+    mockChat.mockResolvedValueOnce({ text: JSON.stringify(output), usage: { inputTokens: 10, outputTokens: 10 }, toolCalls: [] });
+
+    expect(await runAgentMission(db as any, { ...job }, deps)).toBe(true);
+    const prompt = mockChat.mock.calls[0][0].messages[0].content as string;
+    expect(prompt).toContain('2412 Maison Martin');
+    expect(prompt).toContain('Claire Petit');
+    const saved = db.getTable('agent_missions')[0];
+    expect(saved.status).toBe('review');
+    expect(saved.project_id).toBe('p-2412');
+    expect(saved.plan.dossier).toMatchObject({ type: 'project', id: 'p-2412' });
+    expect(saved.plan.action).toMatchObject({ kind: 'reply_email', to: 'jean@entreprise.fr', documents: [{ id: 'doc-cr', name: 'CR 12.pdf' }] });
+    expect(saved.task_proposal).toMatchObject({ assignee_id: 'user-2', assignee_name: 'Claire Petit' });
+  });
+
   it('une mission sans affaire ne consulte pas les documents des autres affaires', async () => {
     db.getTable('agents').find(x=>x.id==='agent-1')!.docs_read_enabled=true;
     const rpc=db.rpc;

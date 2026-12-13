@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-950 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+954 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -79,15 +79,19 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/agent-mail-review` | [server/routes/agentMailReview.ts:29](../server/routes/agentMailReview.ts#L29) |
 | PUT | `/api/agent-mail-review` | [server/routes/agentMailReview.ts:40](../server/routes/agentMailReview.ts#L40) |
 | POST | `/api/agent-mail-review/run` | [server/routes/agentMailReview.ts:88](../server/routes/agentMailReview.ts#L88) |
-| GET | `/api/agent-missions` | [server/routes/agentMissions.ts:66](../server/routes/agentMissions.ts#L66) |
-| POST | `/api/agent-missions` | [server/routes/agentMissions.ts:160](../server/routes/agentMissions.ts#L160) |
-| GET | `/api/agent-missions/:id` | [server/routes/agentMissions.ts:129](../server/routes/agentMissions.ts#L129) |
-| POST | `/api/agent-missions/:id/approve-task` | [server/routes/agentMissions.ts:251](../server/routes/agentMissions.ts#L251) |
-| POST | `/api/agent-missions/:id/cancel` | [server/routes/agentMissions.ts:214](../server/routes/agentMissions.ts#L214) |
-| POST | `/api/agent-missions/:id/retry` | [server/routes/agentMissions.ts:232](../server/routes/agentMissions.ts#L232) |
-| GET | `/api/agent-missions/pending` | [server/routes/agentMissions.ts:94](../server/routes/agentMissions.ts#L94) |
-| GET | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:25](../server/routes/agentMissions.ts#L25) |
-| PATCH | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:31](../server/routes/agentMissions.ts#L31) |
+| GET | `/api/agent-missions` | [server/routes/agentMissions.ts:70](../server/routes/agentMissions.ts#L70) |
+| POST | `/api/agent-missions` | [server/routes/agentMissions.ts:166](../server/routes/agentMissions.ts#L166) |
+| GET | `/api/agent-missions/:id` | [server/routes/agentMissions.ts:135](../server/routes/agentMissions.ts#L135) |
+| PATCH | `/api/agent-missions/:id` | [server/routes/agentMissionActions.ts:120](../server/routes/agentMissionActions.ts#L120) |
+| POST | `/api/agent-missions/:id/approve-task` | [server/routes/agentMissions.ts:257](../server/routes/agentMissions.ts#L257) |
+| POST | `/api/agent-missions/:id/cancel` | [server/routes/agentMissions.ts:220](../server/routes/agentMissions.ts#L220) |
+| POST | `/api/agent-missions/:id/execute` | [server/routes/agentMissionActions.ts:215](../server/routes/agentMissionActions.ts#L215) |
+| POST | `/api/agent-missions/:id/retry` | [server/routes/agentMissions.ts:238](../server/routes/agentMissions.ts#L238) |
+| GET | `/api/agent-missions/dossier-documents` | [server/routes/agentMissionActions.ts:107](../server/routes/agentMissionActions.ts#L107) |
+| GET | `/api/agent-missions/options` | [server/routes/agentMissionActions.ts:78](../server/routes/agentMissionActions.ts#L78) |
+| GET | `/api/agent-missions/pending` | [server/routes/agentMissions.ts:100](../server/routes/agentMissions.ts#L100) |
+| GET | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:26](../server/routes/agentMissions.ts#L26) |
+| PATCH | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:32](../server/routes/agentMissions.ts#L32) |
 | GET | `/api/agent-schedules` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:40](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L40) |
 | POST | `/api/agent-schedules` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:51](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L51) |
 | DELETE | `/api/agent-schedules/:id` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:94](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L94) |

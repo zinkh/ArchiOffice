@@ -6,9 +6,12 @@ import { IconPlus, IconRefresh } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 import { refreshPending } from '../lib/agentPendingStore';
 import {
-  FILTERS, type MissionFilter, type MissionSummary, STATUS_LABEL, matchesFilter, missionContext, missionTitle, shortDate,
+  FILTERS, type MissionFilter, type MissionSummary, STATUS_LABEL, matchesFilter, missionAfterHandling, missionContext,
+  missionNeighbours, missionTitle, shortDate,
 } from './agentMissions/missionLabels';
-import { MissionDetail, type MissionDetailData, type MissionReference } from './agentMissions/MissionDetail';
+import {
+  MissionDetail, type MissionActionKind, type MissionDetailData, type MissionReference,
+} from './agentMissions/MissionDetail';
 import { MissionSettingsPanel, type MissionPreferences } from './agentMissions/MissionSettingsPanel';
 import { StatusBadge } from './agentMissions/StatusBadge';
 
@@ -69,6 +72,23 @@ export function AgentMissionsCard({ initialMissionId }: { initialMissionId?: str
     return out;
   }, [missions]);
   const visible = missions.filter(m => matchesFilter(m.status, filter));
+  const visibleIds = visible.map(m => m.id);
+  const neighbours = missionNeighbours(visibleIds, detail?.id);
+
+  // Flèches gauche et droite : mission précédente ou suivante, sauf pendant une saisie.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || busy) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+      const target = e.key === 'ArrowLeft' ? neighbours.prev : e.key === 'ArrowRight' ? neighbours.next : null;
+      if (!target) return;
+      e.preventDefault();
+      void choose(target);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   const agentName = (id: string | null | undefined) => (id ? allAgents.find(a => a.id === id)?.name || null : null);
 
   async function togglePreference(key: keyof MissionPreferences, value: boolean) {
@@ -111,17 +131,34 @@ export function AgentMissionsCard({ initialMissionId }: { initialMissionId?: str
     } catch (e: any) { setError(e.message || 'Création impossible'); }
     finally { setBusy(false); }
   }
-  async function action(kind: 'approve-task' | 'cancel' | 'retry') {
+  const DONE_NOTICE: Record<MissionActionKind, string> = {
+    'approve-task': 'Tâche créée après votre validation.',
+    execute: 'Mail envoyé et tâche close.',
+    cancel: 'Mission rejetée.',
+    retry: 'Mission relancée.',
+  };
+  async function action(kind: MissionActionKind) {
     if (!detail) return;
     setBusy(true); setError(''); setNotice('');
+    const id = detail.id;
+    // Une mission traitée se ferme : on passe à la suivante de la liste affichée.
+    const following = kind === 'retry' ? id : missionAfterHandling(visibleIds, id);
     try {
-      await apiFetch('/api/agent-missions/' + encodeURIComponent(detail.id) + '/' + kind, { method: 'POST' });
-      setNotice(kind === 'approve-task' ? 'Tâche créée après votre validation.' : kind === 'cancel' ? 'Mission annulée.' : 'Mission relancée.');
-      const id = detail.id;
-      await refresh(); await choose(id);
+      await apiFetch('/api/agent-missions/' + encodeURIComponent(id) + '/' + kind, { method: 'POST' });
+      setNotice(DONE_NOTICE[kind]);
+      const list = await refresh();
+      const stillThere = following && list.some(m => m.id === following && (following === id || matchesFilter(m.status, filter)));
+      if (stillThere) await choose(following!);
+      else setDetail(null);
       void refreshPending();
     } catch (e: any) { setError(e.message || 'Action impossible'); }
     finally { setBusy(false); }
+  }
+  async function afterEdit() {
+    if (!detail) return;
+    setNotice('Correction enregistrée.');
+    await refresh().catch(() => undefined);
+    await choose(detail.id);
   }
 
   return (
@@ -224,8 +261,16 @@ export function AgentMissionsCard({ initialMissionId }: { initialMissionId?: str
           )}
         </ul>
         {detail
-          ? <MissionDetail detail={detail} agentName={agentName} busy={busy} onAction={k => void action(k)} onVerify={verifySource} />
-          : <div className="card text-[0.8125rem]" style={{ color: 'var(--tblr-muted)' }}>Choisissez une mission pour la consulter.</div>}
+          ? <MissionDetail key={detail.id} detail={detail} agentName={agentName} busy={busy}
+              nav={neighbours.index >= 0 ? {
+                position: neighbours.index + 1, total: visibleIds.length,
+                onPrev: neighbours.prev ? () => void choose(neighbours.prev!) : null,
+                onNext: neighbours.next ? () => void choose(neighbours.next!) : null,
+              } : null}
+              onAction={k => void action(k)} onVerify={verifySource} onEdited={() => void afterEdit()} />
+          : <div className="card text-[0.8125rem]" style={{ color: 'var(--tblr-muted)' }}>
+              {filter === 'review' && counts.review === 0 ? 'Toutes les propositions sont traitées.' : 'Choisissez une mission pour la consulter.'}
+            </div>}
       </div>
     </section>
   );
