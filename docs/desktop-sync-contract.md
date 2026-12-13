@@ -256,7 +256,7 @@ Un fichier déposé dans un dossier d'affaire est créé avec `category` et `pha
 | `POST /nodes/{id}/bump-indice` | Fait avancer l'indice de diffusion (geste explicite, dans l'application ou le menu contextuel). Refuse au-delà de `Z`. |
 | `POST /nodes/{id}/link` | Rend le lien profond `archioffice://document/<id>` et l'identifiant du nœud (pas d'adresse web en v1). |
 
-La création de dossier (hors dossiers de phase existants) n'est pas supportée en v1 : les dossiers sont l'affaire et la phase. Un utilisateur qui crée un dossier dans l'Explorateur reçoit une erreur claire (`409 FOLDER_NOT_SUPPORTED`) ; le client natif la présente comme un refus du système de fichiers.
+Les dossiers d'affaire et de phase se déduisent des documents et ne se créent pas. Les **dossiers libres** de la GED se gèrent en revanche depuis le poste : `POST /folders` (`{ parentId: "phase:…" | "fld:…", name }`, 201 et le nœud, 409 `NAME_CONFLICT` si le nom existe déjà, 400 au-delà de 3 niveaux), `PATCH /nodes/fld:<id>` (`{ name }` : les fichiers du dossier et de ses sous-dossiers suivent chez le fournisseur, `STORAGE_MOVE_FAILED` si le fournisseur refuse) et `DELETE /nodes/fld:<id>` (409 `FOLDER_NOT_EMPTY` tant qu'il contient un document ou un sous-dossier). Déplacer un dossier n'est pas pris en charge (400). Toute autre création ou suppression de dossier reçoit `409 FOLDER_NOT_SUPPORTED`.
 
 ## 11. Correspondance avec les plateformes
 

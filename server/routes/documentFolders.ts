@@ -43,7 +43,13 @@ export async function resolveFolderForDocument(
   return { folder };
 }
 
-export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getTenantId, relocateBusinessFile }: RouteDeps) {
+export interface FolderResult { status: number; body: any }
+const ok = (body: any, status = 200): FolderResult => ({ status, body });
+const fail = (status: number, error: string, code?: string): FolderResult => ({ status, body: code ? { error, code } : { error } });
+const UNAVAILABLE = () => fail(503, MIGRATION_MISSING, 'DOCUMENT_FOLDERS_UNAVAILABLE');
+
+/** Création, renommage et suppression d'un dossier libre : partagés par l'API de l'application et par la synchronisation desktop. */
+export function createDocumentFolderService({ supabaseAdmin, relocateBusinessFile }: Pick<RouteDeps, 'supabaseAdmin' | 'relocateBusinessFile'>) {
   const { loadFolderProject } = createDocumentFolderResolver(supabaseAdmin);
 
   const loadAll = async (tenantId: string, projectId?: string): Promise<{ rows?: DocFolder[]; error?: any }> => {
@@ -53,11 +59,140 @@ export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getT
     return error ? { error } : { rows: (data || []) as DocFolder[] };
   };
 
+  async function create(tenantId: string, userId: string, body: any): Promise<FolderResult> {
+    const { name, error: invalidName } = normalizeFolderName(body.name);
+    if (invalidName) return fail(400, invalidName);
+    if (!(DOCUMENT_PHASES as readonly string[]).includes(body.phase)) return fail(400, 'Phase inconnue.');
+    if (typeof body.project_id !== 'string' || !body.project_id) return fail(400, 'Affaire obligatoire.');
+
+    const { data: project } = await tenantScopedFrom(supabaseAdmin, tenantId, 'projects').select('id').eq('id', body.project_id).maybeSingle();
+    if (!project) return fail(404, 'Affaire introuvable.');
+
+    const { rows, error: readError } = await loadAll(tenantId, body.project_id);
+    if (readError) {
+      if (isMissingFoldersTable(readError)) return UNAVAILABLE();
+      throw readError;
+    }
+    const siblings = rows || [];
+    const parentId: string | null = body.parent_id || null;
+    if (parentId) {
+      const parent = siblings.find(f => f.id === parentId);
+      if (!parent) return fail(404, 'Dossier parent introuvable.');
+      if (parent.phase !== body.phase) return fail(400, 'Le dossier parent est dans une autre phase.');
+      const depth = folderDepth(parentId, siblings);
+      if (depth === null || depth >= FOLDER_MAX_DEPTH) return fail(400, `Les dossiers ne vont pas au-delà de ${FOLDER_MAX_DEPTH} niveaux.`);
+    }
+    const key = folderNameKey(name!);
+    if (siblings.some(f => f.phase === body.phase && (f.parent_id || null) === parentId && folderNameKey(f.name) === key)) {
+      return fail(409, 'Un dossier de ce nom existe déjà à cet endroit.');
+    }
+
+    const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders')
+      .insert({ id: crypto.randomUUID(), project_id: body.project_id, phase: body.phase, parent_id: parentId, name, created_by: userId })
+      .select().single();
+    if (error) {
+      if (error.code === '23505') return fail(409, 'Un dossier de ce nom existe déjà à cet endroit.');
+      throw error;
+    }
+    return ok(data, 201);
+  }
+
+  async function rename(tenantId: string, folderId: string, rawName: unknown): Promise<FolderResult> {
+    const { name, error: invalidName } = normalizeFolderName(rawName);
+    if (invalidName) return fail(400, invalidName);
+    const { rows, error: readError } = await loadAll(tenantId);
+    if (readError) {
+      if (isMissingFoldersTable(readError)) return UNAVAILABLE();
+      throw readError;
+    }
+    const folder = (rows || []).find(f => f.id === folderId);
+    if (!folder) return fail(404, 'Dossier introuvable.');
+    const key = folderNameKey(name!);
+    if ((rows || []).some(f => f.id !== folder.id && f.project_id === folder.project_id && f.phase === folder.phase
+      && (f.parent_id || null) === (folder.parent_id || null) && folderNameKey(f.name) === key)) {
+      return fail(409, 'Un dossier de ce nom existe déjà à cet endroit.');
+    }
+    // Les fichiers du dossier et de ses sous-dossiers suivent le nouveau nom chez le fournisseur. Tout est
+    // déplacé AVANT d'écrire le nouveau nom : si le fournisseur refuse, rien ne change (ni nom, ni fichiers).
+    const moved: Array<{ id: string; from: string; to: string; fileName: string; oldPath: string[] }> = [];
+    const undoMoves = async () => {
+      if (!relocateBusinessFile) return;
+      for (const m of [...moved].reverse()) await relocateBusinessFile(tenantId, m.to, m.oldPath, m.fileName).catch(() => {});
+    };
+    if (relocateBusinessFile) {
+      const ids = folderAndDescendantIds(folder.id, rows || []);
+      const { data: docs, error: docsError } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents')
+        .select('id, name, phase, folder_id, file_url').eq('project_id', folder.project_id);
+      if (docsError) throw docsError;
+      const renamed = (rows || []).map(f => (f.id === folder.id ? { ...f, name: name! } : f));
+      const project = await loadFolderProject(folder.project_id, tenantId);
+      try {
+        for (const doc of (docs || []) as any[]) {
+          if (!doc.file_url || !doc.folder_id || !ids.has(doc.folder_id)) continue;
+          const oldPath = buildDocumentFolderPath(project, doc.phase || null, folderPath(doc.folder_id, rows || []));
+          const newPath = buildDocumentFolderPath(project, doc.phase || null, folderPath(doc.folder_id, renamed));
+          if (oldPath.join('/') === newPath.join('/')) continue;
+          const fileName = doc.name || 'document';
+          const to = await relocateBusinessFile(tenantId, doc.file_url, newPath, fileName);
+          if (to && to !== doc.file_url) moved.push({ id: doc.id, from: doc.file_url, to, fileName, oldPath });
+        }
+      } catch (moveError: any) {
+        await undoMoves();
+        console.error('[renommage de dossier] déplacement refusé', moveError);
+        return fail(moveError?.status || 502,
+          `${moveError?.message || 'Le fournisseur de stockage a refusé le déplacement.'} Le dossier n'a pas été renommé.`, 'STORAGE_MOVE_FAILED');
+      }
+    }
+    const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders').update({ name }).eq('id', folder.id);
+    if (error) {
+      await undoMoves();
+      if (error.code === '23505') return fail(409, 'Un dossier de ce nom existe déjà à cet endroit.');
+      throw error;
+    }
+    // Les références suivent : le document, et sa version courante qui pointe sur le même fichier (WebDAV
+    // identifie par chemin). Les anciennes versions ne bougent pas.
+    for (const m of moved) {
+      const { error: urlError } = await supabaseAdmin.from('documents').update({ file_url: m.to }).eq('id', m.id).eq('tenant_id', tenantId);
+      if (urlError) console.error('[renommage de dossier] référence du document non mise à jour', m.id, urlError);
+      await supabaseAdmin.from('document_versions').update({ file_url: m.to })
+        .eq('tenant_id', tenantId).eq('document_id', m.id).eq('file_url', m.from);
+    }
+    return ok({ ...folder, name });
+  }
+
+  // Un dossier non vide ne se supprime pas : ni documents, ni sous-dossiers. Rien n'est jamais déplacé en silence.
+  async function remove(tenantId: string, folderId: string): Promise<FolderResult> {
+    const { rows, error: readError } = await loadAll(tenantId);
+    if (readError) {
+      if (isMissingFoldersTable(readError)) return UNAVAILABLE();
+      throw readError;
+    }
+    const folder = (rows || []).find(f => f.id === folderId);
+    if (!folder) return fail(404, 'Dossier introuvable.');
+    if ((rows || []).some(f => f.parent_id === folder.id)) {
+      return fail(409, 'Ce dossier contient des sous-dossiers : videz-le avant de le supprimer.', 'FOLDER_NOT_EMPTY');
+    }
+    const { data: docs, error: docsError } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents').select('id').eq('folder_id', folder.id).limit(1);
+    if (docsError) throw docsError;
+    if ((docs || []).length > 0) {
+      return fail(409, 'Ce dossier contient des documents : déplacez-les avant de le supprimer.', 'FOLDER_NOT_EMPTY');
+    }
+    const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders').delete().eq('id', folder.id);
+    if (error) throw error;
+    return ok({ success: true });
+  }
+
+  return { loadAll, create, rename, remove };
+}
+
+export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getTenantId, relocateBusinessFile }: RouteDeps) {
+  const service = createDocumentFolderService({ supabaseAdmin, relocateBusinessFile });
+
   app.get('/api/document-folders', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
       const projectId = typeof req.query.project_id === 'string' ? req.query.project_id : undefined;
-      const { rows, error } = await loadAll(tenantId, projectId);
+      const { rows, error } = await service.loadAll(tenantId, projectId);
       if (error) {
         if (isMissingFoldersTable(error)) return res.json([]);
         throw error;
@@ -72,42 +207,8 @@ export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getT
   app.post('/api/document-folders', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const body = req.body || {};
-      const { name, error: invalidName } = normalizeFolderName(body.name);
-      if (invalidName) return res.status(400).json({ error: invalidName });
-      if (!(DOCUMENT_PHASES as readonly string[]).includes(body.phase)) return res.status(400).json({ error: 'Phase inconnue.' });
-      if (typeof body.project_id !== 'string' || !body.project_id) return res.status(400).json({ error: 'Affaire obligatoire.' });
-
-      const { data: project } = await tenantScopedFrom(supabaseAdmin, tenantId, 'projects').select('id').eq('id', body.project_id).maybeSingle();
-      if (!project) return res.status(404).json({ error: 'Affaire introuvable.' });
-
-      const { rows, error: readError } = await loadAll(tenantId, body.project_id);
-      if (readError) {
-        if (isMissingFoldersTable(readError)) return res.status(503).json({ error: MIGRATION_MISSING, code: 'DOCUMENT_FOLDERS_UNAVAILABLE' });
-        throw readError;
-      }
-      const siblings = rows || [];
-      const parentId: string | null = body.parent_id || null;
-      if (parentId) {
-        const parent = siblings.find(f => f.id === parentId);
-        if (!parent) return res.status(404).json({ error: 'Dossier parent introuvable.' });
-        if (parent.phase !== body.phase) return res.status(400).json({ error: 'Le dossier parent est dans une autre phase.' });
-        const depth = folderDepth(parentId, siblings);
-        if (depth === null || depth >= FOLDER_MAX_DEPTH) return res.status(400).json({ error: `Les dossiers ne vont pas au-delà de ${FOLDER_MAX_DEPTH} niveaux.` });
-      }
-      const key = folderNameKey(name!);
-      if (siblings.some(f => f.phase === body.phase && (f.parent_id || null) === parentId && folderNameKey(f.name) === key)) {
-        return res.status(409).json({ error: 'Un dossier de ce nom existe déjà à cet endroit.' });
-      }
-
-      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders')
-        .insert({ id: crypto.randomUUID(), project_id: body.project_id, phase: body.phase, parent_id: parentId, name, created_by: req.user.id })
-        .select().single();
-      if (error) {
-        if (error.code === '23505') return res.status(409).json({ error: 'Un dossier de ce nom existe déjà à cet endroit.' });
-        throw error;
-      }
-      res.status(201).json(data);
+      const r = await service.create(tenantId, req.user.id, req.body || {});
+      res.status(r.status).json(r.body);
     } catch (e: any) {
       console.error('[POST /api/document-folders]', e);
       res.status(500).json({ error: 'Impossible de créer le dossier.' });
@@ -117,95 +218,19 @@ export function registerDocumentFolderRoutes(app: Express, { supabaseAdmin, getT
   app.put('/api/document-folders/:id', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const { name, error: invalidName } = normalizeFolderName((req.body || {}).name);
-      if (invalidName) return res.status(400).json({ error: invalidName });
-      const { rows, error: readError } = await loadAll(tenantId);
-      if (readError) {
-        if (isMissingFoldersTable(readError)) return res.status(503).json({ error: MIGRATION_MISSING, code: 'DOCUMENT_FOLDERS_UNAVAILABLE' });
-        throw readError;
-      }
-      const folder = (rows || []).find(f => f.id === req.params.id);
-      if (!folder) return res.status(404).json({ error: 'Dossier introuvable.' });
-      const key = folderNameKey(name!);
-      if ((rows || []).some(f => f.id !== folder.id && f.project_id === folder.project_id && f.phase === folder.phase
-        && (f.parent_id || null) === (folder.parent_id || null) && folderNameKey(f.name) === key)) {
-        return res.status(409).json({ error: 'Un dossier de ce nom existe déjà à cet endroit.' });
-      }
-      // Les fichiers du dossier et de ses sous-dossiers suivent le nouveau nom chez le fournisseur. Tout est
-      // déplacé AVANT d'écrire le nouveau nom : si le fournisseur refuse, rien ne change (ni nom, ni fichiers).
-      const moved: Array<{ id: string; from: string; to: string; fileName: string; oldPath: string[] }> = [];
-      const undoMoves = async () => {
-        if (!relocateBusinessFile) return;
-        for (const m of [...moved].reverse()) await relocateBusinessFile(tenantId, m.to, m.oldPath, m.fileName).catch(() => {});
-      };
-      if (relocateBusinessFile) {
-        const ids = folderAndDescendantIds(folder.id, rows || []);
-        const { data: docs, error: docsError } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents')
-          .select('id, name, phase, folder_id, file_url').eq('project_id', folder.project_id);
-        if (docsError) throw docsError;
-        const renamed = (rows || []).map(f => (f.id === folder.id ? { ...f, name: name! } : f));
-        const project = await loadFolderProject(folder.project_id, tenantId);
-        try {
-          for (const doc of (docs || []) as any[]) {
-            if (!doc.file_url || !doc.folder_id || !ids.has(doc.folder_id)) continue;
-            const oldPath = buildDocumentFolderPath(project, doc.phase || null, folderPath(doc.folder_id, rows || []));
-            const newPath = buildDocumentFolderPath(project, doc.phase || null, folderPath(doc.folder_id, renamed));
-            if (oldPath.join('/') === newPath.join('/')) continue;
-            const fileName = doc.name || 'document';
-            const to = await relocateBusinessFile(tenantId, doc.file_url, newPath, fileName);
-            if (to && to !== doc.file_url) moved.push({ id: doc.id, from: doc.file_url, to, fileName, oldPath });
-          }
-        } catch (moveError: any) {
-          await undoMoves();
-          console.error('[PUT /api/document-folders/:id] déplacement refusé', moveError);
-          return res.status(moveError?.status || 502).json({
-            error: `${moveError?.message || 'Le fournisseur de stockage a refusé le déplacement.'} Le dossier n'a pas été renommé.`,
-          });
-        }
-      }
-      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders').update({ name }).eq('id', folder.id);
-      if (error) {
-        await undoMoves();
-        if (error.code === '23505') return res.status(409).json({ error: 'Un dossier de ce nom existe déjà à cet endroit.' });
-        throw error;
-      }
-      // Les références suivent : le document, et sa version courante qui pointe sur le même fichier (WebDAV
-      // identifie par chemin). Les anciennes versions ne bougent pas.
-      for (const m of moved) {
-        const { error: urlError } = await supabaseAdmin.from('documents').update({ file_url: m.to }).eq('id', m.id).eq('tenant_id', tenantId);
-        if (urlError) console.error('[PUT /api/document-folders/:id] référence du document non mise à jour', m.id, urlError);
-        await supabaseAdmin.from('document_versions').update({ file_url: m.to })
-          .eq('tenant_id', tenantId).eq('document_id', m.id).eq('file_url', m.from);
-      }
-      res.json({ ...folder, name });
+      const r = await service.rename(tenantId, req.params.id, (req.body || {}).name);
+      res.status(r.status).json(r.body);
     } catch (e: any) {
       console.error('[PUT /api/document-folders/:id]', e);
       res.status(500).json({ error: 'Impossible de renommer le dossier.' });
     }
   });
 
-  // Un dossier non vide ne se supprime pas : ni documents, ni sous-dossiers. Rien n'est jamais déplacé en silence.
   app.delete('/api/document-folders/:id', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const { rows, error: readError } = await loadAll(tenantId);
-      if (readError) {
-        if (isMissingFoldersTable(readError)) return res.status(503).json({ error: MIGRATION_MISSING, code: 'DOCUMENT_FOLDERS_UNAVAILABLE' });
-        throw readError;
-      }
-      const folder = (rows || []).find(f => f.id === req.params.id);
-      if (!folder) return res.status(404).json({ error: 'Dossier introuvable.' });
-      if ((rows || []).some(f => f.parent_id === folder.id)) {
-        return res.status(409).json({ error: 'Ce dossier contient des sous-dossiers : videz-le avant de le supprimer.', code: 'FOLDER_NOT_EMPTY' });
-      }
-      const { data: docs, error: docsError } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents').select('id').eq('folder_id', folder.id).limit(1);
-      if (docsError) throw docsError;
-      if ((docs || []).length > 0) {
-        return res.status(409).json({ error: 'Ce dossier contient des documents : déplacez-les avant de le supprimer.', code: 'FOLDER_NOT_EMPTY' });
-      }
-      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'document_folders').delete().eq('id', folder.id);
-      if (error) throw error;
-      res.json({ success: true });
+      const r = await service.remove(tenantId, req.params.id);
+      res.status(r.status).json(r.body);
     } catch (e: any) {
       console.error('[DELETE /api/document-folders/:id]', e);
       res.status(500).json({ error: 'Impossible de supprimer le dossier.' });

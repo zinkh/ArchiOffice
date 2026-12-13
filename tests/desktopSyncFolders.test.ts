@@ -174,3 +174,56 @@ describe('Dossiers libres dans l\'arborescence desktop', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('Gestion des dossiers libres depuis le desktop', () => {
+  const post = (actor: Actor, p: string, body: object) => request(app).post(`${API}${p}`).set(actor.headers).send(body);
+  const del = (actor: Actor, p: string) => request(app).delete(`${API}${p}`).set(actor.headers);
+
+  it('crée un dossier sous une phase puis un sous-dossier', async () => {
+    const tenantId = makeTenant();
+    const actor = await makeActor(app, tenantId);
+    seedProject(tenantId, 'p1');
+    const created = await post(actor, '/folders', { parentId: 'phase:p1:PRO', name: 'Plans' });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ kind: 'folder', name: 'Plans', parentId: 'phase:p1:PRO', path: '26014 - Villa Martin/PRO/Plans' });
+    const sub = await post(actor, '/folders', { parentId: created.body.id, name: 'Structure' });
+    expect(sub.status).toBe(201);
+    expect(sub.body.path).toBe('26014 - Villa Martin/PRO/Plans/Structure');
+    const same = await post(actor, '/folders', { parentId: 'phase:p1:PRO', name: 'plans' });
+    expect(same.status).toBe(409);
+    expect(same.body.code ?? same.body.error?.code).toBe('NAME_CONFLICT');
+  });
+
+  it('refuse un parent invalide', async () => {
+    const tenantId = makeTenant();
+    const actor = await makeActor(app, tenantId);
+    seedProject(tenantId, 'p1');
+    const res = await post(actor, '/folders', { parentId: 'prj:p1', name: 'Plans' });
+    expect(res.status).toBe(400);
+  });
+
+  it('renomme un dossier', async () => {
+    const tenantId = makeTenant();
+    const actor = await makeActor(app, tenantId);
+    seedProject(tenantId, 'p1');
+    seedFolder(tenantId, { id: 'f-plans', name: 'Plans' });
+    const res = await patch(actor, '/nodes/fld:f-plans', { name: 'Plans RDC' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: 'fld:f-plans', name: 'Plans RDC' });
+    expect((await patch(actor, '/nodes/fld:f-plans', { parentId: 'phase:p1:DCE' })).status).toBe(400);
+  });
+
+  it('supprime un dossier vide et refuse un dossier non vide', async () => {
+    const tenantId = makeTenant();
+    const actor = await makeActor(app, tenantId);
+    seedProject(tenantId, 'p1');
+    seedFolder(tenantId, { id: 'f-vide', name: 'Vide' });
+    seedFolder(tenantId, { id: 'f-plein', name: 'Plein' });
+    seedDocument(tenantId, { id: 'd1', project_id: 'p1', phase: 'PRO', name: 'A.pdf', folder_id: 'f-plein' });
+    expect((await del(actor, '/nodes/fld:f-vide')).status).toBe(200);
+    expect(fakeSupabaseAdmin.getTable('document_folders').some(f => f.id === 'f-vide')).toBe(false);
+    const full = await del(actor, '/nodes/fld:f-plein');
+    expect(full.status).toBe(409);
+    expect(JSON.stringify(full.body)).toContain('FOLDER_NOT_EMPTY');
+  });
+});

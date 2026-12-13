@@ -20,7 +20,7 @@ import { signOfflineLicense } from '../desktop/offlineLicense';
 import { driveCapability, requireDriveSubscription } from '../desktop/driveAccess';
 import type { Express } from 'express';
 import { isCadFileName, isIgnoredFileName, fileExtension } from '../../src/lib/cadFiles';
-import { DEFAULT_PHASE_CODE, documentNodeId, parseNodeId } from '../../src/lib/desktopNodes';
+import { DEFAULT_PHASE_CODE, documentNodeId, folderNodeId, parseNodeId } from '../../src/lib/desktopNodes';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { DANGEROUS_EXTENSIONS } from '../documentUpload';
 import { getConnectionById } from '../externalStorage/externalConnection';
@@ -28,6 +28,7 @@ import { isExternalRef, parseExternalRef } from '../externalStorage/externalRef'
 import { signExternalTicket } from '../externalStorage/externalTicket';
 import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
+import { createDocumentFolderService } from './documentFolders';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
 import { folderPath } from '../../src/lib/gedFolders';
 import { parseStorageRef } from '../storagePaths';
@@ -407,8 +408,52 @@ export function registerDesktopSyncRoutes(app: Express, deps: DesktopRouteDeps) 
 
   // ── Métadonnées, suppression logique, indice, lien ─────────────────────────
 
+  // ── Dossiers libres de la GED : création, renommage, suppression ──────────
+
+  const folderService = createDocumentFolderService({ supabaseAdmin: db, relocateBusinessFile: deps.relocateBusinessFile });
+  const folderFailure = (r: { status: number; body: any }) =>
+    new DesktopError(r.status, r.body?.code || (r.status === 409 ? 'NAME_CONFLICT' : r.status === 404 ? 'NODE_NOT_FOUND' : r.status === 400 ? 'INVALID_FOLDER' : 'FOLDER_FAILED'), r.body?.error || 'Opération impossible sur ce dossier.');
+
+  app.post(`${BASE}/folders`, handle(async (req, res) => {
+    const ctx = await contextFor(req);
+    const parent = parseNodeId(req.body?.parentId);
+    let projectId: string; let phase: string; let parentFolderId: string | null = null;
+    if (parent?.kind === 'phase') {
+      projectId = parent.projectId;
+      phase = parent.code === DEFAULT_PHASE_CODE ? DEFAULT_PHASE_CODE : parent.code;
+    } else if (parent?.kind === 'fld') {
+      const folder = (await loadFolders(ctx)).find(f => f.id === parent.folderId);
+      if (!folder) throw new DesktopError(404, 'NODE_NOT_FOUND', 'Dossier parent introuvable.');
+      projectId = folder.project_id; phase = folder.phase; parentFolderId = folder.id;
+    } else {
+      throw new DesktopError(400, 'INVALID_PARENT', 'Un dossier se crée sous une phase ou sous un autre dossier.');
+    }
+    if (await isProjectArchived(db, ctx.tenantId, projectId)) {
+      throw new DesktopError(409, 'PROJECT_ARCHIVED', 'Affaire archivée : rouvrez-la pour la modifier.');
+    }
+    const r = await folderService.create(ctx.tenantId, ctx.userId, { name: req.body?.name, phase, project_id: projectId, parent_id: parentFolderId });
+    if (r.status >= 400) throw folderFailure(r);
+    const node = await getNode(ctx, folderNodeId(r.body.id));
+    res.status(201).json(node);
+  }));
+
   app.patch(`${BASE}/nodes/:id`, handle(async (req, res) => {
     const ctx = await contextFor(req);
+    const target = parseNodeId(String(req.params.id));
+    if (target?.kind === 'fld') {
+      if (req.body?.name === undefined || Object.keys(req.body).some(k => k !== 'name' && k !== 'baseVersion')) {
+        throw new DesktopError(400, 'NOTHING_TO_UPDATE', 'Un dossier se renomme uniquement (déplacer un dossier n\'est pas pris en charge).');
+      }
+      const folder = (await loadFolders(ctx)).find(f => f.id === target.folderId);
+      if (!folder) throw new DesktopError(404, 'NODE_NOT_FOUND', 'Dossier introuvable.');
+      if (await isProjectArchived(db, ctx.tenantId, folder.project_id)) {
+        throw new DesktopError(409, 'PROJECT_ARCHIVED', 'Affaire archivée : rouvrez-la pour la modifier.');
+      }
+      const r = await folderService.rename(ctx.tenantId, folder.id, req.body.name);
+      if (r.status >= 400) throw folderFailure(r);
+      res.json(await getNode(ctx, folderNodeId(folder.id)));
+      return;
+    }
     const doc = await requireDocument(ctx, String(req.params.id));
     const body = req.body ?? {};
     const update: Record<string, any> = {};
@@ -538,8 +583,16 @@ export function registerDesktopSyncRoutes(app: Express, deps: DesktopRouteDeps) 
 
   app.delete(`${BASE}/nodes/:id`, handle(async (req, res) => {
     const ctx = await contextFor(req);
-    if (parseNodeId(String(req.params.id))?.kind !== 'doc') {
-      throw new DesktopError(409, 'FOLDER_NOT_SUPPORTED', 'Les dossiers ne se suppriment pas depuis le poste de travail.');
+    const target = parseNodeId(String(req.params.id));
+    if (target?.kind === 'fld') {
+      if (!canDeleteRole(ctx.role)) throw new DesktopError(403, 'FORBIDDEN', 'Votre rôle ne permet pas de supprimer un dossier.');
+      const r = await folderService.remove(ctx.tenantId, target.folderId);
+      if (r.status >= 400) throw folderFailure(r);
+      res.json({ success: true });
+      return;
+    }
+    if (target?.kind !== 'doc') {
+      throw new DesktopError(409, 'FOLDER_NOT_SUPPORTED', 'Seuls les documents et les dossiers libres se suppriment depuis le poste de travail.');
     }
     if (!canDeleteRole(ctx.role)) throw new DesktopError(403, 'FORBIDDEN', "Votre rôle ne permet pas de supprimer un document.");
     const doc = await requireDocument(ctx, String(req.params.id));
