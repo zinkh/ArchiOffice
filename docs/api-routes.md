@@ -205,10 +205,10 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/document_templates/:id/duplicate` | [server/routes/documentTemplates.ts:97](../server/routes/documentTemplates.ts#L97) |
 | POST | `/api/document_templates/:id/generate` | [server/routes/documentTemplates.ts:134](../server/routes/documentTemplates.ts#L134) |
 | POST | `/api/document_templates/:id/set-default` | [server/routes/documentTemplates.ts:120](../server/routes/documentTemplates.ts#L120) |
-| GET | `/api/document-folders` | [server/routes/documentFolders.ts:48](../server/routes/documentFolders.ts#L48) |
-| POST | `/api/document-folders` | [server/routes/documentFolders.ts:64](../server/routes/documentFolders.ts#L64) |
-| DELETE | `/api/document-folders/:id` | [server/routes/documentFolders.ts:139](../server/routes/documentFolders.ts#L139) |
-| PUT | `/api/document-folders/:id` | [server/routes/documentFolders.ts:109](../server/routes/documentFolders.ts#L109) |
+| GET | `/api/document-folders` | [server/routes/documentFolders.ts:56](../server/routes/documentFolders.ts#L56) |
+| POST | `/api/document-folders` | [server/routes/documentFolders.ts:72](../server/routes/documentFolders.ts#L72) |
+| DELETE | `/api/document-folders/:id` | [server/routes/documentFolders.ts:188](../server/routes/documentFolders.ts#L188) |
+| PUT | `/api/document-folders/:id` | [server/routes/documentFolders.ts:117](../server/routes/documentFolders.ts#L117) |
 | GET | `/api/documents` | [server/routes/documents.ts:114](../server/routes/documents.ts#L114) |
 | POST | `/api/documents` | [server/routes/documents.ts:136](../server/routes/documents.ts#L136) |
 | DELETE | `/api/documents/:id` | [server/routes/documents.ts:305](../server/routes/documents.ts#L305) |
