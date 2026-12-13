@@ -366,6 +366,21 @@ describe('documents partagés', () => {
     for (const secret of ['file_url', 'uploaded_by', 'secret-contact', 'contact_id', '/storage/v1/']) expect(raw).not.toContain(secret);
   });
 
+  it('un dossier restreint de la GED n\'existe pas pour un confrère externe, ni en liste ni en téléchargement', async () => {
+    const { tenantId, admin, projectId } = seedDocuments();
+    fakeSupabaseAdmin.seed('document_folders', [
+      { id: `${tenantId}-fr`, tenant_id: tenantId, project_id: projectId, phase: 'APS', parent_id: null, name: 'Honoraires', restricted: true },
+      { id: `${tenantId}-fs`, tenant_id: tenantId, project_id: projectId, phase: 'APS', parent_id: `${tenantId}-fr`, name: 'Sous-dossier', restricted: false },
+    ]);
+    fakeSupabaseAdmin.getTable('documents').find(d => d.id === `${tenantId}-d1`)!.folder_id = `${tenantId}-fs`;
+    const guest = await inviteGuest(admin.token, projectId, READ_DOCS);
+    const list = await request(app).get(`/api/shared/projects/${projectId}/documents`).set(authHeader(guest.token));
+    expect(list.status).toBe(200);
+    expect(list.body.map((d: any) => d.id)).toEqual([`${tenantId}-d4`]);
+    const dl = await request(app).get(`/api/shared/projects/${projectId}/documents/${tenantId}-d1/download`).set(authHeader(guest.token));
+    expect(dl.status).toBe(404);
+  });
+
   it('refuse la liste et le téléchargement sans le droit « documents »', async () => {
     const { tenantId, admin, projectId } = seedDocuments();
     const guest = await inviteGuest(admin.token, projectId, READ_LOTS_AND_TASKS);

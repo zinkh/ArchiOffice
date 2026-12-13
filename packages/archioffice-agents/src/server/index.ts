@@ -1,5 +1,6 @@
 export { registerAgentRoutes } from './routes.js';
 export { buildAgentSystemPrompt } from './systemPrompts.js';
+export { restrictedFolderIdsOfTenant, withoutRestrictedDocs } from './restrictedFolders.js';
 export { buildAgentContext, extractKnowledgeDocText, readStorageObject } from './context.js';
 export { parseArtifactFromText, generateArtifact } from './artifacts.js';
 export { startAgentScheduler, runDueSchedules, runSchedule, computeNextRun, backfillNextRuns } from './scheduler.js';

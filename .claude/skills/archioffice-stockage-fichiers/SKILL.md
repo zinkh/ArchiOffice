@@ -301,3 +301,4 @@ une instance non migrée répond 503 `DESKTOP_SYNC_UNAVAILABLE` sur ce préfixe 
   et `tests/desktopSyncMigration.pg.test.ts` (déclencheurs, purge, cascade, rejeu ; ignoré sans `PGHOST`). Le faux
   Supabase est partagé par fichier et les identifiants se répètent d'un test à l'autre : relire une ligne par
   `(tenant_id, id)`, jamais par `id` seul.
+- **Dossiers restreints et agents** : un document d'un dossier restreint (sous-dossiers compris) n'entre jamais dans le contexte d'un agent, la recherche documentaire (`retrieveRag`), la route de citation `/api/rag/source/:chunkId`, les partages à un confrère externe ni les alertes, quel que soit le rôle de la personne (`server/folderRestrictions.ts` avec rôle nul, `packages/archioffice-agents/src/server/restrictedFolders.ts`). Une lecture des dossiers en échec ferme l'accès. Reste ouvert : le fichier chez le fournisseur, visible de qui a accès au drive partagé.

@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import { tenantAllowsRemoteEmbeddings } from '../rag/embeddings';
 import { retrieveRag, isSharedKnowledgeEnabled } from '../rag/retrieval';
+import { blockedFolderIds, isDocumentBlocked } from '../folderRestrictions';
 
 interface RagRouteDeps {
   db: any;
@@ -67,11 +68,13 @@ export function registerRagRoutes(app: Express,{db,getTenantId,requireRole}: Rag
         .eq('id',chunk.rag_document_id).eq('tenant_id',tenantId).maybeSingle();
       if(!index||index.status!=='indexed') return res.status(404).json({error:'Source périmée.'});
       const {data:doc}=await db.from('documents')
-        .select('id,name,version,project_id,phase,resource_type,resource_id')
+        .select('id,name,version,project_id,phase,resource_type,resource_id,folder_id')
         .eq('id',index.document_id).eq('tenant_id',tenantId).maybeSingle();
       if(!doc||index.indexed_version!==Number(doc.version||1)) return res.status(404).json({error:'Version périmée.'});
       // Agent knowledge is private to that agent even within the same tenant:
       // the owner is never inferred from a chunk UUID supplied by a user.
+      // Dossier restreint : la source n'est jamais servie par cette route, même à la direction (elle sert les agents).
+      if(isDocumentBlocked(doc,await blockedFolderIds(db,tenantId,null))) return res.status(404).json({error:'Source introuvable.'});
       if(doc.resource_type==='agents')return res.status(403).json({error:'Source réservée à la bibliothèque de l’agent.'});
       res.json({
         source:'cabinet',document_id:doc.id,document_name:doc.name,version:doc.version,

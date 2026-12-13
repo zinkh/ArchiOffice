@@ -24,6 +24,7 @@ import { normalizeEvidence } from '../src/lib/phaseControls';
 import phaseControlDefaults from './config/phaseControls.json';
 import { selectAllPages } from './selectAllPages';
 import { archivedProjectIds, archivedProjectsWithRetention, sansAffairesArchivees } from './archivedProjects';
+import { blockedFolderIds } from './folderRestrictions';
 
 // Une fois par semaine par défaut ; AGENT_ALERTS_INTERVAL_HOURS le règle. Une alerte dont la
 // cause disparaît se referme donc au cycle suivant, pas immédiatement.
@@ -669,10 +670,12 @@ export async function loadTenantSnapshot(supabaseAdmin: SupabaseClient, tenantId
         'id, project_id, type_marche, parent_marche_id, accord_cadre_groupe_id, entreprise_nom, lot_numero, montant_ht, statut, statut_signature, montant_mini_ht, montant_maxi_ht, date_fin_accord_cadre',
       ),
       // Plus de 1 000 documents par cabinet est courant : lecture par pages (voir selectAllPages).
-      selectAllPages(() => supabaseAdmin.from('documents').select('id, project_id, name, description, doc_type, doc_statut').eq('tenant_id', tenantId).not('project_id', 'is', null) as any)
-        .then(({ data, error }) => {
+      selectAllPages(() => supabaseAdmin.from('documents').select('id, project_id, name, description, doc_type, doc_statut, folder_id').eq('tenant_id', tenantId).not('project_id', 'is', null) as any)
+        .then(async ({ data, error }) => {
           if (error) console.error(`[agentAlerts] lecture de documents impossible pour ${tenantId}: ${error.message}`);
-          return data as Row[];
+          // Une alerte nomme le document : ceux des dossiers restreints n'en déclenchent aucune.
+          const blocked = await blockedFolderIds(supabaseAdmin, tenantId, null).catch(() => null);
+          return ((data || []) as Row[]).filter((d: any) => !d.folder_id || (blocked !== null && !blocked.has(d.folder_id)));
         }),
     ]);
   // Une affaire archivée est rangée : plus d'alerte sur elle. Les alertes déjà

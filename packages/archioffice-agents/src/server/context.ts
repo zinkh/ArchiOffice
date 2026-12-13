@@ -12,6 +12,7 @@ import mammoth from 'mammoth';
 import { parseWithActiveEngine } from './documentParser.js';
 import { ocrDocument, isOcrCandidate, OCR_IMAGE_EXTENSIONS, rasterizePdf, visionMimeType, ocrMaxPages, OCR_MIN_TEXT_CHARS } from './ocr.js';
 import { readExternalFile } from './externalFiles.js';
+import { restrictedFolderIdsOfTenant, withoutRestrictedDocs } from './restrictedFolders.js';
 import { isSpreadsheetName, spreadsheetToText } from './spreadsheetText.js';
 
 const MAX_DOC_BYTES = 80_000; // ~80KB per document injected into context
@@ -282,6 +283,10 @@ export async function buildAgentContext(
   // repartent pas en images à chaque message.
   visionDocumentIds: string[] | null = null
 ): Promise<AgentContext> {
+  // Documents de dossiers restreints : jamais lus par un agent (voir restrictedFolders.ts). Une lecture en échec ferme l'accès plutôt que de l'ouvrir.
+  const blockedFolders = await restrictedFolderIdsOfTenant(supabaseAdmin, tenantId).catch(() => null);
+  const closed = blockedFolders === null;
+  const keepVisible = (docs: any[]): any[] => (closed ? docs.filter(d => !d.folder_id) : withoutRestrictedDocs(docs, blockedFolders!));
   const [tenantRes, profileRes] = await Promise.all([
     supabaseAdmin.from('tenants').select('name').eq('id', tenantId).single(),
     supabaseAdmin.from('profiles').select('name').eq('id', userId).single(),
@@ -376,11 +381,11 @@ export async function buildAgentContext(
   }
   if (scopes.includes('documents')) {
     fetches.push(
-      supabaseAdmin.from('documents').select('id, name, project_id, phase, uploaded_at, file_url')
-        .eq('tenant_id', tenantId).neq('resource_type', 'stagiaires').order('uploaded_at', { ascending: false }).limit(15)
+      supabaseAdmin.from('documents').select('id, name, project_id, phase, uploaded_at, file_url, folder_id')
+        .eq('tenant_id', tenantId).neq('resource_type', 'stagiaires').order('uploaded_at', { ascending: false }).limit(closed || blockedFolders!.size ? 100 : 15)
         .then((r: any) => {
           if (r.error) console.warn('[agent context] documents fetch failed:', r.error.message);
-          ctx.recentDocuments = r.data || [];
+          ctx.recentDocuments = keepVisible(r.data || []).slice(0, 15);
         })
     );
   }
@@ -462,9 +467,9 @@ export async function buildAgentContext(
   // Fetch specific documents attached to this message (overrides scope-based recentDocuments)
   if (attachedDocumentIds.length > 0) {
     fetches.push(
-      supabaseAdmin.from('documents').select('id, name, project_id, phase, uploaded_at, file_url')
+      supabaseAdmin.from('documents').select('id, name, project_id, phase, uploaded_at, file_url, folder_id')
         .eq('tenant_id', tenantId).neq('resource_type', 'stagiaires').in('id', attachedDocumentIds)
-        .then((r: any) => { ctx.recentDocuments = r.data || []; })
+        .then((r: any) => { ctx.recentDocuments = keepVisible(r.data || []); })
     );
   }
 
@@ -474,10 +479,11 @@ export async function buildAgentContext(
   if (attachedDocumentIds.length > 0) {
     const { data: docs } = await supabaseAdmin
       .from('documents')
-      .select('id, name, file_url')
+      .select('id, name, file_url, folder_id')
       .eq('tenant_id', tenantId)
       .neq('resource_type', 'stagiaires')
-      .in('id', attachedDocumentIds);
+      .in('id', attachedDocumentIds)
+      .then((r: any) => ({ ...r, data: keepVisible(r.data || []) }));
 
     // Un document joint dont le contenu n'a pas pu être lu ne doit JAMAIS
     // disparaître en silence : le modèle sait qu'un fichier est joint (le

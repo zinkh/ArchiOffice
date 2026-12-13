@@ -1,5 +1,6 @@
 import { embedTexts, tenantAllowsRemoteEmbeddings, vectorLiteral } from './embeddings';
 import { resolveKnowledgeLibraryId } from '../knowledge/mistralLibrary';
+import { blockedFolderIds } from '../folderRestrictions';
 
 export interface RagReference {
   source: 'cabinet' | 'mutualized';
@@ -37,6 +38,18 @@ export async function isSharedKnowledgeEnabled(db: any, tenantId: string): Promi
   return data?.rag_shared_knowledge_enabled === true;
 }
 
+/** Écarte les passages dont le document est rangé dans un dossier restreint (voir server/folderRestrictions.ts, rôle nul : aucune exception). */
+async function withoutRestrictedRows(db: any, tenantId: string, rows: any[]): Promise<any[]> {
+  if (!rows.length) return rows;
+  const blocked = await blockedFolderIds(db, tenantId, null);
+  if (!blocked.size) return rows;
+  const ids = [...new Set(rows.map(r => r.document_id).filter(Boolean))];
+  const { data, error } = await db.from('documents').select('id, folder_id').eq('tenant_id', tenantId).in('id', ids);
+  if (error) throw error;
+  const hidden = new Set((data || []).filter((d: any) => d.folder_id && blocked.has(d.folder_id)).map((d: any) => d.id));
+  return rows.filter(r => !hidden.has(r.document_id));
+}
+
 /** Query the protected v2 RPC, with zero cross-tenant access on the client side. */
 export async function retrieveRag(db: any, opts: RagQuery): Promise<{
   results: RagReference[]; mode: 'lexical' | 'hybrid'; shared_enabled: boolean;
@@ -57,7 +70,10 @@ export async function retrieveRag(db: any, opts: RagQuery): Promise<{
     p_agent_id: opts.agentId || null, p_embedding: embedding, p_limit: limit,
   });
   if (error) throw error;
-  const results: RagReference[] = (data || []).map((row: any) => ({
+  // Documents de dossiers restreints : jamais proposés à un agent, quelle que soit la personne qui l'interroge.
+  // En cas d'échec de lecture des dossiers ou des documents, on ferme l'accès (aucun extrait) plutôt que de l'ouvrir.
+  const visibleRows = await withoutRestrictedRows(db, opts.tenantId, data || []);
+  const results: RagReference[] = visibleRows.map((row: any) => ({
     source: 'cabinet', document_id: row.document_id,
     project_id: row.project_id ?? null,
     document_name: row.document_name, version: row.document_version,

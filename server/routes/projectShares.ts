@@ -19,6 +19,7 @@ import { invalidateGuestRoleCache } from '../guestAccessGuard';
 import { isProjectArchived } from './projectArchive';
 import { linkForTenantFile } from '../projectShares/fileAccess';
 import { makeRequireSharer } from '../projectShares/requireSharer';
+import { blockedFolderIds, isDocumentBlocked } from '../folderRestrictions';
 import {
   addMembership, getMemberRole, listMemberships, removeMembership,
 } from '../tenantMemberships';
@@ -399,9 +400,12 @@ export function registerProjectShareRoutes(app: Express, { supabaseAdmin, getTen
       if (!allows(found.grants, 'documents', 'read')) {
         return res.status(403).json({ error: 'Les documents ne sont pas partagés avec vous.', code: 'SHARE_FORBIDDEN' });
       }
-      const { data } = await supabaseAdmin.from('documents').select(DOCUMENT_SELECT)
+      const { data } = await supabaseAdmin.from('documents').select(`${DOCUMENT_SELECT}, folder_id`)
         .eq('project_id', found.share.project_id).eq('tenant_id', found.share.tenant_id).eq('resource_type', 'projects');
+      // Un confrère externe n'a aucun rôle de direction : les dossiers restreints n'existent pas pour lui.
+      const blocked = await blockedFolderIds(supabaseAdmin, found.share.tenant_id, null);
       res.json((data || [])
+        .filter((d: any) => !isDocumentBlocked(d, blocked))
         .map((d: any) => pick(d, DOCUMENT_FIELDS))
         .sort((a: any, b: any) => String(b.uploaded_at).localeCompare(String(a.uploaded_at))));
     } catch (e: any) { fail(res, '[GET /api/shared/projects/:id/documents]', e); }
@@ -417,8 +421,9 @@ export function registerProjectShareRoutes(app: Express, { supabaseAdmin, getTen
       const { share } = found;
       // Le document doit appartenir à CETTE affaire partagée : celui d'une autre affaire du cabinet,
       // ou une pièce de devis, est introuvable, pas interdit.
-      const { data: doc } = await supabaseAdmin.from('documents').select('id, name, file_url')
+      const { data: doc } = await supabaseAdmin.from('documents').select('id, name, file_url, folder_id')
         .eq('id', req.params.docId).eq('project_id', share.project_id).eq('tenant_id', share.tenant_id).eq('resource_type', 'projects').maybeSingle();
+      if (isDocumentBlocked(doc, await blockedFolderIds(supabaseAdmin, share.tenant_id, null))) return res.status(404).json({ error: 'Document introuvable.' });
       if (!doc?.file_url) return res.status(404).json({ error: 'Document introuvable.' });
       const link = await linkForTenantFile(supabaseAdmin, share.tenant_id, doc.file_url);
       if (!link.ok) return res.status(link.status).json({ error: link.error });
