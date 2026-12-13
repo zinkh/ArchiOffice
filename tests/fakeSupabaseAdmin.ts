@@ -553,7 +553,8 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: any; count?: n
   // `ilike` with leading/trailing `%` wildcards is supported, which is the
   // only form this codebase's search routes actually use.
   or(condition: string) {
-    const clauses = condition.split(',').map(c => c.trim());
+    // Virgules hors parenthèses : `project_id.in.(a,b)` reste une seule condition.
+    const clauses = condition.split(/,(?![^(]*\))/).map(c => c.trim());
     this.filters.push(row => clauses.some(clause => {
       const [col, op, ...rest] = clause.split('.');
       const value = rest.join('.');
@@ -567,6 +568,7 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: any; count?: n
       // pattern this codebase's Zoho sync routes use to also match empty strings.
       if (op === 'eq') return row[col] === value;
       if (op === 'neq') return row[col] !== value;
+      if (op === 'in') return value.replace(/^\(|\)$/g, '').split(',').includes(String(row[col]));
       return false;
     }));
     return this;

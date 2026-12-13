@@ -28,18 +28,26 @@ export function registerGlobalSearchRoutes(app: Express, { supabaseAdmin, getTen
       const safeQ = q.replace(/[,()\\]/g, ' ');
       const pattern = `%${safeQ}%`;
 
+      // `invoices` n'a pas de colonne project_name (valeur calculée par jointure) : on retrouve
+      // d'abord les affaires dont le nom correspond, puis les factures liées à ces affaires.
+      const nameMatchRes = await tenantScopedFrom(supabaseAdmin, tenantId, 'projects').select('id, name')
+        .ilike('name', pattern).limit(50);
+      if (nameMatchRes.error) throw nameMatchRes.error;
+      const projectNames = new Map<string, string>((nameMatchRes.data || []).map((p: any) => [p.id, p.name]));
+      const invoiceFilter = [`invoice_number.ilike.${pattern}`, ...(projectNames.size ? [`project_id.in.(${[...projectNames.keys()].join(',')})`] : [])].join(',');
+
       const [projectsRes, contactsRes, tendersRes, invoicesRes, kbRes] = await Promise.all([
         tenantScopedFrom(supabaseAdmin, tenantId, 'projects').select('id, name, client, status, address')
           .or(`name.ilike.${pattern},client.ilike.${pattern},address.ilike.${pattern},description.ilike.${pattern}`)
           .limit(8),
-        tenantScopedFrom(supabaseAdmin, tenantId, 'contacts').select('id, first_name, last_name, company, email')
-          .or(`first_name.ilike.${pattern},last_name.ilike.${pattern},company.ilike.${pattern},email.ilike.${pattern}`)
+        tenantScopedFrom(supabaseAdmin, tenantId, 'contacts').select('id, first_name, last_name, company_name, email')
+          .or(`first_name.ilike.${pattern},last_name.ilike.${pattern},company_name.ilike.${pattern},email.ilike.${pattern}`)
           .limit(8),
         tenantScopedFrom(supabaseAdmin, tenantId, 'tenders').select('id, title, client, status, type')
           .or(`title.ilike.${pattern},client.ilike.${pattern}`)
           .limit(8),
-        tenantScopedFrom(supabaseAdmin, tenantId, 'invoices').select('id, invoice_number, project_name, status')
-          .or(`invoice_number.ilike.${pattern},project_name.ilike.${pattern}`)
+        tenantScopedFrom(supabaseAdmin, tenantId, 'invoices').select('id, invoice_number, project_id, status')
+          .or(invoiceFilter)
           .limit(8),
         // Pages de la « Base de données » du cabinet : titre et texte, hors corbeille.
         tenantScopedFrom(supabaseAdmin, tenantId, 'kb_pages').select('id, title, icon, kind')
@@ -56,9 +64,9 @@ export function registerGlobalSearchRoutes(app: Express, { supabaseAdmin, getTen
 
       res.json({
         projects: (projectsRes.data || []).map((p: any) => ({ ...p, _type: 'project', _url: `/projects/${p.id}`, _label: p.name })),
-        contacts: (contactsRes.data || []).map((c: any) => ({ ...c, _type: 'contact', _url: '/contacts', _label: `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.company })),
+        contacts: (contactsRes.data || []).map((c: any) => ({ ...c, _type: 'contact', _url: '/contacts', _label: `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.company_name })),
         tenders: (tendersRes.data || []).map((t: any) => ({ ...t, _type: 'tender', _url: `/tenders/${t.id}`, _label: t.title })),
-        invoices: (invoicesRes.data || []).map((i: any) => ({ ...i, _type: 'invoice', _url: '/invoices', _label: i.invoice_number || i.project_name })),
+        invoices: (invoicesRes.data || []).map((i: any) => ({ ...i, _type: 'invoice', _url: '/invoices', _label: i.invoice_number || projectNames.get(i.project_id) || 'Facture' })),
         kb_pages: (kbPages.data || []).map((p: any) => ({ ...p, _type: 'kb_page', _url: `/base-de-donnees/${p.id}`, _label: p.title || 'Sans titre' })),
       });
     } catch (e: any) { console.error('[GET /api/search]', e); res.status(500).json({ error: 'Search failed' }); }
