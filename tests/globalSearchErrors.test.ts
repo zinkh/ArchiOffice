@@ -16,6 +16,20 @@ describe('global search database failures', () => {
     const { app } = setup(); const response = await request(app).get('/api/search?q=Dupont');
     expect(response.status).toBe(200); expect(response.body.projects.map((p: any) => p.id)).toEqual(['p1']);
   });
+  it('finds contacts by company_name and invoices by number or project name, never on non-existent columns', async () => {
+    const { db, app } = setup();
+    db.seed('contacts', [{ id: 'c1', tenant_id: 't1', first_name: '', last_name: '', company_name: 'Dupont Maçonnerie', email: null }]);
+    db.seed('invoices', [
+      { id: 'i1', tenant_id: 't1', invoice_number: 'F-2026-001', project_id: 'p1', status: 'sent' },
+      { id: 'i2', tenant_id: 't1', invoice_number: 'F-2026-002', project_id: 'p9', status: 'sent' },
+    ]);
+    const response = await request(app).get('/api/search?q=Dupont');
+    expect(response.status).toBe(200);
+    expect(response.body.contacts.map((c: any) => c._label)).toEqual(['Dupont Maçonnerie']);
+    expect(response.body.invoices.map((i: any) => i.id)).toEqual(['i1']);
+    const byNumber = await request(app).get('/api/search?q=F-2026-002');
+    expect(byNumber.body.invoices.map((i: any) => i.id)).toEqual(['i2']);
+  });
   it('finds database pages by title or text, for the current practice only and never from the trash', async () => {
     const { db, app } = setup();
     db.seed('kb_pages', [
