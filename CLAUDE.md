@@ -126,6 +126,8 @@ There is **no ESLint, no Prettier, no commit hooks**. Keep code consistent with 
 | `REQUEST_WATCH_DISTINCT_IDS_10MIN` | Optional | Détection d'énumération : nombre d'identifiants (UUID) distincts visités en 10 minutes par une même personne (défaut 1 500) |
 | `REQUEST_WATCH_AUTH_FAILURES` | Optional | Jetons invalides par IP en 15 minutes avant blocage 429 `AUTH_RATE_LIMITED` (défaut 30) |
 | `AGENT_HISTORY_RETENTION_INTERVAL_HOURS` | Optional | Cadence (heures, défaut 24) de la purge des discussions d'agents archivées plus anciennes que la durée réglée par le cabinet (`settings.agent_history_retention_days`, sans limite par défaut ; `server/agentHistoryRetention.ts`, voir `.claude/rules/agents-mcp.md`) |
+| `CLIENT_IP_HEADER` / `CLIENT_IP_DEBUG` | Optional | IP réelle du visiteur derrière un hébergeur managé (`server/clientIp.ts`) : nom de l'en-tête posé par la plateforme (`do-connecting-ip` sur DigitalOcean App Platform). Sans elle, `req.ip` (selon `trust proxy`) est utilisé, ce qui peut mutualiser les compteurs par IP (jetons invalides, limiteurs publics) sur un nœud d'infrastructure. `CLIENT_IP_DEBUG=true` journalise `req.ip`, `X-Forwarded-For` et les en-têtes candidats (une fois par minute) pour vérifier lequel porte l'IP réelle |
+| `CSP_REPORT_ONLY` | Optional | `false` coupe l'en-tête `Content-Security-Policy-Report-Only` (actif par défaut, rapports reçus sur `/api/csp-report`, journal `[csp-report]`) |
 | `PORT` | Optional | Server port (default 8080 in Docker) |
 | `DISABLE_HMR` | Optional | Set `true` to disable Vite HMR |
 

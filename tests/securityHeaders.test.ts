@@ -45,6 +45,25 @@ describe('Baseline security headers (helmet)', () => {
     // external hosts — see the comment above helmet(...) in server.ts.
     expect(res.headers['cross-origin-embedder-policy']).toBeUndefined();
   });
+
+  it('restreint les fonctionnalités navigateur via Permissions-Policy', async () => {
+    const res = await request(app).get('/api/health');
+    const policy = res.headers['permissions-policy'] as string;
+    expect(policy).toContain('payment=()');
+    expect(policy).toContain('microphone=(self)');
+  });
+});
+
+describe('CSP en mode rapport seul', () => {
+  it('annonce la politique sans bloquer et accepte un rapport sans authentification', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.headers['content-security-policy-report-only']).toContain("object-src 'none'");
+    const post = await request(app)
+      .post('/api/csp-report')
+      .set('Content-Type', 'application/csp-report')
+      .send(JSON.stringify({ 'csp-report': { 'effective-directive': 'script-src', 'blocked-uri': 'https://x.test' } }));
+    expect(post.status).toBe(204);
+  });
 });
 
 describe('Host-header redirect hardening', () => {

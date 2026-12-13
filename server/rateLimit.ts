@@ -202,3 +202,14 @@ export const referencesDossierLimiter = rateLimit({
   keyGenerator: (req: any) => req.user?.id || ipKeyGenerator(req.ip || ''),
   message: { error: 'Trop de générations de dossier. Veuillez patienter avant de réessayer.' },
 });
+
+// Rapports de violation CSP (/api/csp-report) : route publique sans authentification,
+// car le navigateur envoie le rapport sans jeton. Plafond par IP, corps de 10 Ko.
+export const cspReportLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: any) => ipKeyGenerator(req.ip || ''),
+  message: { error: 'Trop de rapports.' },
+});

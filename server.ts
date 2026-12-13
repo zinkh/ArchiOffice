@@ -6,9 +6,10 @@ import path from "path";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
 import helmet from "helmet";
+import { clientIpMiddleware } from "./server/clientIp";
 import { contentSecurityPolicy as helmetCsp } from "helmet";
 import { captureWithContext } from "./server/sentryContext";
-import { mcpOAuthLimiter, mcpToolLimiter } from "./server/rateLimit";
+import { mcpOAuthLimiter, mcpToolLimiter, cspReportLimiter } from "./server/rateLimit";
 import { registerTelegramRoutes } from "./server/routes/telegram";
 import { registerMcpUploadRoute, MCP_UPLOAD_MAX_BYTES } from "./server/routes/mcpUpload";
 import { signMcpUploadTicket, MCP_UPLOAD_TICKET_TTL_SECONDS } from "./server/mcpUploadTicket";
@@ -257,6 +258,8 @@ function isKnownAppHostname(hostname: string): boolean {
 export async function createApp() {
   const app = express();
   app.set('trust proxy', 1); // trust X-Forwarded-Proto/Host from reverse proxies
+  // IP réelle derrière un hébergeur managé (CLIENT_IP_HEADER, voir server/clientIp.ts).
+  app.use(clientIpMiddleware());
 
   // Baseline security headers (X-Content-Type-Options, HSTS, Referrer-Policy,
   // X-Frame-Options, etc.) — none of this app's own resource loading is
@@ -292,6 +295,28 @@ export async function createApp() {
     crossOriginResourcePolicy: false,
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   }));
+
+  // CSP en mode rapport seul : rien n'est bloqué, les violations arrivent sur
+  // /api/csp-report. Une fois les rapports épuisés, la politique passera en mode
+  // bloquant. `CSP_REPORT_ONLY=false` coupe l'en-tête.
+  const CSP_REPORT_ONLY = [
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:", "font-src 'self' data: https://fonts.gstatic.com",
+    "connect-src 'self' https: wss:", "frame-src 'self' https:", "worker-src 'self' blob:",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'", "report-uri /api/csp-report",
+  ].join('; ');
+  app.use((_req: any, res: any, next: any) => {
+    if (process.env.CSP_REPORT_ONLY !== 'false') res.setHeader('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
+    next();
+  });
+
+  // Permissions-Policy : caméra (photos de chantier), micro (enregistrement de
+  // réunion) et géolocalisation restent réservés à l'origine ; paiement navigateur
+  // et USB sont coupés. Voir tests/securityHeaders.test.ts.
+  app.use((_req: any, res: any, next: any) => {
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()');
+    next();
+  });
 
   // CORS headers — must run before any redirect so that redirect responses also
   // carry Access-Control-Allow-Origin (browsers check CORS on redirect responses too).
@@ -881,7 +906,7 @@ export async function createApp() {
   });
 
   const AUTH_EXEMPT = [
-    "/api/health", "/api/public", "/api/billing/webhook",
+    "/api/health", "/api/csp-report", "/api/public", "/api/billing/webhook",
     "/api/auth/local-status", "/api/auth/local-setup", "/api/auth/local-login",
     "/api/auth/cloud-link-status", "/api/auth/cloud-link", "/api/auth/cloud-link-import",
     // server/localCloudUpgrade.ts authenticates the caller itself (a valid
@@ -1127,6 +1152,20 @@ export async function createApp() {
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
   });
+
+  // Réception des violations CSP (mode rapport seul). Sans authentification : le
+  // navigateur n'envoie pas de jeton. Corps limité, plafond par IP, journal tronqué.
+  app.post("/api/csp-report", cspReportLimiter,
+    express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '10kb' }),
+    (req: any, res) => {
+      const r = req.body?.['csp-report'] ?? req.body?.[0]?.body ?? {};
+      console.warn('[csp-report]', JSON.stringify({
+        directive: String(r['effective-directive'] ?? r.effectiveDirective ?? '').slice(0, 60),
+        blocked: String(r['blocked-uri'] ?? r.blockedURL ?? '').slice(0, 200),
+        document: String(r['document-uri'] ?? r.documentURL ?? '').slice(0, 200),
+      }));
+      res.status(204).end();
+    });
 
   async function requireTenantAdmin(userId: string): Promise<string> {
     const tenantId = await getTenantId(userId);
