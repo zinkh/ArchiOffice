@@ -293,12 +293,16 @@ export async function nodesForDocuments(ctx: NodeContext, docs: readonly DocRow[
     folders.set(key, list);
   }
   // Les dossiers libres ne se lisent que si un des documents en porte un (la plupart des appels n'en ont pas).
-  const libres = docs.some(d => d.project_id && d.folder_id) ? await loadFolders(ctx) : [];
+  const libres = docs.some(d => d.project_id) ? await loadFolders(ctx) : [];
   const names = new Map<string, string>();
   for (const [key, members] of folders) {
     const projectId = key === 'inbox' ? null : members[0].project_id;
     const siblings = await folderSiblings(ctx, projectId, key === 'inbox' ? null : phaseCode(members[0].phase), key === 'inbox' ? null : members[0].folder_id ?? null);
-    const unique = uniqueSiblingNames(siblings.map(s => ({ id: s.id, name: s.name })));
+    // Les sous-dossiers libres occupent des noms du même répertoire : un fichier homonyme est suffixé.
+    const reserved = key === 'inbox' ? [] : libres
+      .filter(f => f.project_id === projectId && phaseCode(f.phase) === phaseCode(members[0].phase) && (f.parent_id || null) === (members[0].folder_id ?? null))
+      .map(f => sanitizeFolderSegment(f.name));
+    const unique = uniqueSiblingNames(siblings.map(s => ({ id: s.id, name: s.name })), reserved);
     // Un document absent du dossier (supprimé entre-temps) garde son nom propre.
     for (const m of members) names.set(m.id, unique.get(m.id) ?? uniqueSiblingNames([{ id: m.id, name: m.name }]).get(m.id)!);
   }

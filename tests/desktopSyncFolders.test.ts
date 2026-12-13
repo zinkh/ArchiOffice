@@ -227,3 +227,15 @@ describe('Gestion des dossiers libres depuis le desktop', () => {
     expect(JSON.stringify(full.body)).toContain('FOLDER_NOT_EMPTY');
   });
 });
+
+describe('Noms identiques entre fichier et dossier', () => {
+  it('suffixe le fichier qui porte le nom d\'un dossier voisin', async () => {
+    const tenantId = makeTenant();
+    const actor = await makeActor(app, tenantId);
+    seedProject(tenantId, 'p1');
+    seedFolder(tenantId, { id: 'f-plans', name: 'Plans' });
+    seedDocument(tenantId, { id: 'd-plans', project_id: 'p1', phase: 'PRO', name: 'plans' });
+    const res = await get(actor, '/nodes/phase:p1:PRO/children');
+    expect(names(res.body).sort()).toEqual(['Plans', 'plans (2)']);
+  });
+});

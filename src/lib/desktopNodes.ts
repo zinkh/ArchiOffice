@@ -112,11 +112,15 @@ function withSuffix(name: string, n: number): string {
  * insensibles à la casse). Déterministe : à nom égal, l'identifiant le plus petit garde
  * le nom, les autres reçoivent « (2) », « (3) »... dans l'ordre des identifiants.
  */
-export function uniqueSiblingNames(items: ReadonlyArray<{ id: string; name: string }>): Map<string, string> {
+export function uniqueSiblingNames(
+  items: ReadonlyArray<{ id: string; name: string }>,
+  /** Noms déjà pris dans le dossier (les sous-dossiers) : un fichier du même nom reçoit un suffixe. */
+  reserved: Iterable<string> = [],
+): Map<string, string> {
   const sorted = [...items]
     .map(item => ({ id: item.id, base: safeNodeName(item.name) }))
     .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  const taken = new Set<string>();
+  const taken = new Set<string>([...reserved].map(r => r.toLowerCase()));
   const result = new Map<string, string>();
   for (const { id, base } of sorted) {
     let candidate = base;
