@@ -1814,6 +1814,8 @@ export default {
       "settings_desktop_lock_advisory": "Advisory: shows who is editing, without blocking",
       "settings_desktop_lock_enforced": "Strict: blocks another person's upload",
       "project_archive_button": "Archive project",
+      "project_share_button": "Share with a colleague",
+      "project_share_close": "Close",
       "project_archive_title": "Archive this project",
       "project_archive_intro": "The project is filed away and becomes read-only. The checks below are advisory: they do not prevent archiving.",
       "project_archive_checking": "Checking closure…",

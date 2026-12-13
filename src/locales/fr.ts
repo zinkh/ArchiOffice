@@ -1863,6 +1863,8 @@ export default {
       "settings_desktop_lock_advisory": "Indicatif : signale qui modifie le document, sans bloquer",
       "settings_desktop_lock_enforced": "Strict : bloque le dépôt d’une autre personne",
       "project_archive_button": "Archiver l’affaire",
+      "project_share_button": "Partager avec un confrère",
+      "project_share_close": "Fermer",
       "project_archive_title": "Archiver cette affaire",
       "project_archive_intro": "L’affaire est rangée et passe en lecture seule. Les contrôles ci-dessous sont indicatifs : ils n’empêchent pas l’archivage.",
       "project_archive_checking": "Contrôle de la clôture…",
