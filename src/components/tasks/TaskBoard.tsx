@@ -85,7 +85,7 @@ export function TaskBoard({ tasks, projects, team, onOpen, onCreate, onDrop, col
                   key={task.id}
                   task={task}
                   projectName={task.project_id ? projectNameById.get(task.project_id) : undefined}
-                  assigneeName={task.assignee_id ? memberNameById.get(task.assignee_id) : undefined}
+                  assigneeName={task.assignee_id ? memberNameById.get(task.assignee_id) : task.assignee_label || undefined}
                   isDragging={drag?.id === task.id}
                   isDone={col.id === 'done'}
                   hideProject={hideProject}

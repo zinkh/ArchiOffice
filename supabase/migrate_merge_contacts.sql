@@ -124,7 +124,8 @@ DECLARE
     ['proposals','contact_id'],
     ['tender_groupement_membres','contact_id'],
     ['tender_partner_solicitations','contact_id'],
-    ['tender_specialties','contact_id']
+    ['tender_specialties','contact_id'],
+    ['tasks','assignee_contact_id']
   ];
   -- (table, colonne jsonb) où l'identifiant d'un contact est une valeur.
   v_json_refs TEXT[][] := ARRAY[

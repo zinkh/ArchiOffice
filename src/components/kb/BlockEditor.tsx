@@ -4,7 +4,7 @@
 // Le parent donne une `key` propre à la page : changer de page remonte l'éditeur au lieu de resynchroniser.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import type { JSONContent } from '@tiptap/core';
+import type { AnyExtension, JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -18,8 +18,8 @@ import {
 import type { Icon } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/utils';
-import { matchSlash } from '../../lib/slashMenu';
-import { KB_BLOCKS, KB_TRANSFORMABLE, filterKbBlocks, kbBlockOfNode, type KbBlock, type KbBlockItem } from '../../lib/kbBlocks';
+import { foldText, matchSlash } from '../../lib/slashMenu';
+import { KB_BLOCKS, KB_TRANSFORMABLE, filterKbBlocks, kbBlockOfNode, type KbBlock } from '../../lib/kbBlocks';
 import { uploadKbFile } from '../../lib/kbUpload';
 import { KbFile, KbImage } from './kbExtensions';
 
@@ -29,6 +29,16 @@ const BLOCK_ICONS: Record<KbBlock, Icon> = {
   table: IconTable, image: IconPhoto, file: IconPaperclip,
 };
 
+/** Bloc propre à un écran (ex. « Tâche » des notes de réunion), ajouté au menu « / ». */
+export interface ExtraSlashBlock {
+  id: string;
+  label: string;
+  /** Mots-clés de recherche (français, sans accent). */
+  keywords: string[];
+  icon: Icon;
+  run: (editor: Editor) => void;
+}
+
 interface BlockEditorProps {
   /** Page à laquelle les images et fichiers sont rattachés. */
   pageId: string;
@@ -36,7 +46,20 @@ interface BlockEditorProps {
   value: unknown;
   onChange: (json: JSONContent) => void;
   disabled?: boolean;
+  /** Blocs proposés (tous par défaut). Les notes de réunion n'ont ni image ni fichier : leurs photos ont leur section. */
+  blocks?: readonly KbBlock[];
+  /** Nœuds Tiptap supplémentaires (ex. bloc « tâche » des réunions). */
+  extraExtensions?: AnyExtension[];
+  /** Blocs supplémentaires du menu « / », placés avant les blocs standard. */
+  extraBlocks?: ExtraSlashBlock[];
+  ariaLabel?: string;
+  placeholder?: string;
+  /** Donne l'éditeur au parent (insertion depuis un bouton, une transcription...). */
+  onReady?: (editor: Editor) => void;
 }
+
+/** Entrée du menu « / » : bloc standard ou bloc propre à l'écran. */
+interface SlashEntry { key: string; label: string; icon: Icon; block?: KbBlock; extra?: ExtraSlashBlock }
 
 interface SlashState { query: string; from: number; to: number; top: number; left: number }
 interface HandleMenu { top: number; left: number; pos: number; nodeType: string; attrs: Record<string, unknown> }
@@ -68,7 +91,7 @@ function applyBlock(editor: Editor, block: KbBlock, pickers: BlockPickers): void
   chain.run();
 }
 
-export function BlockEditor({ pageId, value, onChange, disabled }: BlockEditorProps) {
+export function BlockEditor({ pageId, value, onChange, disabled, blocks, extraExtensions, extraBlocks, ariaLabel, placeholder, onReady }: BlockEditorProps) {
   const { t } = useTranslation();
   const wrapRef = useRef<HTMLDivElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -83,15 +106,22 @@ export function BlockEditor({ pageId, value, onChange, disabled }: BlockEditorPr
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const items = useMemo(
-    () => (slash ? filterKbBlocks(KB_BLOCKS, slash.query, i => t(i.labelKey) as string) : []),
-    [slash, t],
-  );
+  const items = useMemo<SlashEntry[]>(() => {
+    if (!slash) return [];
+    const q = foldText(slash.query.trim());
+    const extras = (extraBlocks ?? [])
+      .filter(b => !q || foldText(b.label).includes(q) || b.keywords.some(k => foldText(k).startsWith(q)))
+      .map(b => ({ key: `x:${b.id}`, label: b.label, icon: b.icon, extra: b }));
+    const allowed = KB_BLOCKS.filter(b => !blocks || blocks.includes(b.id));
+    const standard = filterKbBlocks(allowed, slash.query, i => t(i.labelKey) as string)
+      .map(b => ({ key: b.id, label: t(b.labelKey) as string, icon: BLOCK_ICONS[b.id], block: b.id }));
+    return [...extras, ...standard];
+  }, [slash, t, blocks, extraBlocks]);
 
   // Les gestionnaires clavier de l'éditeur sont créés une fois : ils lisent l'état courant ici.
   const live = useRef({ slash, items, active });
   live.current = { slash, items, active };
-  const runItemRef = useRef<(item: KbBlockItem) => void>(() => {});
+  const runItemRef = useRef<(item: SlashEntry) => void>(() => {});
 
   const updateSlash = useCallback((ed: Editor) => {
     const { selection } = ed.state;
@@ -118,7 +148,7 @@ export function BlockEditor({ pageId, value, onChange, disabled }: BlockEditorPr
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true } }),
       Placeholder.configure({
-        placeholder: ({ node }) => (node.type.name === 'heading' ? (t('kb_ph_heading') as string) : (t('kb_ph_text') as string)),
+        placeholder: ({ node }) => (node.type.name === 'heading' ? (t('kb_ph_heading') as string) : (placeholder ?? (t('kb_ph_text') as string))),
         includeChildren: true,
       }),
       TaskList,
@@ -129,13 +159,14 @@ export function BlockEditor({ pageId, value, onChange, disabled }: BlockEditorPr
       TableKit.configure({ table: { resizable: true } }),
       KbImage,
       KbFile,
+      ...(extraExtensions ?? []),
     ],
     content: (value as JSONContent | null) || undefined,
     editable: !disabled,
     onUpdate: ({ editor: ed }) => { onChange(ed.getJSON()); updateSlash(ed); },
     onSelectionUpdate: ({ editor: ed }) => updateSlash(ed),
     editorProps: {
-      attributes: { class: 'kb-content', role: 'textbox', 'aria-multiline': 'true', 'aria-label': t('kb_editor_label') as string },
+      attributes: { class: 'kb-content', role: 'textbox', 'aria-multiline': 'true', 'aria-label': ariaLabel ?? (t('kb_editor_label') as string) },
       handleKeyDown: (_view, event) => {
         const { slash: s, items: list, active: idx } = live.current;
         if (!s) return false;
@@ -152,19 +183,21 @@ export function BlockEditor({ pageId, value, onChange, disabled }: BlockEditorPr
   editorRef.current = editor;
 
   useEffect(() => { editor?.setEditable(!disabled); }, [editor, disabled]);
+  useEffect(() => { if (editor) onReady?.(editor); }, [editor, onReady]);
 
   const pickers: BlockPickers = {
     image: () => imageInput.current?.click(),
     file: () => fileInput.current?.click(),
   };
 
-  runItemRef.current = (item: KbBlockItem) => {
+  runItemRef.current = (item: SlashEntry) => {
     const ed = editorRef.current;
     const s = live.current.slash;
     if (!ed || !s) return;
     ed.chain().focus().deleteRange({ from: s.from, to: s.to }).run();
     setSlash(null);
-    applyBlock(ed, item.id, pickers);
+    if (item.extra) item.extra.run(ed);
+    else if (item.block) applyBlock(ed, item.block, pickers);
   };
 
   // Envoi d'une image ou d'un fichier : déposé sur la page, inséré à la position du curseur.
@@ -274,10 +307,10 @@ export function BlockEditor({ pageId, value, onChange, disabled }: BlockEditorPr
         >
           {items.length === 0 && <li className="px-2 py-1.5 text-[0.8125rem]" style={{ color: 'var(--tblr-muted)' }}>{t('kb_slash_empty')}</li>}
           {items.map((item, index) => {
-            const BlockIcon = BLOCK_ICONS[item.id];
+            const BlockIcon = item.icon;
             return (
               <li
-                key={item.id}
+                key={item.key}
                 role="option"
                 aria-selected={index === active}
                 onMouseDown={event => { event.preventDefault(); runItemRef.current(item); }}
@@ -286,7 +319,7 @@ export function BlockEditor({ pageId, value, onChange, disabled }: BlockEditorPr
                 style={{ color: 'var(--tblr-text)' }}
               >
                 <BlockIcon size={16} aria-hidden style={{ color: 'var(--tblr-muted)' }} />
-                {t(item.labelKey)}
+                {item.label}
               </li>
             );
           })}
@@ -305,7 +338,7 @@ export function BlockEditor({ pageId, value, onChange, disabled }: BlockEditorPr
             {canTransform && (
               <>
                 <p className="px-2 pt-1 pb-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('kb_menu_turn_into')}</p>
-                {KB_BLOCKS.filter(b => KB_TRANSFORMABLE.includes(b.id)).map(b => {
+                {KB_BLOCKS.filter(b => KB_TRANSFORMABLE.includes(b.id) && (!blocks || blocks.includes(b.id))).map(b => {
                   const BlockIcon = BLOCK_ICONS[b.id];
                   return (
                     <button

@@ -44,7 +44,7 @@ export function TaskListView({ tasks, projects, team, onOpen, onStatusChange, em
         case 'priority': return PRIORITY_ORDER[task.priority || 'normal'] ?? 9;
         // Une tâche sans échéance passe en dernier plutôt qu'en tête.
         case 'deadline': return taskDeadline(task) || '￿';
-        case 'assignee': return (task.assignee_id ? memberNameById.get(task.assignee_id) : '')?.toLowerCase() || '￿';
+        case 'assignee': return (task.assignee_id ? memberNameById.get(task.assignee_id) : task.assignee_label || '')?.toLowerCase() || '￿';
         case 'progress': return task.progress || 0;
       }
     };
@@ -140,7 +140,7 @@ export function TaskListView({ tasks, projects, team, onOpen, onStatusChange, em
                   {deadline ? format(parseISO(deadline), 'dd/MM/yyyy') : '—'}
                 </td>
                 <td className="px-3 py-2 text-xs" style={{ color: 'var(--tblr-muted)' }}>
-                  {task.assignee_id ? (memberNameById.get(task.assignee_id) || '—') : t('task_unassigned')}
+                  {task.assignee_id ? (memberNameById.get(task.assignee_id) || '—') : (task.assignee_label || t('task_unassigned'))}
                 </td>
                 <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: 'var(--tblr-muted)' }}>{task.progress || 0}%</td>
               </tr>
