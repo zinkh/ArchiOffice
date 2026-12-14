@@ -75,6 +75,26 @@ describe('GET /api/agent-missions/pending', () => {
     expect([401, 403]).toContain(response.status);
   });
 
+  it('la liste des missions garde une proposition à valider même repoussée par 100 missions plus récentes', async () => {
+    const tenant = makeTenant({ agent_missions_enabled: true });
+    const { userId, token } = makeUser(tenant, 'user');
+    const agentId = `agent-${tenant}`;
+    fakeSupabaseAdmin.seed('agents', [{ id: agentId, tenant_id: tenant, name: 'Sophie', is_active: true }]);
+
+    const old = seedMission(tenant, userId, agentId, { created_at: '2026-01-01T08:00:00.000Z' });
+    for (let i = 0; i < 100; i += 1) {
+      seedMission(tenant, userId, agentId, { status: 'completed', created_at: new Date(Date.UTC(2026, 10, 1, 8, i)).toISOString() });
+    }
+
+    const pending = await request(app).get('/api/agent-missions/pending').set(authHeader(token));
+    expect(pending.body.review_count).toBe(1);
+
+    const list = await request(app).get('/api/agent-missions').set(authHeader(token));
+    expect(list.status).toBe(200);
+    expect(list.body.missions.some((m: any) => m.id === old.id && m.status === 'review')).toBe(true);
+    expect(list.body.missions).toHaveLength(101);
+  });
+
   it('n\'est pas confondue avec l\'identifiant d\'une mission', async () => {
     const tenant = makeTenant({ agent_missions_enabled: true });
     const { token } = makeUser(tenant, 'user');
