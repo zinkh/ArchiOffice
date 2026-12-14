@@ -70,12 +70,24 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
   app.get('/api/agent-missions', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
+      const columns = 'id,source_type,source_ref,source_excerpt,plan,coordinator_agent_id,delegate_agent_id,project_id,instruction,status,task_proposal,result_text,error_message,created_task_id,created_at,updated_at';
       const { data, error } = await db.from('agent_missions')
-        .select('id,source_type,source_ref,source_excerpt,plan,coordinator_agent_id,delegate_agent_id,project_id,instruction,status,task_proposal,result_text,error_message,created_task_id,created_at,updated_at')
+        .select(columns)
         .eq('tenant_id', tenantId).eq('created_by', req.user.id)
         .order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
-      const rows: any[] = data || [];
+      // Une proposition à valider ne doit jamais sortir de la liste parce que 100 missions plus
+      // récentes l'ont repoussée : le bandeau du tableau de bord les compte toutes (`/pending`).
+      const recent: any[] = data || [];
+      const seen = new Set(recent.map(r => r.id));
+      const { data: olderReview, error: reviewError } = await db.from('agent_missions')
+        .select(columns)
+        .eq('tenant_id', tenantId).eq('created_by', req.user.id).eq('status', 'review')
+        .order('created_at', { ascending: false }).limit(100);
+      if (reviewError) throw reviewError;
+      const extra = ((olderReview || []) as any[]).filter(r => !seen.has(r.id));
+      const rows: any[] = [...recent, ...extra]
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
       const projects = await projectLabels(tenantId, rows.map(r => r.project_id));
       // La source entière reste dans le détail : la liste n'en garde que l'objet et l'expéditeur.
       const missions = rows.map(({ source_excerpt, plan, ...m }) => {
