@@ -1068,6 +1068,7 @@ export default {
       "tenders": "Tenders",
       "specifications": "Works library",
       "gantt": "Gantt Planning",
+      "honoraires_previsionnel": "Fee forecast",
       "calendar": "Calendar",
       "kanban": "Kanban Board",
       "reunions": "Meetings",

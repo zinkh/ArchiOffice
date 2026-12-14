@@ -1115,6 +1115,7 @@ export default {
       "tenders": "Appels d'offres",
       "specifications": "Bibliothèque d'ouvrages",
       "gantt": "Planning Gantt",
+      "honoraires_previsionnel": "Prévisionnel d'honoraires",
       "calendar": "Calendrier",
       "kanban": "Tableau Kanban",
       "reunions": "Réunions",

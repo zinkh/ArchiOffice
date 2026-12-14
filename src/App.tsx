@@ -54,6 +54,7 @@ const Tenders = lazy(() => import('./pages/Tenders'));
 const Specifications = lazy(() => import('./pages/Specifications'));
 const Team = lazy(() => import('./pages/Team'));
 const Gantt = lazy(() => import('./pages/Gantt'));
+const HonorairesPrevisionnel = lazy(() => import('./pages/HonorairesPrevisionnel'));
 const CalendarPage = lazy(() => import('./pages/Calendar'));
 const Kanban = lazy(() => import('./pages/Kanban'));
 const SharedProjects = lazy(() => import('./pages/SharedProjects'));
@@ -761,6 +762,7 @@ export default function App() {
               <Route path="/base-de-donnees/:pageId" element={<BaseDeDonnees />} />
               <Route path="/team" element={<Team />} />
               <Route path="/gantt" element={<Gantt />} />
+              <Route path="/previsionnel-honoraires" element={<HonorairesPrevisionnel />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/kanban" element={<Kanban />} />
               <Route path="/partages" element={<SharedProjects />} />
