@@ -34,6 +34,7 @@ describe('réponse des entreprises', () => {
   it('une offre saisie, une réception datée ou un dépôt valent réponse', () => {
     expect(aRepondu(entreprises[0], offres)).toBe(true);
     expect(aRepondu({ id: 'z', nom: 'Z', offre_recue_le: '2026-04-01' }, [])).toBe(true);
+    expect(aRepondu({ id: 'h', nom: 'H', offre_hors_archioffice: true }, [])).toBe(true);
     expect(aRepondu({ id: 'z', nom: 'Z', depot_recu_le: '2026-04-01' }, [])).toBe(true);
     expect(aRepondu(entreprises[3], offres)).toBe(false);
   });

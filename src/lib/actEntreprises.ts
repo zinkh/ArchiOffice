@@ -15,6 +15,11 @@ export interface EntrepriseSuivi {
   relance_le?: string;
   offre_recue_le?: string;
   ne_repond_pas?: boolean;
+  /**
+   * L'entreprise a remis une offre en dehors d'ArchiOffice (papier, e-mail, plateforme de
+   * l'acheteur) : case cochée à la main. Elle figure alors dans le détail des offres.
+   */
+  offre_hors_archioffice?: boolean;
   visite_creneau_id?: string;
   visite_presence?: import('./actVisites').PresenceVisite;
   /** Créneau cité dans le dernier message de convocation (ou d'envoi du DCE) et date de ce message. */
@@ -78,6 +83,7 @@ export type StatutEntreprise =
   | 'a_relancer'
   | 'offre_deposee'
   | 'offre_recue'
+  | 'offre_hors'
   | 'sans_reponse'
   | 'hors_envoi';
 
@@ -87,13 +93,14 @@ export const STATUT_LABELS: Record<StatutEntreprise, string> = {
   a_relancer: 'À relancer',
   offre_deposee: 'Offre déposée',
   offre_recue: 'Offre reçue',
+  offre_hors: 'Offre hors ArchiOffice',
   sans_reponse: 'Ne répond pas',
   hors_envoi: 'DCE non prévu',
 };
 
 /** Ordre d'affichage dans les filtres : ce qui demande une action d'abord. */
 export const STATUT_ORDER: StatutEntreprise[] = [
-  'a_envoyer', 'offre_deposee', 'a_relancer', 'dce_envoye', 'offre_recue', 'sans_reponse', 'hors_envoi',
+  'a_envoyer', 'offre_deposee', 'a_relancer', 'dce_envoye', 'offre_recue', 'offre_hors', 'sans_reponse', 'hors_envoi',
 ];
 
 /** Date du jour au format AAAA-MM-JJ, en heure locale (pas UTC : un envoi à 0 h 30 reste du jour). */
@@ -112,6 +119,8 @@ export function statutEntreprise(e: EntrepriseSuivi, today: string = todayIso())
   // Une remise déposée par l'entreprise attend l'intégration de l'architecte :
   // c'est ce qui demande une action, avant même une relance.
   if (e.depot_recu_le) return 'offre_deposee';
+  // Remise reçue en dehors d'ArchiOffice (papier, e-mail, plateforme), déclarée à la main.
+  if (e.offre_hors_archioffice) return 'offre_hors';
   if (e.dce_transmis_le) return e.relance_le && e.relance_le <= today ? 'a_relancer' : 'dce_envoye';
   return e.envoyer_dce ? 'a_envoyer' : 'hors_envoi';
 }

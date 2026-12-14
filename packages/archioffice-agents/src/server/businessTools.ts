@@ -150,7 +150,7 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
       "list : entreprises, statut déduit et couverture par lot (moins de 3 entreprises par lot = consultation à étoffer) ; rend etat_lecture (ok, consultation_vide, consultation_absente) et nombre_entreprises, une erreur de lecture porte un code (ACCESS_DENIED, PROJECT_NOT_FOUND, CONSULTATION_READ_FAILED) et n'est jamais une liste vide. " +
       "Pour les COORDONNÉES et la LOCALISATION des entreprises (« combien sont de la région de… », « entreprises locales »), appelle list avec include_contact_details et include_geographic_analysis : les adresses viennent des fiches contacts et le calcul est fait par l'outil (distance à vol d'oiseau, rayon local_radius_km). Ne cherche JAMAIS ces coordonnées sur Internet et ne classe pas une entreprise sans adresse : elle est « non géolocalisée ». " +
       "add : entreprises = [{contact_id|nom, lots?: [numéros de lot], email?, envoyer_dce?}] ; une entreprise déjà consultée reçoit seulement les lots en plus. " +
-      "update : [{entreprise (nom, contact_id ou id), lots?, dce_transmis_le?, relance_le?, offre_recue_le?, ne_repond_pas?, envoyer_dce?}] ; dates en YYYY-MM-DD. " +
+      "update : [{entreprise (nom, contact_id ou id), lots?, dce_transmis_le?, relance_le?, offre_recue_le?, ne_repond_pas?, offre_hors_archioffice? (offre remise en dehors d'ArchiOffice), envoyer_dce?}] ; dates en YYYY-MM-DD. " +
       "remove : [{entreprise}] avec confirmation en deux temps. Ne prétends jamais avoir ENVOYÉ le DCE : poser dce_transmis_le enregistre une date, l'envoi se fait depuis l'écran. " +
       "OFFRES REÇUES (phase « Collecte des offres », un prix par lot et par entreprise, jamais dans le DPGF qui reste l'estimation) : " +
       "list_offres (filtres facultatifs lot, entreprise) ; set_offre : offres = [{lot, entreprise (nom) ou contact_id, montant_base_ht (euros HT, total du lot), conforme?, motif_non_conformite?, note_technique? (0 à 100)}] ; saisir une offre AJOUTE d'office l'entreprise aux entreprises consultées (sans DCE à envoyer) et le lot à ses lots, inutile d'appeler add avant ; la date de réception offre_recue_le est posée à aujourd'hui si elle est vide (ou à la date donnée), jamais écrasée d'office ; " +
@@ -220,7 +220,7 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
             type: 'object',
             properties: {
               contact_id: { type: 'string' }, nom: { type: 'string' }, entreprise: { type: 'string' }, email: { type: 'string' },
-              lots: { type: 'array', items: { type: 'string' } }, envoyer_dce: { type: 'boolean' }, ne_repond_pas: { type: 'boolean' },
+              lots: { type: 'array', items: { type: 'string' } }, envoyer_dce: { type: 'boolean' }, ne_repond_pas: { type: 'boolean' }, offre_hors_archioffice: { type: 'boolean' },
               dce_transmis_le: { type: 'string' }, relance_le: { type: 'string' }, offre_recue_le: { type: 'string' },
             },
           },
@@ -443,6 +443,7 @@ const MIN_PER_LOT = 3;
 const statutEntreprise = (e: Json): string => {
   if (e.ne_repond_pas) return 'Ne répond pas';
   if (e.offre_recue_le) return 'Offre reçue';
+  if (e.offre_hors_archioffice) return 'Offre hors ArchiOffice';
   if (e.dce_transmis_le) return e.relance_le && e.relance_le <= today() ? 'À relancer' : 'DCE envoyé';
   return e.envoyer_dce ? 'DCE à envoyer' : 'DCE non prévu';
 };
@@ -619,6 +620,10 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
     const patch: Json = {};
     for (const k of ['dce_transmis_le', 'relance_le', 'offre_recue_le'] as const) if (it[k] !== undefined) patch[k] = text(it[k]) || undefined;
     if (it.ne_repond_pas !== undefined) patch.ne_repond_pas = !!it.ne_repond_pas;
+    if (it.offre_hors_archioffice !== undefined) patch.offre_hors_archioffice = !!it.offre_hors_archioffice;
+    // « Ne répond pas » et « Offre remise hors ArchiOffice » s'excluent, comme dans le menu de l'écran.
+    if (patch.offre_hors_archioffice === true && it.ne_repond_pas === undefined) patch.ne_repond_pas = false;
+    if (patch.ne_repond_pas === true && it.offre_hors_archioffice === undefined) patch.offre_hors_archioffice = false;
     if (it.envoyer_dce !== undefined) patch.envoyer_dce = !!it.envoyer_dce;
     if (text(it.email)) patch.email = text(it.email);
     if (Array.isArray(it.lots)) patch.lots_ids = lt.ids;

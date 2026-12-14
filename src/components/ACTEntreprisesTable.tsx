@@ -109,6 +109,7 @@ const PILL: Record<StatutEntreprise, string> = {
   a_relancer: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
   offre_deposee: 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300',
   offre_recue: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
+  offre_hors: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300',
   sans_reponse: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
   hors_envoi: 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400',
 };
@@ -116,7 +117,22 @@ const PILL: Record<StatutEntreprise, string> = {
 const STATUT_OPTIONS: MultiSelectOption[] = [
   { value: 'envoyer_dce', label: 'DCE à envoyer' },
   { value: 'ne_repond_pas', label: 'Ne répond pas' },
+  { value: 'offre_hors_archioffice', label: 'Offre remise hors ArchiOffice' },
 ];
+
+/**
+ * Cases cochées dans le menu de la pastille. « Ne répond pas » et « Offre remise hors ArchiOffice »
+ * s'excluent : cocher l'une décoche l'autre (la dernière cochée l'emporte).
+ */
+function casesStatut(avant: string[], apres: string[]): Pick<EntrepriseSuivi, 'envoyer_dce' | 'ne_repond_pas' | 'offre_hors_archioffice'> {
+  let neRepondPas = apres.includes('ne_repond_pas');
+  let horsArchioffice = apres.includes('offre_hors_archioffice');
+  if (neRepondPas && horsArchioffice) {
+    if (avant.includes('offre_hors_archioffice')) horsArchioffice = false;
+    else neRepondPas = false;
+  }
+  return { envoyer_dce: apres.includes('envoyer_dce'), ne_repond_pas: neRepondPas, offre_hors_archioffice: horsArchioffice };
+}
 
 const FIELD = 'text-xs border border-[var(--tblr-border)] rounded-lg px-2 py-1.5 bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500';
 const TH = 'px-3 py-2.5 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]';
@@ -504,12 +520,13 @@ export default function ACTEntreprisesTable({
 
   const champStatut = (e: EntrepriseRow) => {
     const statut = statutEntreprise(e, today);
-    const coches = [e.envoyer_dce && 'envoyer_dce', e.ne_repond_pas && 'ne_repond_pas'].filter((x): x is string => !!x);
+    const coches = [e.envoyer_dce && 'envoyer_dce', e.ne_repond_pas && 'ne_repond_pas', e.offre_hors_archioffice && 'offre_hors_archioffice']
+      .filter((x): x is string => !!x);
     return (
       <MultiSelectDropdown
         options={STATUT_OPTIONS} selected={coches}
-        onChange={next => patch(e.id, { envoyer_dce: next.includes('envoyer_dce'), ne_repond_pas: next.includes('ne_repond_pas') })}
-        placeholder="" menuMinWidth={200}
+        onChange={next => patch(e.id, casesStatut(coches, next))}
+        placeholder="" menuMinWidth={240}
         ariaLabel={`Statut de ${e.nom || "l'entreprise"} : ${STATUT_LABELS[statut]}`}
         triggerContent={
           <span className={cn('inline-flex items-center px-2.5 py-1 rounded-full text-[0.6875rem] font-bold whitespace-nowrap', PILL[statut])}>
@@ -835,8 +852,12 @@ export default function ACTEntreprisesTable({
               onChange={ev => { const v = ev.target.value; if (v) patchMany(selectionActive, () => ({ relance_le: v })); }} />
           </label>
           <button type="button" className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] hover:bg-zinc-50"
-            onClick={() => patchMany(selectionActive, () => ({ ne_repond_pas: true }))}>
+            onClick={() => patchMany(selectionActive, () => ({ ne_repond_pas: true, offre_hors_archioffice: false }))}>
             Ne répond pas
+          </button>
+          <button type="button" className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] hover:bg-zinc-50"
+            onClick={() => patchMany(selectionActive, () => ({ offre_hors_archioffice: true, ne_repond_pas: false }))}>
+            Offre remise hors ArchiOffice
           </button>
           <button type="button" className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-600 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] hover:bg-red-50"
             onClick={() => supprimer(selectionActive)}>
