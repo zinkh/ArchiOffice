@@ -195,7 +195,7 @@ export default function ComparatifPrixUnitaires({ lots, documentLots, offres, en
       </div>
 
       {entreprises.length === 0 ? (
-        <p className="p-6 text-sm italic text-[var(--tblr-muted)]">Aucune entreprise consultée sur ce lot (phase Préparation).</p>
+        <p className="p-6 text-sm italic text-[var(--tblr-muted)]">Aucune offre remise sur ce lot : seules les entreprises ayant remis une offre (dépôt ArchiOffice, remise hors ArchiOffice, réception datée ou prix saisis) figurent au comparatif.</p>
       ) : (
         <>
           {/* Tableau (768 px et plus) */}

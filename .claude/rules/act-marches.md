@@ -45,8 +45,11 @@ migration).
   de dépôt (reçu ou intégré, pour ce lot ou tous lots), case « Offre remise hors
   ArchiOffice », date de réception d'offre, ou saisie existante (montant, prix de
   poste, négociation) : **une entreprise chiffrée ne disparaît jamais**. Un lien
-  par lot « Afficher aussi les N sans offre » les remontre. L'analyse, le
-  comparatif et le PV d'ouverture ne sont pas filtrés par ce choix.
+  par lot « Afficher aussi les N sans offre » les remontre. Le comparatif des
+  prix unitaires (`ComparatifPrixUnitaires`, prop `entreprisesDuLot` =
+  `entreprisesAvecOffreDuLot` de `ACTModule`) n'a de colonnes que pour ces
+  mêmes entreprises. L'analyse, l'export Excel et le PV d'ouverture ne sont pas
+  filtrés.
 - **Couverture** (`couverture`) : lot sous `MIN_ENTREPRISES_PAR_LOT` (3)
   entreprises (les « ne répond pas » ne comptent pas), entreprises sans lot,
   sans email alors que le DCE reste à envoyer. Un lot sous-couvert propose des

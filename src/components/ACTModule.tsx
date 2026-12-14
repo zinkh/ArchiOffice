@@ -855,6 +855,29 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
       })),
   [consultation.entreprises, consultation.offres, modeDe]);
 
+  /**
+   * Entreprises du lot ayant remis une offre (dépôt ArchiOffice, remise hors ArchiOffice, réception datée)
+   * et les autres. Une entreprise dont des prix sont déjà saisis compte toujours comme ayant remis.
+   */
+  const remisesDuLot = useCallback((lotId: string) => {
+    const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
+    const saisieDe = (entrepriseId: string): SaisieLot => {
+      const neg = trouverNegociation(consultation.negociations, lotId, entrepriseId);
+      return {
+        montant: consultation.offres.find(o => o.lot_id === lotId && o.entreprise_id === entrepriseId)?.montant_base ?? 0,
+        aPrixPostes: lotDoc ? aDesPrix(lotDoc, prixEntreprise(docs.offres, entrepriseId)) : false,
+        aNegociation: !!neg && (neg.lignes.length > 0 || (neg.tours?.length ?? 0) > 0),
+      };
+    };
+    return partagerParRemise(consultation.entreprises, lotId, depot.depots, saisieDe);
+  }, [consultation.entreprises, consultation.offres, consultation.negociations, lotsDocument, docs.offres, depot.depots]);
+
+  /** Colonnes du comparatif des prix unitaires : seulement les entreprises ayant remis une offre. */
+  const entreprisesAvecOffreDuLot = useCallback((lotId: string): EntrepriseComparee[] => {
+    const ids = new Set(remisesDuLot(lotId).avecOffre.map(e => e.id));
+    return entreprisesDuLot(lotId).filter(e => ids.has(e.id));
+  }, [remisesDuLot, entreprisesDuLot]);
+
   // Le comparatif lu par l'analyse, la négociation et l'export Excel se déduit
   // des offres pour les lots rattachés au document ; les autres gardent leur saisie manuelle.
   const comparatifEffectif = useMemo(
@@ -1885,15 +1908,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             const lotDoc = lotDocumentDe(lot.id);
             // Seules les entreprises ayant remis une offre (dépôt ArchiOffice, remise hors ArchiOffice,
             // réception datée) figurent au détail ; une entreprise dont des prix sont saisis n'en sort jamais.
-            const saisieDe = (entrepriseId: string): SaisieLot => {
-              const neg = trouverNegociation(consultation.negociations, lot.id, entrepriseId);
-              return {
-                montant: consultation.offres.find(o => o.lot_id === lot.id && o.entreprise_id === entrepriseId)?.montant_base ?? 0,
-                aPrixPostes: lotDoc ? aDesPrix(lotDoc, prixEntreprise(docs.offres, entrepriseId)) : false,
-                aNegociation: !!neg && (neg.lignes.length > 0 || (neg.tours?.length ?? 0) > 0),
-              };
-            };
-            const { avecOffre, sansOffre } = partagerParRemise(consultation.entreprises, lot.id, depot.depots, saisieDe);
+            const { avecOffre, sansOffre } = remisesDuLot(lot.id);
             const tousAffiches = lotsTousConsultes.has(lot.id);
             const entreprisesLot = tousAffiches ? [...avecOffre, ...sansOffre] : avecOffre;
             const nbConsultees = avecOffre.length + sansOffre.length;
@@ -2089,7 +2104,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             lots={lots}
             documentLots={lotsDocument}
             offres={docs.offres}
-            entreprisesDuLot={entreprisesDuLot}
+            entreprisesDuLot={entreprisesAvecOffreDuLot}
             documentLabel={libelleDocument}
             onExport={() => generateComparatifExcel(lots, consultationCourante, projectName, settings ?? {})}
             base={consultation.base_quantites ?? 'moe'}
