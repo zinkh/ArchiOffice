@@ -269,8 +269,8 @@ export async function exportCctpPdf(doc: DPGF, opts: CctpExportOptions): Promise
   let premierBlocPdf = true;
   for (const b of blocsPdf) {
     const retrait = Math.max(0, b.niveau - 3) * 4;
-    // Chaque lot et chaque chapitre commence en haut d'une page (sauf le tout premier, déjà sous le titre).
-    if (b.niveau <= 2 && !premierBlocPdf) { pdf.addPage(); y = Math.max(ENTETE_REDUIT_BAS, margin) + 2; }
+    // Chaque chapitre (niveau 2) commence en haut d'une page (sauf le tout premier, déjà sous le titre).
+    if (b.niveau === 2 && !premierBlocPdf) { pdf.addPage(); y = Math.max(ENTETE_REDUIT_BAS, margin) + 2; }
     premierBlocPdf = false;
     if (b.niveau === 1) { place(34); y += 4; ecrire(`${b.numero}  ${b.titre}`, 13, 'bold', GRIS_TEXTE, 0, 2); }
     else if (b.niveau === 2) { place(26); y += 2; ecrire(`${b.numero}  ${b.titre}`, 11, 'bold', GRIS_TEXTE, 0, 1.5); }
@@ -358,7 +358,7 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
   const images = await chargerImages(blocsWord);
   let premierBlocWord = true;
   for (const b of blocsWord) {
-    const debutDePage = b.niveau <= 2 && !premierBlocWord;
+    const debutDePage = b.niveau === 2 && !premierBlocWord;
     premierBlocWord = false;
     const heading = b.niveau === 1 ? HeadingLevel.HEADING_1 : b.niveau === 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3;
     const taille = b.niveau === 1 ? 26 : b.niveau === 2 ? 22 : 20;
