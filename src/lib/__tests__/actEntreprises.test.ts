@@ -41,6 +41,12 @@ describe('statutEntreprise : remise déposée sur le portail', () => {
     expect(statutEntreprise(ent({ offre_recue_le: '2026-10-02', depot_recu_le: '2026-10-01T09:00:00Z' }), TODAY)).toBe('offre_recue');
     expect(statutEntreprise(ent({ ne_repond_pas: true, depot_recu_le: '2026-10-01T09:00:00Z' }), TODAY)).toBe('sans_reponse');
   });
+  it('« Offre hors ArchiOffice » se déduit de la case, après le dépôt à traiter et l’offre reçue', () => {
+    expect(statutEntreprise(ent({ offre_hors_archioffice: true, dce_transmis_le: '2026-09-01', relance_le: '2026-09-02' }), TODAY)).toBe('offre_hors');
+    expect(statutEntreprise(ent({ offre_hors_archioffice: true, offre_recue_le: '2026-10-02' }), TODAY)).toBe('offre_recue');
+    expect(statutEntreprise(ent({ offre_hors_archioffice: true, depot_recu_le: '2026-10-01T09:00:00Z' }), TODAY)).toBe('offre_deposee');
+    expect(resumeSuivi([ent({ id: '1', offre_hors_archioffice: true })], TODAY).parStatut.offre_hors).toBe(1);
+  });
   it('apparaît dans le résumé', () => {
     const r = resumeSuivi([ent({ id: '1', depot_recu_le: '2026-10-01T09:00:00Z' })], TODAY);
     expect(r.parStatut.offre_deposee).toBe(1);

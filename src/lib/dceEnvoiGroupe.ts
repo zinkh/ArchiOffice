@@ -60,7 +60,7 @@ export function lignesCochees(plan: LigneEnvoiGroupe[]): Set<string> {
  * n'est déjà là. Même définition que le statut « DCE à envoyer » du tableau.
  */
 export function entreprisesDceAEnvoyer<E extends EntrepriseSuivi>(entreprises: E[]): E[] {
-  return entreprises.filter(e => e.envoyer_dce && !e.dce_transmis_le && !e.ne_repond_pas && !e.offre_recue_le);
+  return entreprises.filter(e => e.envoyer_dce && !e.dce_transmis_le && !e.ne_repond_pas && !e.offre_recue_le && !e.offre_hors_archioffice);
 }
 
 /**

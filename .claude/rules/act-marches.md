@@ -35,7 +35,18 @@ migration).
   sans offre, sinon « DCE envoyé ») > DCE à envoyer (`envoyer_dce`) > DCE non
   prévu. `relance_le` se lit donc comme la date de relance PRÉVUE. Les deux
   anciennes cases « Envoyer DCE » / « Ne répond pas » sont dans le menu de la
-  pastille de statut.
+  pastille de statut, avec une troisième, « Offre remise hors ArchiOffice »
+  (`offre_hors_archioffice`, jsonb, aucune migration) : statut « Offre hors
+  ArchiOffice », après offre reçue et offre déposée. Elle et « Ne répond pas »
+  s'excluent (écran, action groupée et `manage_consultation update`). Elle vaut
+  réponse au RAO (`aRepondu`) et sort l'entreprise du bandeau « DCE à envoyer ».
+- **Détail des offres (collecte) limité aux entreprises ayant remis une offre**
+  (`partagerParRemise`, `src/lib/actOffresRemises.ts`, testé) : dépôt sur l'espace
+  de dépôt (reçu ou intégré, pour ce lot ou tous lots), case « Offre remise hors
+  ArchiOffice », date de réception d'offre, ou saisie existante (montant, prix de
+  poste, négociation) : **une entreprise chiffrée ne disparaît jamais**. Un lien
+  par lot « Afficher aussi les N sans offre » les remontre. L'analyse, le
+  comparatif et le PV d'ouverture ne sont pas filtrés par ce choix.
 - **Couverture** (`couverture`) : lot sous `MIN_ENTREPRISES_PAR_LOT` (3)
   entreprises (les « ne répond pas » ne comptent pas), entreprises sans lot,
   sans email alors que le DCE reste à envoyer. Un lot sous-couvert propose des
