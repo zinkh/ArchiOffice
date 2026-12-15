@@ -2958,6 +2958,7 @@ export default function ProjectDetail() {
                         return;
                       }
                       const savedNote = await res.json();
+                      if (savedNote.invoice_id) void fetchInvoices();
                       setNotesHonoraires(notes => editingNote
                         ? notes.map(n => n.id === editingNote.id ? savedNote : n)
                         : [savedNote, ...notes]);
