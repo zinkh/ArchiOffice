@@ -145,9 +145,7 @@ export async function exportNoteHonorairesToPDF(
   ];
 
   if ((note.phases || []).length > 0) {
-    // -1 : la colonne Groupement occupe désormais une place de plus, en
-    // plus de "Mission" et de chaque intervenant.
-    const landscape = intervenants.length > 2;
+    const landscape = intervenants.length > 1;
     (doc as any).addPage('a4', landscape ? 'landscape' : 'portrait');
     const annexeLetterhead = { ...letterhead, title: `Annexe — Note N° ${note.numero || ''}`, subtitle: 'Ventilation par mission' };
     const ay = drawAgencyHeader(doc, settings, annexeLetterhead);
@@ -203,29 +201,34 @@ export async function exportNoteHonorairesToPDF(
     // (`phases[].avancement_pct`, cf. `NoteHonorairePhase`) : c'est la part de
     // la mission facturée pour toute l'équipe, que les colonnes de membres se
     // répartissent ensuite. Rien à recalculer ici.
+    const formatPct = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 4 }) + ' %';
     const groupementCell = (phaseId: string) => {
       const montant = groupementFor(phaseId);
       const pct = findPhase(note.phases, phaseId)?.avancement_pct;
-      return pct ? `${pct}% · ${fmt(montant)} €` : `${fmt(montant)} €`;
+      return `${formatPct(Number(pct) || 0)} · ${fmt(montant)} €`;
     };
 
     const body = (note.phases || []).map(phase => [
       phase.phase_name?.split('—')[0].trim() || phase.phase_id,
+      formatPct(phase.avancement_precedent_pct ?? 0),
+      formatPct((phase.avancement_precedent_pct ?? 0) + (Number(phase.avancement_pct) || 0)),
       groupementCell(phase.phase_id),
       ...intervenants.map(iv => cellFor(iv.key, phase.phase_id)),
     ]);
-    const totalsRow = ['Total HT', `${fmt(groupementTotal)} €`, ...intervenants.map(iv => `${fmt(totalFor(iv.key))} €`)];
+    const totalsRow = ['Total HT', '', '', `${fmt(groupementTotal)} €`, ...intervenants.map(iv => `${fmt(totalFor(iv.key))} €`)];
 
     autoTable(doc, {
       startY: ay,
-      head: [['Mission', 'Groupement', ...intervenants.map(iv => iv.nom)]],
+      head: [['Mission', 'Cumul\nprécédent', 'Cumul\nactuel', 'Groupement\ncette note', ...intervenants.map(iv => iv.nom)]],
       body,
       foot: [totalsRow],
       styles: { fontSize: 7.5, textColor: [17, 24, 39] },
       headStyles: { fillColor: [60, 60, 60], textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
       footStyles: { fillColor: [225, 225, 225], textColor: [17, 24, 39], fontStyle: 'bold' },
-      // Colonnes 1..N (Groupement + chaque intervenant) alignées à droite — seule la 0 (Mission) reste à gauche.
-      columnStyles: Object.fromEntries(Array.from({ length: intervenants.length + 1 }, (_, i) => [i + 1, { halign: 'right' }])),
+      didParseCell: ({ column, cell, section }) => {
+        if (column.index > 0) cell.styles.halign = 'right';
+        if (column.index === 2 && section === 'body') cell.styles.fontStyle = 'bold';
+      },
       margin: { left: 14, right: 14, bottom: 25 },
     });
   }
