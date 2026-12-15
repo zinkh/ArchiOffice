@@ -2987,9 +2987,9 @@ export default function ProjectDetail() {
                       avancement_precedent_pct: phase.avancement_precedent_pct ?? previousProgress(history, phase.phase_id),
                     }));
                     await exportNoteHonorairesToPDF(
-                      { ...note, phases }, contrat,
-                      { name: project.name, client: project.client, construction_cost: project.construction_cost },
-                      settings ?? {},
+                      { ...note, phases }, note.contrat_id ? linkedContratsMoe.find(c => c.id === note.contrat_id) : contrat,
+                      { name: project.name, client: project.client },
+                      settings ?? {}, history, ordresDeService,
                     );
                   };
 
