@@ -354,6 +354,8 @@ export default function ProjectDetail() {
   const [isAddingNote, setIsAddingNote] = useState(false);
   const [editingNote, setEditingNote] = useState<any | null>(null);
   const [noteForm, setNoteForm] = useState<any>(null);
+  const [noteProgressDraft, setNoteProgressDraft] = useState<Record<string, string>>({});
+  const [notesLoadedFor, setNotesLoadedFor] = useState<string | null>(null);
 
   const [newOs, setNewOs] = useState({
     title: '',
@@ -839,12 +841,22 @@ export default function ProjectDetail() {
   }, [contratHonoraires, project?.id, project?.remuneration, project?.construction_cost]);
 
   useEffect(() => {
-    if (activeTab === 'HONOS' && id) {
-      fetch(`/api/notes_honoraires?project_id=${id}`)
-        .then(r => r.json())
-        .then((data: any[]) => setNotesHonoraires(data || []))
-        .catch(() => {});
-    }
+    setNotesLoadedFor(null);
+    if (activeTab !== 'HONOS' || !id) return;
+    const controller = new AbortController();
+    fetch(`/api/notes_honoraires?project_id=${id}`, { signal: controller.signal })
+      .then(async r => {
+        if (!r.ok) throw new Error(r.statusText);
+        const data = await r.json();
+        if (!Array.isArray(data)) throw new Error('Invalid fee notes');
+        if (controller.signal.aborted) return;
+        setNotesHonoraires(data);
+        setNotesLoadedFor(id);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) showToast(t('projectdetail_notes_load_error', { defaultValue: "Impossible de charger les notes d’honoraires. Rouvrez l’onglet pour réessayer." }), 'error');
+      });
+    return () => controller.abort();
   }, [activeTab, id]);
 
   useEffect(() => {
@@ -2648,12 +2660,33 @@ export default function ProjectDetail() {
                   // précédentes du même contrat — ne jamais laisser le total, toutes
                   // notes confondues, dépasser ce qui est dû.
                   const contratIdForCaps = contrat?.id || null;
-                  const priorNotesForCaps = notesHonoraires.filter((n: any) => n.contrat_id === contratIdForCaps && n.id !== editingNote?.id);
-                  // L'avancement se cumule en POURCENTAGE et non en montant : c'est
-                  // le groupement qui porte l'avancement d'une mission, et une
-                  // mission ne peut pas être facturée au-delà de 100 %.
-                  const cumulGroupementPct = (phaseId: string) => priorNotesForCaps.reduce((s: number, n: any) =>
-                    s + (Number((n.phases || []).find((p: any) => p.phase_id === phaseId)?.avancement_pct) || 0), 0);
+                  const priorNotesForCaps = notesHonoraires.filter(n =>
+                    (n.contrat_id ?? null) === contratIdForCaps && n.id !== editingNote?.id);
+                  // Les notes postérieures limitent encore la saisie, mais ne figurent
+                  // pas dans le cumul précédent (y compris en édition le même jour).
+                  const priorNotes = priorNotesForCaps.filter(n => {
+                    if (!n.date || !noteForm?.date) return true;
+                    if (n.date !== noteForm.date) return n.date < noteForm.date;
+                    return !editingNote || notesHonoraires.indexOf(n) > notesHonoraires.findIndex(item => item.id === editingNote.id);
+                  });
+                  const roundPct = (value: number) => Number(value.toFixed(4));
+                  const phaseProgress = (phase: any) => {
+                    let previous = 0;
+                    let later = 0;
+                    for (const note of priorNotesForCaps) {
+                      const row = note.phases?.find((p: any) => p.phase_id === phase.phase_id);
+                      const pct = Number(row?.avancement_pct) || 0;
+                      if (priorNotes.includes(note)) previous += pct;
+                      else later += pct;
+                    }
+                    previous = roundPct(previous);
+                    const max = roundPct(100 - later);
+                    const value = noteProgressDraft[phase.phase_id] ?? roundPct(previous + (Number(phase.avancement_pct) || 0));
+                    const invalid = value === '' || !Number.isFinite(Number(value)) || Number(value) < previous || Number(value) > max
+                      || roundPct(previous + (Number(phase.avancement_pct) || 0)) !== roundPct(Number(value));
+                    return { previous, max, value, invalid };
+                  };
+                  const invalidProgress = noteForm?.phases?.some((phase: any) => phaseProgress(phase).invalid);
                   const cumulStTotal = (key: string) => priorNotesForCaps.reduce((s: number, n: any) => {
                     const st = (n.sous_traitants_facturation || []).find((x: any) => (x.contact_id || x.nom) === key);
                     return s + (st?.montant_ht || 0);
@@ -2852,11 +2885,14 @@ export default function ProjectDetail() {
                     return recalcNote(form);
                   };
 
-                  // Avancement du groupement sur une mission — la seule valeur
-                  // d'avancement saisie de toute la note.
-                  const updateGroupementPct = (phaseIdx: number, pct: number) => {
-                    const nextPhases = [...(noteForm.phases || [])];
-                    nextPhases[phaseIdx] = { ...nextPhases[phaseIdx], avancement_pct: pct };
+                  // La saisie est cumulative. Seul l'écart alimente la ventilation et la facture.
+                  const updateGroupementPct = (phaseIdx: number, raw: string) => {
+                    const nextPhases = [...noteForm.phases];
+                    const phase = nextPhases[phaseIdx];
+                    const { previous, max } = phaseProgress(phase);
+                    setNoteProgressDraft(draft => ({ ...draft, [phase.phase_id]: raw }));
+                    const pct = roundPct(Math.max(0, Math.min(Number(raw), max) - previous));
+                    nextPhases[phaseIdx] = { ...phase, avancement_pct: pct };
                     setNoteForm(recalcNote({ ...noteForm, phases: nextPhases }));
                   };
 
@@ -2886,7 +2922,7 @@ export default function ProjectDetail() {
                   };
 
                   const saveNote = async () => {
-                    if (!noteForm || !id) return;
+                    if (!noteForm || !id || invalidProgress || notesLoadedFor !== id) return;
                     const montant_ht = (noteForm.phases || []).reduce((s: number, p: any) => s + (Number(p.montant_phase) || 0), 0);
                     const montant_tva = montant_ht * (noteForm.tva_rate || 20) / 100;
                     const montant_ttc = montant_ht + montant_tva;
@@ -2894,10 +2930,7 @@ export default function ProjectDetail() {
                     // Honoraires Cumulés HT" / "Montant à l'Acompte Précédent HT" sur
                     // le modèle papier — pris au moment de l'enregistrement pour ne
                     // pas bouger rétroactivement si une note antérieure est éditée.
-                    const contratId = contrat?.id || null;
-                    const priorNotes = notesHonoraires.filter((n: any) =>
-                      n.contrat_id === contratId && n.id !== editingNote?.id
-                      && (!n.date || !noteForm.date || n.date <= noteForm.date));
+                    const contratId = contratIdForCaps;
                     const montant_cumule_precedent_ht = priorNotes.reduce((s: number, n: any) => s + (Number(n.montant_ht) || 0), 0);
                     const montant_cumule_ht = montant_cumule_precedent_ht + montant_ht;
                     const pct_facturation_cumule = honRevises > 0 ? Math.min(100, parseFloat((montant_cumule_ht / honRevises * 100).toFixed(2))) : 0;
@@ -2920,12 +2953,15 @@ export default function ProjectDetail() {
                         showToast(t('projectdetail_note_save_failed', { error: err?.error || res.statusText }), 'error', { duration: 6000 });
                         return;
                       }
+                      const savedNote = await res.json();
+                      setNotesHonoraires(notes => editingNote
+                        ? notes.map(n => n.id === editingNote.id ? savedNote : n)
+                        : [savedNote, ...notes]);
                       setIsAddingNote(false);
                       setEditingNote(null);
                       setNoteForm(null);
                       showToast(t('projectdetail_note_saved'));
-                      const listRes = await fetch(`/api/notes_honoraires?project_id=${id}`);
-                      if (listRes.ok) setNotesHonoraires((await listRes.json()) || []);
+
                     } catch (err) {
                       console.error('Failed to save fee note:', err);
                       showToast(t('projectdetail_note_save_failed', { error: (err as Error)?.message || '' }), 'error', { duration: 6000 });
@@ -3020,7 +3056,9 @@ export default function ProjectDetail() {
                         action={
                           <button
                             type="button"
+                            disabled={notesLoadedFor !== id || isSavingNote}
                             onClick={() => {
+                              setNoteProgressDraft({});
                               setNoteForm(initNoteForm());
                               setEditingNote(null);
                               setIsAddingNote(true);
@@ -3063,7 +3101,7 @@ export default function ProjectDetail() {
                             <div className="space-y-1">
                               <label htmlFor="note-date" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_col_date')}</label>
                               <input id="note-date" type="date" className="w-full bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-                                value={noteForm.date} onChange={e => setNoteForm({ ...noteForm, date: e.target.value })} />
+                                value={noteForm.date} onChange={e => { setNoteProgressDraft({}); setNoteForm({ ...noteForm, date: e.target.value }); }} />
                             </div>
                             <div className="space-y-1">
                               <label htmlFor="note-tva" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_note_vat')}</label>
@@ -3101,7 +3139,7 @@ export default function ProjectDetail() {
                                     <th rowSpan={2} className="text-left font-bold text-[var(--tblr-muted)] uppercase p-2 sticky left-0 bg-[var(--tblr-surface-2)] align-bottom whitespace-nowrap">{t('projectdetail_note_col_mission')}</th>
                                     {/* Groupement : le pourcentage de la mission facturé par
                                         l'ensemble de l'équipe dans cette note, et son montant. */}
-                                    <th colSpan={2} title={t('projectdetail_note_col_groupement_title')} className="text-center font-bold text-[var(--tblr-muted)] uppercase p-1 border-l border-[var(--tblr-border)]">{t('projectdetail_note_col_groupement')}</th>
+                                    <th colSpan={4} className="text-center font-bold text-[var(--tblr-muted)] uppercase p-1 border-l border-[var(--tblr-border)]">{t('projectdetail_note_col_groupement')}</th>
                                     {/* L'agence (mandataire) et les cotraitants sous une même
                                         entête : ce sont les membres du groupement titulaires du
                                         marché de maîtrise d'œuvre, par opposition aux
@@ -3114,7 +3152,9 @@ export default function ProjectDetail() {
                                     )}
                                   </tr>
                                   <tr className="bg-[var(--tblr-surface-2)]">
-                                    <th className="text-center font-bold text-[var(--tblr-muted)] uppercase p-2 border-l border-[var(--tblr-border)]">%</th>
+                                    <th className="p-2 border-l border-[var(--tblr-border)]">{t('projectdetail_note_previous_pct', { defaultValue: 'Cumul précédent' })}</th>
+                                    <th className="p-2">{t('projectdetail_note_current_pct', { defaultValue: 'Nouveau cumul' })}</th>
+                                    <th className="p-2">{t('projectdetail_note_period_pct', { defaultValue: 'Cette note' })}</th>
                                     <th className="text-center font-bold text-[var(--tblr-muted)] uppercase p-2">€</th>
                                     <th className="text-center font-bold text-[var(--tblr-muted)] uppercase p-2 border-l border-[var(--tblr-border)]" colSpan={2}>{agencyName}</th>
                                     {(noteForm.cotraitants_facturation || []).map((ct: any, i: number) => (
@@ -3137,9 +3177,8 @@ export default function ProjectDetail() {
                                     const baseGroupement = groupementPhaseBase(phase.phase_id);
                                     const pctGroupement = Number(phase.avancement_pct) || 0;
                                     const montantGroupement = baseGroupement * pctGroupement / 100;
-                                    // Une mission ne se facture pas au-delà de 100 %, cumul des
-                                    // notes précédentes du même contrat compris.
-                                    const pctRestant = Math.max(0, 100 - cumulGroupementPct(phase.phase_id));
+                                    const { previous, max, value, invalid } = phaseProgress(phase);
+                                    const formatPct = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 4 }) + ' %';
                                     const ctPhasesRow = (noteForm.cotraitants_facturation || []).map((ct: any) =>
                                       (ct.phases || []).find((p: any) => p.phase_id === phase.phase_id) || { part_pct: 0, montant_phase: 0 });
                                     const stPhasesRow = (noteForm.sous_traitants_facturation || []).map((st: any) =>
@@ -3186,17 +3225,21 @@ export default function ProjectDetail() {
                                             )}
                                           </span>
                                         </td>
-                                        <td className="p-1 border-l border-[var(--tblr-border)]">
+                                        <td className="p-2 text-center whitespace-nowrap border-l border-[var(--tblr-border)]">{formatPct(previous)}</td>
+                                        <td className="p-1 text-center">
                                           <div className="flex items-center gap-1 justify-center">
-                                            <input type="number" min={0} max={pctRestant} step={5}
-                                              title={t('projectdetail_note_groupement_pct_title', { remaining: pctRestant.toFixed(1) })}
-                                              aria-label={t('projectdetail_note_groupement_pct_aria', { mission: basePhase?.name || phase.phase_name })}
-                                              className="w-14 bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] rounded p-1 text-center font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                                              value={phase.avancement_pct}
-                                              onChange={e => updateGroupementPct(idx, Math.min(pctRestant, Math.max(0, parseFloat(e.target.value) || 0)))} />
+                                            <input type="number" min={previous} max={max} step="any"
+                                              aria-label={t('projectdetail_note_cumulative_aria', { defaultValue: 'Nouveau cumul (%) — {{mission}}', mission: basePhase?.name || phase.phase_name })}
+                                              aria-invalid={invalid}
+                                              className="w-20 bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] rounded p-1 text-center font-bold focus:ring-2 focus:ring-blue-500"
+                                              value={value} disabled={previous === max && !invalid}
+                                              onFocus={e => e.currentTarget.select()}
+                                              onChange={e => updateGroupementPct(idx, e.target.value)} />
                                             <span className="text-[var(--tblr-muted)]">%</span>
                                           </div>
+                                          {invalid && <span role="alert" className="text-red-600 whitespace-nowrap">{formatPct(previous)} – {formatPct(max)}</span>}
                                         </td>
+                                        <td className="p-2 text-center whitespace-nowrap">{formatPct(pctGroupement)}</td>
                                         <td className="p-2 text-right font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap"
                                           title={t('projectdetail_note_groupement_amount_title', { amount: eur(baseGroupement) })}>
                                           {eur(montantGroupement)}
@@ -3315,7 +3358,8 @@ export default function ProjectDetail() {
                                       const baseGroupement = (noteForm.phases || []).reduce((s: number, p: any) => s + groupementPhaseBase(p.phase_id), 0);
                                       return (
                                         <>
-                                          <td className="p-2 border-l border-[var(--tblr-border)] text-center whitespace-nowrap">
+                                          <td colSpan={2} className="border-l border-[var(--tblr-border)]" />
+                                          <td className="p-2 text-center whitespace-nowrap">
                                             {baseGroupement > 0 ? `${(totalGroupement / baseGroupement * 100).toFixed(1)} %` : ''}
                                           </td>
                                           <td className="p-2 text-right whitespace-nowrap">
@@ -3357,8 +3401,6 @@ export default function ProjectDetail() {
                           {/* Suivi du pourcentage de facturation */}
                           {honRevises > 0 && (() => {
                             const montant_ht_preview = (noteForm.phases || []).reduce((s: number, p: any) => s + (Number(p.montant_phase) || 0), 0);
-                            const contratId = contrat?.id || null;
-                            const priorNotes = notesHonoraires.filter((n: any) => n.contrat_id === contratId && n.id !== editingNote?.id);
                             const cumulPrecedent = priorNotes.reduce((s: number, n: any) => s + (Number(n.montant_ht) || 0), 0);
                             const pct = Math.min(100, (cumulPrecedent + montant_ht_preview) / honRevises * 100);
                             return (
@@ -3376,7 +3418,7 @@ export default function ProjectDetail() {
 
                           <div className="flex gap-2 justify-end pt-2 border-t border-[var(--tblr-border)]">
                             <button type="button" onClick={() => { setIsAddingNote(false); setNoteForm(null); setEditingNote(null); }} className="px-4 py-2 text-sm font-bold text-[var(--tblr-muted)] hover:text-zinc-900 dark:hover:text-white transition-colors">{t('projectdetail_dialog_cancel')}</button>
-                            <button type="button" onClick={saveNote} disabled={isSavingNote} aria-busy={isSavingNote} className="px-4 py-2 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition disabled:opacity-60 disabled:cursor-wait">
+                            <button type="button" onClick={saveNote} disabled={isSavingNote || invalidProgress || notesLoadedFor !== id} aria-busy={isSavingNote} className="px-4 py-2 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition disabled:opacity-60 disabled:cursor-wait">
                               {isSavingNote && <span aria-hidden className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                               {editingNote ? t('projectdetail_note_save_edit') : t('projectdetail_note_save_new')}
                             </button>
@@ -3450,6 +3492,7 @@ export default function ProjectDetail() {
                                     )}
                                     <button type="button" title={t('projectdetail_note_export_pdf')} aria-label={t('projectdetail_note_export_pdf')} onClick={() => exportNotePdf(note)} className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconFileDownload size={16} /></button>
                                     <button type="button" title={t('projectdetail_edit_note')} aria-label={t('projectdetail_edit_note')} onClick={() => {
+                                      setNoteProgressDraft({});
                                       setEditingNote(note);
                                       setNoteForm(noteFormFromSaved(note));
                                       setIsAddingNote(true);
