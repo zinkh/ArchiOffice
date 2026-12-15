@@ -6,8 +6,18 @@
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { firstForeignRelation } from '../assertTenantEntity';
-import { computeInvoiceDueDate } from '../invoiceDueDate';
+import { computeInvoiceDueDate, resolveInvoicePaymentTermsDays } from '../invoiceDueDate';
 import { ensureCanWriteInvoices, getCallerRole, visibleProjectIds } from '../invoiceAccess';
+
+// Seule la part facturée par l'agence alimente la facture, à la création comme en édition.
+function invoiceFields(note: any) {
+  return {
+    amount: note.montant_ht ?? 0, tax_amount: note.montant_tva ?? 0, total_amount: note.montant_ttc ?? 0,
+    vat_rate: note.tva_rate ?? 20, advancement_pct: note.pct_facturation_cumule ?? 0,
+    phases: note.phases ?? [],
+    description: `Note d'honoraires ${note.numero || ''}${note.objet ? ' — ' + note.objet : ''}`.trim(),
+  };
+}
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -66,7 +76,7 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
       ]);
       if (foreign) return res.status(400).json({ error: foreign });
       const id = body.id || crypto.randomUUID();
-      const { id: _id, tenant_id: _tid, created_at: _ca, updated_at: _ua, ...insertData } = body;
+      const { id: _id, tenant_id: _tid, created_at: _ca, updated_at: _ua, invoice_id: _invoice, ...insertData } = body;
       // Auto-generate numero if not provided
       if (!insertData.numero) {
         insertData.numero = await getNextDocNumber(tenantId, 'num_prefix_honoraires', 'notes_honoraires', 'NH');
@@ -87,15 +97,69 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
       if (!(await noteIsVisible(tenantId, id, visible)) || (visible && req.body.project_id && !visible.has(req.body.project_id))) {
         return res.status(404).json({ error: 'Note honoraires introuvable' });
       }
-      const { id: _id, tenant_id: _tid, created_at: _ca, ...updateData } = req.body;
+      const { id: _id, tenant_id: _tid, created_at: _ca, updated_at: _ua, invoice_id: _invoice, ...updateData } = req.body;
       const foreign = await firstForeignRelation(supabaseAdmin, tenantId, [
         { table: 'projects', id: updateData.project_id, label: 'Projet' },
         { table: 'contrats_moe', id: updateData.contrat_id, label: 'Contrat MOE' },
       ]);
       if (foreign) return res.status(400).json({ error: foreign });
-      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires').update({ ...updateData, updated_at: new Date().toISOString() }).eq('id', id);
+      const notes = tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires');
+      const { data: before, error: readError } = await notes.select('*').eq('id', id).maybeSingle();
+      if (readError) throw readError;
+      if (!before) return res.status(404).json({ error: 'Note honoraires introuvable' });
+
+      // Le lien de facturation est exclusivement celui enregistré en base.
+      const invoiceId = before.invoice_id;
+      const syncDraft = invoiceId && Object.keys(updateData).some(key =>
+        ['montant_ht', 'montant_tva', 'montant_ttc', 'tva_rate', 'pct_facturation_cumule',
+          'phases', 'numero', 'objet', 'date', 'project_id'].includes(key));
+      let dates = {};
+      if (syncDraft) {
+        if (!(await ensureCanWriteInvoices(supabaseAdmin, tenantId, req.user.id, res))) return;
+        const { data: invoice, error: invoiceError } = await supabaseAdmin.from('invoices')
+          .select('id, status, project_id, issue_date, invoice_items(id)').eq('tenant_id', tenantId).eq('id', invoiceId).maybeSingle();
+        if (invoiceError) throw invoiceError;
+        if (!invoice || invoice.project_id !== before.project_id ||
+            (updateData.project_id !== undefined && updateData.project_id !== before.project_id)) {
+          return res.status(409).json({ error: 'Vérifiez le rattachement de la facture à cette opération.' });
+        }
+        const { data: synced, error: syncError } = await supabaseAdmin.from('invoice_accounting_sync')
+          .select('id').eq('tenant_id', tenantId).eq('local_invoice_id', invoiceId).eq('sync_status', 'synced').limit(1);
+        if (syncError) throw syncError;
+        if (invoice.status !== 'Draft' || synced?.length) {
+          return res.status(409).json({ error: 'Facture émise ou synchronisée. La note et la facture restent inchangées.' });
+        }
+        if (invoice.invoice_items?.length) {
+          return res.status(409).json({ error: 'La facture contient des lignes manuelles. Vérifiez-les avant de modifier la note.' });
+        }
+        if (updateData.date && updateData.date !== before.date && updateData.date !== invoice.issue_date) {
+          dates = { issue_date: updateData.date, due_date: computeInvoiceDueDate(updateData.date,
+            await resolveInvoicePaymentTermsDays(supabaseAdmin, tenantId)) };
+        }
+      }
+
+      let write = notes.update({ ...updateData, updated_at: new Date().toISOString() }).eq('id', id);
+      if (before.updated_at) write = write.eq('updated_at', before.updated_at);
+      if (invoiceId) write = write.eq('invoice_id', invoiceId);
+      const { data: updated, error } = await write.select('*').maybeSingle();
       if (error) throw error;
-      const { data: updated } = await tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires').select('*').eq('id', id).single();
+      if (!updated) return res.status(409).json({ error: 'Note modifiée entre-temps. Rechargez la fiche.' });
+      if (syncDraft) {
+        try {
+          const result = await supabaseAdmin.from('invoices').update({ ...invoiceFields(updated), ...dates })
+            .eq('tenant_id', tenantId).eq('id', invoiceId).eq('project_id', before.project_id)
+            .eq('status', 'Draft').select('id').maybeSingle();
+          if (result.error) throw result.error;
+          if (!result.data) throw new Error('La facture ne peut plus être modifiée.');
+        } catch (failure) {
+          // Ne pas écraser une édition concurrente lors de la restauration.
+          const restore = Object.fromEntries(Object.keys(updateData).map(key => [key, before[key] ?? null]));
+          const rollback = await notes.update({ ...restore, updated_at: before.updated_at })
+            .eq('id', id).eq('updated_at', updated.updated_at).eq('invoice_id', invoiceId).select('id').maybeSingle();
+          if (rollback.error || !rollback.data) throw new Error('Synchronisation incomplète. Vérifiez la note et sa facture.');
+          throw failure;
+        }
+      }
       res.json(updated);
     } catch (e: any) { captureWithContext(e, { route: 'PUT /api/notes_honoraires/:id', tenantId, userId: req.user?.id }); res.status(500).json({ error: 'Failed to update note honoraires: ' + e.message }); }
   });
@@ -140,21 +204,20 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
       const created_at = new Date().toISOString();
       const invoiceNumber = await getNextDocNumber(tenantId, 'num_prefix_facture', 'invoices', 'FAC');
       const affaireInvoiceNumber = (note as any).project_id ? await getNextAffaireInvoiceNumber(tenantId, (note as any).project_id) : null;
-      const description = `Note d'honoraires ${(note as any).numero || ''}${(note as any).objet ? ' — ' + (note as any).objet : ''}`.trim();
+      const fields = invoiceFields(note);
       const issueDate = (note as any).date || created_at.split('T')[0];
       const dueDate = computeInvoiceDueDate(issueDate, (settings as any)?.invoice_payment_terms_days);
 
       const { error: insErr } = await supabaseAdmin.from('invoices').insert({
         id: invoiceId, tenant_id: tenantId, invoice_number: invoiceNumber, project_id: (note as any).project_id,
-        amount: (note as any).montant_ht || 0, tax_amount: (note as any).montant_tva || 0, total_amount: (note as any).montant_ttc || 0,
+        ...fields,
         status: 'Draft', due_date: dueDate, issue_date: issueDate,
-        description, created_at,
+        created_at,
         seller_name: (settings as any)?.agencyName || null, seller_address: (settings as any)?.address || null,
         seller_siret: (settings as any)?.siret || null, seller_vat_number: (settings as any)?.vatNumber || null,
-        seller_iban: null, seller_bic: null, vat_rate: (note as any).tva_rate || 20,
+        seller_iban: null, seller_bic: null,
         invoice_type: 'acompte', mission_id: null, mission_name: "Note d'honoraires",
-        advancement_pct: (note as any).pct_facturation_cumule || 0,
-        affaire_invoice_number: affaireInvoiceNumber, phases: (note as any).phases || [],
+        affaire_invoice_number: affaireInvoiceNumber,
       });
       if (insErr) throw insErr;
 
@@ -163,7 +226,7 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
 
       const { data: invoice } = await supabaseAdmin.from('invoices').select('*').eq('id', invoiceId).single();
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
-      logActivity(tenantId, req.user.id, userName, `Facture brouillon créée depuis la note d'honoraires "${(note as any).numero || id.slice(0, 8)}"`, description, invoiceId, 'invoice', 'Factures');
+      logActivity(tenantId, req.user.id, userName, `Facture brouillon créée depuis la note d'honoraires "${(note as any).numero || id.slice(0, 8)}"`, fields.description, invoiceId, 'invoice', 'Factures');
 
       res.status(201).json({ invoice, already_existed: false });
     } catch (e: any) {
