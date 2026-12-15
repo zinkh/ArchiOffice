@@ -2664,22 +2664,22 @@ export default function ProjectDetail() {
                     (n.contrat_id ?? null) === contratIdForCaps && n.id !== editingNote?.id);
                   // Les notes postérieures limitent encore la saisie, mais ne figurent
                   // pas dans le cumul précédent (y compris en édition le même jour).
-                  const priorNotes = priorNotesForCaps.filter(n => {
-                    if (!n.date || !noteForm?.date) return true;
-                    if (n.date !== noteForm.date) return n.date < noteForm.date;
-                    return !editingNote || notesHonoraires.indexOf(n) > notesHonoraires.findIndex(item => item.id === editingNote.id);
-                  });
+                  const previousNotesFor = (contractId: string | null, date?: string, noteId?: string) => {
+                    // L'API renvoie les notes par ordre décroissant de création.
+                    const index = notesHonoraires.findIndex(item => item.id === noteId);
+                    return notesHonoraires.filter((n, i) => {
+                      if ((n.contrat_id ?? null) !== contractId || n.id === noteId) return false;
+                      if (!n.date || !date) return true;
+                      return n.date !== date ? n.date < date : i > index;
+                    });
+                  };
+                  const priorNotes = previousNotesFor(contratIdForCaps, noteForm?.date, editingNote?.id);
                   const roundPct = (value: number) => Number(value.toFixed(4));
+                  const previousProgress = (notes: any[], phaseId: string) => roundPct(notes.reduce((sum, n) =>
+                    sum + (Number(n.phases?.find((p: any) => p.phase_id === phaseId)?.avancement_pct) || 0), 0));
                   const phaseProgress = (phase: any) => {
-                    let previous = 0;
-                    let later = 0;
-                    for (const note of priorNotesForCaps) {
-                      const row = note.phases?.find((p: any) => p.phase_id === phase.phase_id);
-                      const pct = Number(row?.avancement_pct) || 0;
-                      if (priorNotes.includes(note)) previous += pct;
-                      else later += pct;
-                    }
-                    previous = roundPct(previous);
+                    const previous = previousProgress(priorNotes, phase.phase_id);
+                    const later = previousProgress(priorNotesForCaps.filter(n => !priorNotes.includes(n)), phase.phase_id);
                     const max = roundPct(100 - later);
                     const value = noteProgressDraft[phase.phase_id] ?? roundPct(previous + (Number(phase.avancement_pct) || 0));
                     const invalid = value === '' || !Number.isFinite(Number(value)) || Number(value) < previous || Number(value) > max
@@ -2936,6 +2936,10 @@ export default function ProjectDetail() {
                     const pct_facturation_cumule = honRevises > 0 ? Math.min(100, parseFloat((montant_cumule_ht / honRevises * 100).toFixed(2))) : 0;
                     const payload = {
                       ...noteForm, project_id: id, contrat_id: contratId, montant_ht, montant_tva, montant_ttc,
+                      // Figer le cumul avec la note, comme pour le cumul HT.
+                      phases: noteForm.phases.map((phase: any) => ({
+                        ...phase, avancement_precedent_pct: previousProgress(priorNotes, phase.phase_id),
+                      })),
                       montant_cumule_precedent_ht, montant_cumule_ht, pct_facturation_cumule,
                     };
                     // Un échec fermait jusqu'ici le formulaire comme une réussite :
@@ -2976,10 +2980,16 @@ export default function ProjectDetail() {
 
                   const exportNotePdf = async (note: any) => {
                     const { exportNoteHonorairesToPDF } = await import('../lib/noteHonorairesExport');
+                    // Reconstituer uniquement les cumuls absents des anciennes notes.
+                    const history = previousNotesFor(note.contrat_id ?? null, note.date, note.id);
+                    const phases = (note.phases || []).map((phase: any) => ({
+                      ...phase,
+                      avancement_precedent_pct: phase.avancement_precedent_pct ?? previousProgress(history, phase.phase_id),
+                    }));
                     await exportNoteHonorairesToPDF(
-                      note, contrat,
-                      { name: project.name, client: project.client, construction_cost: project.construction_cost },
-                      settings ?? {},
+                      { ...note, phases }, note.contrat_id ? linkedContratsMoe.find(c => c.id === note.contrat_id) : contrat,
+                      { name: project.name, client: project.client },
+                      settings ?? {}, history, ordresDeService,
                     );
                   };
 

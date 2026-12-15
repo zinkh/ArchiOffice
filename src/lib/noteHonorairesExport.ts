@@ -6,7 +6,7 @@
 import type { AgencySettings } from './proposalExport';
 import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl, loadCotraitantLogos } from './pdfLetterhead';
 import { montantEnLettres } from './numberToFrenchWords';
-import type { NoteHonoraires, ContratMOE, NoteHonorairePhase } from '../types';
+import type { NoteHonoraires, ContratMOE, NoteHonorairePhase, OrdreDeService } from '../types';
 
 // Intl.NumberFormat('fr-FR', …) sépare les milliers par une espace fine
 // insécable (U+202F) — jsPDF ne sait pas la placer dans les polices standard
@@ -24,7 +24,6 @@ const sanitize = (s: string) => (s || 'note').normalize('NFD').replace(/[̀-ͯ]/
 interface ProjectSummary {
   name: string;
   client?: string;
-  construction_cost?: number;
 }
 
 export async function exportNoteHonorairesToPDF(
@@ -32,6 +31,8 @@ export async function exportNoteHonorairesToPDF(
   contrat: ContratMOE | null | undefined,
   project: ProjectSummary,
   settings: AgencySettings,
+  history: NoteHonoraires[] = [],
+  amendments: OrdreDeService[] = [],
 ): Promise<void> {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import('jspdf'), import('jspdf-autotable'),
@@ -65,14 +66,18 @@ export async function exportNoteHonorairesToPDF(
   // conditionnels — un projet sans coût prévisionnel n'affiche pas cette
   // ligne, et ne doit pas pour autant réserver sa place), avec une marge de
   // 3 mm avant la valeur.
+  const budget = contrat?.budget_previsionnel;
+  const changes = amendments.filter(o => o.project_id === note.project_id && o.status === 'approved'
+    && (!o.type || o.type === 'travaux') && o.incidences_couts_type !== 'non'
+    && (!note.date || (o.date_signature || o.date || '').slice(0, 10) <= note.date.slice(0, 10)));
+  const extra = changes.reduce((sum, o) => sum + (Number(o.montant_devis_accepte ?? o.montant_devis_presente) || 0), 0);
   const champs: [string, string | undefined][] = [
     ['Concerne :', project.name],
     ["Maître d'Ouvrage :", project.client],
     ["Maître d'Œuvre :", moeNames],
     ['Objet :', note.objet],
-    ...(project.construction_cost
-      ? ([['Coût prévisionnel des travaux HT :', `${fmt(project.construction_cost)} €`]] as [string, string][])
-      : []),
+    ['Coût prévisionnel des travaux HT :', budget == null ? 'Non renseigné' : `${fmt(Number(budget) + extra)} €`],
+    ['Dont avenants travaux HT :', budget != null && extra !== 0 ? `${fmt(extra)} €` : undefined],
   ];
   doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
   const labelWidths = champs.filter(([, v]) => v).map(([label]) => doc.getTextWidth(label));
@@ -93,6 +98,11 @@ export async function exportNoteHonorairesToPDF(
   y += 4;
 
   // ── Récapitulatif financier ────────────────────────────────────────────
+  if (note.cotraitants_facturation?.length || note.sous_traitants_facturation?.length) {
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Acompte de l’agence — ${settings.agencyName || 'Agence'}`, 14, y);
+    y += 3;
+  }
   autoTable(doc, {
     startY: y,
     body: [
@@ -115,18 +125,6 @@ export async function exportNoteHonorairesToPDF(
   });
   y = (doc as any).lastAutoTable.finalY + 8;
 
-  doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(17, 24, 39);
-  const lettres = montantEnLettres(note.montant_ttc || 0);
-  const arret = doc.splitTextToSize(`Arrêtée la présente note d'honoraires à la somme de : ${lettres}.`, 180) as string[];
-  doc.text(arret, 14, y);
-  y += 5 * arret.length + 8;
-
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
-  doc.text(`Fait le ${new Date().toLocaleDateString('fr-FR')}`, 14, y);
-  y += 6;
-  doc.text(settings.architectName || settings.agencyName || '', 14, y);
-
-  // ── Annexe : ventilation par mission et par intervenant ───────────────
   const cotraitants = note.cotraitants_facturation || [];
   const sousTraitants = note.sous_traitants_facturation || [];
   // Le nom affiché est relu depuis le contrat courant (par contact_id), pas
@@ -138,6 +136,78 @@ export async function exportNoteHonorairesToPDF(
     const rec = (contratList || []).find((c: any) => (c.contact_id || c.contact_name) === (entry.contact_id || entry.nom));
     return rec?.contact_name || rec?.specialty || entry.nom;
   };
+  // Répartition nette des honoraires, sans présumer du règlement effectif.
+  type Share = { name: string; role: string; previous: number; current: number };
+  const shares = new Map<string, Share>();
+  const agency = settings.agencyName || 'Agence';
+  const payerOf = (st: typeof sousTraitants[number]) => {
+    const rec = contrat?.sous_traitants?.find(s => (s.contact_id || s.contact_name) === (st.contact_id || st.nom));
+    // Respecter l'imputation enregistrée avec l'acompte, même après modification du contrat.
+    const source = st.payeur != null || st.paiement_direct_moa != null ? st : rec ?? st;
+    return source.payeur ?? (source.paiement_direct_moa ? 'moa' : 'agence');
+  };
+  const allocate = (entry: NoteHonoraires, period: 'previous' | 'current') => {
+    const add = (key: string, name: string, role: string, amount: number) => {
+      const row = shares.get(key) ?? { name, role, previous: 0, current: 0 };
+      row[period] += Math.round((Number(amount) || 0) * 100);
+      shares.set(key, row);
+    };
+    add('agence', agency, 'Agence', entry.montant_ht);
+    const members = entry.cotraitants_facturation || [];
+    const credit = (ct: typeof members[number], amount: number) =>
+      add('ct:' + (ct.contact_id || ct.nom), liveName(ct, contrat?.cotraitants), 'Cotraitant', amount);
+    members.forEach(ct => credit(ct, ct.montant_ht));
+    for (const st of entry.sous_traitants_facturation || []) {
+      add('st:' + (st.contact_id || st.nom), liveName(st, contrat?.sous_traitants), 'Sous-traitant', st.montant_ht);
+      const payer = payerOf(st);
+      if (payer === 'moa') continue;
+      const partner = contrat?.cotraitants?.find(c => c.id === payer || c.contact_id === payer);
+      const member = members.find(c => (c.contact_id || c.nom) === (partner?.contact_id || partner?.contact_name || payer));
+      if (payer !== 'agence' && member) credit(member, -st.montant_ht);
+      else add('agence', agency, 'Agence', -st.montant_ht);
+    }
+  };
+  allocate(note, 'current');
+  history.forEach(entry => allocate(entry, 'previous'));
+  if (shares.size > 1) {
+    const rows = [...shares.values()].sort((a, b) => a.role.localeCompare(b.role));
+    const amounts = (previous: number, current: number) =>
+      [previous, current, previous + current].map(cents => `${fmt(cents / 100)} €`);
+    const sum = (period: 'previous' | 'current') => rows.reduce((total, row) => total + row[period], 0);
+    if (y + 28 > 272) { doc.addPage(); y = 24; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(17, 24, 39);
+    doc.text('Répartition nette des honoraires HT après sous-traitance', 14, y);
+    autoTable(doc, {
+      startY: y + 3,
+      margin: { left: 14, right: 14, top: 24, bottom: 25 },
+      head: [['Intervenant', 'Qualité', 'Cumul précédent', 'Cet acompte', 'Cumul actuel']],
+      body: rows.map(row => [row.name, row.role, ...amounts(row.previous, row.current)]),
+      foot: [['Total HT', '', ...amounts(sum('previous'), sum('current'))]],
+      showFoot: 'lastPage', rowPageBreak: 'avoid',
+      styles: { fontSize: 8, cellPadding: 1.6, textColor: [17, 24, 39] },
+      headStyles: { fillColor: [60, 60, 60], textColor: 255 },
+      footStyles: { fillColor: [225, 225, 225], textColor: [17, 24, 39] },
+      didParseCell: ({ column, cell }) => {
+        if (column.index >= 2) cell.styles.halign = 'right';
+        if (column.index === 3) cell.styles.fontStyle = 'bold';
+      },
+    });
+    y = (doc as any).lastAutoTable.finalY + 8;
+    if (y + 32 > 272) { doc.addPage(); y = 24; }
+  }
+
+  doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(17, 24, 39);
+  const lettres = montantEnLettres(note.montant_ttc || 0);
+  const arret = doc.splitTextToSize(`Acompte TTC de l’agence arrêté à la somme de : ${lettres}.`, 180) as string[];
+  doc.text(arret, 14, y);
+  y += 5 * arret.length + 8;
+
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+  doc.text(`Fait le ${new Date().toLocaleDateString('fr-FR')}`, 14, y);
+  y += 6;
+  doc.text(settings.architectName || settings.agencyName || '', 14, y);
+
+  // ── Annexe par mission ──────────────────────────────────────────────
   const intervenants: { key: string; nom: string; isAgence: boolean }[] = [
     { key: '__agence__', nom: settings.agencyName || 'Agence', isAgence: true },
     ...cotraitants.map(c => ({ key: c.contact_id || c.nom, nom: liveName(c, contrat?.cotraitants), isAgence: false })),
@@ -145,9 +215,7 @@ export async function exportNoteHonorairesToPDF(
   ];
 
   if ((note.phases || []).length > 0) {
-    // -1 : la colonne Groupement occupe désormais une place de plus, en
-    // plus de "Mission" et de chaque intervenant.
-    const landscape = intervenants.length > 2;
+    const landscape = intervenants.length > 1;
     (doc as any).addPage('a4', landscape ? 'landscape' : 'portrait');
     const annexeLetterhead = { ...letterhead, title: `Annexe — Note N° ${note.numero || ''}`, subtitle: 'Ventilation par mission' };
     const ay = drawAgencyHeader(doc, settings, annexeLetterhead);
@@ -182,15 +250,7 @@ export async function exportNoteHonorairesToPDF(
     // compris dans son montant, donc seuls les sous-traitants réglés en direct
     // par le maître d'ouvrage s'y ajoutent. Additionner toutes les colonnes
     // compterait deux fois la sous-traitance portée par un membre.
-    // Le payeur est relu sur le CONTRAT (par `contact_id`), comme les noms
-    // ci-dessus : c'est lui qui fait foi, la valeur figée dans la note ne
-    // servant de repli que si le sous-traitant a depuis été retiré du contrat.
-    const paye = (st: { contact_id?: string; nom: string; payeur?: string; paiement_direct_moa?: boolean }) => {
-      const rec = (contrat?.sous_traitants || []).find(s => (s.contact_id || s.contact_name) === (st.contact_id || st.nom));
-      const source = rec || st;
-      return source.payeur ?? (source.paiement_direct_moa ? 'moa' : 'agence');
-    };
-    const stMoa = sousTraitants.filter(st => paye(st) === 'moa');
+    const stMoa = sousTraitants.filter(st => payerOf(st) === 'moa');
     const groupementFor = (phaseId: string) =>
       (findPhase(note.phases, phaseId)?.montant_phase || 0)
       + cotraitants.reduce((s, ct) => s + (findPhase(ct.phases, phaseId)?.montant_phase || 0), 0)
@@ -203,29 +263,34 @@ export async function exportNoteHonorairesToPDF(
     // (`phases[].avancement_pct`, cf. `NoteHonorairePhase`) : c'est la part de
     // la mission facturée pour toute l'équipe, que les colonnes de membres se
     // répartissent ensuite. Rien à recalculer ici.
+    const formatPct = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 4 }) + ' %';
     const groupementCell = (phaseId: string) => {
       const montant = groupementFor(phaseId);
       const pct = findPhase(note.phases, phaseId)?.avancement_pct;
-      return pct ? `${pct}% · ${fmt(montant)} €` : `${fmt(montant)} €`;
+      return `${formatPct(Number(pct) || 0)} · ${fmt(montant)} €`;
     };
 
     const body = (note.phases || []).map(phase => [
       phase.phase_name?.split('—')[0].trim() || phase.phase_id,
+      formatPct(phase.avancement_precedent_pct ?? 0),
+      formatPct((phase.avancement_precedent_pct ?? 0) + (Number(phase.avancement_pct) || 0)),
       groupementCell(phase.phase_id),
       ...intervenants.map(iv => cellFor(iv.key, phase.phase_id)),
     ]);
-    const totalsRow = ['Total HT', `${fmt(groupementTotal)} €`, ...intervenants.map(iv => `${fmt(totalFor(iv.key))} €`)];
+    const totalsRow = ['Total HT', '', '', `${fmt(groupementTotal)} €`, ...intervenants.map(iv => `${fmt(totalFor(iv.key))} €`)];
 
     autoTable(doc, {
       startY: ay,
-      head: [['Mission', 'Groupement', ...intervenants.map(iv => iv.nom)]],
+      head: [['Mission', 'Cumul\nprécédent', 'Cumul\nactuel', 'Groupement\ncette note', ...intervenants.map(iv => iv.nom)]],
       body,
       foot: [totalsRow],
       styles: { fontSize: 7.5, textColor: [17, 24, 39] },
       headStyles: { fillColor: [60, 60, 60], textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
       footStyles: { fillColor: [225, 225, 225], textColor: [17, 24, 39], fontStyle: 'bold' },
-      // Colonnes 1..N (Groupement + chaque intervenant) alignées à droite — seule la 0 (Mission) reste à gauche.
-      columnStyles: Object.fromEntries(Array.from({ length: intervenants.length + 1 }, (_, i) => [i + 1, { halign: 'right' }])),
+      didParseCell: ({ column, cell, section }) => {
+        if (column.index > 0) cell.styles.halign = 'right';
+        if (column.index === 2 && section === 'body') cell.styles.fontStyle = 'bold';
+      },
       margin: { left: 14, right: 14, bottom: 25 },
     });
   }

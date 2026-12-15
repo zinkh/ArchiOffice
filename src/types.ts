@@ -1890,6 +1890,8 @@ export interface NoteHonorairePhase {
    * propre avancement.
    */
   avancement_pct: number;
+  /** Cumul du groupement avant cet acompte, par mission. */
+  avancement_precedent_pct?: number;
   montant_phase: number;
   /**
    * Quote-part de l'intervenant dans le montant groupement de cette mission
