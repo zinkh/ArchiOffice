@@ -1431,6 +1431,8 @@ export interface InvoicePhase {
   phase_id: string;
   phase_name: string;
   avancement_pct: number;
+  /** Cumul du groupement avant cet acompte, par mission. */
+  avancement_precedent_pct?: number;
   montant_phase: number;
 }
 
