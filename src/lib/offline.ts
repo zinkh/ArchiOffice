@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { Table } from 'dexie';
+import { clearExportImageCache } from './exportImageCache';
 
 export async function getOfflineFirst<T>(
   table: Table<T>,
@@ -47,6 +48,8 @@ export async function clearOfflineCache(): Promise<void> {
     // c'est le rejeu lui-même qui impose ensuite le bon cabinet
     // (X-Tenant-Id capturé à la mise en file), pas ce nettoyage.
     await Promise.all(db.tables.filter(table => table.name !== 'pendingWrites').map(table => table.clear()));
+    // Images préparées pour l'export PDF (photos de réserve, rendus de plan) du cabinet précédent.
+    await clearExportImageCache();
   } catch (error) {
     // Un cache qu'on n'a pas pu vider ne doit pas empêcher la bascule :
     // l'application repart de toute façon sur les données de l'API.

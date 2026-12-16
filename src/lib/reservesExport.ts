@@ -8,7 +8,7 @@
 import type { AgencySettings } from './proposalExport';
 import { verifierAnnulation } from './annulation';
 import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl } from './pdfLetterhead';
-import { renderPlanWithMarkers, renderPlanExcerpt, loadPhotoDataUrl } from './planRender';
+import { renderPlanWithMarkers, renderPlanExcerpt, loadPhotoDataUrl, PHOTO_EXPORT_MAX_SIDE } from './planRender';
 import type { Reserve, GpaReserve, Plan, ReservePhoto } from '../types';
 import { groupReservesByLot, type LotGroup, type LotRef } from './reserveDiffusion';
 import { construireLegende, couleursParCle, couleurDe, responsableDe, hexVersRgb } from './reserveCouleurs';
@@ -115,6 +115,26 @@ interface Thumb {
   width: number;
   height: number;
   caption: string;
+}
+
+/** Fiches préparées à l'avance pendant l'impression de la fiche courante. */
+const LOOKAHEAD = 4;
+
+async function prepareThumbs(r: ReserveLike, planById: Map<string, Plan>, couleursTable: Map<string, string>): Promise<Thumb[]> {
+  const plan = r.plan_id ? planById.get(r.plan_id) : undefined;
+  const excerpt = plan && r.x != null && r.y != null
+    ? renderPlanExcerpt(plan.file_url, r.x, r.y, String(r.number ?? ''), {
+        couleur: responsableDe(r) ? couleurDe(r, couleursTable) : undefined,
+      }).then(dataUrl => ({ dataUrl, width: 1, height: 1, caption: plan.name }) as Thumb).catch(err => {
+        console.error('[reservesExport] Extrait de plan impossible :', err);
+        return null;
+      })
+    : Promise.resolve(null);
+  const photos = ((r.photos || []) as ReservePhoto[]).map(photo =>
+    loadPhotoDataUrl(photo.file_url, PHOTO_EXPORT_MAX_SIDE, { cache: true })
+      .then(loaded => (loaded ? { ...loaded, caption: photo.caption || `Photo ${fmtDateTime(photo.uploaded_at)}` } as Thumb : null)));
+  const all = await Promise.all([excerpt, ...photos]);
+  return all.filter((t): t is Thumb => t !== null);
 }
 
 export async function exportReservesToPDF(
@@ -276,6 +296,19 @@ export async function exportReservesToPDF(
     }
   };
 
+  // Photos et extrait de plan d'une fiche : préparés quelques fiches à l'avance, en parallèle,
+  // au lieu d'un téléchargement après l'autre. Les versions allégées viennent du cache de
+  // l'appareil quand le préchargement (ou un export précédent) les a déjà faites.
+  const prepared = new Map<number, Promise<Thumb[]>>();
+  const thumbsFor = (index: number): Promise<Thumb[]> => {
+    let pending = prepared.get(index);
+    if (!pending) {
+      pending = prepareThumbs(sorted[index], planById, couleursTable);
+      prepared.set(index, pending);
+    }
+    return pending;
+  };
+
   let currentGroup = '';
   for (let i = 0; content.details && i < sorted.length; i++) {
     verifierAnnulation(opts.signal);
@@ -296,22 +329,10 @@ export async function exportReservesToPDF(
       y += 11;
     }
 
-    const thumbs: Thumb[] = [];
-    const plan = r.plan_id ? planById.get(r.plan_id) : undefined;
-    if (plan && r.x != null && r.y != null) {
-      try {
-        const dataUrl = await renderPlanExcerpt(plan.file_url, r.x, r.y, String(r.number ?? ''), {
-          couleur: responsableDe(r) ? couleurDe(r, couleursTable) : undefined,
-        });
-        thumbs.push({ dataUrl, width: 1, height: 1, caption: plan.name });
-      } catch (err) {
-        console.error('[reservesExport] Extrait de plan impossible :', err);
-      }
-    }
-    for (const photo of (r.photos || []) as ReservePhoto[]) {
-      const loaded = await loadPhotoDataUrl(photo.file_url);
-      if (loaded) thumbs.push({ ...loaded, caption: photo.caption || `Photo ${fmtDateTime(photo.uploaded_at)}` });
-    }
+    // Les fiches suivantes se préparent pendant que celle-ci s'imprime (voir prepareThumbs).
+    for (let k = i + 1; k <= i + LOOKAHEAD && k < sorted.length; k++) thumbsFor(k);
+    const thumbs = await thumbsFor(i);
+    prepared.delete(i);
 
     // Hauteur du bloc, pour ne jamais couper une fiche entre deux pages
     // quand elle tient sur une.
