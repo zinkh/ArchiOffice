@@ -103,6 +103,7 @@ import { registerMarchesSubsequentsRoutes } from "./server/routes/marchesSubsequ
 import { registerAccordCadreConsultationsRoutes } from "./server/routes/accordCadreConsultations";
 import { registerActJournalRoutes } from "./server/routes/actJournal";
 import { registerAccordCadreListingsRoutes } from "./server/routes/accordCadreListings";
+import { registerActRecapitulatifRoutes } from "./server/routes/actRecapitulatif";
 import { registerBillingRoutes } from "./server/routes/billing";
 import { registerZohoInvoiceRoutes } from "./server/routes/zohoInvoice";
 import { initOAuthStateStore } from "./server/oauthState";
@@ -1344,6 +1345,7 @@ export async function createApp() {
   registerAccordCadreConsultationsRoutes(app, { supabaseAdmin, getTenantId });
   registerActJournalRoutes(app, { supabaseAdmin, getTenantId, getUserName });
   registerAccordCadreListingsRoutes(app, { supabaseAdmin, getTenantId });
+  registerActRecapitulatifRoutes(app, { supabaseAdmin, getTenantId });
   registerBillingRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, getSystemRole, PLAN_LIMITS, PLAN_AI_MONTHLY_CREDIT_CENTS, AI_CREDIT_PACKS });
   registerZohoInvoiceRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin });
   registerGoogleCalendarSyncRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });

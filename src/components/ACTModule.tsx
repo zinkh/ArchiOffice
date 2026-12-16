@@ -34,6 +34,7 @@ import { RemiseInput } from './act/negociationUi';
 import TitulairesPanel from './act/TitulairesPanel';
 import OffreRegularite from './act/OffreRegularite';
 import PiecesOffrePanel from './act/PiecesOffrePanel';
+import RecapitulatifPanel from './act/RecapitulatifPanel';
 import { controlerOffre } from '../lib/actDateLimite';
 import { controlerTitulaire, codeVerdict, motifVerdict, type TitulaireListing } from '../lib/accordCadreTitulaires';
 import { lireListingServeur } from '../lib/actJournalApi';
@@ -2489,6 +2490,22 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
 
       {phase === 'analyse' && (
         <div className="space-y-6">
+          <RecapitulatifPanel
+            projectName={projectName}
+            settings={settings ?? {}}
+            donnees={{
+              lots: lots.map(l => ({ id: l.id, lot_number: String(l.lot_number ?? ''), lot_title: String(l.lot_title ?? '') })),
+              entreprises: consultation.entreprises,
+              // Offres à l'ouverture : le récapitulatif applique lui-même le prix courant de la négociation.
+              offres: consultation.offres,
+              attributions: consultation.attributions,
+              negociations: consultation.negociations,
+              synthese: consultation.synthese,
+              parametres: consultation.parametres,
+              analyses_lots: consultation.analyses_lots,
+              comparatif: consultationCourante.comparatif,
+            }}
+          />
           {/* Bouton global RAO */}
           <div className="flex items-center justify-between rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
             <div>
