@@ -155,6 +155,18 @@ export async function missionEvent(db: any, row: any, kind: string, detail = '',
   if (error) throw error;
 }
 
+/**
+ * Journal après une action déjà faite (correction enregistrée, mail envoyé) : un échec
+ * d'écriture du journal ne doit ni annuler ni masquer l'action, il est seulement tracé.
+ */
+export async function missionEventAfterAction(db: any, row: any, kind: string, detail = '', agentId?: string | null) {
+  try {
+    await missionEvent(db, row, kind, detail, agentId);
+  } catch (e: any) {
+    console.warn('[agent-missions] journal non écrit (' + kind + ') :', e?.message || e);
+  }
+}
+
 export async function enqueueAgentMission(db: any, input: MissionInput) {
   if (!(await isAgentMissionEnabled(db, input.tenantId))) throw new Error('Missions autonomes désactivées pour ce cabinet.');
   const excerpt = missionExcerpt(input.sourceExcerpt);
