@@ -146,6 +146,11 @@ export async function exportNoteHonorairesToPDF(
     const source = st.payeur != null || st.paiement_direct_moa != null ? st : rec ?? st;
     return source.payeur ?? (source.paiement_direct_moa ? 'moa' : 'agence');
   };
+  const memberFor = (payer: string, members: typeof cotraitants) => {
+    if (payer === 'agence' || payer === 'moa') return undefined;
+    const partner = contrat?.cotraitants?.find(c => c.id === payer || c.contact_id === payer);
+    return members.find(c => (c.contact_id || c.nom) === (partner?.contact_id || partner?.contact_name || payer));
+  };
   const allocate = (entry: NoteHonoraires, period: 'previous' | 'current') => {
     const add = (key: string, name: string, role: string, amount: number) => {
       const row = shares.get(key) ?? { name, role, previous: 0, current: 0 };
@@ -161,9 +166,8 @@ export async function exportNoteHonorairesToPDF(
       add('st:' + (st.contact_id || st.nom), liveName(st, contrat?.sous_traitants), 'Sous-traitant', st.montant_ht);
       const payer = payerOf(st);
       if (payer === 'moa') continue;
-      const partner = contrat?.cotraitants?.find(c => c.id === payer || c.contact_id === payer);
-      const member = members.find(c => (c.contact_id || c.nom) === (partner?.contact_id || partner?.contact_name || payer));
-      if (payer !== 'agence' && member) credit(member, -st.montant_ht);
+      const member = memberFor(payer, members);
+      if (member) credit(member, -st.montant_ht);
       else add('agence', agency, 'Agence', -st.montant_ht);
     }
   };
@@ -226,17 +230,29 @@ export async function exportNoteHonorairesToPDF(
     // groupement. Repli sur `avancement_pct` pour les notes enregistrées avant
     // cette refonte, où chaque intervenant portait son propre avancement.
     const pctFor = (p: NoteHonorairePhase) => p.part_pct ?? p.avancement_pct ?? 0;
+    // Seuls les montants bruts de l'annexe comprennent les reversements.
+    const includingSubcontractors = (key: string, phaseId?: string) => {
+      const amount = sousTraitants.reduce((total, st) => {
+        const payer = payerOf(st);
+        if (payer === 'moa') return total;
+        const member = memberFor(payer, cotraitants);
+        if ((member?.contact_id || member?.nom || '__agence__') !== key) return total;
+        const value = phaseId ? findPhase(st.phases, phaseId)?.montant_phase : st.montant_ht;
+        return total + (Number(value) || 0);
+      }, 0);
+      return amount > 0 ? `\n(dont ${fmt(amount)} €\naux sous-traitants)` : '';
+    };
     const cellFor = (intervenantKey: string, phaseId: string) => {
       if (intervenantKey === '__agence__') {
         const p = findPhase(note.phases, phaseId);
-        return p ? `${pctFor(p)}% · ${fmt(p.montant_phase)} €` : '—';
+        return p ? `${pctFor(p)}% · ${fmt(p.montant_phase)} €${includingSubcontractors(intervenantKey, phaseId)}` : '—';
       }
       const owner = [...cotraitants, ...sousTraitants].find(c => (c.contact_id || c.nom) === intervenantKey);
       const p = findPhase(owner?.phases, phaseId);
       if (!p) return '—';
       // Un sous-traitant n'a pas de quote-part : il est réglé d'un montant.
       const estSousTraitant = sousTraitants.some(s => (s.contact_id || s.nom) === intervenantKey);
-      return estSousTraitant ? `${fmt(p.montant_phase)} €` : `${pctFor(p)}% · ${fmt(p.montant_phase)} €`;
+      return estSousTraitant ? `${fmt(p.montant_phase)} €` : `${pctFor(p)}% · ${fmt(p.montant_phase)} €${includingSubcontractors(intervenantKey, phaseId)}`;
     };
     const totalFor = (intervenantKey: string) => {
       if (intervenantKey === '__agence__') return note.montant_ht || 0;
@@ -277,13 +293,14 @@ export async function exportNoteHonorairesToPDF(
       groupementCell(phase.phase_id),
       ...intervenants.map(iv => cellFor(iv.key, phase.phase_id)),
     ]);
-    const totalsRow = ['Total HT', '', '', `${fmt(groupementTotal)} €`, ...intervenants.map(iv => `${fmt(totalFor(iv.key))} €`)];
+    const totalsRow = ['Total HT', '', '', `${fmt(groupementTotal)} €`, ...intervenants.map(iv => `${fmt(totalFor(iv.key))} €${includingSubcontractors(iv.key)}`)];
 
     autoTable(doc, {
       startY: ay,
       head: [['Mission', 'Cumul\nprécédent', 'Cumul\nactuel', 'Groupement\ncette note', ...intervenants.map(iv => iv.nom)]],
       body,
       foot: [totalsRow],
+      rowPageBreak: 'avoid', showFoot: 'lastPage',
       styles: { fontSize: 7.5, textColor: [17, 24, 39] },
       headStyles: { fillColor: [60, 60, 60], textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
       footStyles: { fillColor: [225, 225, 225], textColor: [17, 24, 39], fontStyle: 'bold' },
