@@ -1069,6 +1069,7 @@ export default {
       "specifications": "Works library",
       "gantt": "Gantt Planning",
       "honoraires_previsionnel": "Fee forecast",
+      "plan_de_charge": "Workload",
       "calendar": "Calendar",
       "kanban": "Kanban Board",
       "reunions": "Meetings",

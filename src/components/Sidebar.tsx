@@ -10,6 +10,7 @@ import {
   IconUsersGroup,
   IconChartBar,
   IconCoinEuro,
+  IconCalendarStats,
   IconClipboardCheck,
   IconAddressBook,
   IconFileInvoice,
@@ -57,6 +58,7 @@ export const NAV_ITEMS = [
   { name: 'kb_nav',         path: '/base-de-donnees', icon: IconDatabase },
   { name: 'gantt',          path: '/gantt',          icon: IconChartBar },
   { name: 'honoraires_previsionnel', path: '/previsionnel-honoraires', icon: IconCoinEuro },
+  { name: 'plan_de_charge', path: '/plan-de-charge', icon: IconCalendarStats },
   { name: 'calendar',       path: '/calendar',       icon: IconCalendarWeek },
   { name: 'kanban',         path: '/kanban',         icon: IconLayoutKanban },
   { name: 'reunions',       path: '/reunions',        icon: IconMessages },
@@ -101,6 +103,7 @@ export const NAV_SECTIONS = [
     items: [
       { name: 'gantt',          path: '/gantt',          icon: IconChartBar },
       { name: 'honoraires_previsionnel', path: '/previsionnel-honoraires', icon: IconCoinEuro },
+      { name: 'plan_de_charge', path: '/plan-de-charge', icon: IconCalendarStats },
       { name: 'kanban',         path: '/kanban',         icon: IconLayoutKanban },
       { name: 'calendar',       path: '/calendar',       icon: IconCalendarWeek },
       { name: 'reunions',       path: '/reunions',        icon: IconMessages },

@@ -1116,6 +1116,7 @@ export default {
       "specifications": "Bibliothèque d'ouvrages",
       "gantt": "Planning Gantt",
       "honoraires_previsionnel": "Prévisionnel d'honoraires",
+      "plan_de_charge": "Plan de charge",
       "calendar": "Calendrier",
       "kanban": "Tableau Kanban",
       "reunions": "Réunions",
