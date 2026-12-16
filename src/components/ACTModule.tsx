@@ -39,6 +39,7 @@ import { controlerOffre } from '../lib/actDateLimite';
 import { controlerTitulaire, codeVerdict, motifVerdict, type TitulaireListing } from '../lib/accordCadreTitulaires';
 import { lireListingServeur } from '../lib/actJournalApi';
 import { signaler, retirerSignalementAuto, aIrregulariteActive } from '../lib/actRegularite';
+import { controlerCompletude, motifIncomplete } from '../lib/actCompletude';
 import { brutDeOffre, libelleRemise, montantRemise, montantsAvecRemise, remiseActive, type RemiseCommerciale } from '../lib/remiseCommerciale';
 import {
   montantAttribution, offresAuPrixCourant, trouverNegociation,
@@ -961,6 +962,31 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     () => lots.filter(l => !lotsDocument.some(d => d.projectLotId === l.id)),
     [lots, lotsDocument],
   );
+
+  // Offre incomplète : signalement AUTOMATIQUE tant qu'une offre « poste par poste » laisse des postes de base du document
+  // de référence sans réponse (prix ou « pour mémoire »). Jamais posé ni retiré sans lecture réussie du document, ni sur
+  // une offre saisie au total ; un signalement levé par écrit n'est pas reposé. Idempotent.
+  useEffect(() => {
+    if (!loaded || docs.chargement || docs.erreur || !docs.document) return;
+    let change = false;
+    const offres = consultation.offres.map(o => {
+      const lotDoc = lotsDocument.find(l => l.projectLotId === o.lot_id);
+      if (!lotDoc) return o;
+      const prix = prixEntreprise(docs.offres, o.entreprise_id);
+      const mode = modeEffectif(o.mode_saisie, o.montant_base, aDesPrix(lotDoc, prix));
+      const c = mode === 'postes' ? controlerCompletude(lotDoc, prix) : null;
+      let n: Offre = o;
+      if (c && c.incomplete && !c.aucunPrix) {
+        n = signaler(o, { code: 'incomplete', motif: motifIncomplete(c, `lot ${lotDoc.numero}`), source: 'auto' });
+      } else {
+        n = retirerSignalementAuto(o, 'incomplete');
+      }
+      if (JSON.stringify([n.irregularites, n.conforme, n.motif_nc]) !== JSON.stringify([o.irregularites, o.conforme, o.motif_nc])) change = true;
+      return n;
+    });
+    if (change) update({ ...consultation, offres });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, docs.chargement, docs.erreur, docs.document, docs.offres, lotsDocument, consultation.offres]);
 
   const totalPostesLot = (lotId: string, entrepriseId: string, offres: OffreDocument[]): number => {
     const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
