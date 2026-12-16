@@ -10,7 +10,6 @@ import { fetchJson, apiFetch } from '../lib/api';
 import { MobileAccordionTable } from './MobileAccordionTable';
 import { Pagination } from './ui/Pagination';
 import { Toast } from './ui/Toast';
-import { usePagination } from '../hooks/usePagination';
 import { useToastWithUndo } from '../hooks/useToastWithUndo';
 import { useSettings } from '../hooks/useSettings';
 import { MatchDetailContent, StatusBadge, type TFn } from './tenderRss/MatchDetailContent';
@@ -111,37 +110,50 @@ export function TenderRssWatch() {
   const [pageSize, setPageSize] = useState(50);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Only new/read items belong in the inbox — ignored, watched and
-  // converted items each have their own destination (hidden, or the
-  // "Annonces sélectionnées" tab).
-  const inboxMatches = matches.filter(m => m.status === 'new' || m.status === 'read');
-
-  const normalizedSearch = searchQuery.trim().toLowerCase();
-  const searchedMatches = normalizedSearch
-    ? inboxMatches.filter(m => {
-        const haystack = [
-          m.title,
-          m.source_name,
-          m.ville_execution,
-          m.pouvoir_adjudicateur,
-          m.description,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(normalizedSearch);
-      })
-    : inboxMatches;
-  const matchesPagination = usePagination(searchedMatches, pageSize);
-
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [pending, setPending] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const search = searchQuery.trim();
+  const refreshMatches = () => setRevision(n => n + 1);
   const fetchSources = () => fetchJson<TenderRssSource[]>('/api/tender-rss-sources').then(setSources);
-  const fetchMatches = () => fetchJson<TenderRssMatch[]>('/api/tender-rss-matches').then(setMatches);
 
   useEffect(() => {
-    Promise.all([fetchSources(), fetchMatches()])
+    fetchSources()
       .catch(() => showToast(t('tender_rss_load_error'), 'error'))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setSelectedMatchId(null);
+  }, [page, pageSize, search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setPending(true);
+    setFailed(false);
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ page: String(page), size: String(pageSize), q: search });
+        const result = await fetchJson<{ items: TenderRssMatch[]; total: number }>(
+          `/api/tender-rss-matches?${params}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const last = Math.max(1, Math.ceil(result.total / pageSize));
+        if (page > last) return setPage(last);
+        setTotal(result.total);
+        setMatches(result.items);
+        setPending(false);
+      } catch {
+        if (!controller.signal.aborted) {
+          setFailed(true);
+          setPending(false);
+        }
+      }
+    }, search ? 250 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [page, pageSize, search, revision]);
 
   const handleOpenCreateSource = () => {
     setEditingSource(null);
@@ -256,7 +268,8 @@ export function TenderRssWatch() {
     if (!confirm(t('tender_rss_confirm_delete_source', { name: source.name }))) return;
     try {
       await apiFetch(`/api/tender-rss-sources/${source.id}`, { method: 'DELETE' });
-      await Promise.all([fetchSources(), fetchMatches()]);
+      refreshMatches();
+      await fetchSources();
       showToast(t('tender_rss_source_deleted'));
     } catch (err: any) {
       showToast(err?.message || t('tender_rss_save_error'), 'error');
@@ -267,7 +280,8 @@ export function TenderRssWatch() {
     setPolling(true);
     try {
       await apiFetch('/api/tender-rss-sources/poll-now', { method: 'POST' });
-      await Promise.all([fetchSources(), fetchMatches()]);
+      refreshMatches();
+      await fetchSources();
       showToast(t('tender_rss_poll_done'));
     } catch (err: any) {
       showToast(err?.message || t('tender_rss_poll_error'), 'error');
@@ -286,7 +300,7 @@ export function TenderRssWatch() {
   const handleMarkRead = async (match: TenderRssMatch) => {
     try {
       await apiFetch(`/api/tender-rss-matches/${match.id}`, { method: 'PUT', body: JSON.stringify({ status: 'read' }) });
-      setMatches(prev => prev.map(m => m.id === match.id ? { ...m, status: 'read' } : m));
+      refreshMatches();
     } catch (err: any) {
       showToast(err?.message || t('tender_rss_save_error'), 'error');
     }
@@ -296,7 +310,7 @@ export function TenderRssWatch() {
     const previousStatus = match.status;
     try {
       await apiFetch(`/api/tender-rss-matches/${match.id}`, { method: 'PUT', body: JSON.stringify({ status: 'dismissed' }) });
-      setMatches(prev => prev.map(m => m.id === match.id ? { ...m, status: 'dismissed' } : m));
+      refreshMatches();
       setSelectedMatchId(prev => prev === match.id ? null : prev);
       deselect(match.id);
       showToast(t('tender_rss_dismissed_toast', { title: match.title }), 'success', {
@@ -312,7 +326,7 @@ export function TenderRssWatch() {
     const previousStatus = match.status;
     try {
       await apiFetch(`/api/tender-rss-matches/${match.id}`, { method: 'PUT', body: JSON.stringify({ status: 'watched' }) });
-      setMatches(prev => prev.map(m => m.id === match.id ? { ...m, status: 'watched' } : m));
+      refreshMatches();
       setSelectedMatchId(prev => prev === match.id ? null : prev);
       deselect(match.id);
       showToast(t('tender_rss_watched_toast', { title: match.title }), 'success', {
@@ -328,7 +342,7 @@ export function TenderRssWatch() {
     clearToast();
     try {
       await apiFetch(`/api/tender-rss-matches/${match.id}`, { method: 'PUT', body: JSON.stringify({ status: previousStatus }) });
-      setMatches(prev => prev.map(m => m.id === match.id ? { ...m, status: previousStatus } : m));
+      refreshMatches();
     } catch (err: any) {
       showToast(err?.message || t('tender_rss_save_error'), 'error');
     }
@@ -342,7 +356,7 @@ export function TenderRssWatch() {
     });
   };
 
-  const pageIds = matchesPagination.pageItems.map(m => m.id);
+  const pageIds = matches.filter(m => m.status === 'new' || m.status === 'read').map(m => m.id);
   const allPageSelected = pageIds.length > 0 && pageIds.every(id => selectedIds.has(id));
 
   const toggleSelectAllOnPage = (checked: boolean) => {
@@ -360,7 +374,7 @@ export function TenderRssWatch() {
     setIsBulkDeleting(true);
     try {
       await apiFetch('/api/tender-rss-matches/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) });
-      setMatches(prev => prev.filter(m => !ids.includes(m.id)));
+      refreshMatches();
       setSelectedIds(new Set());
       setSelectedMatchId(prev => prev && ids.includes(prev) ? null : prev);
       showToast(t('tender_rss_bulk_delete_done', { count: ids.length }));
@@ -370,6 +384,17 @@ export function TenderRssWatch() {
       setIsBulkDeleting(false);
     }
   };
+
+  const pagination = (
+    <Pagination
+      currentPage={page}
+      totalPages={Math.ceil(total / pageSize)}
+      totalItems={total}
+      pageSize={pageSize}
+      onPageChange={setPage}
+      style={{ borderTop: '1px solid var(--tblr-border)' }}
+    />
+  );
 
   if (loading) {
     return <div className="py-10 text-center text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('tender_rss_loading')}</div>;
@@ -508,35 +533,31 @@ export function TenderRssWatch() {
           style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
         >
           <div className="flex flex-wrap items-center justify-between gap-3 p-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-            <h3 className="text-base font-semibold" style={{ color: 'var(--tblr-text)' }}>{t('tender_rss_matches_title')}</h3>
-            {inboxMatches.length > 0 && (
-              <div className="relative w-full sm:w-64">
-                <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={16} style={{ color: 'var(--tblr-muted)' }} />
-                <input
-                  type="text"
-                  placeholder={t('tender_rss_search_placeholder')}
-                  className="w-full pl-9 pr-3 py-1.5 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
-                  style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                />
-              </div>
-            )}
-            {inboxMatches.length > 0 && (
-              <label className="flex items-center gap-2 text-xs" style={{ color: 'var(--tblr-muted)' }}>
-                {t('tender_rss_page_size_label')}
-                <select
-                  value={pageSize}
-                  onChange={e => setPageSize(Number(e.target.value))}
-                  className="px-2 py-1 rounded-lg text-xs outline-none"
-                  style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
-                >
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-                {t('tender_rss_page_size_suffix')}
-              </label>
-            )}
+            <h3 className="text-base font-semibold" style={{ color: 'var(--tblr-text)' }}>{t('tender_rss_matches_title')} <span className="text-xs font-normal">· {t('tender_history')}</span></h3>
+            <div className="relative w-full sm:w-64">
+              <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={16} style={{ color: 'var(--tblr-muted)' }} />
+              <input
+                type="text"
+                placeholder={t('tender_rss_search_placeholder')}
+                className="w-full pl-9 pr-3 py-1.5 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
+                value={searchQuery}
+                maxLength={200} onChange={e => { setSearchQuery(e.target.value); setPage(1); }}
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs" style={{ color: 'var(--tblr-muted)' }}>
+              {t('tender_rss_page_size_label')}
+              <select
+                value={pageSize}
+                onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}
+                className="px-2 py-1 rounded-lg text-xs outline-none"
+                style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
+              >
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+              {t('tender_rss_page_size_suffix')}
+            </label>
           </div>
 
           {selectedIds.size > 0 && (
@@ -559,15 +580,21 @@ export function TenderRssWatch() {
             </div>
           )}
 
-          {inboxMatches.length === 0 ? (
+          {pending ? (
+            <div className="p-4 text-sm" role="status">{t('tender_rss_loading')}</div>
+          ) : failed ? (
+            <button className="p-4 text-sm" onClick={refreshMatches}>{t('tender_rss_load_error')} · {t('tender_retry')}</button>
+          ) : !search && !matches.length ? (
             <div className="py-10 text-center text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('tender_rss_no_matches')}</div>
-          ) : searchedMatches.length === 0 ? (
+          ) : matches.length === 0 ? (
             <div className="py-10 text-center text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('tender_rss_no_search_results')}</div>
           ) : (
             <div>
+              {pagination}
               <div className="flex items-center gap-3 px-4 py-2" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
                 <input
                   type="checkbox"
+                  disabled={!pageIds.length}
                   checked={allPageSelected}
                   onChange={e => toggleSelectAllOnPage(e.target.checked)}
                   aria-label={allPageSelected ? t('tender_rss_deselect_all') : t('tender_rss_select_all')}
@@ -576,7 +603,7 @@ export function TenderRssWatch() {
                   {allPageSelected ? t('tender_rss_deselect_all') : t('tender_rss_select_all')}
                 </span>
               </div>
-              {matchesPagination.pageItems.map(m => (
+              {matches.map(m => (
                 <div
                   key={m.id}
                   onClick={() => setSelectedMatchId(m.id)}
@@ -588,7 +615,7 @@ export function TenderRssWatch() {
                 >
                   <input
                     type="checkbox"
-                    checked={selectedIds.has(m.id)}
+                    disabled={!pageIds.includes(m.id)} checked={selectedIds.has(m.id)}
                     onClick={e => e.stopPropagation()}
                     onChange={e => toggleSelected(m.id, e.target.checked)}
                     className="shrink-0"
@@ -596,7 +623,7 @@ export function TenderRssWatch() {
                   <div className="flex flex-1 min-w-0 flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0" style={m.status === 'read' ? { opacity: 0.55 } : undefined}>
                       <div className="flex items-center gap-2 flex-wrap">
-                        {m.status === 'new' && <StatusBadge status={m.status} t={t} />}
+                        {m.status !== 'read' && <StatusBadge status={m.status} t={t} />}
                         {/* Annonce déjà lue : titre en gris et ligne atténuée, les nouvelles restent en pleine couleur. */}
                         <p className={`text-sm truncate ${m.status === 'read' ? 'font-normal' : 'font-medium'}`} style={{ color: m.status === 'read' ? 'var(--tblr-muted)' : 'var(--tblr-text)' }}>{m.title}</p>
                       </div>
@@ -617,29 +644,24 @@ export function TenderRssWatch() {
                           <IconCheck size={16} />
                         </button>
                       )}
-                      <button onClick={() => handleDismiss(m)} title={t('tender_rss_dismiss')} style={{ color: 'var(--tblr-muted)' }}>
-                        <IconEyeOff size={16} />
-                      </button>
-                      <button
-                        onClick={() => handleWatch(m)}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium"
-                        style={{ background: 'var(--tblr-primary)', color: '#fff' }}
-                      >
-                        <IconEye size={14} />
-                        {t('tender_rss_watch')}
-                      </button>
+                      {(m.status === 'new' || m.status === 'read') && <>
+                        <button onClick={() => handleDismiss(m)} title={t('tender_rss_dismiss')} style={{ color: 'var(--tblr-muted)' }}>
+                          <IconEyeOff size={16} />
+                        </button>
+                        <button
+                          onClick={() => handleWatch(m)}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium"
+                          style={{ background: 'var(--tblr-primary)', color: '#fff' }}
+                        >
+                          <IconEye size={14} />
+                          {t('tender_rss_watch')}
+                        </button>
+                      </>}
                     </div>
                   </div>
                 </div>
               ))}
-              <Pagination
-                currentPage={matchesPagination.currentPage}
-                totalPages={matchesPagination.totalPages}
-                totalItems={matchesPagination.totalItems}
-                pageSize={matchesPagination.pageSize}
-                onPageChange={matchesPagination.setPage}
-                style={{ borderTop: '1px solid var(--tblr-border)' }}
-              />
+              {pagination}
             </div>
           )}
         </div>
@@ -1021,6 +1043,7 @@ function InboxDetailActions({
   onWatch: (match: TenderRssMatch) => void;
   t: TFn;
 }) {
+  if (match.status !== 'new' && match.status !== 'read') return null;
   return (
     <div className="flex items-center justify-end gap-2 px-4 py-3 border-t shrink-0" style={{ borderColor: 'var(--tblr-border)' }}>
       {match.status === 'new' && (

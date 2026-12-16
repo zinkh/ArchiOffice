@@ -805,6 +805,7 @@ export interface TenderGroupementMembre {
 }
 
 export interface Tender {
+  consultation_summary?: string | null;
   id: string;
   title: string;
   client: string;
