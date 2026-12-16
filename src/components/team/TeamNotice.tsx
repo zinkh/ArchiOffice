@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { IconAlertTriangle, IconCircleCheck, IconX } from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
+import { IconAlertTriangle, IconCircleCheck, IconCopy, IconX } from '@tabler/icons-react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/utils';
@@ -9,6 +9,8 @@ import { FOCUS_RING } from './teamShared';
 export interface TeamNoticeData {
   kind: 'success' | 'info' | 'error';
   text: string;
+  /** Lien d'invitation à transmettre à la main : le retour reste affiché jusqu'à fermeture. */
+  link?: string | null;
 }
 
 const DISMISS_MS = 5000;
@@ -16,8 +18,9 @@ const DISMISS_MS = 5000;
 /** Retour de l'interface. Une confirmation s'efface seule ; une erreur reste jusqu'à fermeture manuelle. */
 export default function TeamNotice({ notice, onClose }: { notice: TeamNoticeData; onClose: () => void }) {
   const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
-    if (notice.kind === 'error') return;
+    if (notice.kind === 'error' || notice.link) return;
     const id = window.setTimeout(onClose, DISMISS_MS);
     return () => window.clearTimeout(id);
   }, [notice, onClose]);
@@ -37,7 +40,30 @@ export default function TeamNotice({ notice, onClose }: { notice: TeamNoticeData
       )}
     >
       <Icon size={18} aria-hidden="true" className={cn('mt-px shrink-0', isError ? 'text-[var(--tblr-danger)]' : 'text-[var(--tblr-success)]')} />
-      <p className="min-w-0 flex-1 leading-snug">{notice.text}</p>
+      <div className="min-w-0 flex-1 space-y-2">
+        <p className="leading-snug">{notice.text}</p>
+        {notice.link && (
+          <div className="flex items-center gap-2">
+            <input
+              readOnly
+              value={notice.link}
+              onFocus={(e) => e.currentTarget.select()}
+              aria-label={t('team_invite_link_label', 'Lien d\'invitation') as string}
+              className="tblr-input min-w-0 flex-1 !py-1 text-[0.75rem]"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                try { await navigator.clipboard.writeText(notice.link!); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* copie manuelle dans le champ */ }
+              }}
+              className={cn('btn btn-secondary shrink-0 !px-2 !py-1 text-[0.8125rem]', FOCUS_RING)}
+            >
+              <IconCopy size={14} aria-hidden="true" />
+              {copied ? t('team_invite_link_copied', 'Copié') : t('team_invite_link_copy', 'Copier')}
+            </button>
+          </div>
+        )}
+      </div>
       <button type="button" onClick={onClose} aria-label={t('team_modal_close') as string} className={cn('btn btn-ghost !p-1', FOCUS_RING)}>
         <IconX size={16} aria-hidden="true" />
       </button>
