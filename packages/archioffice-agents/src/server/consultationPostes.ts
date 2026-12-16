@@ -85,6 +85,11 @@ export function ajoutsEntreprise(offres: Json[], entrepriseId: string, lotId: st
 const montantPoste = (p: PosteAjoute) => (p.prixUnitaire != null ? p.prixUnitaire * (p.quantite ?? 1) : 0);
 
 /** Total HT d'un lot d'après les P.U. (base seulement, options comptées à part) + postes ajoutés ; null sans aucun prix. */
+/** Postes de base du lot sans réponse (ni prix ni « pour mémoire »), comme `controlerCompletude` de `src/lib/actCompletude.ts` (copie : ce paquet n'importe rien de `src/`). */
+export function postesSansPrix(articles: Article[], prix: Prix): { poste: string; designation: string }[] {
+  return articles.filter(a => !a.horsBase && a.quantite > 0 && prix[a.id] === undefined).map(a => ({ poste: a.numero, designation: a.designation }));
+}
+
 export function totalLotPostes(articles: Article[], prix: Prix, ajouts: PosteAjoute[], quantiteDe: (a: Article) => number = a => a.quantite): number | null {
   let total = 0; let chiffres = 0;
   for (const a of articles) {
@@ -387,6 +392,7 @@ export async function manageOffresPostes(c: PostesCtx): Promise<Result> {
       total_ht: p.total, ...(p.ancien?.montant_base ? { ancien_montant_ht: p.ancien.montant_base } : {}),
       articles_du_dpgf_non_chiffres: p.articles.filter(a => p.prixLot[a.id] === undefined).length,
       ...(p.ecartsQuantites.length ? { quantites_differentes_du_dpgf: p.ecartsQuantites } : {}),
+      ...(() => { const m = postesSansPrix(p.articles, p.prixLot); return m.length && m.length < p.articles.filter(a => !a.horsBase && a.quantite > 0).length ? { postes_sans_prix: m, avertissement_offre_incomplete: "Des postes de base du DPGF n'ont ni prix ni « pour mémoire » : l'écran signale l'offre « incomplète » (ni notée ni classée) tant qu'ils ne sont pas chiffrés ou le signalement levé par un motif écrit." } : {}; })(),
     });
   }
   if (!faits.length) return failure("Aucune saisie n'a pu être faite.", { non_traites });
