@@ -1746,6 +1746,8 @@ export default {
       "mfa_enroll_confirming": "Vérification...",
       "mfa_enroll_invalid": "Code invalide. Vérifiez votre application d'authentification et réessayez.",
       "mfa_enroll_failed": "Échec de l'activation de la double authentification.",
+      "mfa_enroll_other_tenants": "La double authentification n'est obligatoire que dans les cabinets que vous administrez. Vous pouvez continuer sans elle dans :",
+      "mfa_enroll_continue_in": "Continuer dans {{name}}",
       "mfa_enroll_signout": "Se déconnecter",
       "import_progress_title": "Import de vos données en cours…",
       "import_progress_table": "{{table}} ({{done}}/{{total}})",

@@ -1697,6 +1697,8 @@ export default {
       "mfa_enroll_confirming": "Verifying...",
       "mfa_enroll_invalid": "Invalid code. Check your authenticator app and try again.",
       "mfa_enroll_failed": "Two-step verification could not be turned on.",
+      "mfa_enroll_other_tenants": "Two-factor authentication is only required in the practices you administer. You can continue without it in:",
+      "mfa_enroll_continue_in": "Continue in {{name}}",
       "mfa_enroll_signout": "Sign out",
       "import_progress_title": "Importing your data…",
       "import_progress_table": "{{table}} ({{done}}/{{total}})",

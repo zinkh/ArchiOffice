@@ -11,14 +11,17 @@ interface Enrollment {
   secret: string;
 }
 
-// Écran plein page affiché à un administrateur qui n'a pas encore de second facteur
-// (server/adminMfaPolicy.ts : le serveur refuse tout /api sauf /api/me tant qu'il n'est
-// pas inscrit). L'inscription se fait directement auprès de Supabase Auth, comme
+// Écran plein page affiché à un administrateur du cabinet actif qui n'a pas encore de
+// second facteur (server/adminMfaPolicy.ts : le serveur refuse tout /api sauf /api/me tant
+// qu'il n'est pas inscrit). La règle est par cabinet : si la personne exerce aussi dans un
+// cabinet où elle n'est pas administrateur, elle peut y continuer sans second facteur. L'inscription se fait directement auprès de Supabase Auth, comme
 // MfaSettings.tsx. Une fois le premier code validé, la session passe en aal2 : on
 // recharge la page pour que UserContext relise un profil qui n'exige plus rien.
 export default function MfaEnrollmentGate() {
   const { t } = useTranslation();
-  const { signOut } = useUser();
+  const { signOut, currentUser, switchTenant } = useUser();
+  // Cabinets où la personne n'est pas administrateur : le second facteur y reste facultatif.
+  const otherTenants = (currentUser?.tenants ?? []).filter(m => !m.isActive && m.systemRole !== 'admin');
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -125,6 +128,25 @@ export default function MfaEnrollmentGate() {
               {busy ? t('mfa_enroll_confirming') : t('mfa_enroll_confirm')}
             </button>
           </form>
+        )}
+
+        {otherTenants.length > 0 && (
+          <div className="mt-5 pt-4" style={{ borderTop: '1px solid var(--tblr-border)' }}>
+            <p className="text-sm mb-2" style={{ color: 'var(--tblr-muted)' }}>{t('mfa_enroll_other_tenants')}</p>
+            <div className="space-y-2">
+              {otherTenants.map(m => (
+                <button
+                  key={m.tenantId}
+                  type="button"
+                  className="btn btn-secondary w-full"
+                  disabled={busy}
+                  onClick={() => void switchTenant(m.tenantId)}
+                >
+                  {t('mfa_enroll_continue_in', { name: m.name || m.tenantId })}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
         <button type="button" className="btn btn-ghost w-full mt-3" onClick={() => void signOut()}>
