@@ -131,6 +131,23 @@ describe('contenu du rapport détaillé', () => {
   });
 });
 
+describe('décisions motivées reprises au rapport', () => {
+  it('cite la levée d\'un signalement et la décision sur une pièce hors délai, avec auteur, date et motif', () => {
+    const { blocs } = construireRaoDetaille(entree({
+      offres: [{
+        lot_id: 'l1', entreprise_id: 'a', montant_base: 1000, conforme: true,
+        irregularites: [{ code: 'non_titulaire', source: 'auto', motif: 'Pas titulaire du lot 1.', levee: { motif: 'Titulaire confirmé par le maître d\'ouvrage', par: 'K. Sektaoui', le: '2026-12-12T10:00:00Z' } }],
+        pieces: [{ id: 'p', type: 'dpgf', depose_le: '2026-12-10', decision_tardive: { decision: 'acceptee', motif: 'Retard de deux minutes, panne du portail', par: 'K. Sektaoui', le: '2026-12-12T11:00:00Z' } }],
+      }],
+    }));
+    const t = textes(blocs).join('\n');
+    expect(t).toContain('Signalement levé (Irrégulière, non titulaire)');
+    expect(t).toContain('Titulaire confirmé par le maître d\'ouvrage');
+    expect(t).toContain('Pièce remise hors délai (DPGF) : acceptée par K. Sektaoui');
+    expect(t).toContain('panne du portail');
+  });
+});
+
 describe('entreprise pressentie', () => {
   const e = entree();
 

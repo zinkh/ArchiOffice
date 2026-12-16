@@ -5,6 +5,8 @@
 // Plan : 1. Présentation de la consultation (objet, lots, critères, définition des notes, estimation) ;
 // 2. Entreprises consultées et réponses ; 3. Analyse des offres, lot par lot (classement à l'ouverture, une fiche par offre,
 // classement après analyse, négociations, propositions) ; 4. Synthèse des offres pressenties.
+import { LIBELLES_IRREGULARITE, type Irregularite } from './actRegularite';
+import { LIBELLES_PIECE_OFFRE, type PieceOffre } from './actDateLimite';
 import { BASE_KEY, montantVerifie, trouverNegociation, type Negociation } from './actNegociation';
 import { PROPOSITIONS_MOE, blocsDeTexte, aDuTexte, type AnalyseLot, type AnalyseOffre } from './actAnalyseDetail';
 import {
@@ -32,6 +34,9 @@ export interface OffreRaoDetail extends OffreNotable, AnalyseOffre {
   entreprise_id: string;
   motif_nc?: string;
   perimetre?: string;
+  /** Signalements d'irrégularité et pièces horodatées : levées et décisions motivées reprises à la fiche de l'offre. */
+  irregularites?: Irregularite[];
+  pieces?: PieceOffre[];
 }
 
 export interface EntreeRaoDetail {
@@ -209,6 +214,15 @@ export function construireRaoDetaille(e: EntreeRaoDetail): RaoDetaille {
         const ligne = notation.find(l => l.offre === o);
         blocs.push({ t: 'titre3', texte: `Offre ${nomEntreprise(o.entreprise_id)}` });
         if (o.conforme === false) blocs.push({ t: 'texte', texte: `Offre non conforme : ${o.motif_nc || 'motif non précisé'}.`, gras: true });
+        for (const i of o.irregularites ?? []) {
+          if (!i.levee) continue;
+          blocs.push({ t: 'texte', texte: `Signalement levé (${LIBELLES_IRREGULARITE[i.code]}) : ${i.motif} Levée décidée par ${i.levee.par} le ${new Date(i.levee.le).toLocaleDateString('fr-FR')}, motif : ${i.levee.motif}`, gras: true });
+        }
+        for (const p of o.pieces ?? []) {
+          const d = p.decision_tardive;
+          if (!d) continue;
+          blocs.push({ t: 'texte', texte: `Pièce remise hors délai (${LIBELLES_PIECE_OFFRE[p.type]}${p.libelle ? `, ${p.libelle}` : ''}) : ${d.decision === 'acceptee' ? 'acceptée' : 'refusée'} par ${d.par} le ${new Date(d.le).toLocaleDateString('fr-FR')}, motif : ${d.motif}`, gras: true });
+        }
         if (o.partielle) blocs.push({ t: 'texte', texte: `Offre partielle${o.perimetre ? ` : ${o.perimetre}` : ''}. Elle n'est ni notée ni classée.`, gras: true });
         if (e.afficherEstimation && est !== null && o.montant_base > 0) {
           blocs.push({ t: 'texte', texte: `Montant : ${euros(o.montant_base)} HT, soit ${pct(((o.montant_base - est) / est) * 100)} par rapport à l'estimation.` });

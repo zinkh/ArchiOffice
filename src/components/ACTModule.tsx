@@ -33,6 +33,8 @@ import LignesOffreEditor from './act/LignesOffreEditor';
 import { RemiseInput } from './act/negociationUi';
 import TitulairesPanel from './act/TitulairesPanel';
 import OffreRegularite from './act/OffreRegularite';
+import PiecesOffrePanel from './act/PiecesOffrePanel';
+import { controlerOffre } from '../lib/actDateLimite';
 import { controlerTitulaire, codeVerdict, motifVerdict, type TitulaireListing } from '../lib/accordCadreTitulaires';
 import { lireListingServeur } from '../lib/actJournalApi';
 import { signaler, retirerSignalementAuto, aIrregulariteActive } from '../lib/actRegularite';
@@ -649,6 +651,23 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     if (change) update({ ...consultation, offres });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, listingTitulaires, consultation.offres, consultation.entreprises, consultation.secteur, lots, contacts]);
+
+  // Pièces hors délai : signalement AUTOMATIQUE « tardive » tant qu'une pièce reste bloquée (sans décision d'acceptation
+  // motivée), retiré quand la cause disparaît. Une date limite absente ne bloque jamais.
+  useEffect(() => {
+    if (!loaded) return;
+    const limite = { date: consultation.marche?.rc_date_limite, heure: consultation.marche?.rc_heure_limite };
+    let change = false;
+    const offres = consultation.offres.map(o => {
+      if (!o.pieces?.length && !o.irregularites?.some(i => i.code === 'tardive')) return o;
+      const { signalement } = controlerOffre(o.pieces, limite);
+      const n: Offre = signalement ? signaler(o, signalement) : retirerSignalementAuto(o, 'tardive');
+      if (JSON.stringify([n.irregularites, n.conforme, n.motif_nc]) !== JSON.stringify([o.irregularites, o.conforme, o.motif_nc])) change = true;
+      return n;
+    });
+    if (change) update({ ...consultation, offres });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, consultation.offres, consultation.marche?.rc_date_limite, consultation.marche?.rc_heure_limite]);
 
   // Enregistrement automatique, quelques instants après la dernière modification :
   // ajouter une entreprise ou changer un lot n'exige plus d'appuyer sur « Sauvegarder ».
@@ -2105,6 +2124,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                               <OffreRegularite
                                 projectId={projectId} lotId={lot.id} entrepriseId={entreprise.id} entrepriseNom={entreprise.nom}
                                 offre={offre} onChange={o => updateOffre(o as Partial<Offre>)} />
+                              <PiecesOffrePanel
+                                projectId={projectId} lotId={lot.id} entrepriseId={entreprise.id} entrepriseNom={entreprise.nom}
+                                pieces={offre.pieces ?? []}
+                                limite={{ date: consultation.marche?.rc_date_limite, heure: consultation.marche?.rc_heure_limite }}
+                                onChange={pieces => updateOffre({ pieces })} />
                               {!offre.conforme && !aIrregulariteActive(offre) && (
                                 <input className="w-full text-xs px-2 py-1.5 border border-red-200 dark:border-red-800 rounded-lg bg-white dark:bg-zinc-900 outline-none"
                                   placeholder="Motif de non-conformité"
