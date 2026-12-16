@@ -101,6 +101,8 @@ import { registerLotIntervenantsRoutes } from "./server/routes/lotIntervenants";
 import { registerTravauxModificatifsRoutes } from "./server/routes/travauxModificatifs";
 import { registerMarchesSubsequentsRoutes } from "./server/routes/marchesSubsequents";
 import { registerAccordCadreConsultationsRoutes } from "./server/routes/accordCadreConsultations";
+import { registerActJournalRoutes } from "./server/routes/actJournal";
+import { registerAccordCadreListingsRoutes } from "./server/routes/accordCadreListings";
 import { registerBillingRoutes } from "./server/routes/billing";
 import { registerZohoInvoiceRoutes } from "./server/routes/zohoInvoice";
 import { initOAuthStateStore } from "./server/oauthState";
@@ -1340,6 +1342,8 @@ export async function createApp() {
   registerTravauxModificatifsRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerMarchesSubsequentsRoutes(app, { supabaseAdmin, getTenantId });
   registerAccordCadreConsultationsRoutes(app, { supabaseAdmin, getTenantId });
+  registerActJournalRoutes(app, { supabaseAdmin, getTenantId, getUserName });
+  registerAccordCadreListingsRoutes(app, { supabaseAdmin, getTenantId });
   registerBillingRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, getSystemRole, PLAN_LIMITS, PLAN_AI_MONTHLY_CREDIT_CENTS, AI_CREDIT_PACKS });
   registerZohoInvoiceRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin });
   registerGoogleCalendarSyncRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });

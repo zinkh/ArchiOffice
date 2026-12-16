@@ -31,6 +31,11 @@ import { isEntrepriseContact, CONTACT_CATEGORY_ENTREPRISE } from '../lib/contact
 import NegociationPhase from './act/NegociationPhase';
 import LignesOffreEditor from './act/LignesOffreEditor';
 import { RemiseInput } from './act/negociationUi';
+import TitulairesPanel from './act/TitulairesPanel';
+import OffreRegularite from './act/OffreRegularite';
+import { controlerTitulaire, codeVerdict, motifVerdict, type TitulaireListing } from '../lib/accordCadreTitulaires';
+import { lireListingServeur } from '../lib/actJournalApi';
+import { signaler, retirerSignalementAuto, aIrregulariteActive } from '../lib/actRegularite';
 import { brutDeOffre, libelleRemise, montantRemise, montantsAvecRemise, remiseActive, type RemiseCommerciale } from '../lib/remiseCommerciale';
 import {
   montantAttribution, offresAuPrixCourant, trouverNegociation,
@@ -170,6 +175,12 @@ interface Offre extends AnalyseOffre {
   notes_criteres?: Record<string, number>;
   conforme: boolean;
   motif_nc?: string;
+  /** Signalements d'irrégularité (non titulaire, hors secteur, tardive...) ; `conforme` et `motif_nc` en sont synchronisés (actRegularite.ts). */
+  irregularites?: import('../lib/actRegularite').Irregularite[];
+  /** État de `conforme` / `motif_nc` avant le premier signalement, pour le rétablir quand tous sont levés. */
+  avant_irregularite?: { conforme: boolean; motif_nc?: string };
+  /** Pièces de l'offre avec leur horodatage (contrôle de la date limite, actDateLimite.ts). */
+  pieces?: import('../lib/actDateLimite').PieceOffre[];
   /** Devis qui ne chiffre qu'une partie du lot (spécialiste en chape, par exemple) : jamais classé ni noté. */
   partielle?: boolean;
   /** Ce que couvre l'offre partielle, en clair (« Chape liquide uniquement »). */
@@ -244,6 +255,9 @@ interface Consultation extends DonneesNegociation {
   offres_recues_fichiers?: OffreFichierRecu[];
   /** Négociations à mener, propositions de la maîtrise d'œuvre et de la commission, par lot (version détaillée du RAO). */
   analyses_lots?: Record<string, AnalyseLot>;
+  /** Listing des titulaires de l'accord-cadre (table accord_cadre_listings) et secteur de la consultation (« LN10 »). */
+  accord_cadre_listing_id?: string;
+  secteur?: string;
 }
 
 type Phase = 'preparation' | 'criteres' | 'portail' | 'collecte' | 'negociation' | 'analyse' | 'marches';
@@ -596,6 +610,45 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     setConsultation(c);
     setDirty(true);
   };
+
+  // ── Contrôle des titulaires : listing de l'accord-cadre lu depuis le serveur ─────────────────────────────────
+  const [listingTitulaires, setListingTitulaires] = useState<TitulaireListing[] | null>(null);
+  const listingId = consultation.accord_cadre_listing_id;
+  useEffect(() => {
+    if (!listingId) { setListingTitulaires(null); return; }
+    let annule = false;
+    lireListingServeur(listingId)
+      .then(d => { if (!annule) setListingTitulaires(d.titulaires.map(t => ({ ...t }))); })
+      // Listing illisible : aucun contrôle (jamais de signalement posé sur une lecture en échec).
+      .catch(() => { if (!annule) setListingTitulaires(null); });
+    return () => { annule = true; };
+  }, [listingId]);
+
+  // Pose ou retire les signalements AUTOMATIQUES (non titulaire, hors secteur) des offres chiffrées. Un signalement levé
+  // par écrit n'est jamais reposé. Idempotent : n'écrit que si une offre change.
+  useEffect(() => {
+    if (!loaded || !listingTitulaires) return;
+    let change = false;
+    const offres = consultation.offres.map(o => {
+      if (!(o.montant_base > 0)) return o;
+      const ent = consultation.entreprises.find(e => e.id === o.entreprise_id);
+      const lot = lots.find(l => l.id === o.lot_id);
+      if (!ent || !lot) return o;
+      const siret = contacts.find(c => c.id === ent.contact_id)?.siret;
+      const v = controlerTitulaire({ listing: listingTitulaires, entreprise: { nom: ent.nom, siret }, lot: String(lot.lot_number ?? lot.lot_title ?? ''), secteur: consultation.secteur });
+      const code = codeVerdict(v);
+      let n: Offre = o;
+      for (const autre of ['non_titulaire', 'hors_secteur'] as const) if (autre !== code) n = retirerSignalementAuto(n, autre);
+      if (code) {
+        const motif = motifVerdict(v, { lotLibelle: `lot ${lot.lot_number}`, secteur: consultation.secteur });
+        if (motif) n = signaler(n, { code, motif, source: 'auto' });
+      }
+      if (JSON.stringify([n.irregularites, n.conforme, n.motif_nc]) !== JSON.stringify([o.irregularites, o.conforme, o.motif_nc])) change = true;
+      return n;
+    });
+    if (change) update({ ...consultation, offres });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, listingTitulaires, consultation.offres, consultation.entreprises, consultation.secteur, lots, contacts]);
 
   // Enregistrement automatique, quelques instants après la dernière modification :
   // ajouter une entreprise ou changer un lot n'exige plus d'appuyer sur « Sauvegarder ».
@@ -1282,6 +1335,12 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
       {/* ── Phase 1 : Préparation ─────────────────────────────────────── */}
       {phase === 'preparation' && (
         <div className="space-y-6">
+
+          <TitulairesPanel
+            listingId={consultation.accord_cadre_listing_id}
+            secteur={consultation.secteur}
+            onChange={patch => update({ ...consultation, ...patch })}
+          />
 
           {/* Lots */}
           <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -2037,11 +2096,16 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                             </td>
                             <td className="px-4 py-3 text-center">
                               <input type="checkbox" checked={!!offre.conforme}
+                                disabled={aIrregulariteActive(offre)}
+                                title={aIrregulariteActive(offre) ? 'Signalement actif : levez-le avec un motif écrit' : undefined}
                                 onChange={e => updateOffre({ conforme: e.target.checked })}
                                 className="w-4 h-4 rounded accent-green-600" />
                             </td>
                             <td className="px-4 py-3">
-                              {!offre.conforme && (
+                              <OffreRegularite
+                                projectId={projectId} lotId={lot.id} entrepriseId={entreprise.id} entrepriseNom={entreprise.nom}
+                                offre={offre} onChange={o => updateOffre(o as Partial<Offre>)} />
+                              {!offre.conforme && !aIrregulariteActive(offre) && (
                                 <input className="w-full text-xs px-2 py-1.5 border border-red-200 dark:border-red-800 rounded-lg bg-white dark:bg-zinc-900 outline-none"
                                   placeholder="Motif de non-conformité"
                                   value={offre.motif_nc || ''}
