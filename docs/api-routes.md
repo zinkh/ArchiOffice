@@ -8,7 +8,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1582](../server.ts#L1582) |
+| GET | `*` | [server.ts:1584](../server.ts#L1584) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -280,7 +280,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1136](../server.ts#L1136) |
+| GET | `/api/health` | [server.ts:1137](../server.ts#L1137) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -947,7 +947,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1559](../server.ts#L1559) |
+| GET | `/manifest.webmanifest` | [server.ts:1561](../server.ts#L1561) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |
@@ -1002,6 +1002,12 @@ Ces expressions ne sont pas transformées en endpoints supposés.
 | POST | \`${BASE}/nodes/:id/restore\` | [server/routes/desktopSync.ts:555](../server/routes/desktopSync.ts#L555) |
 | POST | \`${BASE}/nodes/:id/bump-indice\` | [server/routes/desktopSync.ts:568](../server/routes/desktopSync.ts#L568) |
 | POST | \`${BASE}/nodes/:id/link\` | [server/routes/desktopSync.ts:580](../server/routes/desktopSync.ts#L580) |
+| GET | base | [server/routes/honorairesEcheances.ts:85](../server/routes/honorairesEcheances.ts#L85) |
+| POST | base | [server/routes/honorairesEcheances.ts:102](../server/routes/honorairesEcheances.ts#L102) |
+| PUT | \`${base}/:id\` | [server/routes/honorairesEcheances.ts:113](../server/routes/honorairesEcheances.ts#L113) |
+| DELETE | \`${base}/:id\` | [server/routes/honorairesEcheances.ts:125](../server/routes/honorairesEcheances.ts#L125) |
+| POST | \`${base}/import/preview\` | [server/routes/honorairesEcheances.ts:156](../server/routes/honorairesEcheances.ts#L156) |
+| POST | \`${base}/import/commit\` | [server/routes/honorairesEcheances.ts:178](../server/routes/honorairesEcheances.ts#L178) |
 | GET | \`/api/shared/projects/:id/${set.path}\` | [server/routes/projectShareChantier.ts:388](../server/routes/projectShareChantier.ts#L388) |
 | GET | \`/api/shared/projects/:id/${set.path}/:reserveId/photos/:photoId\` | [server/routes/projectShareChantier.ts:420](../server/routes/projectShareChantier.ts#L420) |
 | POST | \`/api/shared/projects/:id/${set.path}\` | [server/routes/projectShareChantier.ts:443](../server/routes/projectShareChantier.ts#L443) |

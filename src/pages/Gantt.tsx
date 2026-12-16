@@ -11,6 +11,8 @@ import { TaskFormModal, type TaskFormInitial } from '../components/tasks/TaskFor
 import { useBarDrag } from '../hooks/useBarDrag';
 import PlanningXmlControls from '../components/gantt/PlanningXmlControls';
 import type { TeamMember } from '../types';
+import { listerEcheances } from '../lib/honorairesApi';
+import type { StatutEcheance } from '../lib/honorairesPlanning';
 
 export default function Gantt() {
   const { t } = useTranslation();
@@ -19,6 +21,8 @@ export default function Gantt() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [viewDate, setViewDate] = useState(new Date());
   const [team, setTeam] = useState<TeamMember[]>([]);
+  // Honoraires attendus ce mois-ci, par affaire (lecture facultative : un rôle sans accès aux honoraires ne les voit pas).
+  const [honorairesDuMois, setHonorairesDuMois] = useState<Record<string, { montant: number; statut: StatutEcheance }>>({});
   const [modal, setModal] = useState<TaskFormInitial | null>(null);
   const [taskCoords, setTaskCoords] = useState<Record<string, { x: number, y: number, w: number, h: number }>>({});
   const containerRef = useRef<HTMLDivElement>(null);
@@ -74,6 +78,24 @@ export default function Gantt() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    const mois = format(viewDate, 'yyyy-MM');
+    let annule = false;
+    listerEcheances(mois, mois).then(r => {
+      if (annule) return;
+      const par: Record<string, { montant: number; statut: StatutEcheance }> = {};
+      for (const e of r.echeances) {
+        const cur = par[e.project_id];
+        // Le statut le moins avancé l'emporte : une affaire dont une part reste à encaisser n'est pas « payée ».
+        const ordre: StatutEcheance[] = ['prevu', 'facture', 'paye'];
+        const statut = cur && ordre.indexOf(cur.statut) < ordre.indexOf(e.statut) ? cur.statut : e.statut;
+        par[e.project_id] = { montant: (cur?.montant ?? 0) + Number(e.montant_ht), statut };
+      }
+      setHonorairesDuMois(par);
+    }).catch(() => { if (!annule) setHonorairesDuMois({}); });
+    return () => { annule = true; };
+  }, [viewDate]);
 
   // Lien direct depuis un agent (?open=<id>, voir recordLinks.ts côté
   // serveur) : ouvre la même modale qu'un clic sur la barre de tâche.
@@ -301,6 +323,11 @@ export default function Gantt() {
                     <div className="py-4 pr-4" style={{ borderBottom: '1px solid var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
                       <div className="font-medium text-sm truncate" style={{ color: 'var(--tblr-text)' }}>{project.name}</div>
                       <div className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{project.client}</div>
+                      {honorairesDuMois[project.id] && (
+                        <div className="text-xs font-medium" style={{ color: honorairesDuMois[project.id].statut === 'paye' ? 'var(--tblr-success)' : honorairesDuMois[project.id].statut === 'facture' ? 'var(--tblr-warning)' : 'var(--tblr-primary)' }}>
+                          {t('gantt_honoraires_mois', 'Honoraires ce mois')} : {honorairesDuMois[project.id].montant.toLocaleString('fr-FR', { maximumFractionDigits: 0 })}{'\u00A0'}€
+                        </div>
+                      )}
                     </div>
                     <div className="flex relative py-4" style={{ borderBottom: '1px solid var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
                       {days.map(day => (
