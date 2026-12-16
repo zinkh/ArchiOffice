@@ -112,3 +112,7 @@ DROP TRIGGER IF EXISTS act_journal_ajout_seul ON act_journal;
 CREATE TRIGGER act_journal_ajout_seul
   BEFORE UPDATE OR DELETE ON act_journal
   FOR EACH ROW EXECUTE FUNCTION act_journal_ajout_seul();
+
+-- Index des clés étrangères tenant_id (get_advisors performance : unindexed_foreign_keys)
+CREATE INDEX IF NOT EXISTS accord_cadre_listing_titulaires_tenant_idx ON public.accord_cadre_listing_titulaires (tenant_id);
+CREATE INDEX IF NOT EXISTS act_journal_tenant_idx ON public.act_journal (tenant_id);
