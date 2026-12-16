@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-956 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+957 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -859,10 +859,10 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tender-references/:id` | [server/routes/tenderReferences.ts:88](../server/routes/tenderReferences.ts#L88) |
 | PUT | `/api/tender-references/:id` | [server/routes/tenderReferences.ts:77](../server/routes/tenderReferences.ts#L77) |
 | GET | `/api/tender-rss-matches` | [server/routes/tenderRss.ts:191](../server/routes/tenderRss.ts#L191) |
-| PUT | `/api/tender-rss-matches/:id` | [server/routes/tenderRss.ts:206](../server/routes/tenderRss.ts#L206) |
-| POST | `/api/tender-rss-matches/:id/convert` | [server/routes/tenderRss.ts:230](../server/routes/tenderRss.ts#L230) |
+| PUT | `/api/tender-rss-matches/:id` | [server/routes/tenderRss.ts:227](../server/routes/tenderRss.ts#L227) |
+| POST | `/api/tender-rss-matches/:id/convert` | [server/routes/tenderRss.ts:251](../server/routes/tenderRss.ts#L251) |
 | POST | `/api/tender-rss-matches/ai-scan` | [server/routes/tenderRssAi.ts:78](../server/routes/tenderRssAi.ts#L78) |
-| POST | `/api/tender-rss-matches/bulk-delete` | [server/routes/tenderRss.ts:217](../server/routes/tenderRss.ts#L217) |
+| POST | `/api/tender-rss-matches/bulk-delete` | [server/routes/tenderRss.ts:238](../server/routes/tenderRss.ts#L238) |
 | GET | `/api/tender-rss-sources` | [server/routes/tenderRss.ts:115](../server/routes/tenderRss.ts#L115) |
 | POST | `/api/tender-rss-sources` | [server/routes/tenderRss.ts:124](../server/routes/tenderRss.ts#L124) |
 | DELETE | `/api/tender-rss-sources/:id` | [server/routes/tenderRss.ts:169](../server/routes/tenderRss.ts#L169) |
@@ -873,11 +873,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:117](../server/routes/tenders.ts#L117) |
 | GET | `/api/tenders/:id` | [server/routes/tenders.ts:69](../server/routes/tenders.ts#L69) |
 | PUT | `/api/tenders/:id` | [server/routes/tenders.ts:135](../server/routes/tenders.ts#L135) |
-| POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:92](../server/routes/tenderAi.ts#L92) |
+| POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:155](../server/routes/tenderAi.ts#L155) |
 | GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:184](../server/routes/tenders.ts#L184) |
-| POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:180](../server/routes/tenderAi.ts#L180) |
-| POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:249](../server/routes/tenderAi.ts#L249) |
-| POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:336](../server/routes/tenderAi.ts#L336) |
+| POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:243](../server/routes/tenderAi.ts#L243) |
+| POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:312](../server/routes/tenderAi.ts#L312) |
+| POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:378](../server/routes/tenderAi.ts#L378) |
+| POST | `/api/tenders/:id/methodology/summary` | [server/routes/tenderAi.ts:119](../server/routes/tenderAi.ts#L119) |
 | POST | `/api/test-smtp` | [server/routes/settings.ts:311](../server/routes/settings.ts#L311) |
 | GET | `/api/time_entries` | [server/routes/timeTracking.ts:109](../server/routes/timeTracking.ts#L109) |
 | POST | `/api/time_entries` | [server/routes/timeTracking.ts:125](../server/routes/timeTracking.ts#L125) |
