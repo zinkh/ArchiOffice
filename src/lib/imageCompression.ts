@@ -29,7 +29,14 @@ export async function compressImage(
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
-      canvas.getContext('2d')!.drawImage(img, 0, 0, w, h);
+      const ctx = canvas.getContext('2d')!;
+      if (mimeType === 'image/jpeg') {
+        // Le JPEG n'a pas de transparence : sans aplat blanc, le fond d'un PNG
+        // transparent (plan, schéma, capture) sortirait noir dans le PDF ou le Word.
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.drawImage(img, 0, 0, w, h);
 
       const dataUrl = canvas.toDataURL(mimeType, quality);
       const base64 = dataUrl.split(',')[1];
