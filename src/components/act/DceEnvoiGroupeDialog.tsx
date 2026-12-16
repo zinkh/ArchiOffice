@@ -3,7 +3,7 @@
 // voit les autres. Chaque envoi est confirmé avant départ ; la date de transmission n'est posée
 // que pour les envois réussis, et les échecs se relancent sans renvoyer aux autres.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IconAlertTriangle, IconCheck, IconLoader2, IconSend, IconUserPlus, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCheck, IconLoader2, IconSend, IconX } from '@tabler/icons-react';
 import { useMailAccounts } from '../../hooks/useMailAccounts';
 import { useSettings } from '../../hooks/useSettings';
 import { useUser } from '../../UserContext';
@@ -11,9 +11,8 @@ import { signatureEffective } from '../../lib/mailSignatureCabinet';
 import { MAX_EMAIL_TOTAL_BYTES } from '../../lib/emailAttachments';
 import { apiFetch } from '../../lib/api';
 import { envoyerMessageDirect, peutEnvoyer } from '../../lib/mailEnvoiDirect';
-import { adressesInvalides, copieEnvoi, sameAddress, splitAddresses } from '../../lib/mailAdresses';
-import { RecipientField, useContactOptions } from '../mail/RecipientField';
-import { ContactModal } from '../ContactModal';
+import { adressesInvalides, copieEnvoi, splitAddresses } from '../../lib/mailAdresses';
+import { CopieCcField } from '../mail/CopieCcField';
 import type { EntrepriseSuivi } from '../../lib/actEntreprises';
 import type { PieceMarcheGeneree } from '../../lib/marchePieces';
 import { LIBELLE_MOTIF, lignesCochees, planEnvoiGroupe, type ModeEnvoi } from '../../lib/dceEnvoiGroupe';
@@ -93,8 +92,6 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
   const [corps, setCorps] = useState(TEXTES[mode].corps);
   // Copie commune : chaque message individuel part aussi à ces adresses (en plus de l'expéditeur).
   const [cc, setCc] = useState('');
-  const [creerContact, setCreerContact] = useState(false);
-  const contactsMail = useContactOptions();
   const ccInvalides = useMemo(() => adressesInvalides(cc), [cc]);
   const nbCopies = splitAddresses(cc).length;
   const [apercuId, setApercuId] = useState<string>(() => plan.find(l => !l.motif)?.entreprise.id ?? plan[0]?.entreprise.id ?? '');
@@ -177,7 +174,7 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
         const copie = copieEnvoi(cc, ligne.destinataires, compte?.email);
         await envoyerMessageDirect({
           account: compte, to: ligne.destinataires.join(', '), cc: copie,
-          subject: remplirModele(sujet, blocs), body: texte, files: prep.fichiers,
+          subject: remplirModele(sujet, blocs), body: texte, files: prep.fichiers, cartouche: true,
         });
         maj(id, { etat: 'envoye' });
         onEnvoyeRef.current(id, creneauCite);
@@ -280,25 +277,8 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
                 <input className={CHAMP} value={sujet} disabled={lecture} onChange={e => setSujet(e.target.value)} />
               </label>
             </div>
-            <div className="text-xs font-semibold">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span>Copie (Cc)</span>
-                <button type="button" onClick={() => setCreerContact(true)} disabled={lecture}
-                  className="inline-flex items-center gap-1 font-normal text-[var(--tblr-primary)] hover:underline disabled:opacity-40">
-                  <IconUserPlus size={13} /> Créer un nouveau contact
-                </button>
-              </div>
-              <RecipientField label="Copie (Cc)" value={cc} onChange={setCc} disabled={lecture} contacts={contactsMail} />
-              <p className="font-normal text-[var(--tblr-muted)] mt-1">
-                Facultatif. Choisissez dans les contacts de l'agence ou saisissez des adresses séparées par des virgules : chacune reçoit une copie de chaque message envoyé (un par entreprise), et les entreprises la voient.
-              </p>
-              {ccInvalides.length > 0 && (
-                <p role="alert" className="font-normal text-red-700 dark:text-red-300 mt-1">
-                  <IconAlertTriangle size={13} className="inline mr-1" />
-                  Adresse non valide, à corriger avant l'envoi : {ccInvalides.join(', ')}
-                </p>
-              )}
-            </div>
+            <CopieCcField value={cc} onChange={setCc} disabled={lecture}
+              aide="Facultatif. Choisissez dans les contacts de l'agence ou saisissez des adresses séparées par des virgules : chacune reçoit une copie de chaque message envoyé (un par entreprise), et les entreprises la voient." />
             <label className="block text-xs font-semibold">Message (commun à toutes les entreprises)
               <textarea className={`${CHAMP} font-mono text-xs`} rows={14} value={corps} disabled={lecture} onChange={e => setCorps(e.target.value)} />
             </label>
@@ -314,7 +294,7 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
                 Jeton non reconnu, il restera tel quel dans le message : {inconnus.join(', ')}
               </p>
             )}
-            {signature && <p className="text-xs text-[var(--tblr-muted)]">Votre signature est ajoutée sous le message.</p>}
+            <p className="text-xs text-[var(--tblr-muted)]">{signature ? 'Votre signature est ajoutée sous le message, suivie' : 'Sous le message figure'} du cartouche de l'agence (logo et coordonnées des réglages).</p>
           </section>
 
           <section aria-label="Aperçu du message">
@@ -360,20 +340,6 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
             )}
           </div>
         </div>
-      </div>
-      {/* Hors portail : sans cet arrêt, un clic dans la fiche contact fermerait la convocation. */}
-      <div onClick={e => e.stopPropagation()}>
-      <ContactModal
-        isOpen={creerContact}
-        onClose={() => setCreerContact(false)}
-        onSuccess={c => {
-          setCreerContact(false);
-          const email = c.email?.trim();
-          if (email && !splitAddresses(cc).some(a => sameAddress(a, email))) {
-            setCc(prev => (prev.trim() ? `${prev.trim().replace(/[,;]\s*$/, '')}, ${email}` : email));
-          }
-        }}
-      />
       </div>
     </div>
   );

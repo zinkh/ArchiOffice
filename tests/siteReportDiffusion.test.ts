@@ -88,6 +88,31 @@ describe('POST /api/reports/:reportId/diffuse', () => {
     }
   });
 
+  it('met les adresses saisies en copie de chaque message (sans le destinataire) et pose le cartouche de l\'agence', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const { reportId } = seedOperation(tenantId);
+
+    const res = await diffuse(token, reportId, [`c1-${tenantId}`, `c2-${tenantId}`]).field('cc', 'moa@ville.test, bet@ent.test');
+    expect(res.status).toBe(200);
+    const mails = Object.fromEntries(sendMail.mock.calls.map(([m]) => [m.to, m]));
+    expect(mails['durand@ent.test'].cc).toBe('moa@ville.test, bet@ent.test');
+    expect(mails['bet@ent.test'].cc).toBe('moa@ville.test');
+    expect(mails['durand@ent.test'].html).toContain('class="cartouche-agence"');
+    expect(mails['durand@ent.test'].html).toContain('AAZS');
+  });
+
+  it('refuse une adresse en copie invalide sans rien envoyer', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const { reportId } = seedOperation(tenantId);
+
+    const res = await diffuse(token, reportId, [`c1-${tenantId}`]).field('cc', 'pas-une-adresse');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('pas-une-adresse');
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
   it("n'écrit jamais à une adresse que le client n'a pas à choisir : un contact étranger à l'opération est ignoré", async () => {
     const tenantId = makeTenant();
     const { token } = makeUser(tenantId);

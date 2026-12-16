@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconDownload, IconSend, IconBellRinging, IconChevronDown, IconChevronRight, IconAlertTriangle } from '@tabler/icons-react';
 import { ModalShell } from '../ui/ModalShell';
+import { CopieCcField } from '../mail/CopieCcField';
+import { adressesInvalides } from '../../lib/mailAdresses';
 import { apiFetch, baseFetchJson } from '../../lib/api';
 import { estAnnulation, verifierAnnulation } from '../../lib/annulation';
 import { getAccessToken } from '../../lib/authToken';
@@ -63,6 +65,9 @@ export function ReserveDiffusionDialog({ kind, title, projectId, reserves, coule
   const [recipients, setRecipients] = useState<RecipientsResponse | null>(null);
   const [chosenKeys, setChosenKeys] = useState<Set<string>>(new Set());
   const [note, setNote] = useState('');
+  // Copie commune : chaque message individuel part aussi à ces adresses.
+  const [cc, setCc] = useState('');
+  const ccInvalide = adressesInvalides(cc).length > 0;
   const [journal, setJournal] = useState<JournalRow[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [reminder, setReminder] = useState<ReminderSetting | null>(null);
@@ -201,7 +206,7 @@ export function ReserveDiffusionDialog({ kind, title, projectId, reserves, coule
   const choisis = toutesLignes.filter(r => chosenKeys.has(r.key) && r.email);
 
   const diffuser = async () => {
-    if (!choisis.length) return;
+    if (!choisis.length || ccInvalide) return;
     setMessage(null);
     setBusy('Préparation de la diffusion…');
     let ok = 0;
@@ -226,6 +231,7 @@ export function ReserveDiffusionDialog({ kind, title, projectId, reserves, coule
           body.append('file', blob, reservesPdfFilename(title, project, dest.role === 'entreprise' ? dest.name : undefined));
           body.append('key', dest.key);
           body.append('include_levees', inclureLevees ? '1' : '0');
+          if (cc.trim()) body.append('cc', cc.trim());
           // Pas d'apiFetch : il imposerait un Content-Type JSON, or un envoi multipart laisse le navigateur poser sa limite.
           const headers = new Headers();
           const token = await getAccessToken();
@@ -398,10 +404,12 @@ export function ReserveDiffusionDialog({ kind, title, projectId, reserves, coule
           )}
           {toutesLignes.length > 0 && (
             <>
+              <CopieCcField value={cc} onChange={setCc} disabled={!!busy}
+                aide="Facultatif. Contacts de l'agence ou adresses séparées par des virgules : chacune reçoit une copie de chaque message envoyé (un par destinataire)." />
               <label className="block text-xs font-bold text-[var(--tblr-muted)]" htmlFor="reserve-diffusion-note">Message complémentaire (facultatif)</label>
               <textarea id="reserve-diffusion-note" value={note} onChange={e => setNote(e.target.value)} maxLength={2000} rows={3} disabled={!!busy}
                 className="w-full rounded-lg border border-[var(--tblr-border)] bg-[var(--tblr-surface)] p-2 text-sm text-[var(--tblr-text)]" />
-              <button type="button" onClick={diffuser} disabled={!!busy || nothingToPrint || choisis.length === 0} className={BOUTON} style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
+              <button type="button" onClick={diffuser} disabled={!!busy || nothingToPrint || choisis.length === 0 || ccInvalide} className={BOUTON} style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
                 <IconSend size={16} /> Envoyer à {choisis.length} destinataire{choisis.length > 1 ? 's' : ''}
               </button>
             </>
