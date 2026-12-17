@@ -722,3 +722,13 @@ Aucune migration : tout vit dans le jsonb de la consultation.
 - **Rédaction assistée** (`POST /api/projects/:id/act-appreciation`, `server/routes/actAppreciation.ts`, `src/lib/actAppreciation.ts`) : le modèle ne reçoit QUE les notes et les observations saisies par l'architecte, refusées si vides (400 `DEMANDE_INVALIDE`) ; il ne doit rien inventer et ne jamais attribuer le bonus de visite au mémoire. Facturé `tender_ai` (réserve, exécute, règle, remboursement en cas d'échec ; 402 `NO_TOKENS`, 503 sans fournisseur). La route n'ÉCRIT RIEN : la proposition (`AppreciationAssistant.tsx`, libellée « générée par IA, à relire ») est modifiable et n'entre dans `analyse_technique` que sur « Insérer », en s'ajoutant au texte existant.
 - Tests : `src/lib/__tests__/{actSousCriteres,actAppreciation,actRaoDetail}.test.ts`, `tests/actAppreciation.test.ts`.
 - Pas encore fait : copie de la grille de sous-critères entre consultations, sous-critères dans le RAO synthétique et les exports Excel, MCP/agents (le paquet agents lit les points déjà déduits), appréciation par sous-critère (une seule par critère, versée dans l'analyse technique), interface non vérifiée dans un navigateur réel.
+
+### Relance des lots infructueux (étape 4, F8)
+
+Aucune migration, aucune route : tout se déduit du récapitulatif (source unique) et du listing de l'accord-cadre.
+
+- **Lots proposés** (`lotsARelancer`, `src/lib/actRelance.ts`, testé) : ceux que `construireRecapitulatif` déclare `infructueux`, `a_relancer`, `sans_offre_reguliere` ou `sans_offre`. Un lot attribué ou en cours n'est jamais proposé.
+- **Destinataires** : titulaires du lot dans le listing (même secteur que la consultation, sans doublon), rapprochés des entreprises consultées par SIRET puis par nom pour retrouver leurs adresses. Une adresse inconnue reste vide (« adresse à choisir dans les contacts »), jamais inventée. Une entreprise qui a déjà remis une offre sur le lot reste relançable, avec la mention.
+- **Aucun envoi automatique** : `act/RelanceLotsPanel.tsx` (phase Analyse, sous les indices du RAO) ouvre `MailComposeModal` prérempli (`construireBrouillonRelance`) pour UN titulaire à la fois, que l'architecte relit, corrige et envoie lui-même ; chaque entreprise ne voit que son message. Sans listing lisible, rien n'est proposé.
+- Tests : `src/lib/__tests__/actRelance.test.ts`.
+- Pas encore fait : date limite de la nouvelle remise préremplie, lien avec la remise en concurrence (`accord_cadre_consultations`), mémoire des relances déjà préparées, interface non vérifiée dans un navigateur réel.

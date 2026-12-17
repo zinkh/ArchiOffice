@@ -36,6 +36,7 @@ import OffreRegularite from './act/OffreRegularite';
 import PiecesOffrePanel from './act/PiecesOffrePanel';
 import RecapitulatifPanel from './act/RecapitulatifPanel';
 import RaoIndicesPanel from './act/RaoIndicesPanel';
+import RelanceLotsPanel from './act/RelanceLotsPanel';
 import SousCriteresEditor from './act/SousCriteresEditor';
 import { aDejaVisite } from '../lib/actVisites';
 import { controlerOffre } from '../lib/actDateLimite';
@@ -2562,6 +2563,23 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             }}
           />
           <RaoIndicesPanel projectId={projectId} />
+          <RelanceLotsPanel
+            projectName={projectName}
+            listing={listingTitulaires}
+            secteur={consultation.secteur}
+            entreprises={consultation.entreprises.map(e => ({ ...e, siret: contacts.find(c => c.id === e.contact_id)?.siret }))}
+            donnees={{
+              lots: lots.map(l => ({ id: l.id, lot_number: String(l.lot_number ?? ''), lot_title: String(l.lot_title ?? '') })),
+              entreprises: consultation.entreprises,
+              offres: consultation.offres,
+              attributions: consultation.attributions,
+              negociations: consultation.negociations,
+              synthese: consultation.synthese,
+              parametres: consultation.parametres,
+              analyses_lots: consultation.analyses_lots,
+              comparatif: consultationCourante.comparatif,
+            }}
+          />
           {/* Bouton global RAO */}
           <div className="flex items-center justify-between rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
             <div>
