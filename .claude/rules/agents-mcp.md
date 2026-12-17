@@ -115,9 +115,27 @@ des routes `/api/proposals/:id/feasibility` (`server/routes/proposalFeasibility.
   date `YYYY-MM-DD`, une valeur non fournie est conservée, une valeur vide efface).
 - **Jamais de perte silencieuse** : remplacer un texte déjà rédigé et `remove` passent par `needs_confirmation` puis `confirm: true` ;
   compléter une rubrique vide n'en demande pas. Les extraits de cartes (`illustrations`) ne sont jamais touchés.
+- **Pièces jointes** (`list_attachments`, `attach`, `detach`) : elles se rangent sur la PROPOSITION (`documents.resource_type = 'proposals'`),
+  pas sur une rubrique (une rubrique n'a pas de colonne de documents). `attach` prend un `document_id` de la GED, en COPIE (catégorie
+  « Étude de faisabilité », 25 Mo au plus, l'original reste en place) par `POST /api/documents` ; rejouer avec le même nom et la même taille
+  ne double rien. `detach` (`attachment_id`) passe par la confirmation en deux temps. Les extraits de cartes (`illustrations`) restent à part.
 - **Hors périmètre** : la rédaction assistée du serveur (plan Enterprise, crédits), les données publiques du terrain et les exports
   restent sur l'écran. Une information absente s'écrit « à vérifier », jamais inventée (consigne de l'outil et du prompt).
-- Test : `tests/agentProposalFeasibility.test.ts`.
+- Test : `tests/agentProposalFeasibility.test.ts`, `tests/agentOutgoingAttachments.test.ts` (pièces jointes).
+
+### Pièces jointes des brouillons de mail (`create_draft`, `update_draft`)
+
+`document_ids` (liste d'identifiants de documents de la GED, `list_documents`) joint des fichiers à un brouillon. L'agent ne voit jamais d'octets :
+`outgoingAttachments.ts` relit chaque document par l'API (URL signée, jeton de la personne), l'encode en base64 et l'envoie dans `attachments`
+de `POST /api/mail/drafts`, donc par `sanitizeEmailAttachments` (20 pièces, 25 Mo). Tout ou rien : un document introuvable, vide ou trop lourd
+refuse le brouillon entier.
+
+- `update_draft` avec `document_ids` REMPLACE la liste complète des pièces (liste vide = tout retirer) : il passe par `POST /api/mail/drafts`
+  avec `replaces_id`, comme la fenêtre de rédaction.
+- **Jamais de perte silencieuse** : `PUT /api/mail/drafts/:id` réécrit un message Gmail ou IMAP SANS pièces jointes (Outlook, PATCH, les garde).
+  `GET /api/mail/drafts/:id` rend donc `attachments` (noms et tailles) et `update_draft` refuse, sur Gmail et IMAP, de corriger un brouillon qui
+  en porte déjà sans `document_ids` : l'erreur nomme les pièces et demande de redonner la liste.
+- Test : `tests/agentOutgoingAttachments.test.ts`.
 
 ### Fiche d'un nouveau contact entreprise (agents)
 

@@ -15,10 +15,15 @@ import type { FunctionDeclarationLike } from './toolTypes.js';
 import type { InternalAuth } from './internalApi.js';
 import { failure, makeRequest, norm, text, type Json, type ToolRequest } from './toolRequest.js';
 import { buildRecordUrl } from './recordLinks.js';
+import { depositDocument, downloadAttachedDocumentBytes, fetchAttachedDocuments, toSummary } from './documentTools.js';
+import { findDocument } from './docxFillTool.js';
+import { internalHeaders } from './internalApi.js';
 
 export const MANAGE_PROPOSAL_FEASIBILITY_TOOL_NAME = 'manage_proposal_feasibility';
 
-const ACTIONS = ['list', 'read', 'add', 'update', 'remove', 'reorder', 'set_meta'];
+const ACTIONS = ['list', 'read', 'add', 'update', 'remove', 'reorder', 'set_meta', 'list_attachments', 'attach', 'detach'];
+const ATTACHMENT_CATEGORY = 'Étude de faisabilité';
+const MAX_ATTACH_BYTES = 25 * 1024 * 1024;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_TITLE = 200;
 const MAX_CONTENT = 50_000;
@@ -37,12 +42,15 @@ export const MANAGE_PROPOSAL_FEASIBILITY_TOOL: FunctionDeclarationLike = {
     "add : crée une rubrique (title obligatoire, content et instructions facultatifs ; un titre déjà présent, sans tenir compte de la casse, est refusé). " +
     "update : change title, content ou instructions d'une rubrique ; remplacer un texte déjà rédigé demande une confirmation en deux temps, compléter une rubrique vide non. Pour COMPLÉTER un texte existant, relis-le avec read et renvoie le texte entier. " +
     "remove : retire une rubrique (confirmation en deux temps). reorder : section_ids dans le nouvel ordre. set_meta : indice (4 caractères au plus, ex. « A », « B ») et/ou date_diffusion (YYYY-MM-DD) ; une valeur vide efface. " +
+    "PIÈCES JOINTES (plans, relevés, notices, études de sol...) : elles se rangent sur la proposition, pas sur une rubrique. list_attachments : documents déjà joints à la proposition. attach : joint à la proposition un document de la GED (document_id, retrouvé par list_documents ou indiqué dans les documents joints au chat) ; il est copié, l'original reste en place, et rejouer avec le même document ne le double pas. detach : retire une pièce jointe de la proposition (attachment_id, confirmation en deux temps). " +
     "N'invente jamais une règle d'urbanisme, un chiffre ou une surface : une information manquante s'écrit « à vérifier ». Les extraits de cartes d'une rubrique ne sont jamais modifiés ; les données publiques du terrain et la rédaction assistée restent sur l'écran.",
   parametersJsonSchema: {
     type: 'object',
     properties: {
       proposal_id: { type: 'string', description: 'Identifiant de la proposition (search_records sur proposals)' },
-      action: { type: 'string', enum: ACTIONS, description: 'list, read, add, update, remove, reorder ou set_meta' },
+      action: { type: 'string', enum: ACTIONS, description: 'list, read, add, update, remove, reorder, set_meta, list_attachments, attach ou detach' },
+      document_id: { type: 'string', description: "attach : identifiant du document de la GED à joindre à la proposition" },
+      attachment_id: { type: 'string', description: "detach : identifiant de la pièce jointe à retirer (list_attachments)" },
       section_id: { type: 'string', description: "Identifiant de la rubrique (read, update, remove) ; à défaut, son titre exact dans title" },
       title: { type: 'string', description: 'add : titre de la nouvelle rubrique. read/update/remove : titre exact de la rubrique visée si section_id manque (pour la renommer, utilise new_title)' },
       new_title: { type: 'string', description: 'update : nouveau titre de la rubrique' },
@@ -99,6 +107,60 @@ async function readMeta(request: ToolRequest, proposalId: string): Promise<{ met
   return { meta: { indice: p.feasibility_indice || null, date_diffusion: p.feasibility_issue_date || null }, titre: text(p.title) };
 }
 
+/**
+ * Pièces jointes de la proposition (documents.resource_type = 'proposals') : mêmes routes et mêmes contrôles
+ * (cabinet, quota, extensions interdites) que le dépôt manuel, via POST/GET/DELETE /api/documents.
+ */
+async function manageAttachments(baseUrl: string, auth: InternalAuth, proposalId: string, action: string, args: Json, recordUrl: string | null): Promise<Result> {
+  const attached = await fetchAttachedDocuments(baseUrl, auth, 'proposals', proposalId);
+
+  if (action === 'list_attachments') {
+    return { response: { proposal_id: proposalId, count: attached.length, pieces_jointes: attached.map(toSummary), record_url: recordUrl } };
+  }
+
+  if (action === 'attach') {
+    const documentId = text(args.document_id);
+    if (!documentId) return failure('document_id est requis pour attach.');
+    const doc = await findDocument(baseUrl, auth, documentId);
+    if (!doc) return failure("Document introuvable pour ce cabinet : utilise list_documents ou l'identifiant indiqué dans les documents joints.");
+    // Rejouer ne double rien : même nom et même taille déjà joints à cette proposition.
+    const already = attached.find(d => d.name === doc.name && (d.size_bytes ?? null) === (doc.size_bytes ?? null));
+    if (already) return { response: { success: true, deja_jointe: toSummary(already), proposal_id: proposalId, record_url: recordUrl } };
+    if (doc.size_bytes && doc.size_bytes > MAX_ATTACH_BYTES) return failure(`Fichier trop volumineux (${Math.round(doc.size_bytes / 1024 / 1024)} Mo, limite ${MAX_ATTACH_BYTES / 1024 / 1024} Mo).`);
+    const bytes = await downloadAttachedDocumentBytes(baseUrl, auth, doc);
+    if (!Buffer.isBuffer(bytes)) return failure(bytes.error);
+    const deposited = await depositDocument(baseUrl, auth, {
+      resource: 'proposals',
+      resourceId: proposalId,
+      fileName: String(doc.name || `document-${documentId}`),
+      buffer: bytes,
+      mimeType: String(doc.mime_type || 'application/octet-stream'),
+      category: ATTACHMENT_CATEGORY,
+      description: `Joint à l'étude de faisabilité (copie de ${doc.name || documentId})`,
+    });
+    if ('error' in deposited) return failure(deposited.error);
+    return {
+      response: { success: true, jointe: deposited, proposal_id: proposalId, record_url: recordUrl },
+      summary: `« ${deposited.file_name} » joint à la faisabilité de la proposition`,
+    };
+  }
+
+  // detach
+  const attachmentId = text(args.attachment_id);
+  if (!attachmentId) return failure('attachment_id est requis pour detach (list_attachments).');
+  const target = attached.find(d => String(d.id) === attachmentId);
+  if (!target) return failure('Pièce jointe introuvable sur cette proposition : utilise list_attachments.');
+  if (args.confirm !== true) {
+    return confirmation(toSummary(target), { avertissement: 'La pièce jointe sera supprimée de la proposition (le document source de la GED, s\'il existe, n\'est pas touché).' });
+  }
+  const res = await fetch(`${baseUrl}/api/documents/${encodeURIComponent(attachmentId)}`, { method: 'DELETE', headers: internalHeaders(auth) });
+  if (!res.ok) {
+    const json: any = await res.json().catch(() => null);
+    return failure(json?.error || `Suppression de la pièce jointe impossible (HTTP ${res.status}).`);
+  }
+  return { response: { success: true, retiree: toSummary(target), proposal_id: proposalId, record_url: recordUrl }, summary: `Pièce jointe « ${target.name} » retirée de la proposition` };
+}
+
 export async function manageProposalFeasibility(baseUrl: string, auth: InternalAuth, args: Json): Promise<Result> {
   const proposalId = text(args.proposal_id);
   const action = text(args.action);
@@ -124,6 +186,10 @@ export async function manageProposalFeasibility(baseUrl: string, auth: InternalA
         response: { success: true, proposal_id: proposalId, indice: json?.feasibility_indice ?? (indice || null), date_diffusion: json?.feasibility_issue_date ?? (date || null), record_url: recordUrl },
         summary: 'Indice et date de diffusion de la faisabilité mis à jour',
       };
+    }
+
+    if (action === 'list_attachments' || action === 'attach' || action === 'detach') {
+      return await manageAttachments(baseUrl, auth, proposalId, action, args, recordUrl);
     }
 
     const loaded = await loadSections(request, base);
