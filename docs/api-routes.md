@@ -8,7 +8,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1584](../server.ts#L1584) |
+| GET | `*` | [server.ts:1592](../server.ts#L1592) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -280,7 +280,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1137](../server.ts#L1137) |
+| GET | `/api/health` | [server.ts:1144](../server.ts#L1144) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -397,7 +397,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/mcp/authorize` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:96](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L96) |
 | GET | `/api/mcp/connections` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:148](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L148) |
 | DELETE | `/api/mcp/connections/:id` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:155](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L155) |
-| GET | `/api/me` | [server/routes/team.ts:72](../server/routes/team.ts#L72) |
+| GET | `/api/me` | [server/routes/team.ts:73](../server/routes/team.ts#L73) |
 | POST | `/api/meeting-notes/generate` | [server/routes/meetingNotesAi.ts:21](../server/routes/meetingNotesAi.ts#L21) |
 | GET | `/api/meetings` | [server/routes/meetings.ts:34](../server/routes/meetings.ts#L34) |
 | POST | `/api/meetings` | [server/routes/meetings.ts:62](../server/routes/meetings.ts#L62) |
@@ -812,17 +812,17 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/tasks` | [server/routes/tasks.ts:78](../server/routes/tasks.ts#L78) |
 | DELETE | `/api/tasks/:id` | [server/routes/tasks.ts:147](../server/routes/tasks.ts#L147) |
 | PUT | `/api/tasks/:id` | [server/routes/tasks.ts:113](../server/routes/tasks.ts#L113) |
-| GET | `/api/team` | [server/routes/team.ts:41](../server/routes/team.ts#L41) |
-| POST | `/api/team` | [server/routes/team.ts:192](../server/routes/team.ts#L192) |
-| PUT | `/api/team/:id` | [server/routes/team.ts:133](../server/routes/team.ts#L133) |
-| PUT | `/api/team/:id/manager` | [server/routes/team.ts:355](../server/routes/team.ts#L355) |
-| POST | `/api/team/:id/reset-mfa` | [server/routes/team.ts:475](../server/routes/team.ts#L475) |
-| POST | `/api/team/:id/reset-password` | [server/routes/team.ts:422](../server/routes/team.ts#L422) |
-| POST | `/api/team/:id/revoke` | [server/routes/team.ts:382](../server/routes/team.ts#L382) |
-| PUT | `/api/team/:id/role` | [server/routes/team.ts:320](../server/routes/team.ts#L320) |
-| GET | `/api/team/join-requests` | [server/routes/team.ts:554](../server/routes/team.ts#L554) |
-| POST | `/api/team/join-requests/:id/approve` | [server/routes/team.ts:569](../server/routes/team.ts#L569) |
-| POST | `/api/team/join-requests/:id/reject` | [server/routes/team.ts:608](../server/routes/team.ts#L608) |
+| GET | `/api/team` | [server/routes/team.ts:42](../server/routes/team.ts#L42) |
+| POST | `/api/team` | [server/routes/team.ts:193](../server/routes/team.ts#L193) |
+| PUT | `/api/team/:id` | [server/routes/team.ts:134](../server/routes/team.ts#L134) |
+| PUT | `/api/team/:id/manager` | [server/routes/team.ts:356](../server/routes/team.ts#L356) |
+| POST | `/api/team/:id/reset-mfa` | [server/routes/team.ts:476](../server/routes/team.ts#L476) |
+| POST | `/api/team/:id/reset-password` | [server/routes/team.ts:423](../server/routes/team.ts#L423) |
+| POST | `/api/team/:id/revoke` | [server/routes/team.ts:383](../server/routes/team.ts#L383) |
+| PUT | `/api/team/:id/role` | [server/routes/team.ts:321](../server/routes/team.ts#L321) |
+| GET | `/api/team/join-requests` | [server/routes/team.ts:548](../server/routes/team.ts#L548) |
+| POST | `/api/team/join-requests/:id/approve` | [server/routes/team.ts:563](../server/routes/team.ts#L563) |
+| POST | `/api/team/join-requests/:id/reject` | [server/routes/team.ts:602](../server/routes/team.ts#L602) |
 | GET | `/api/telegram/connections` | [server/routes/telegram.ts:97](../server/routes/telegram.ts#L97) |
 | DELETE | `/api/telegram/connections/:id` | [server/routes/telegram.ts:104](../server/routes/telegram.ts#L104) |
 | POST | `/api/telegram/link-code` | [server/routes/telegram.ts:85](../server/routes/telegram.ts#L85) |
@@ -948,7 +948,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1561](../server.ts#L1561) |
+| GET | `/manifest.webmanifest` | [server.ts:1569](../server.ts#L1569) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |
@@ -972,6 +972,8 @@ Ces expressions ne sont pas transformées en endpoints supposés.
 
 | Méthode | Expression source | Source |
 | --- | --- | --- |
+| POST | MFA_RECOVERY_REQUEST_PATH | [server/mfaEmailRecovery.ts:118](../server/mfaEmailRecovery.ts#L118) |
+| POST | MFA_RECOVERY_CONFIRM_PATH | [server/mfaEmailRecovery.ts:175](../server/mfaEmailRecovery.ts#L175) |
 | GET | \`${apiBase}/:id/photos\` | [server/reservePhotos.ts:115](../server/reservePhotos.ts#L115) |
 | POST | \`${apiBase}/:id/photos\` | [server/reservePhotos.ts:127](../server/reservePhotos.ts#L127) |
 | PATCH | \`${apiBase}/:id/photos/:photoId\` | [server/reservePhotos.ts:182](../server/reservePhotos.ts#L182) |
