@@ -36,6 +36,8 @@ import OffreRegularite from './act/OffreRegularite';
 import PiecesOffrePanel from './act/PiecesOffrePanel';
 import RecapitulatifPanel from './act/RecapitulatifPanel';
 import RaoIndicesPanel from './act/RaoIndicesPanel';
+import SousCriteresEditor from './act/SousCriteresEditor';
+import { aDejaVisite } from '../lib/actVisites';
 import { controlerOffre } from '../lib/actDateLimite';
 import { controlerTitulaire, codeVerdict, motifVerdict, type TitulaireListing } from '../lib/accordCadreTitulaires';
 import { lireListingServeur } from '../lib/actJournalApi';
@@ -147,6 +149,8 @@ interface CritereNotation {
   poids: number;
   /** Barème en points d'un critère noté par offre (5 par défaut) ; la valeur technique est sur 100 (voir actNotation.ts). */
   points_max?: number;
+  /** Sous-critères réglés par consultation (jamais codés en dur), voir src/lib/actSousCriteres.ts. */
+  sous_criteres?: import('../lib/actSousCriteres').SousCritere[];
 }
 
 interface PieceAdmin {
@@ -180,6 +184,8 @@ interface Offre extends AnalyseOffre {
   note_technique: number;
   /** Points obtenus par critère (hors prix et valeur technique), de 0 à son barème (voir actNotation.ts). */
   notes_criteres?: Record<string, number>;
+  /** Notes du mémoire par sous-critère (clé `critère:sous-critère`), hors bonus de visite, voir actSousCriteres.ts. */
+  notes_sous_criteres?: Record<string, number>;
   conforme: boolean;
   motif_nc?: string;
   /** Signalements d'irrégularité (non titulaire, hors secteur, tardive...) ; `conforme` et `motif_nc` en sont synchronisés (actRegularite.ts). */
@@ -1653,7 +1659,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             </div>
             <div className="p-5 space-y-2">
               {consultation.criteres.map((c, idx) => (
-                <div key={c.id} className="flex items-center gap-3">
+                <div key={c.id}>
+                <div className="flex items-center gap-3">
                   <input className="flex-1 text-sm px-3 py-2 border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Nom du critère" value={c.nom}
                     onChange={e => { const cr = [...consultation.criteres]; cr[idx] = { ...c, nom: e.target.value }; update({ ...consultation, criteres: cr }); }} />
@@ -1674,6 +1681,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                     </div>
                   )}
                   <button onClick={() => update({ ...consultation, criteres: consultation.criteres.filter(x => x.id !== c.id) })} className="p-1 text-zinc-300 hover:text-red-500"><IconTrash size={13} /></button>
+                </div>
+                {c.id !== 'prix' && (
+                  <SousCriteresEditor critere={c}
+                    onChange={sous => { const cr = [...consultation.criteres]; cr[idx] = { ...c, sous_criteres: sous }; update({ ...consultation, criteres: cr }); }} />
+                )}
                 </div>
               ))}
               {(() => {
@@ -2723,6 +2735,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                 <AnalyseOffreDetail
                                   offre={offreBase}
                                   criteres={consultation.criteres}
+                                  projectId={projectId}
+                                  entreprise={entreprise?.nom ?? ''}
+                                  lot={`${lot.lot_number} ${lot.lot_title}`.trim()}
+                                  aVisite={!!entreprise && aDejaVisite(entreprise)}
                                   onChange={patch => update({ ...consultation, offres: consultation.offres.map(o => (o.id === offre.id ? { ...o, ...patch } : o)) })}
                                 />
                               </td>

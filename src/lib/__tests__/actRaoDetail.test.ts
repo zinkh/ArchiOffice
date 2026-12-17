@@ -230,3 +230,28 @@ describe('génération PDF et Word', () => {
     expect(blob.size).toBeGreaterThan(5000);
   });
 });
+
+describe('bonus de visite de site (sous-critères)', () => {
+  const grille = [
+    { id: 'prix', nom: 'Prix des prestations', poids: 60 },
+    { id: 'orga', nom: 'Organisation', poids: 40, points_max: 5, sous_criteres: [
+      { id: 's21', nom: 'Compréhension du site', points_max: 3, bonus_visite: 1 },
+      { id: 's22', nom: 'Moyens humains', points_max: 2 },
+    ] },
+  ];
+  const construire = (presence?: 'presente' | 'absente') => construireRaoDetaille(entree({
+    criteres: grille,
+    entreprises: entree().entreprises.map(x => (x.id === 'a' ? { ...x, visite_creneau_id: 'c1', visite_presence: presence } : x)),
+    offres: [{ lot_id: 'l1', entreprise_id: 'a', montant_base: 43489.45, conforme: true, notes_criteres: { orga: 4 },
+      notes_sous_criteres: { 'orga:s21': 2, 'orga:s22': 1 } }],
+  }));
+
+  it('trace le bonus comme élément extérieur au mémoire pour une entreprise qui a visité', () => {
+    expect(textes(construire('presente').blocs).join('\n')).toContain('Bonus visite de site : +1 point sur « Compréhension du site », élément extérieur au mémoire technique.');
+  });
+
+  it('ne dit rien du bonus pour une entreprise absente ou sans visite', () => {
+    expect(textes(construire('absente').blocs).join('\n')).not.toContain('Bonus visite de site');
+    expect(textes(construire().blocs).join('\n')).not.toContain('Bonus visite de site');
+  });
+});

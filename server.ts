@@ -104,6 +104,7 @@ import { registerAccordCadreConsultationsRoutes } from "./server/routes/accordCa
 import { registerActJournalRoutes } from "./server/routes/actJournal";
 import { registerActRegularisationsRoutes } from "./server/routes/actRegularisations";
 import { registerActRaoIndicesRoutes } from "./server/routes/actRaoIndices";
+import { registerActAppreciationRoutes } from "./server/routes/actAppreciation";
 import { registerAccordCadreListingsRoutes } from "./server/routes/accordCadreListings";
 import { registerActRecapitulatifRoutes } from "./server/routes/actRecapitulatif";
 import { registerBillingRoutes } from "./server/routes/billing";
@@ -1348,6 +1349,7 @@ export async function createApp() {
   registerActJournalRoutes(app, { supabaseAdmin, getTenantId, getUserName });
   registerActRegularisationsRoutes(app, { supabaseAdmin, getTenantId, getUserName });
   registerActRaoIndicesRoutes(app, { supabaseAdmin, getTenantId, getUserName });
+  registerActAppreciationRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerAccordCadreListingsRoutes(app, { supabaseAdmin, getTenantId });
   registerActRecapitulatifRoutes(app, { supabaseAdmin, getTenantId });
   registerBillingRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, getSystemRole, PLAN_LIMITS, PLAN_AI_MONTHLY_CREDIT_CENTS, AI_CREDIT_PACKS });

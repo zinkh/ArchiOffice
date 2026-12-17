@@ -13,6 +13,8 @@ import { PROPOSITIONS_MOE, blocsDeTexte, aDuTexte, type AnalyseLot, type Analyse
 import {
   bareme, classerOffres, coefficient, estPrix, totalPonderations, type CritereNote, type OffreNotable,
 } from './actNotation';
+import { aDesSousCriteres, detailCritere, mentionBonusVisite, type CritereAvecSousCriteres } from './actSousCriteres';
+import { aDejaVisite } from './actVisites';
 import {
   estimationDuLot, reponsesParLot, syntheseConsultes, type EntrepriseRao, type LotRao,
 } from './actRaoSynthese';
@@ -30,6 +32,8 @@ export type BlocRao =
   | { t: 'saut'; force?: boolean };
 
 export interface OffreRaoDetail extends OffreNotable, AnalyseOffre {
+  /** Notes du mémoire par sous-critère (clé `critère:sous-critère`), voir actSousCriteres.ts. */
+  notes_sous_criteres?: Record<string, number>;
   id?: string;
   lot_id: string;
   entreprise_id: string;
@@ -53,7 +57,7 @@ export interface EntreeRaoDetail {
   negociations?: Negociation[];
   /** Demandes de régularisation (historique daté) : reprises à la fiche de l'offre concernée. */
   regularisations?: DemandeRegularisation[];
-  criteres: CritereNote[];
+  criteres: CritereAvecSousCriteres[];
   attributions: { lot_id: string; entreprise_id: string; montant: number }[];
   analysesLots?: Record<string, AnalyseLot>;
   synthese?: Record<string, { estimation_pro_base?: number }>;
@@ -69,7 +73,7 @@ const euros = (n: number | null | undefined) =>
 const nombre = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 const pct = (n: number) => `${n > 0 ? '+' : ''}${(Math.round(n * 10) / 10).toFixed(1).replace('.', ',')} %`;
 
-const CRITERES_PAR_DEFAUT: CritereNote[] = [
+const CRITERES_PAR_DEFAUT: CritereAvecSousCriteres[] = [
   { id: 'prix', nom: 'Prix des prestations', poids: 60 },
   { id: 'tech', nom: 'Valeur technique', poids: 40 },
 ];
@@ -242,6 +246,16 @@ export function construireRaoDetaille(e: EntreeRaoDetail): RaoDetaille {
             lignes: ligne.criteres.map(c => [c.critere.nom || 'Critère sans nom', nombre(c.points), nombre(c.coefficient), nombre(c.note)]),
             pied: ['Total des critères hors prix', '', '', nombre(ligne.criteres.reduce((n, c) => n + c.note, 0))], droite: [1, 2, 3],
           });
+        }
+        // Bonus de visite de site : élément extérieur au mémoire, tracé et plafonné au barème du sous-critère.
+        if (ligne?.notable) {
+          const visite = aDejaVisite(e.entreprises.find(x => x.id === o.entreprise_id) ?? {});
+          for (const c of criteres.filter(aDesSousCriteres)) {
+            for (const l of detailCritere(c, o.notes_sous_criteres, visite).lignes) {
+              const mention = mentionBonusVisite(l);
+              if (mention) blocs.push({ t: 'texte', texte: mention });
+            }
+          }
         }
         if (aDuTexte(o.conclusion)) blocs.push({ t: 'texte', texte: 'Conclusion', gras: true }, ...blocsParagraphes(o.conclusion));
         if (aDuTexte(o.pistes_economie)) blocs.push({ t: 'texte', texte: "Pistes d'économie", gras: true }, ...blocsParagraphes(o.pistes_economie));

@@ -13,6 +13,9 @@ export interface EntrepriseRao {
   depot_recu_le?: string;
   ne_repond_pas?: boolean;
   offre_hors_archioffice?: boolean;
+  /** Visite de site (bonus des sous-critères, actSousCriteres.ts) : créneau affecté et présence pointée. */
+  visite_creneau_id?: string;
+  visite_presence?: 'prevue' | 'confirmee' | 'presente' | 'absente';
 }
 
 export interface OffreRao {
