@@ -112,7 +112,7 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
       'Terrain : adresse_terrain, cp_ville_terrain, ref_cadastrale, zone_plu, surface_parcelle. ' +
       "Maître d'ouvrage : adresse_client, cp_client, ville_client, telephone, portable, email_client, is_entreprise, nom_societe, rcs, representant, qualite. " +
       "Une proposition d'honoraires (devis) se crée ICI et jamais dans « projects », réservé aux affaires acceptées. " +
-      "La répartition des honoraires par mission n'est pas écrite par l'agent : elle se règle à l'écran." },
+      "La répartition des honoraires par mission et par tranche s'écrit avec l'outil manage_fee_distribution, jamais avec update_record." },
   { key: 'projects', label: 'Projets', basePath: '/api/projects', create: true, update: true, delete: true, list: true, identityField: 'name',
     knownFields: [
       'name', 'client', 'status', 'client_id', 'budget', 'category', 'start_date', 'end_date', 'description', 'address', 'ref_cadastrale',

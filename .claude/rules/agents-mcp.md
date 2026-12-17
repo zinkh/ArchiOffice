@@ -90,6 +90,27 @@ même jeton, même cabinet, même réservation au plan Enterprise que l'écran (
 - Aucune suppression d'avis n'existe côté API : pas de `confirm`. Rejouer `import` ne crée rien de plus ; un avis public n'est jamais modifié.
 - Test : `tests/agentAwardNoticeTool.test.ts`.
 
+### Répartition des honoraires d'une proposition (agents et MCP : `manage_fee_distribution`)
+
+`manage_fee_distribution` (`feeDistributionTool.ts`, scope `proposals`, exposé au MCP par `buildAgentTools(MCP_CAPS)`) lit et écrit la
+grille « Répartition des honoraires » d'une proposition par MISSION et par TRANCHE (`proposals.fee_distribution`, voir
+`.claude/rules/propositions-ao.md`). Client de `GET /api/proposals` et `PUT /api/proposals/:id` : mêmes validations de tranches que
+l'écran (400 `Tranches invalides`). Avant, la répartition ne se réglait qu'à l'écran. Appels d'offres non couverts : leur `PUT`
+réécrit toute la fiche (jalons, critères, groupement) et exigerait de renvoyer l'appel d'offres entier.
+
+- **Actions** : `list` (tranches, missions avec montant, tranche et parts par intervenant, totaux ferme, conditionnel et global,
+  écart avec les honoraires HT du devis), `set_tranches` (REMPLACE la liste ; au moins une ferme ; `contrat_tranches` ; liste vide =
+  mode tranches désactivé), `set_missions` (id ou nom exact ; `creer: true` pour une nouvelle ; `montant` HT ; `repartition` en % par
+  intervenant, somme de 100 par mission ; `tranche` déplace, `copie: true` répartit sur une autre tranche par une copie de la ligne,
+  id `<mission>__<tranche>`) et `remove_missions`.
+- **Jamais de perte silencieuse** : modifier un montant déjà renseigné, retirer une mission ou une tranche (ses missions passent dans la
+  première tranche ferme) passent par `needs_confirmation` puis `confirm: true`. Un appel est accepté ou refusé en entier. Un JSON
+  enregistré illisible est refusé, jamais traité comme vide.
+- **Pièges évités** : le `PUT /api/proposals/:id` supprime puis réinsère les spécialités (cotraitants) quand `specialties_list` manque :
+  l'outil renvoie toujours la liste lue. `amount` (honoraires HT du devis) n'est jamais écrit ; l'écart est signalé. Les cotraitants et
+  leurs parts par défaut restent à l'écran : un intervenant absent de la proposition est refusé.
+- Test : `tests/agentFeeDistribution.test.ts`.
+
 ### Intervenants d'une affaire (agents et MCP)
 
 Les intervenants (`project_stakeholders`, liste « Intervenants » de la fiche) ne sont pas une
