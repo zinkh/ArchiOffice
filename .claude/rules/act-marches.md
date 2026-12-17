@@ -701,3 +701,13 @@ Migration `supabase/migrate_act_regularisations.sql` (appliquée via le MCP Supa
 - **Valeur indicative** : l'estimation des postes manquants n'est jamais ajoutée au total de l'offre.
 - **MCP** : `set_postes` rend `postes_sans_prix` (numéro, désignation) et un avertissement quand une saisie laisse des postes de base sans réponse (`postesSansPrix`, copie dans `consultationPostes.ts`, le paquet n'important rien de `src/`) ; ce n'est jamais un refus.
 - Tests : `src/lib/__tests__/actCompletude.test.ts`, `tests/agentConsultationPostes.test.ts`.
+
+### Indices du RAO (étape 3, F5)
+
+Migration `supabase/migrate_act_rao_indices.sql` (appliquée via le MCP Supabase) : table `act_rao_indices` à RLS `tenant_isolation`, clé étrangère composite vers `projects`, indice `^[A-Z]$` unique par affaire, motif d'au moins 10 caractères, trigger `act_rao_indices_ajout_seul` (modification et suppression refusées, sauf cascade d'une affaire).
+
+- **Un seul RAO de travail**, modifié en place. Un indice (A, B, C...) n'existe qu'à la DIFFUSION : `POST /api/projects/:id/act-rao-indices` (motif requis, 400 `MOTIF_REQUIS`). Le SERVEUR relit lui-même le récapitulatif courant (`lireRecapitulatifCourant`, `server/routes/actRecapitulatif.ts`), jamais celui du client, et le fige ; indice, auteur et date viennent du serveur. Refus : 409 `CONSULTATION_ABSENTE`, `AUCUN_CHANGEMENT` (identique au dernier indice), `INDICES_EPUISES`, `INDICE_CONCURRENT` (réservation par insertion, nouvel essai sur 23505).
+- **Comparaison en lecture seule** : `GET .../act-rao-indices/comparer?de=&vers=` (défaut : dernier indice contre `travail`), logique pure `src/lib/actRaoIndices.ts` (`comparerRecapitulatifs`, `prochainIndice`).
+- **Écran** : `act/RaoIndicesPanel.tsx` (phase Analyse, sous le récapitulatif). Lecture garantie : un échec affiche « Réessayer » et interdit toute diffusion. Confirmation par `useConfirmDialog`.
+- Tests : `tests/actRaoIndices.test.ts`, `src/lib/__tests__/actRaoIndices.test.ts`.
+- Pas encore fait : RAO détaillé (PDF, Word) re-rendu depuis l'instantané, mention de l'indice dans les exports.

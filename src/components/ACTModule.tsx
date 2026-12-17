@@ -35,6 +35,7 @@ import TitulairesPanel from './act/TitulairesPanel';
 import OffreRegularite from './act/OffreRegularite';
 import PiecesOffrePanel from './act/PiecesOffrePanel';
 import RecapitulatifPanel from './act/RecapitulatifPanel';
+import RaoIndicesPanel from './act/RaoIndicesPanel';
 import { controlerOffre } from '../lib/actDateLimite';
 import { controlerTitulaire, codeVerdict, motifVerdict, type TitulaireListing } from '../lib/accordCadreTitulaires';
 import { lireListingServeur } from '../lib/actJournalApi';
@@ -2548,6 +2549,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
               comparatif: consultationCourante.comparatif,
             }}
           />
+          <RaoIndicesPanel projectId={projectId} />
           {/* Bouton global RAO */}
           <div className="flex items-center justify-between rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
             <div>
