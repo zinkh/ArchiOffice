@@ -6,6 +6,7 @@
 // 2. Entreprises consultées et réponses ; 3. Analyse des offres, lot par lot (classement à l'ouverture, une fiche par offre,
 // classement après analyse, négociations, propositions) ; 4. Synthèse des offres pressenties.
 import { LIBELLES_IRREGULARITE, type Irregularite } from './actRegularite';
+import { sectionRegularisationsRao, type DemandeRegularisation } from './actRegularisation';
 import { LIBELLES_PIECE_OFFRE, type PieceOffre } from './actDateLimite';
 import { BASE_KEY, montantVerifie, trouverNegociation, type Negociation } from './actNegociation';
 import { PROPOSITIONS_MOE, blocsDeTexte, aDuTexte, type AnalyseLot, type AnalyseOffre } from './actAnalyseDetail';
@@ -50,6 +51,8 @@ export interface EntreeRaoDetail {
   /** Offres telles qu'ouvertes : sert au « montant à l'ouverture » et, avec les négociations, au « montant vérifié ». */
   offresOuverture?: { lot_id: string; entreprise_id: string; montant_base: number }[];
   negociations?: Negociation[];
+  /** Demandes de régularisation (historique daté) : reprises à la fiche de l'offre concernée. */
+  regularisations?: DemandeRegularisation[];
   criteres: CritereNote[];
   attributions: { lot_id: string; entreprise_id: string; montant: number }[];
   analysesLots?: Record<string, AnalyseLot>;
@@ -223,6 +226,10 @@ export function construireRaoDetaille(e: EntreeRaoDetail): RaoDetaille {
           if (!d) continue;
           blocs.push({ t: 'texte', texte: `Pièce remise hors délai (${LIBELLES_PIECE_OFFRE[p.type]}${p.libelle ? `, ${p.libelle}` : ''}) : ${d.decision === 'acceptee' ? 'acceptée' : 'refusée'} par ${d.par} le ${new Date(d.le).toLocaleDateString('fr-FR')}, motif : ${d.motif}`, gras: true });
         }
+        const regularisations = sectionRegularisationsRao(
+          (e.regularisations ?? []).filter(d => d.lot_id === lot.id && d.entreprise_id === o.entreprise_id),
+        );
+        for (const r of regularisations) blocs.push({ t: 'texte', texte: `${r.titre}. ${r.detail}`, gras: true });
         if (o.partielle) blocs.push({ t: 'texte', texte: `Offre partielle${o.perimetre ? ` : ${o.perimetre}` : ''}. Elle n'est ni notée ni classée.`, gras: true });
         if (e.afficherEstimation && est !== null && o.montant_base > 0) {
           blocs.push({ t: 'texte', texte: `Montant : ${euros(o.montant_base)} HT, soit ${pct(((o.montant_base - est) / est) * 100)} par rapport à l'estimation.` });

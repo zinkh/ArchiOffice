@@ -38,7 +38,9 @@ import RecapitulatifPanel from './act/RecapitulatifPanel';
 import { controlerOffre } from '../lib/actDateLimite';
 import { controlerTitulaire, codeVerdict, motifVerdict, type TitulaireListing } from '../lib/accordCadreTitulaires';
 import { lireListingServeur } from '../lib/actJournalApi';
-import { signaler, retirerSignalementAuto, aIrregulariteActive } from '../lib/actRegularite';
+import { signaler, retirerSignalementAuto, aIrregulariteActive, irregularitesActives } from '../lib/actRegularite';
+import RegularisationPanel from './act/RegularisationPanel';
+import { lireRegularisations } from '../lib/actRegularisationsApi';
 import { controlerCompletude, motifIncomplete } from '../lib/actCompletude';
 import { brutDeOffre, libelleRemise, montantRemise, montantsAvecRemise, remiseActive, type RemiseCommerciale } from '../lib/remiseCommerciale';
 import {
@@ -1961,6 +1963,20 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             onMarquerPlusieurs={(ids, statut) => update(marquerOffresRecues(consultation, ids, statut))}
             onRetirer={id => update(retirerOffreRecue(consultation, id))}
           />
+          <RegularisationPanel
+            projectId={projectId}
+            candidats={consultation.offres.flatMap(o => {
+              const entreprise = consultation.entreprises.find(e => e.id === o.entreprise_id);
+              const lot = lots.find(l => l.id === o.lot_id);
+              if (!entreprise || !lot) return [];
+              return irregularitesActives(o).map(i => ({
+                lotId: lot.id, lotLibelle: `Lot ${lot.lot_number ?? ''}`.trim(), entrepriseId: entreprise.id,
+                entrepriseNom: entreprise.nom, offreId: o.id, code: i.code, motif: i.motif,
+              }));
+            })}
+            nomEntreprise={id => consultation.entreprises.find(e => e.id === id)?.nom ?? 'Entreprise'}
+            libelleLot={id => { const l = lots.find(x => x.id === id); return l ? `Lot ${l.lot_number ?? ''}`.trim() : 'Lot'; }}
+          />
           {/* Document de référence : ses articles et son estimation servent à saisir et comparer les offres poste par poste. */}
           <div className="rounded-lg p-4 flex flex-wrap items-center justify-between gap-3" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
             <div className="min-w-0">
@@ -2541,9 +2557,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             <div className="flex gap-2">
               <button onClick={() => demanderMiseEnPage({
                 document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)', reglages: ['classement', 'estimation'], choixVersion: true,
-                action: (m, v) => (v.detail
+                action: async (m, v) => (v.detail
                   // Version détaillée : offres au prix courant, avec celles de l'ouverture pour le « montant à l'ouverture ».
-                  ? generateRAODetaille(lots, { ...consultationCourante, offres_ouverture: consultation.offres, objet: objetDuMarche(consultation.marche, projectName, operation?.adresse) }, projectName, settings ?? {}, v.format, m)
+                  // L'historique des régularisations est relu ici : s'il ne peut pas l'être, l'export échoue plutôt que de les omettre.
+                  ? generateRAODetaille(lots, { ...consultationCourante, regularisations: await lireRegularisations(projectId), offres_ouverture: consultation.offres, objet: objetDuMarche(consultation.marche, projectName, operation?.adresse) }, projectName, settings ?? {}, v.format, m)
                   : generateRAO(lots, consultationCourante, projectName, settings ?? {}, undefined, m)),
               })}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">

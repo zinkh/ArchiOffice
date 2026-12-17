@@ -66,6 +66,37 @@ describe('texte saisi', () => {
   });
 });
 
+describe('régularisations au rapport détaillé', () => {
+  const demande = {
+    id: 'r1', lot_id: 'l1', entreprise_id: 'a', type: 'regularisation' as const, signalement_code: 'incomplete',
+    objet: 'Offre incomplète : DIMEY TP', motif: 'Postes 1.2 et 1.3 sans prix', statut: 'acceptee' as const,
+    demandee_le: '2026-03-02T09:00:00.000Z', demande_par: 'K. Sektaoui', reponse_le: '2026-03-04T09:00:00.000Z',
+    decide_le: '2026-03-05T09:00:00.000Z', decide_par: 'K. Sektaoui', decision_motif: 'Ajout seul, offre inchangée',
+  };
+
+  it('reprend l\'historique daté à la fiche de l\'offre concernée', () => {
+    const t = textes(construireRaoDetaille(entree({ regularisations: [demande] })).blocs).join('\n');
+    expect(t).toContain('Offre incomplète : DIMEY TP');
+    expect(t).toContain('Régularisation demandée le 02/03/2026');
+    expect(t).toContain('Réponse reçue le 04/03/2026');
+    expect(t).toContain('Acceptée le 05/03/2026');
+    expect(t).toContain('Ajout seul, offre inchangée');
+  });
+
+  it('ne reprend pas la demande d\'une autre entreprise ni d\'un autre lot', () => {
+    const autre = { ...demande, entreprise_id: 'b', lot_id: 'l2', objet: 'Demande de GCT' };
+    const ailleurs = { ...demande, id: 'r2', lot_id: 'l2', objet: 'Demande du lot 2' };
+    const t = textes(construireRaoDetaille(entree({ regularisations: [autre, ailleurs] })).blocs).join('\n');
+    expect(t).not.toContain('Demande de GCT');
+    expect(t).not.toContain('Demande du lot 2');
+  });
+
+  it('sans demande, le rapport est celui d\'avant', () => {
+    const sans = textes(construireRaoDetaille(entree()).blocs);
+    expect(sans.some(s => s.includes('Régularisation demandée'))).toBe(false);
+  });
+});
+
 describe('contenu du rapport détaillé', () => {
   const { blocs } = construireRaoDetaille(entree());
 
