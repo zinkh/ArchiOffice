@@ -22,6 +22,8 @@ export interface FeasibilitySection {
   content: string;
   instructions: string;
   illustrations: FeasibilityIllustration[];
+  /** Pièces jointes de la proposition rangées dans cette rubrique (identifiants de `documents`). */
+  attachment_ids?: string[];
   status: 'a_rediger' | 'redige';
   sort_order: number;
   created_at?: string;
@@ -214,6 +216,22 @@ export function sanitizeIllustrations(raw: unknown): FeasibilityIllustration[] {
       caption: clean(x.caption).slice(0, 300),
       captured_at: clean(x.captured_at).slice(0, 40) || new Date().toISOString(),
     }));
+}
+
+/** Limite de pièces jointes rangées dans une rubrique. */
+export const MAX_ATTACHMENTS_PER_SECTION = 50;
+
+/** Liste d'identifiants de documents reçue d'un client (ou relue en base) : chaînes, sans doublon, ordre conservé. */
+export function sanitizeAttachmentIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  for (const x of raw) {
+    if (typeof x !== 'string') continue;
+    const id = x.trim().slice(0, 100);
+    if (id) seen.add(id);
+    if (seen.size >= MAX_ATTACHMENTS_PER_SECTION) break;
+  }
+  return [...seen];
 }
 
 // ── Exports (page de garde, nom de fichier) ─────────────────────────────────

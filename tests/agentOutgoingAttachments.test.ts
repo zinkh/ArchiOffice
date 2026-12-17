@@ -13,8 +13,12 @@ const propCaps = () => capabilitiesFromAgent({ ...BASE, mail_enabled: false, act
 const PLAN = { id: 'd1', name: 'Plan RDC.pdf', mime_type: 'application/pdf', size_bytes: 5, file_url: 'u/plan', uploaded_at: '2026-12-01' };
 const NOTICE = { id: 'd2', name: 'Notice.docx', mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size_bytes: 3, file_url: 'u/notice', uploaded_at: '2026-12-02' };
 const DOCS: Record<string, any> = { d1: PLAN, d2: NOTICE };
+const SECTIONS = [
+  { id: 's1', title: 'Terrain', content: '', instructions: '', status: 'a_rediger', illustrations: [], attachment_ids: ['d1'] },
+  { id: 's2', title: 'Urbanisme', content: '', instructions: '', status: 'a_rediger', illustrations: [], attachment_ids: [] },
+];
 
-interface Opts { draftAttachments?: any[]; provider?: 'google' | 'microsoft' | 'infomaniak'; proposalDocs?: any[] }
+interface Opts { draftAttachments?: any[]; provider?: 'google' | 'microsoft' | 'infomaniak'; proposalDocs?: any[]; sections?: any[] }
 
 function stub(opts: Opts = {}) {
   const fetchMock = vi.fn(async (url: string, init?: any) => {
@@ -29,6 +33,8 @@ function stub(opts: Opts = {}) {
     }
     if (url.includes('/files/')) return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('abc').buffer };
     if (url.includes('/api/documents?resource_type=proposals')) return ok(opts.proposalDocs ?? []);
+    if (url.endsWith('/feasibility') && method === 'GET') return ok(opts.sections ?? SECTIONS);
+    if (url.match(/\/feasibility\/\w+$/) && method === 'PUT') return ok({ success: true });
     if (url.endsWith('/api/documents') && method === 'POST') return ok({ id: 'new-doc', size_bytes: 3, uploaded_at: '2026-12-17' });
     if (url.match(/\/api\/documents\/\w+$/) && method === 'DELETE') return ok({ success: true });
     if (url.match(/\/api\/mail\/drafts\/dr1/) && method === 'GET') return ok({ id: 'dr1', to: 'a@b.fr', cc: '', subject: 'Objet', text: 'Corps', attachments: opts.draftAttachments ?? [] });
@@ -145,6 +151,60 @@ describe('manage_proposal_feasibility : pièces jointes', () => {
     expect(sent(m, 'POST', '/api/documents')).toBeUndefined();
     expect((await runProp({ proposal_id: 'p1', action: 'attach', document_id: 'zz' })).response.error).toContain('introuvable');
     expect((await runProp({ proposal_id: 'p1', action: 'attach' })).response.error).toContain('document_id');
+  });
+
+  it('list_attachments indique la rubrique de chaque pièce', async () => {
+    stub({ proposalDocs: [PLAN, NOTICE] });
+    const { response } = await runProp({ proposal_id: 'p1', action: 'list_attachments' });
+    expect(response.pieces_jointes).toMatchObject([
+      { id: 'd1', rubrique: { id: 's1', titre: 'Terrain' } },
+      { id: 'd2', rubrique: null },
+    ]);
+  });
+
+  it('attach avec une rubrique joint le document puis le range dans cette rubrique', async () => {
+    const m = stub();
+    const { response } = await runProp({ proposal_id: 'p1', action: 'attach', document_id: 'd2', title: 'urbanisme' });
+    expect(response.success).toBe(true);
+    expect(response.rubrique).toMatchObject({ id: 's2', titre: 'Urbanisme' });
+    expect(sent(m, 'POST', '/api/documents')).toBeDefined();
+    const put = sent(m, 'PUT', '/feasibility/s2')!;
+    expect(JSON.parse(put[1].body)).toEqual({ attachment_ids: ['new-doc'] });
+  });
+
+  it("attach refuse une rubrique inconnue avant tout dépôt", async () => {
+    const m = stub();
+    const { response } = await runProp({ proposal_id: 'p1', action: 'attach', document_id: 'd2', title: 'Inconnue' });
+    expect(response.error).toContain('aucune rubrique');
+    expect(sent(m, 'POST', '/api/documents')).toBeUndefined();
+  });
+
+  it('range une pièce déjà jointe, sans doubler celles de la rubrique, et dit d\'où elle vient', async () => {
+    const m = stub({ proposalDocs: [PLAN, NOTICE] });
+    const { response } = await runProp({ proposal_id: 'p1', action: 'file_attachment', attachment_id: 'd1', section_id: 's2' });
+    expect(response.success).toBe(true);
+    expect(response.deplacee_depuis).toBe('Terrain');
+    expect(JSON.parse(sent(m, 'PUT', '/feasibility/s2')![1].body)).toEqual({ attachment_ids: ['d1'] });
+    const again = await runProp({ proposal_id: 'p1', action: 'file_attachment', attachment_id: 'd1', section_id: 's1' });
+    expect(again.response.deja_rangee).toBeDefined();
+    expect((await runProp({ proposal_id: 'p1', action: 'file_attachment', attachment_id: 'nope', section_id: 's1' })).response.error).toContain('introuvable');
+    expect((await runProp({ proposal_id: 'p1', action: 'file_attachment', attachment_id: 'd2' })).response.error).toContain('section_id ou title');
+  });
+
+  it('unfile_attachment sort la pièce de sa rubrique sans la retirer de la proposition', async () => {
+    const m = stub({ proposalDocs: [PLAN, NOTICE] });
+    const { response } = await runProp({ proposal_id: 'p1', action: 'unfile_attachment', attachment_id: 'd1' });
+    expect(response.sortie_de_rubrique).toBe('Terrain');
+    expect(JSON.parse(sent(m, 'PUT', '/feasibility/s1')![1].body)).toEqual({ attachment_ids: [] });
+    expect(sent(m, 'DELETE', '/api/documents/d1')).toBeUndefined();
+    const none = await runProp({ proposal_id: 'p1', action: 'unfile_attachment', attachment_id: 'd2' });
+    expect(none.response.deja_hors_rubrique).toBeDefined();
+  });
+
+  it('read rend les pièces rangées dans la rubrique, et list leur nombre', async () => {
+    stub({ proposalDocs: [PLAN, NOTICE] });
+    const read = await runProp({ proposal_id: 'p1', action: 'read', title: 'Terrain' });
+    expect(read.response.pieces_jointes).toMatchObject([{ id: 'd1', file_name: 'Plan RDC.pdf' }]);
   });
 
   it('retire une pièce jointe seulement après confirmation', async () => {

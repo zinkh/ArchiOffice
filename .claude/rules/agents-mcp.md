@@ -115,10 +115,19 @@ des routes `/api/proposals/:id/feasibility` (`server/routes/proposalFeasibility.
   date `YYYY-MM-DD`, une valeur non fournie est conservée, une valeur vide efface).
 - **Jamais de perte silencieuse** : remplacer un texte déjà rédigé et `remove` passent par `needs_confirmation` puis `confirm: true` ;
   compléter une rubrique vide n'en demande pas. Les extraits de cartes (`illustrations`) ne sont jamais touchés.
-- **Pièces jointes** (`list_attachments`, `attach`, `detach`) : elles se rangent sur la PROPOSITION (`documents.resource_type = 'proposals'`),
-  pas sur une rubrique (une rubrique n'a pas de colonne de documents). `attach` prend un `document_id` de la GED, en COPIE (catégorie
-  « Étude de faisabilité », 25 Mo au plus, l'original reste en place) par `POST /api/documents` ; rejouer avec le même nom et la même taille
-  ne double rien. `detach` (`attachment_id`) passe par la confirmation en deux temps. Les extraits de cartes (`illustrations`) restent à part.
+- **Pièces jointes** (`list_attachments`, `attach`, `file_attachment`, `unfile_attachment`, `detach`) : le fichier est attaché à la PROPOSITION
+  (`documents.resource_type = 'proposals'`) puis RANGÉ dans une rubrique (`proposal_feasibility_sections.attachment_ids`, jsonb d'identifiants de
+  `documents`, `supabase/migrate_proposal_feasibility_attachments.sql`). `attach` prend un `document_id` de la GED, en COPIE (catégorie
+  « Étude de faisabilité », 25 Mo au plus, l'original reste en place) par `POST /api/documents` ; avec `section_id` ou `title` il la range aussitôt
+  (rubrique inconnue : refus AVANT tout dépôt ; rangement impossible après le dépôt : la pièce reste jointe et l'erreur le dit, rejouer la range) ;
+  rejouer avec le même nom et la même taille ne double rien. `file_attachment` range une pièce déjà jointe, `unfile_attachment` la sort de sa
+  rubrique (elle reste jointe), `detach` la retire de la proposition (confirmation en deux temps). `list_attachments` rend la rubrique de chacune,
+  `read` les pièces de la rubrique, `list` leur nombre. Les extraits de cartes (`illustrations`) restent à part.
+- **Règles du rangement** (`PUT /api/proposals/:id/feasibility/:sectionId`, corps `attachment_ids`) : seuls des documents de CETTE proposition
+  et de ce cabinet (400 `inconnus` sinon, jamais d'écriture) ; une pièce n'est rangée que dans une rubrique, donc la ranger la retire des autres ;
+  50 par rubrique, sans doublon ; un corps sans `attachment_ids` ne touche pas au rangement. `GET` ignore l'identifiant d'un document supprimé
+  de la proposition (rien n'est réécrit). Instance non migrée : `GET` rend `attachment_ids: []`, le rangement échoue. Pas encore fait : affichage
+  et rangement sur l'écran `FeasibilityStudy.tsx`, mention dans les exports PDF et Word.
 - **Hors périmètre** : la rédaction assistée du serveur (plan Enterprise, crédits), les données publiques du terrain et les exports
   restent sur l'écran. Une information absente s'écrit « à vérifier », jamais inventée (consigne de l'outil et du prompt).
 - Test : `tests/agentProposalFeasibility.test.ts`, `tests/agentOutgoingAttachments.test.ts` (pièces jointes).

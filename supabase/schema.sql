@@ -379,6 +379,7 @@ CREATE TABLE IF NOT EXISTS proposal_feasibility_sections (
   proposal_id TEXT REFERENCES proposals(id) ON DELETE CASCADE NOT NULL,
   title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '',
   illustrations JSONB NOT NULL DEFAULT '[]'::jsonb,
+  attachment_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
   status TEXT NOT NULL DEFAULT 'a_rediger' CHECK (status IN ('a_rediger', 'redige')),
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

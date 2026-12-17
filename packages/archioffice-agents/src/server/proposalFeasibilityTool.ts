@@ -21,7 +21,7 @@ import { internalHeaders } from './internalApi.js';
 
 export const MANAGE_PROPOSAL_FEASIBILITY_TOOL_NAME = 'manage_proposal_feasibility';
 
-const ACTIONS = ['list', 'read', 'add', 'update', 'remove', 'reorder', 'set_meta', 'list_attachments', 'attach', 'detach'];
+const ACTIONS = ['list', 'read', 'add', 'update', 'remove', 'reorder', 'set_meta', 'list_attachments', 'attach', 'detach', 'file_attachment', 'unfile_attachment'];
 const ATTACHMENT_CATEGORY = 'Étude de faisabilité';
 const MAX_ATTACH_BYTES = 25 * 1024 * 1024;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,15 +42,17 @@ export const MANAGE_PROPOSAL_FEASIBILITY_TOOL: FunctionDeclarationLike = {
     "add : crée une rubrique (title obligatoire, content et instructions facultatifs ; un titre déjà présent, sans tenir compte de la casse, est refusé). " +
     "update : change title, content ou instructions d'une rubrique ; remplacer un texte déjà rédigé demande une confirmation en deux temps, compléter une rubrique vide non. Pour COMPLÉTER un texte existant, relis-le avec read et renvoie le texte entier. " +
     "remove : retire une rubrique (confirmation en deux temps). reorder : section_ids dans le nouvel ordre. set_meta : indice (4 caractères au plus, ex. « A », « B ») et/ou date_diffusion (YYYY-MM-DD) ; une valeur vide efface. " +
-    "PIÈCES JOINTES (plans, relevés, notices, études de sol...) : elles se rangent sur la proposition, pas sur une rubrique. list_attachments : documents déjà joints à la proposition. attach : joint à la proposition un document de la GED (document_id, retrouvé par list_documents ou indiqué dans les documents joints au chat) ; il est copié, l'original reste en place, et rejouer avec le même document ne le double pas. detach : retire une pièce jointe de la proposition (attachment_id, confirmation en deux temps). " +
+    "PIÈCES JOINTES (plans, relevés, notices, études de sol...) : le fichier est attaché à la PROPOSITION, puis RANGÉ dans une rubrique (une pièce n'est rangée que dans une rubrique ; la ranger ailleurs la déplace). " +
+    "list_attachments : pièces jointes de la proposition, chacune avec sa rubrique (ou null). attach : joint à la proposition un document de la GED (document_id, retrouvé par list_documents ou indiqué dans les documents joints au chat) ; il est copié, l'original reste en place, et rejouer avec le même document ne le double pas. Avec section_id ou title, attach le range aussitôt dans cette rubrique (une rubrique inconnue refuse l'appel avant tout dépôt). " +
+    "file_attachment : range une pièce déjà jointe (attachment_id) dans la rubrique section_id ou title. unfile_attachment : la sort de sa rubrique, elle reste jointe à la proposition. detach : retire la pièce de la proposition et de sa rubrique (confirmation en deux temps). " +
     "N'invente jamais une règle d'urbanisme, un chiffre ou une surface : une information manquante s'écrit « à vérifier ». Les extraits de cartes d'une rubrique ne sont jamais modifiés ; les données publiques du terrain et la rédaction assistée restent sur l'écran.",
   parametersJsonSchema: {
     type: 'object',
     properties: {
       proposal_id: { type: 'string', description: 'Identifiant de la proposition (search_records sur proposals)' },
-      action: { type: 'string', enum: ACTIONS, description: 'list, read, add, update, remove, reorder, set_meta, list_attachments, attach ou detach' },
-      document_id: { type: 'string', description: "attach : identifiant du document de la GED à joindre à la proposition" },
-      attachment_id: { type: 'string', description: "detach : identifiant de la pièce jointe à retirer (list_attachments)" },
+      action: { type: 'string', enum: ACTIONS, description: 'list, read, add, update, remove, reorder, set_meta, list_attachments, attach, detach, file_attachment ou unfile_attachment' },
+      document_id: { type: 'string', description: "attach : identifiant du document de la GED à joindre à la proposition (avec section_id ou title : et à ranger dans cette rubrique)" },
+      attachment_id: { type: 'string', description: "detach, file_attachment, unfile_attachment : identifiant de la pièce jointe de la proposition (list_attachments)" },
       section_id: { type: 'string', description: "Identifiant de la rubrique (read, update, remove) ; à défaut, son titre exact dans title" },
       title: { type: 'string', description: 'add : titre de la nouvelle rubrique. read/update/remove : titre exact de la rubrique visée si section_id manque (pour la renommer, utilise new_title)' },
       new_title: { type: 'string', description: 'update : nouveau titre de la rubrique' },
@@ -72,6 +74,7 @@ const view = (s: Json) => ({
   caracteres: text(s.content).length,
   consigne: !!text(s.instructions),
   extraits_de_cartes: Array.isArray(s.illustrations) ? s.illustrations.length : 0,
+  pieces_jointes: Array.isArray(s.attachment_ids) ? s.attachment_ids.length : 0,
 });
 
 const confirmation = (concerne: unknown, extra: Json = {}): Result => ({
@@ -110,38 +113,103 @@ async function readMeta(request: ToolRequest, proposalId: string): Promise<{ met
 /**
  * Pièces jointes de la proposition (documents.resource_type = 'proposals') : mêmes routes et mêmes contrôles
  * (cabinet, quota, extensions interdites) que le dépôt manuel, via POST/GET/DELETE /api/documents.
+ * Le rangement par rubrique est porté par la rubrique (`attachment_ids`, PUT .../feasibility/:sectionId) :
+ * le fichier reste attaché à la proposition, la rubrique ne fait que le classer. Une pièce n'est rangée que
+ * dans une rubrique (le serveur la retire des autres).
  */
-async function manageAttachments(baseUrl: string, auth: InternalAuth, proposalId: string, action: string, args: Json, recordUrl: string | null): Promise<Result> {
+async function manageAttachments(
+  baseUrl: string, auth: InternalAuth, request: ToolRequest, base: string,
+  proposalId: string, action: string, args: Json, recordUrl: string | null,
+): Promise<Result> {
   const attached = await fetchAttachedDocuments(baseUrl, auth, 'proposals', proposalId);
+  const loaded = await loadSections(request, base);
+  if ('error' in loaded) return failure(loaded.error);
+  const { sections } = loaded;
+  const idsOf = (s: Json): string[] => (Array.isArray(s.attachment_ids) ? s.attachment_ids.map(String) : []);
+  const rubriqueOf = (docId: string): Json | undefined => sections.find(s => idsOf(s).includes(docId));
+  const withRubrique = (d: Json) => {
+    const r = rubriqueOf(String(d.id));
+    return { ...toSummary(d), rubrique: r ? { id: r.id, titre: r.title } : null };
+  };
+  const hasSection = !!text(args.section_id) || !!text(args.title);
+
+  /** Range la pièce dans la rubrique (le serveur la retire des autres), sans toucher aux autres pièces de la rubrique. */
+  const range = async (section: Json, docId: string): Promise<string | null> => {
+    const next = [...new Set([...idsOf(section), docId])];
+    const { res, json } = await request(`${base}/${encodeURIComponent(String(section.id))}`, 'PUT', { attachment_ids: next });
+    return res.ok ? null : (json?.error || `Rangement de la pièce jointe impossible (HTTP ${res.status}).`);
+  };
 
   if (action === 'list_attachments') {
-    return { response: { proposal_id: proposalId, count: attached.length, pieces_jointes: attached.map(toSummary), record_url: recordUrl } };
+    return { response: { proposal_id: proposalId, count: attached.length, pieces_jointes: attached.map(withRubrique), record_url: recordUrl } };
+  }
+
+  if (action === 'file_attachment' || action === 'unfile_attachment') {
+    const attachmentId = text(args.attachment_id);
+    if (!attachmentId) return failure(`attachment_id est requis pour ${action} (list_attachments).`);
+    const target = attached.find(d => String(d.id) === attachmentId);
+    if (!target) return failure('Pièce jointe introuvable sur cette proposition : utilise list_attachments.');
+    if (action === 'unfile_attachment') {
+      const current = rubriqueOf(attachmentId);
+      if (!current) return { response: { success: true, deja_hors_rubrique: withRubrique(target), proposal_id: proposalId, record_url: recordUrl } };
+      const { res, json } = await request(`${base}/${encodeURIComponent(String(current.id))}`, 'PUT', { attachment_ids: idsOf(current).filter(i => i !== attachmentId) });
+      if (!res.ok) return failure(json?.error || `Retrait du rangement impossible (HTTP ${res.status}).`);
+      return { response: { success: true, sortie_de_rubrique: text(current.title), piece_jointe: toSummary(target), proposal_id: proposalId, record_url: recordUrl }, summary: `« ${target.name} » n'est plus rangé dans « ${text(current.title)} »` };
+    }
+    const { section, error } = pickSection(sections, args);
+    if (!section) return failure(error!);
+    if (idsOf(section).includes(attachmentId)) return { response: { success: true, deja_rangee: withRubrique(target), proposal_id: proposalId, record_url: recordUrl } };
+    const previous = rubriqueOf(attachmentId);
+    const err = await range(section, attachmentId);
+    if (err) return failure(err);
+    return {
+      response: { success: true, rangee: { ...toSummary(target), rubrique: { id: section.id, titre: section.title } }, ...(previous ? { deplacee_depuis: text(previous.title) } : {}), proposal_id: proposalId, record_url: recordUrl },
+      summary: `« ${target.name} » rangé dans la rubrique « ${text(section.title)} »`,
+    };
   }
 
   if (action === 'attach') {
     const documentId = text(args.document_id);
     if (!documentId) return failure('document_id est requis pour attach.');
+    // Rubrique choisie AVANT tout dépôt : un titre inconnu refuse l'appel sans rien déposer.
+    let section: Json | undefined;
+    if (hasSection) {
+      const picked = pickSection(sections, args);
+      if (!picked.section) return failure(picked.error!);
+      section = picked.section;
+    }
     const doc = await findDocument(baseUrl, auth, documentId);
     if (!doc) return failure("Document introuvable pour ce cabinet : utilise list_documents ou l'identifiant indiqué dans les documents joints.");
     // Rejouer ne double rien : même nom et même taille déjà joints à cette proposition.
     const already = attached.find(d => d.name === doc.name && (d.size_bytes ?? null) === (doc.size_bytes ?? null));
-    if (already) return { response: { success: true, deja_jointe: toSummary(already), proposal_id: proposalId, record_url: recordUrl } };
-    if (doc.size_bytes && doc.size_bytes > MAX_ATTACH_BYTES) return failure(`Fichier trop volumineux (${Math.round(doc.size_bytes / 1024 / 1024)} Mo, limite ${MAX_ATTACH_BYTES / 1024 / 1024} Mo).`);
-    const bytes = await downloadAttachedDocumentBytes(baseUrl, auth, doc);
-    if (!Buffer.isBuffer(bytes)) return failure(bytes.error);
-    const deposited = await depositDocument(baseUrl, auth, {
-      resource: 'proposals',
-      resourceId: proposalId,
-      fileName: String(doc.name || `document-${documentId}`),
-      buffer: bytes,
-      mimeType: String(doc.mime_type || 'application/octet-stream'),
-      category: ATTACHMENT_CATEGORY,
-      description: `Joint à l'étude de faisabilité (copie de ${doc.name || documentId})`,
-    });
-    if ('error' in deposited) return failure(deposited.error);
+    let jointe: Json;
+    if (already) {
+      jointe = toSummary(already);
+    } else {
+      if (doc.size_bytes && doc.size_bytes > MAX_ATTACH_BYTES) return failure(`Fichier trop volumineux (${Math.round(doc.size_bytes / 1024 / 1024)} Mo, limite ${MAX_ATTACH_BYTES / 1024 / 1024} Mo).`);
+      const bytes = await downloadAttachedDocumentBytes(baseUrl, auth, doc);
+      if (!Buffer.isBuffer(bytes)) return failure(bytes.error);
+      const deposited = await depositDocument(baseUrl, auth, {
+        resource: 'proposals',
+        resourceId: proposalId,
+        fileName: String(doc.name || `document-${documentId}`),
+        buffer: bytes,
+        mimeType: String(doc.mime_type || 'application/octet-stream'),
+        category: ATTACHMENT_CATEGORY,
+        description: `Joint à l'étude de faisabilité (copie de ${doc.name || documentId})`,
+      });
+      if ('error' in deposited) return failure(deposited.error);
+      jointe = deposited;
+    }
+    if (section) {
+      const err = await range(section, String(jointe.id));
+      // La pièce est déjà jointe à la proposition : on le dit, rejouer avec le même document la rangera.
+      if (err) return { response: { success: false, jointe, error: `Pièce jointe à la proposition, mais non rangée dans « ${text(section.title)} » : ${err}`, proposal_id: proposalId } };
+    }
+    const rangee = section ? { rubrique: { id: section.id, titre: section.title } } : {};
     return {
-      response: { success: true, jointe: deposited, proposal_id: proposalId, record_url: recordUrl },
-      summary: `« ${deposited.file_name} » joint à la faisabilité de la proposition`,
+      response: { success: true, ...(already ? { deja_jointe: jointe } : { jointe }), ...rangee, proposal_id: proposalId, record_url: recordUrl },
+      summary: `« ${text(jointe.file_name)} » joint à la faisabilité de la proposition${section ? ` (rubrique « ${text(section.title)} »)` : ''}`,
     };
   }
 
@@ -151,7 +219,7 @@ async function manageAttachments(baseUrl: string, auth: InternalAuth, proposalId
   const target = attached.find(d => String(d.id) === attachmentId);
   if (!target) return failure('Pièce jointe introuvable sur cette proposition : utilise list_attachments.');
   if (args.confirm !== true) {
-    return confirmation(toSummary(target), { avertissement: 'La pièce jointe sera supprimée de la proposition (le document source de la GED, s\'il existe, n\'est pas touché).' });
+    return confirmation(withRubrique(target), { avertissement: "La pièce jointe sera supprimée de la proposition et de sa rubrique (le document source de la GED, s'il existe, n'est pas touché)." });
   }
   const res = await fetch(`${baseUrl}/api/documents/${encodeURIComponent(attachmentId)}`, { method: 'DELETE', headers: internalHeaders(auth) });
   if (!res.ok) {
@@ -188,8 +256,8 @@ export async function manageProposalFeasibility(baseUrl: string, auth: InternalA
       };
     }
 
-    if (action === 'list_attachments' || action === 'attach' || action === 'detach') {
-      return await manageAttachments(baseUrl, auth, proposalId, action, args, recordUrl);
+    if (['list_attachments', 'attach', 'detach', 'file_attachment', 'unfile_attachment'].includes(action)) {
+      return await manageAttachments(baseUrl, auth, request, base, proposalId, action, args, recordUrl);
     }
 
     const loaded = await loadSections(request, base);
@@ -211,7 +279,11 @@ export async function manageProposalFeasibility(baseUrl: string, auth: InternalA
     if (action === 'read') {
       const { section, error } = pickSection(sections, args);
       if (!section) return failure(error!);
-      return { response: { ...view(section), content: text(section.content), instructions: text(section.instructions), proposal_id: proposalId, record_url: recordUrl } };
+      const ids: string[] = Array.isArray(section.attachment_ids) ? section.attachment_ids.map(String) : [];
+      const rangees = ids.length
+        ? (await fetchAttachedDocuments(baseUrl, auth, 'proposals', proposalId)).filter(d => ids.includes(String(d.id))).map(toSummary)
+        : [];
+      return { response: { ...view(section), pieces_jointes: rangees, content: text(section.content), instructions: text(section.instructions), proposal_id: proposalId, record_url: recordUrl } };
     }
 
     if (action === 'add') {
