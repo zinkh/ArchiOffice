@@ -129,3 +129,17 @@ describe('mise en forme de l\'export (Word et PDF)', () => {
     expect(terrainLabel('45 Rue Jules Ferry', '54390 Frouard')).toBe('45 Rue Jules Ferry, 54390 Frouard');
   });
 });
+
+describe('sectionAttachmentNames', () => {
+  it('rend les noms dans l\'ordre du rangement et omet les pièces inconnues', async () => {
+    const { sectionAttachmentNames } = await import('../feasibilityBlocks');
+    const names = { d1: 'Plan.pdf', d2: 'Note.docx' };
+    expect(sectionAttachmentNames({ attachment_ids: ['d2', 'dX', 'd1'] }, names)).toEqual(['Note.docx', 'Plan.pdf']);
+  });
+
+  it('rend une liste vide sans rangement ou sans noms', async () => {
+    const { sectionAttachmentNames } = await import('../feasibilityBlocks');
+    expect(sectionAttachmentNames({}, { d1: 'Plan.pdf' })).toEqual([]);
+    expect(sectionAttachmentNames({ attachment_ids: ['d1'] }, undefined)).toEqual([]);
+  });
+});

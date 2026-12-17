@@ -1277,10 +1277,11 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
       const { blob, filename } = await withFullScale(() => exportProposalPdf(previewRef.current!, data, { download: false }));
       const extra: File[] = [];
       if (attachFeasibility && feasSections.length > 0 && intent !== 'sign') {
-        const { exportFeasibilityPdf } = await import('../lib/feasibilityExport');
+        const { exportFeasibilityPdf, loadAttachmentNames } = await import('../lib/feasibilityExport');
+        const attachmentNames = feasSections.some(s => s.attachment_ids?.length) && proposal.id ? await loadAttachmentNames(proposal.id) : undefined;
         const feas = await exportFeasibilityPdf(
           proposal as any, feasSections, (settings || {}) as any,
-          { indice: proposal.feasibility_indice || 'A', issueDate: proposal.feasibility_issue_date?.slice(0, 10), download: false },
+          { indice: proposal.feasibility_indice || 'A', issueDate: proposal.feasibility_issue_date?.slice(0, 10), download: false, attachmentNames },
         );
         extra.push(new File([feas.blob], feas.filename, { type: 'application/pdf' }));
       }

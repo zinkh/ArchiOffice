@@ -222,6 +222,18 @@ export function sanitizeIllustrations(raw: unknown): FeasibilityIllustration[] {
 export const MAX_ATTACHMENTS_PER_SECTION = 50;
 
 /** Liste d'identifiants de documents reçue d'un client (ou relue en base) : chaînes, sans doublon, ordre conservé. */
+/**
+ * Noms des pièces jointes rangées dans une rubrique, dans l'ordre du rangement.
+ * Une pièce dont le nom est inconnu (supprimée de la proposition) est omise.
+ * Importers : FeasibilityStudy.tsx (écran), feasibilityExport.ts (PDF et Word).
+ * Donnée : FeasibilitySection.attachment_ids et la liste des documents de la proposition.
+ * Instruction de l'utilisateur : « Oui » (écran et mention dans les exports PDF et Word).
+ */
+export function sectionAttachmentNames(section: Pick<FeasibilitySection, 'attachment_ids'>, names: Record<string, string> | undefined): string[] {
+  if (!names) return [];
+  return (section.attachment_ids ?? []).map(id => names[id]).filter((n): n is string => !!n);
+}
+
 export function sanitizeAttachmentIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();

@@ -126,8 +126,9 @@ des routes `/api/proposals/:id/feasibility` (`server/routes/proposalFeasibility.
 - **Règles du rangement** (`PUT /api/proposals/:id/feasibility/:sectionId`, corps `attachment_ids`) : seuls des documents de CETTE proposition
   et de ce cabinet (400 `inconnus` sinon, jamais d'écriture) ; une pièce n'est rangée que dans une rubrique, donc la ranger la retire des autres ;
   50 par rubrique, sans doublon ; un corps sans `attachment_ids` ne touche pas au rangement. `GET` ignore l'identifiant d'un document supprimé
-  de la proposition (rien n'est réécrit). Instance non migrée : `GET` rend `attachment_ids: []`, le rangement échoue. Pas encore fait : affichage
-  et rangement sur l'écran `FeasibilityStudy.tsx`, mention dans les exports PDF et Word.
+  de la proposition (rien n'est réécrit). Instance non migrée : `GET` rend `attachment_ids: []`, le rangement échoue. Sur l'écran (`FeasibilityStudy.tsx`), chaque rubrique liste ses pièces
+  rangées, en sort une (croix) ou en range une parmi celles de la proposition (une pièce déjà rangée ailleurs est déplacée) ; les exports PDF et
+  Word citent ces pièces sous la rubrique (« Pièces jointes », `sectionAttachmentNames`). Pas vérifié dans un navigateur.
 - **Hors périmètre** : la rédaction assistée du serveur (plan Enterprise, crédits), les données publiques du terrain et les exports
   restent sur l'écran. Une information absente s'écrit « à vérifier », jamais inventée (consigne de l'outil et du prompt).
 - Test : `tests/agentProposalFeasibility.test.ts`, `tests/agentOutgoingAttachments.test.ts` (pièces jointes).
