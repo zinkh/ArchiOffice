@@ -114,7 +114,7 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
     if (category != null && (typeof category !== 'string' || !awardCategories.includes(category))) {
       throw new AwardNoticeError('Catégorie invalide.');
     }
-    const notices = await listVisibleNotices(supabaseAdmin, tenantId, { ...filters, limit: 1000, allPages: filters.allPages || !!category || !!raw });
+    const notices = await listVisibleNotices(supabaseAdmin, tenantId, { ...filters, limit: 1000, allPages: filters.allPages || !!category || Object.keys(facets).length > 0 });
     const manual = new Map<string, Facets>();
     const linked = new Map<string, string>();
     const overrides = new Map<string, string>();

@@ -60,14 +60,17 @@ export function CommercialStats({ rows }: { rows: Tender[] }) {
   const [axis, setAxis] = useState('category');
   const groups = new Map<string, Tender[]>();
   for (const row of rows) {
+    const month = Number(row.submission_deadline?.slice(5, 7));
+    const quarter = month >= 1 && month <= 12
+      ? row.submission_deadline.slice(0, 4) + ' · ' + t('ta_q') + Math.ceil(month / 3) : '';
     const key = axis === 'category' ? t('award_cat_' + (row.project_category || awardCategory(row.title)))
-      : axis === 'client' ? row.client : axis === 'year' ? row.submission_deadline?.slice(0, 4)
+      : axis === 'quarter' ? quarter : axis === 'client' ? row.client : axis === 'year' ? row.submission_deadline?.slice(0, 4)
       : t('ta_' + classify(row)[axis]);
     const label = key || t('ta_unknown');
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label)!.push(row);
   }
-  const axes = ['category', 'client', 'year', ...Object.keys(choices)];
+  const axes = ['category', 'client', 'year', 'quarter', ...Object.keys(choices)];
   return <details className="card border rounded-lg p-4 text-sm">
     <summary className="cursor-pointer font-semibold">{t('ta_report')} · {rows.length}</summary>
     <label className="block my-3">{t('ta_group')}
@@ -79,7 +82,7 @@ export function CommercialStats({ rows }: { rows: Tender[] }) {
       <thead><tr><th className="text-left">{t('ta_' + axis)}</th>
         {['files','sent','waiting','won','lost','rate','fees'].map(k => <th key={k}>{t('ta_' + k)}</th>)}
       </tr></thead>
-      <tbody>{Array.from(groups).sort((a,b) => b[1].length - a[1].length).map(([label, items]) =>
+      <tbody>{Array.from(groups).sort((a,b) => axis === 'year' || axis === 'quarter' ? b[0].localeCompare(a[0]) : b[1].length - a[1].length).map(([label, items]) =>
         <tr key={label}><td className="text-left">{label}</td>{results(items).map((v,i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
       <tfoot><tr className="font-semibold"><td className="text-left">Total</td>{results(rows).map((v,i) => <td key={i}>{v}</td>)}</tr></tfoot>
     </table></div>
