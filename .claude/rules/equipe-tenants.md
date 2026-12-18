@@ -942,9 +942,31 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   - **Client de bureau** : la liaison au cloud d'un administrateur sans facteur n'y inscrit pas : les appels /api répondront
     `MFA_ENROLLMENT_REQUIRED` jusqu'à ce que la personne s'inscrive depuis le navigateur.
 
+- **Récupération par code e-mail** (`server/mfaEmailRecovery.ts`, `tests/mfaEmailRecovery.test.ts`) pour la personne qui n'a plus son
+  application TOTP, y compris un administrateur unique ou un compte qui exerce dans plusieurs cabinets. Parcours : la personne est
+  connectée en `aal1` (mot de passe vérifié), l'écran de saisie du code propose « Je n'ai plus accès à mon application »
+  (`MfaEmailRecovery.tsx`, appelé par `MfaChallengeForm` de `Login.tsx`), `POST /api/auth/mfa-recovery/request` envoie un code à 8 chiffres
+  puis `POST /api/auth/mfa-recovery/confirm` SUPPRIME tous ses facteurs (`removeAllMfaFactors`, `server/mfaFactors.ts`, partagé avec
+  `reset-mfa`). Supabase ne peut pas accorder `aal2` avec un code e-mail : la personne se reconnecte puis recrée un facteur
+  (`MfaEnrollmentGate`, obligatoire pour les administrateurs). **Variante immédiate, choisie par le cabinet** : aucun délai d'attente. Pour
+  cette voie, la boîte mail remplace le second facteur : quelqu'un qui connaît le mot de passe ET contrôle la boîte passe sans le téléphone.
+  À ne pas défaire :
+  - **Adresse = celle du jeton de session**, jamais une valeur du corps ; seul un JWT de personne passe (un jeton `mcp_at_`, `ds_at_`... n'a pas
+    d'adresse : 401 `SESSION_REQUIRED`). Une session déjà `aal2` est refusée (409 `MFA_RECOVERY_NOT_NEEDED`), un compte sans facteur aussi (409).
+  - **Code** : 8 chiffres (`crypto.randomInt`), 10 minutes, usage unique (consommé AVANT la suppression), 5 essais puis verrouillage (429
+    `MFA_RECOVERY_LOCKED`), empreinte salée en mémoire, jamais rendu dans une réponse. 30 s entre deux envois, 3 envois par heure et par
+    personne. Un e-mail qui ne part pas rend 502 et ne garde aucun code.
+  - **Exemption du contrôle `aal2`** : seules ces deux routes (`isMfaRecoveryPath`, `server.ts`) acceptent le refus `MFA_REQUIRED` d'une session
+    `aal1` ; tout le reste de `/api` reste fermé (test dédié). Une lecture illisible du niveau (503) n'est PAS exemptée.
+  - **Traces et alertes** : journal d'activité de CHAQUE cabinet de la personne, `admin_audit_log` (`security.mfa_email_recovery`), e-mail à la
+    personne et aux administrateurs de ses cabinets. Meilleur effort : un échec d'alerte ne défait pas la réinitialisation.
+  - **État en mémoire** (comme `cloudMfa.ts`) : un redémarrage du serveur perd les codes en attente (la personne en redemande un) ; sur
+    plusieurs instances du serveur, passer à une table. Interrupteur de secours : `MFA_EMAIL_RECOVERY=false`. Exige `SMTP_HOST/USER/PASS`.
+  - **Pas dans le client de bureau** (`CloudMfaStep.tsx`) : la récupération se fait depuis le navigateur.
+
 - **À faire lors d'une prochaine session (double authentification)** :
-  1. *Réinitialisation de son propre compte* : un administrateur unique qui perd son application doit passer par le support.
-     Prévoir un parcours de récupération (codes de secours générés à l'activation, ou réinitialisation par e-mail vérifié).
+  1. *Réinitialisation de son propre compte* : FAIT par code e-mail (voir plus haut). Reste à décider : codes de secours générés à
+     l'activation, et un délai d'attente de 24 h pour les administrateurs si le risque « mot de passe + boîte mail » doit être réduit.
   2. *Compte partagé entre cabinets* : `reset-mfa` répond 409 `MFA_RESET_SHARED_ACCOUNT`. Définir qui peut décider (support,
      ou accord d'un administrateur de chaque cabinet).
   3. *MFA obligatoire pour les administrateurs* : FAIT (voir plus haut). Reste à décider : réglage par cabinet (aujourd'hui un

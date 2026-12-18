@@ -1792,6 +1792,12 @@ export interface ContratMOEMission {
   category?: ContratMissionCategory;
   /** Libellé de la tranche (ferme ou conditionnelle) reprise de la proposition, le cas échéant. */
   tranche?: string;
+  /**
+   * Part de l'agence (en %) sur cette mission, reprise de la répartition de la
+   * proposition (`percentages.architect`). Absente : l'agence a le solde des
+   * parts des cotraitants (voir `src/lib/repartitionContrat.ts`).
+   */
+  part_agence?: number;
 }
 
 /**
@@ -1813,6 +1819,13 @@ export interface ContratCotraitant extends ContratMembreTVA {
   specialty?: string;
   fee_pct?: number;
   montant_honoraires?: number;
+  /**
+   * Part du cotraitant (en %) mission par mission, clé = `ContratMOEMission.id`,
+   * reprise de la répartition de la proposition. `fee_pct` n'en est que la
+   * moyenne pondérée : une note d'honoraires repart de ces parts, et de
+   * `fee_pct` seulement pour une mission absente. Dans le jsonb, sans migration.
+   */
+  parts_missions?: Record<string, number>;
   /**
    * Ce cotraitant est le mandataire du groupement : son logo et ses coordonnées
    * tiennent l'en-tête principal des documents. Absent chez tous : le mandataire

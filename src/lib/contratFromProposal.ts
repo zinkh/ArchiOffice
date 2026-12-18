@@ -5,6 +5,7 @@
 // leur quote-part, tranche ferme seule ou toutes les tranches selon `contrat_tranches`.
 import type { ContratCotraitant, ContratMOE, ContratMOEMission, ContratMissionCategory, Proposal } from '../types';
 import { positiveNumber } from './contratFromProject';
+import { partAgenceDeMission, partsMissionsDeContact } from './repartitionContrat';
 import {
   donneesPourContrat, lireDonnees, listeTranches, tranchesActives, totauxParTranche, trancheDeMission,
 } from './tranches';
@@ -81,6 +82,7 @@ export function contratFieldsFromProposal(p: Proposal): Partial<ContratMOE> {
       pct: totalBase > 0 ? (m.amount || 0) / totalBase * 100 : 0,
       category: categorieDeMission(m.category),
       ...(avecTranches ? { tranche: trancheDeMission(m, tranches).label } : {}),
+      ...(partAgenceDeMission(m) !== undefined ? { part_agence: partAgenceDeMission(m) } : {}),
     }));
 
     const totalHonoraires = montant || totalBase || 1;
@@ -89,6 +91,10 @@ export function contratFieldsFromProposal(p: Proposal): Partial<ContratMOE> {
         const quotePart = (m.percentages as Record<string, number> | undefined)?.[s.contact_id as string] || 0;
         return acc + (m.amount || 0) * (quotePart / 100);
       }, 0);
+      // La part de chaque mission est conservée : `fee_pct` n'en est que la
+      // moyenne, et une note d'honoraires doit repartir du 60/40 de l'esquisse
+      // comme du 35/65 de l'APD, pas d'une même part pour toutes.
+      const parts_missions = partsMissionsDeContact(missions, s.contact_id);
       return {
         id: crypto.randomUUID(),
         contact_id: s.contact_id || undefined,
@@ -96,6 +102,7 @@ export function contratFieldsFromProposal(p: Proposal): Partial<ContratMOE> {
         specialty: s.specialty_name || '',
         montant_honoraires,
         fee_pct: montant_honoraires / totalHonoraires * 100,
+        ...(parts_missions ? { parts_missions } : {}),
       };
     });
   } else if (specialites.length > 0) {

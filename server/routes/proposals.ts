@@ -14,6 +14,7 @@ import { serializeProposalIllustrations } from '../../src/lib/proposalIllustrati
 import { dispatchWebhookEvent } from '../webhookDispatch';
 
 import { projectRowFromProposal } from '../../src/lib/proposalToProject';
+import { partAgenceDeMission, partsMissionsDeContact } from '../../src/lib/repartitionContrat';
 import { nextProjectCode } from '../projectCode';
 import { snapshotBeforeIndiceChange } from '../proposalRevisions';
 
@@ -175,6 +176,7 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
               pct: totalBaseAmount > 0 ? (m.amount || 0) / totalBaseAmount * 100 : 0,
               category: categoryOf(m.category),
               ...(avecTranches ? { tranche: trancheDeMission(m, listeT).label } : {}),
+              ...(partAgenceDeMission(m) !== undefined ? { part_agence: partAgenceDeMission(m) } : {}),
             }));
             // Ferme seule : le montant du contrat est celui de la tranche ferme, pas le total.
             const montantContrat = avecTranches && feeBrut.contrat_tranches === 'ferme'
@@ -184,9 +186,13 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
             const cotraitants = (specialties_list || []).map((spec: any) => {
               const montant_honoraires = missions.reduce((acc: number, m: any) =>
                 acc + (m.amount || 0) * ((m.percentages?.[spec.contact_id] || 0) / 100), 0);
+              // Part du cotraitant mission par mission (src/lib/repartitionContrat.ts) :
+              // la note d'honoraires en repart, `fee_pct` n'en est que la moyenne.
+              const parts_missions = partsMissionsDeContact(missions, spec.contact_id);
               return {
                 id: crypto.randomUUID(), contact_id: spec.contact_id || null, contact_name: spec.contact_name || null,
                 specialty: spec.specialty_name, montant_honoraires, fee_pct: montant_honoraires / totalHonoraires * 100,
+                ...(parts_missions ? { parts_missions } : {}),
               };
             });
             await supabaseAdmin.from('contrats_moe').insert({

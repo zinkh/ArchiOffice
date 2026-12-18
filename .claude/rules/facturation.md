@@ -407,9 +407,19 @@ Deux conséquences à ne pas défaire :
 
 Les parts d'une mission doivent totaliser 100 % ; l'écart est signalé sous le
 montant groupement (« répartition : 80 % ») plutôt que redistribué d'office, et
-un bouton « Répartir » remet la ligne sur la répartition du contrat
-(`fee_pct` par cotraitant, le solde à l'agence) — qui sert aussi de valeur par
-défaut à la création d'une note.
+un bouton « Répartir » remet la ligne sur la répartition du contrat POUR CETTE
+MISSION, qui sert aussi de valeur par défaut à la création d'une note.
+
+**Répartition par mission conservée dans le contrat** (déc. 2026,
+`src/lib/repartitionContrat.ts`). L'acceptation d'une proposition (serveur,
+`server/routes/proposals.ts`, et modale `contratFieldsFromProposal`) recopie la
+part de chaque membre sur chaque mission : `cotraitants[].parts_missions`
+(`{ id de mission: % }`, 0 si le membre est absent de la mission) et
+`missions_list[].part_agence` (`percentages.architect`). `fee_pct` n'est que
+leur moyenne pondérée et ne sert plus que de repli (contrat saisi à la main,
+mission ajoutée après coup), l'agence prenant alors le solde. Jsonb, sans DDL ;
+les contrats existants ont été repris depuis la proposition d'origine de
+l'affaire (`supabase/migrate_contrat_parts_missions.sql`, rejouable).
 
 ### Tableau de ventilation responsive et export PDF corrigé
 

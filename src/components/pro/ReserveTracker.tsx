@@ -54,6 +54,8 @@ import {
 import { SelectionBar, type SelectionAction } from './toolbar/SelectionBar';
 import type { ToolbarMenuEntry } from './toolbar/toolbarState';
 import { useReserveOptions } from './useReserveOptions';
+import { prewarmJobs, scheduleIdlePrewarm } from '../../lib/reserveExportPrewarm';
+import { preparePhotoForExport, preparePlanForExport } from '../../lib/planRender';
 import { normalizeChantierDefaultView, reservesInitialFilter } from '../../lib/chantierDefaultView';
 import { dueInDays, listState, setDueDate, setStatus, toggleListValue, type ListField } from '../../lib/reserveBulk';
 
@@ -337,6 +339,23 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
     if (rank !== null) setLimit(l => limitToReveal(rank, l));
     setRevealId(null);
   }, [revealId, isDesktop, groups, mobileList, isGroupExpanded, reserves]);
+
+  // Export PDF et diffusion : les photos (réduites) et le rendu des plans se préparent pendant que
+  // l'application n'est pas utilisée, et restent sur l'appareil (src/lib/reserveExportPrewarm.ts).
+  // L'export les y trouve ensuite sans téléchargement ni recompression.
+  const prewarmList = useMemo(() => prewarmJobs(serverReserves, plans), [serverReserves, plans]);
+  const prewarmSignature = useMemo(() => prewarmList.map(j => `${j.kind}:${j.fileUrl}`).join('|'), [prewarmList]);
+  const prewarmListRef = useRef(prewarmList);
+  prewarmListRef.current = prewarmList;
+  useEffect(() => {
+    if (!prewarmSignature) return;
+    let stop: (() => void) | null = null;
+    // Quelques secondes de répit : l'affichage de l'onglet passe avant.
+    const start = setTimeout(() => {
+      stop = scheduleIdlePrewarm(prewarmListRef.current, { preparePlan: preparePlanForExport, preparePhoto: preparePhotoForExport });
+    }, 4000);
+    return () => { clearTimeout(start); stop?.(); };
+  }, [prewarmSignature]);
 
   const entity = apiBase === '/api/gpa-reserves' ? 'gpaReserve' : 'reserve';
 
