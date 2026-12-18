@@ -200,7 +200,7 @@ lien direct vers cette conversation.
 
 Chaque matin, l'agent choisi par la personne (Sophie) relit SA boîte, repère les
 mails qui attendent une réponse et lui envoie une notification push par mail,
-avec une proposition de réponse. Réglage personnel et non par cabinet (une boîte
+avec une proposition de réponse (mission à valider, jamais un brouillon). Réglage personnel et non par cabinet (une boîte
 mail l'est) : `agent_mail_reviews`, une ligne par couple cabinet x personne
 (`supabase/migrate_agent_mail_review.sql`), réglée depuis `/settings`
 (`AgentMailReviewCard.tsx`, avec « Lancer maintenant » et la dernière revue).
@@ -210,13 +210,29 @@ outil, faute de jeton utilisateur hors session. `server/agentMailReview.ts` lit
 les boîtes par la boucle locale (`executeMailTool`, `list_emails` puis
 `read_email`) avec un jeton `mail_at_` de la personne, donc avec ses seuls droits.
 Le modèle n'a aucun outil et rien n'est jamais ENVOYÉ : un mail piégé ne peut
-produire qu'un texte de proposition. Seule écriture dans la boîte : chaque
-proposition est enregistrée en BROUILLON (`create_draft`, jeton `mail_at_` propre
-aux brouillons, `createReplyDrafts`) dans la boîte où le mail est arrivé, adressé
-à l'expéditeur, objet « Re: ». Ce n'est pas une réponse dans le fil (nouveau
-message). Meilleur effort : un brouillon qui échoue ne prive pas du push, il en
-retire seulement la mention « Brouillon enregistré. ». Limite de débit de la route
-de brouillons : 30 par 15 minutes et par personne, partagée avec ses envois.
+produire qu'un texte de proposition. **Aucun brouillon n'est écrit dans la boîte**
+(décembre 2026 : la revue créait un brouillon par proposition, recréé à chaque revue
+qui revoyait le même mail, et la boîte Brouillons gonflait). Quand le cabinet a
+activé les missions ET leur capture de la revue (`agent_missions_capture_mail_review`),
+chaque mail qui attend une réponse devient UNE mission (`captureReviewMissions`, clé
+`review:<boîte>:<id>`, contrainte unique : jamais deux missions ni deux notifications
+pour le même mail, `item.mission = 'existing'`). Sa consigne pousse le coordinateur
+vers l'action `reply_email` avec la proposition de la revue ; la réponse part d'un
+clic, après relecture, depuis `/agents/missions` (`POST /api/agent-missions/:id/execute`).
+Sans capture, seule la notification porte la proposition.
+
+**Apprentissage de l'importance** (`server/mailImportance.ts`, table
+`mail_sender_importance`, `supabase/migrate_mail_sender_importance.sql`, une ligne
+par cabinet × personne × adresse d'expéditeur) : `proposed` à la création d'une
+mission de revue, `answered` quand sa tâche est validée ou son mail envoyé,
+`dismissed` quand elle est annulée (`recordMissionFeedback`, missions `review:`
+seulement, meilleur effort). `senderVerdict` : 3 annulations sans aucune réponse =
+`ecarte` (l'expéditeur n'est plus relu, avant même l'appel au modèle) ; 2 réponses
+ou plus et pas plus d'annulations = `importante` ; plus d'annulations que de
+réponses = `faible`. Les deux derniers verdicts sont donnés au modèle sur une ligne
+« Historique de l'expéditeur ». La personne voit et remet à zéro ces expéditeurs
+dans la carte de réglage (`GET` et `DELETE /api/agent-mail-review/senders[/:id]`,
+limités à SA ligne). Les expéditeurs `ne-pas-repondre` sont écartés comme `noreply`.
 
 - **Un seul appel au modèle** pour toute la revue (mails numérotés, sortie JSON
   `{"mails":[{n, reponse_attendue, urgence, raison, proposition}]}`), rattachée

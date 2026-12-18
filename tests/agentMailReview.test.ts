@@ -14,7 +14,7 @@ vi.mock('@zinkh/archioffice-agents/server/llm', () => ({
 
 import {
   computeNextReviewRun, lookbackHoursFor, selectCandidates, parseReviewJson,
-  buildReviewItems, notificationForItem, extractReplyAddress, replySubject, executeMailReview, runDueMailReviews, type MailReview,
+  buildReviewItems, notificationForItem, formatMailsForModel, executeMailReview, runDueMailReviews, type MailReview,
 } from '../server/agentMailReview';
 import { issueMailRelayToken, resolveMailRelayToken } from '../server/agentMailRelayTokens';
 
@@ -151,25 +151,21 @@ describe('notificationForItem', () => {
   });
 });
 
-describe('extractReplyAddress / replySubject', () => {
-  it('extrait l\'adresse d\'un en-tête avec nom ou d\'une adresse seule', () => {
-    expect(extractReplyAddress('Marie Dupont <marie@x.test>')).toBe('marie@x.test');
-    expect(extractReplyAddress('"Dupont, Marie" <marie@x.test>')).toBe('marie@x.test');
-    expect(extractReplyAddress('marie@x.test')).toBe('marie@x.test');
+describe('notificationForItem : mission de réponse', () => {
+  it('signale dans le push qu\'une réponse attend dans les missions', () => {
+    const n = notificationForItem({ id: 'x', from: 'A <a@x.test>', subject: 'S', urgency: 'normale', reason: '', proposal: 'Bonjour', mission: 'created' }, 'Sophie');
+    expect(n.body).toBe('Réponse à valider dans les missions. Sophie propose : Bonjour');
   });
-  it('rend null sans adresse exploitable', () => {
-    expect(extractReplyAddress('Marie Dupont')).toBeNull();
-    expect(extractReplyAddress('')).toBeNull();
-  });
-  it('préfixe « Re: » une seule fois et aplatit les retours à la ligne', () => {
-    expect(replySubject('Devis toiture')).toBe('Re: Devis toiture');
-    expect(replySubject('RE: Devis toiture')).toBe('RE: Devis toiture');
-    expect(replySubject('Devis\r\ntoiture')).toBe('Re: Devis toiture');
-    expect(replySubject('')).toBe('Re: (sans objet)');
-  });
-  it('signale dans le push qu\'un brouillon est prêt', () => {
-    const n = notificationForItem({ id: 'x', from: 'A <a@x.test>', subject: 'S', urgency: 'normale', reason: '', proposal: 'Bonjour', draft: 'created' }, 'Sophie');
-    expect(n.body).toBe('Brouillon enregistré. Sophie propose : Bonjour');
+});
+
+describe('formatMailsForModel', () => {
+  it('ajoute l\'historique de l\'expéditeur quand il existe', () => {
+    const text = formatMailsForModel([
+      { id: '1', subject: 'S', from: 'a@x.test', date: null, accountEmail: 'moi@x.test', content: 'Corps', senderHint: 'Historique de l\'expéditeur : important.' },
+      { id: '2', subject: 'T', from: 'b@x.test', date: null, accountEmail: 'moi@x.test', content: 'Corps' },
+    ]);
+    expect(text).toContain('Objet : S\nHistorique de l\'expéditeur : important.');
+    expect(text.split('Historique').length).toBe(2);
   });
 });
 
@@ -257,13 +253,9 @@ describe('revue de bout en bout', () => {
     expect(pushes).toHaveLength(1); // une seule proposition : pas de notification de synthèse
     expect(pushes[0]).toMatchObject({ user_id: 'u1', category: 'Alertes IA', url: '/mailbox' });
     expect(pushes[0].body).toContain('je confirme le devis');
-    expect(pushes[0].body.startsWith('Brouillon enregistré.')).toBe(true);
 
-    // La proposition est enregistrée en brouillon dans la boîte d'arrivée, jamais envoyée.
-    expect(drafts).toEqual([{
-      to: 'paul@x.test', subject: 'Re: Devis toiture',
-      text: 'Bonjour Paul, je confirme le devis.', account_id: 'acc1',
-    }]);
+    // Plus aucun brouillon n'est écrit dans la boîte.
+    expect(drafts).toEqual([]);
 
     const saved = db.getTable('agent_mail_reviews')[0];
     expect(saved).toMatchObject({ last_status: 'ok', last_count: 1 });
@@ -281,19 +273,58 @@ describe('revue de bout en bout', () => {
     expect(titles[0]).toContain('2 mails attendent');
   });
 
-  it('notifie quand même, sans la mention de brouillon, si le brouillon échoue', async () => {
+  it('crée une mission de réponse par mail retenu, une seule fois, sans brouillon', async () => {
+    db.getTable('tenants')[0].agent_missions_enabled = true;
+    db.getTable('tenants')[0].agent_missions_capture_mail_review = true;
+    // Contrainte UNIQUE (tenant_id, source_type, source_ref) de la base, que le faux client n'applique pas.
+    const from = db.from.bind(db);
+    (db as any).from = (table: string) => {
+      const query = from(table);
+      if (table !== 'agent_missions') return query;
+      const insert = query.insert.bind(query);
+      query.insert = (row: any) => db.getTable('agent_missions').some(m => m.tenant_id === row.tenant_id && m.source_ref === row.source_ref)
+        ? { select: () => ({ single: async () => ({ data: null, error: { code: '23505', message: 'duplicate' } }) }) }
+        : insert(row);
+      return query;
+    };
     chat.mockResolvedValue({
-      text: '{"mails":[{"n":1,"reponse_attendue":true,"proposition":"Bonjour Paul"}]}',
+      text: '{"mails":[{"n":1,"reponse_attendue":true,"destinataire_demande":"cabinet","proposition":"Bonjour Paul, je confirme le devis."}]}',
       usage: { inputTokens: 1, outputTokens: 1 },
     });
-    const okFetch = (globalThis.fetch as any);
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: any) =>
-      url.endsWith('/api/mail/drafts') ? { ok: false, json: async () => ({ error: 'boîte refusée' }) } : okFetch(url, init)));
-    const outcome = await executeMailReview(db as any, review, { baseUrl: 'http://local' }, { scheduled: true, now: NOW });
-    expect(outcome.items[0].draft).toBe('failed');
+    const first = await executeMailReview(db as any, review, { baseUrl: 'http://local' }, { scheduled: true, now: NOW });
+    expect(first.items[0].mission).toBe('created');
+    const missions = db.getTable('agent_missions');
+    expect(missions).toHaveLength(1);
+    expect(missions[0]).toMatchObject({ source_ref: 'review:moi@aazs.fr:g1', created_by: 'u1' });
+    expect(missions[0].instruction).toContain('reply_email');
+    expect(missions[0].instruction).toContain('je confirme le devis');
+    expect(drafts).toEqual([]);
     const [push] = db.getTable('notification_outbox');
-    expect(push.body.startsWith('Brouillon enregistré.')).toBe(false);
-    expect(push.body).toContain('Bonjour Paul');
+    expect(push.url).toBe('/agents/missions');
+    expect(push.body.startsWith('Réponse à valider dans les missions.')).toBe(true);
+    expect(db.getTable('mail_sender_importance')).toMatchObject([{ sender: 'paul@x.test', proposed: 1, answered: 0, dismissed: 0 }]);
+
+    // Revue suivante sur le même mail : ni nouvelle mission ni nouvelle notification.
+    const second = await executeMailReview(db as any, review, { baseUrl: 'http://local' }, { scheduled: false, now: NOW });
+    expect(second.items[0].mission).toBe('existing');
+    expect(db.getTable('agent_missions')).toHaveLength(1);
+    expect(db.getTable('notification_outbox')).toHaveLength(1);
+    expect(db.getTable('mail_sender_importance')[0].proposed).toBe(1);
+  });
+
+  it('ne relit plus un expéditeur dont les propositions ont toujours été annulées', async () => {
+    db.seed('mail_sender_importance', [{ id: 's1', tenant_id: 't1', user_id: 'u1', sender: 'paul@x.test', proposed: 3, answered: 0, dismissed: 3 }]);
+    chat.mockResolvedValue({ text: '{"mails":[]}', usage: { inputTokens: 1, outputTokens: 1 } });
+    const outcome = await executeMailReview(db as any, review, { baseUrl: 'http://local' }, { scheduled: true, now: NOW });
+    expect(outcome.reviewed).toBe(1);
+    expect(chat.mock.calls[0][0].messages[0].content).not.toContain('paul@x.test');
+  });
+
+  it('donne au modèle l\'historique d\'un expéditeur important', async () => {
+    db.seed('mail_sender_importance', [{ id: 's1', tenant_id: 't1', user_id: 'u1', sender: 'paul@x.test', proposed: 3, answered: 3, dismissed: 0 }]);
+    chat.mockResolvedValue({ text: '{"mails":[]}', usage: { inputTokens: 1, outputTokens: 1 } });
+    await executeMailReview(db as any, review, { baseUrl: 'http://local' }, { scheduled: true, now: NOW });
+    expect(chat.mock.calls[0][0].messages[0].content).toContain('habituellement important');
   });
 
   it('n\'envoie rien quand aucun mail n\'attend de réponse', async () => {

@@ -6,6 +6,7 @@
 // l'agent n'envoie jamais rien lui-même. Le mail part au plus une fois (plan.execution).
 import type { Express } from 'express';
 import { missionEventAfterAction } from '../agentMissions';
+import { recordMissionFeedback } from '../mailImportance';
 import {
   DOSSIER_LABEL, type DossierRef, type DossierType, dossierDocuments, missionTeam, scoreDossier,
 } from '../missionDossier';
@@ -261,7 +262,11 @@ export function registerAgentMissionActionRoutes(app: Express, { db, getTenantId
         updated_at: new Date().toISOString(), created_task_id: taskId,
       }).eq('id', mission.id).eq('tenant_id', tenantId).eq('status', 'applying').select('*').maybeSingle();
       if (error) throw error;
-      if (done) await missionEventAfterAction(db, done, 'approved', 'Tâche ' + taskId + ' créée et close après exécution.');
+      if (done) {
+        await missionEventAfterAction(db, done, 'approved', 'Tâche ' + taskId + ' créée et close après exécution.');
+        // Réponse envoyée : l'expéditeur compte pour la personne (revue des mails).
+        await recordMissionFeedback(db, done, 'answered');
+      }
       res.json({ task_id: taskId, mission: done, execution });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
