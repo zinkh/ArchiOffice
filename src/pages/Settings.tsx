@@ -3,6 +3,7 @@ import { DriveAccessPanel } from '../components/DriveAccessPanel';
 import { KnowledgeSharingSettings } from '../components/KnowledgeSharingSettings';
 import { DeleteProjectCard } from '../components/settings/DeleteProjectCard';
 import { DocumentThemeCard } from '../components/settings/DocumentThemeCard';
+import { DocumentModelsSettings } from '../components/documents/DocumentModelsSettings';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../db';
@@ -18,7 +19,7 @@ import {
   IconShieldLock, IconUserCircle
 } from '@tabler/icons-react';
 import { cn } from '../lib/utils';
-import { IconLanguage, IconDatabase } from '@tabler/icons-react';
+import { IconLanguage, IconDatabase, IconTemplate } from '@tabler/icons-react';
 import { StorageUsageCard } from '../components/StorageUsageCard';
 import { apiFetch } from '../lib/api';
 import { CR_TEMPLATE_VARIABLES, DEFAULT_CR_BODY_TEMPLATE, DEFAULT_CR_SUBJECT_TEMPLATE } from '../lib/crDiffusion';
@@ -1345,6 +1346,8 @@ export default function Settings() {
   // visible de tous, comme l'était la section « Informations utilisateur ».
   const SETTINGS_TABS = [
     { key: 'cabinet', label: 'Cabinet', icon: IconBuilding, adminOnly: true },
+    // Galerie des modèles de documents (factures d'abord), voir src/lib/documentModels.ts.
+    { key: 'modeles', label: 'Modèles', icon: IconTemplate, adminOnly: true },
     // Visibles de tous : ils portent aussi des réglages personnels (liaison Gemini,
     // Telegram, boîtes mail). Les blocs qui engagent le cabinet restent réservés à
     // l'administrateur, dans l'onglet.
@@ -2568,6 +2571,8 @@ export default function Settings() {
           <DocumentThemeCard key={JSON.stringify(settings.documentTheme ?? null)} value={settings.documentTheme}agencyName={settings.agencyName} logoUrl={settings.logoUrl} />
         </>
       )}
+
+      {isAdmin && activeTab === 'modeles' && <DocumentModelsSettings settings={settings} />}
 
       {activeTab === 'agents' && (
         <>

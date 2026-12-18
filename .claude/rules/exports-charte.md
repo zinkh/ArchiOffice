@@ -164,3 +164,11 @@ les colonnes `architect_name` et `oa_number` de `settings` existaient.
 - **Cabinet et affaire actifs** : `setActiveAgencySettings` (`useSettings`, `fetchAgencySettings`) et
   `useActiveAffaire` (fiche affaire avec sa phase en cours, page Réunions), retirée au démontage.
 - **Agents** : `fileProperties` (`agencyIdentity.ts`) pour les DOCX, PDF et Excel de `artifacts.ts`.
+
+## Modèles de documents (façon Zoho, déc. 2026)
+
+- Table `document_models` (`supabase/migrate_document_models.sql`) : un modèle par cabinet et par type (`facture` pour l'instant ; CR de chantier, CR de réunion et rapports viendront), base de galerie (`classique`, `moderne`, `compact`), `config` jsonb, `est_defaut` (un seul par type, index unique partiel), `revision` (409 `DOC_STALE`). RLS `tenant_isolation`.
+- Logique pure : `src/lib/documentModels.ts` (`normaliserConfig` ne lève jamais, colonnes obligatoires forcées visibles, conditions de paiement jamais vides ; `choisirModele` : modèle du document, puis défaut, puis « Standard »). Le modèle complète le thème du cabinet (`themeAvecModele`), il ne le remplace pas.
+- Routes : `server/routes/documentModels.ts` (lecture pour tous les membres, écriture réservée aux administrateurs, 50 modèles par type au plus).
+- Écran : Paramètres > Modèles (`src/components/documents/`), aperçu en direct = vrai PDF jsPDF (`PdfPreviewFrame`), jamais une imitation HTML.
+- La numérotation reste hors du modèle (séquences du cabinet).
