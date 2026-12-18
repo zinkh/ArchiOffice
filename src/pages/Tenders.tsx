@@ -1,3 +1,5 @@
+import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
+import { formatDeadline } from '../lib/tenderDeadline';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import { awardCategory } from '../../shared/awardCategories';
 import * as React from 'react';
@@ -571,7 +573,7 @@ export default function Tenders() {
                   </td>
                   <td className="px-6 py-4" style={{ color: 'var(--tblr-text)' }}>
                     <div className="flex flex-col">
-                      <span>{tender.submission_deadline ? new Date(tender.submission_deadline).toLocaleDateString() : '---'}</span>
+                      <span>{formatDeadline(tender.submission_deadline)}</span>
                       {tender.withdrawal_deadline && (
                         <span className="text-[0.6875rem]" style={{ color: 'var(--tblr-danger)' }}>{t('tenders_withdrawal_label')} {new Date(tender.withdrawal_deadline).toLocaleDateString()}</span>
                       )}
@@ -708,7 +710,7 @@ export default function Tenders() {
                         </span>
                       </td>
                       <td className="px-6 py-4" style={{ color: 'var(--tblr-text)' }}>
-                        {tender.submission_deadline ? new Date(tender.submission_deadline).toLocaleDateString() : '---'}
+                        {formatDeadline(tender.submission_deadline)}
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
@@ -907,14 +909,8 @@ export default function Tenders() {
                   </div>
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: 'var(--tblr-text)' }}>{t('tenders_submission_deadline_label')}</label>
-                    <input
-                      required
-                      type="date"
-                      className="w-full px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-                      style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
-                      value={newTender.submission_deadline || ''}
-                      onChange={e => setNewTender({...newTender, submission_deadline: e.target.value})}
-                    />
+                    <TenderDeadlineFields value={newTender.submission_deadline || ''}
+                      onChange={submission_deadline => setNewTender({ ...newTender, submission_deadline })} />
                   </div>
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: 'var(--tblr-text)' }}>{t('tenders_withdrawal_deadline_label')}</label>

@@ -812,6 +812,11 @@ export interface TenderGroupementMembre {
 }
 
 export interface Tender {
+  partner_analysis?: {
+    specialties: string[];
+    exclusivity: 'totale' | 'partielle' | 'aucune' | 'indeterminee';
+    excerpt: string | null;
+  } | null;
   project_category?: string | null;
   consultation_summary?: string | null;
   id: string;
