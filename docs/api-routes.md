@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-961 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+963 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -125,16 +125,17 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/avenants_moe/:id` | [server/routes/avenantsMoe.ts:111](../server/routes/avenantsMoe.ts#L111) |
 | PUT | `/api/avenants_moe/:id` | [server/routes/avenantsMoe.ts:68](../server/routes/avenantsMoe.ts#L68) |
 | PATCH | `/api/avenants_moe/:id/status` | [server/routes/avenantsMoe.ts:91](../server/routes/avenantsMoe.ts#L91) |
-| GET | `/api/award-notices` | [server/routes/awardNotices.ts:103](../server/routes/awardNotices.ts#L103) |
-| GET | `/api/award-notices/:id` | [server/routes/awardNotices.ts:141](../server/routes/awardNotices.ts#L141) |
-| POST | `/api/award-notices/:id/competitors` | [server/routes/awardNotices.ts:158](../server/routes/awardNotices.ts#L158) |
-| PUT | `/api/award-notices/:id/status` | [server/routes/awardNotices.ts:173](../server/routes/awardNotices.ts#L173) |
-| GET | `/api/award-notices/group-proposal` | [server/routes/awardNotices.ts:131](../server/routes/awardNotices.ts#L131) |
+| GET | `/api/award-notices` | [server/routes/awardNotices.ts:141](../server/routes/awardNotices.ts#L141) |
+| GET | `/api/award-notices/:id` | [server/routes/awardNotices.ts:179](../server/routes/awardNotices.ts#L179) |
+| PUT | `/api/award-notices/:id/category` | [server/routes/awardNotices.ts:125](../server/routes/awardNotices.ts#L125) |
+| POST | `/api/award-notices/:id/competitors` | [server/routes/awardNotices.ts:196](../server/routes/awardNotices.ts#L196) |
+| PUT | `/api/award-notices/:id/status` | [server/routes/awardNotices.ts:211](../server/routes/awardNotices.ts#L211) |
+| GET | `/api/award-notices/group-proposal` | [server/routes/awardNotices.ts:169](../server/routes/awardNotices.ts#L169) |
 | POST | `/api/award-notices/group-proposal/argument` | [server/routes/awardGroupArgument.ts:33](../server/routes/awardGroupArgument.ts#L33) |
 | POST | `/api/award-notices/history` | [server/routes/awardNoticesBoamp.ts:48](../server/routes/awardNoticesBoamp.ts#L48) |
-| POST | `/api/award-notices/import` | [server/routes/awardNotices.ts:84](../server/routes/awardNotices.ts#L84) |
-| POST | `/api/award-notices/preview` | [server/routes/awardNotices.ts:69](../server/routes/awardNotices.ts#L69) |
-| GET | `/api/award-notices/stats` | [server/routes/awardNotices.ts:117](../server/routes/awardNotices.ts#L117) |
+| POST | `/api/award-notices/import` | [server/routes/awardNotices.ts:85](../server/routes/awardNotices.ts#L85) |
+| POST | `/api/award-notices/preview` | [server/routes/awardNotices.ts:70](../server/routes/awardNotices.ts#L70) |
+| GET | `/api/award-notices/stats` | [server/routes/awardNotices.ts:155](../server/routes/awardNotices.ts#L155) |
 | GET | `/api/bdnb` | [server/routes/geoProxy.ts:1062](../server/routes/geoProxy.ts#L1062) |
 | GET | `/api/bdnb-geocode` | [server/routes/geoProxy.ts:1023](../server/routes/geoProxy.ts#L1023) |
 | DELETE | `/api/billing/cancel` | [server/routes/billing.ts:346](../server/routes/billing.ts#L346) |
@@ -872,13 +873,14 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tender-rss-sources/:id` | [server/routes/tenderRss.ts:169](../server/routes/tenderRss.ts#L169) |
 | PUT | `/api/tender-rss-sources/:id` | [server/routes/tenderRss.ts:143](../server/routes/tenderRss.ts#L143) |
 | POST | `/api/tender-rss-sources/poll-now` | [server/routes/tenderRss.ts:183](../server/routes/tenderRss.ts#L183) |
-| GET | `/api/tenders` | [server/routes/tenders.ts:60](../server/routes/tenders.ts#L60) |
-| POST | `/api/tenders` | [server/routes/tenders.ts:81](../server/routes/tenders.ts#L81) |
-| DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:117](../server/routes/tenders.ts#L117) |
-| GET | `/api/tenders/:id` | [server/routes/tenders.ts:69](../server/routes/tenders.ts#L69) |
-| PUT | `/api/tenders/:id` | [server/routes/tenders.ts:135](../server/routes/tenders.ts#L135) |
+| GET | `/api/tenders` | [server/routes/tenders.ts:61](../server/routes/tenders.ts#L61) |
+| POST | `/api/tenders` | [server/routes/tenders.ts:82](../server/routes/tenders.ts#L82) |
+| DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:118](../server/routes/tenders.ts#L118) |
+| GET | `/api/tenders/:id` | [server/routes/tenders.ts:70](../server/routes/tenders.ts#L70) |
+| PUT | `/api/tenders/:id` | [server/routes/tenders.ts:152](../server/routes/tenders.ts#L152) |
 | POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:155](../server/routes/tenderAi.ts#L155) |
-| GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:184](../server/routes/tenders.ts#L184) |
+| GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:201](../server/routes/tenders.ts#L201) |
+| PUT | `/api/tenders/:id/category` | [server/routes/tenders.ts:136](../server/routes/tenders.ts#L136) |
 | POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:243](../server/routes/tenderAi.ts#L243) |
 | POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:312](../server/routes/tenderAi.ts#L312) |
 | POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:378](../server/routes/tenderAi.ts#L378) |
