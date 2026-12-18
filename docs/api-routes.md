@@ -877,12 +877,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:117](../server/routes/tenders.ts#L117) |
 | GET | `/api/tenders/:id` | [server/routes/tenders.ts:69](../server/routes/tenders.ts#L69) |
 | PUT | `/api/tenders/:id` | [server/routes/tenders.ts:135](../server/routes/tenders.ts#L135) |
-| POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:155](../server/routes/tenderAi.ts#L155) |
+| POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:156](../server/routes/tenderAi.ts#L156) |
 | GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:184](../server/routes/tenders.ts#L184) |
-| POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:243](../server/routes/tenderAi.ts#L243) |
-| POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:312](../server/routes/tenderAi.ts#L312) |
-| POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:378](../server/routes/tenderAi.ts#L378) |
-| POST | `/api/tenders/:id/methodology/summary` | [server/routes/tenderAi.ts:119](../server/routes/tenderAi.ts#L119) |
+| POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:252](../server/routes/tenderAi.ts#L252) |
+| POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:321](../server/routes/tenderAi.ts#L321) |
+| POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:387](../server/routes/tenderAi.ts#L387) |
+| POST | `/api/tenders/:id/methodology/summary` | [server/routes/tenderAi.ts:120](../server/routes/tenderAi.ts#L120) |
 | POST | `/api/test-smtp` | [server/routes/settings.ts:311](../server/routes/settings.ts#L311) |
 | GET | `/api/time_entries` | [server/routes/timeTracking.ts:109](../server/routes/timeTracking.ts#L109) |
 | POST | `/api/time_entries` | [server/routes/timeTracking.ts:125](../server/routes/timeTracking.ts#L125) |
