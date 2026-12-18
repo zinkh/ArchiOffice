@@ -10,6 +10,7 @@ paths:
   - "src/lib/batimentsArticles.ts"
   - "src/lib/projectTemplates.ts"
   - "src/types/dpgf.ts"
+  - "src/lib/ligneChiffrable.ts"
   - "server/dpgfLignes.ts"
   - "server/routes/dpgf.ts"
   - "server/routes/priceLibrary.ts"
@@ -564,3 +565,12 @@ appliqué, comme toute rédaction IA. Le fichier lui-même, rangé dans les docu
   dialogue les inclut, et une photo « anonyme » interdit aussi les logos visibles. Un fournisseur IA sans vision refuse (400) AVANT tout
   débit de crédit. **Une photo n'est ni rappelée sous l'article à l'export, ni jointe à l'annexe** : elle sert à rédiger, pas à transmettre.
   HEIC n'est pas lu côté serveur (signalé dans `fiches_ignorees`).
+
+## Ligne chiffrable : une seule règle (`src/lib/ligneChiffrable.ts`)
+
+Une ligne porte un prix si elle n'a pas de sous-article, n'est pas réservée au CCTP et n'est ni un titre, ni un
+commentaire, ni un sous-total (`estArticleChiffrable`). Totaux du DPGF (`sumLigne`, `recalculerTotaux`), comparatif
+écran et enregistré (`chapitresDuLot`, `versComparatif`), import des offres, DPGF du marché et `set_postes`
+(copie `estTypeChiffrable` dans le paquet des agents) appliquent la même règle. Saisir une quantité ou un prix non
+nul sur un titre resté sans sous-article le convertit en article (écran : `quantitePatch`/`prixPatch` ; agent :
+`manage_dpgf update_ligne`). Incident d'origine : SELIA lot 03, déc. 2026 (`tests/agentConsultationPostes.test.ts`).

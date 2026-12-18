@@ -138,6 +138,14 @@ Endpoints are grouped by resource. Most resources follow a standard `GET (list) 
 - `GET/POST/PUT/DELETE /api/tender-rss-sources(/:id)`, `POST /api/tender-rss-sources/poll-now`.
 - `GET/PUT /api/tender-rss-matches(/:id)`, `POST /api/tender-rss-matches/:id/convert` — promote an RSS match to a real tender.
 
+#### Classification and award notices
+
+- `PUT /api/tenders/:id/category` and `PUT /api/award-notices/:id/category` accept `{"category":"education"}` or `{"category":null}` to restore automatic classification. Allowed keys are listed in [awardCategories.ts](shared/awardCategories.ts). An invalid category returns 400. Overrides belong to the active firm, including those for public notices.
+- `GET /api/award-notices` and `GET /api/award-notices/stats` accept an optional `category` key, a single `department`, and `from` and `to` dates. The list returns the effective `category` and nullable override `project_category`. Statistics include `byCategory` rows with `key`, `label` and `count`.
+- `POST /api/award-notices/history` accepts a BOAMP date range and optional department codes in one string, e.g. `{"from":"2025-01-01","to":"2025-12-31","department":"54,57,2A,971","dry_run":true}`. Omit `dry_run` to import. Repeat with the returned `next_offset` as `offset` until `done` is true.
+
+Award notice routes require Enterprise. Apply [the category migration](supabase/migrate_award_project_categories.sql) before deploying the updated routes.
+
 ### Proposals, contracts, fees
 - `GET/POST/PUT/DELETE /api/proposals(/:id)`, `GET /api/proposals/:id/export`, `POST /api/proposals/import` (file upload).
 - `GET/POST/PUT/DELETE /api/contrats_moe(/:id)`.

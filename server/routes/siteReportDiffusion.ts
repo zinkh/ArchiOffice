@@ -21,6 +21,8 @@ import { handleDocumentUpload } from '../documentUpload';
 import { resolveEmailSender } from '../emailSender';
 import { hydraterIntervenants } from '../lotIntervenantsRead';
 import { hasOwnSmtp, sendViaBestRoute } from '../mailRoute';
+import { copiePour, lireCopie } from '../mailCopie';
+import { appliquerCartouche, cartoucheAgence } from '../mailCartouche';
 import {
   buildDiffusionMail, buildDiffusionRecipients, MAX_DIFFUSION_RECIPIENTS,
   type DiffusionRecipient,
@@ -131,6 +133,8 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
 
       const requestedIds = parseContactIds(req.body?.contact_ids);
       if (requestedIds.length === 0) return res.status(400).json({ error: 'Aucun destinataire sélectionné.' });
+      const copie = lireCopie(req.body?.cc);
+      if ('erreur' in copie) return res.status(400).json({ error: copie.erreur });
       if (requestedIds.length > MAX_DIFFUSION_RECIPIENTS) {
         return res.status(400).json({ error: `Au plus ${MAX_DIFFUSION_RECIPIENTS} destinataires par diffusion.` });
       }
@@ -229,6 +233,8 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
       const from = sender.from;
       const replyTo = sender.replyTo || settings.email || req.user.email || undefined;
       const filename = safeFilename(file.originalname, `CR_${(report as any).report_number}.pdf`);
+      // Logo et coordonnées de l'agence sous la signature de chaque message.
+      const cartouche = cartoucheAgence(settings);
       const ctx = {
         reportNumber: (report as any).report_number,
         reportDate: (report as any).date,
@@ -251,14 +257,14 @@ export function registerSiteReportDiffusionRoutes(app: Express, { supabaseAdmin,
       // autres (un envoi groupé les dévoilerait). Envoyés en parallèle, pour que la durée totale ne
       // dépasse pas le délai de la passerelle quand il y a plusieurs destinataires.
       const send = async (r: DiffusionRecipient) => {
-        const mail = buildDiffusionMail(r, ctx);
-        const attachments = [{ filename, content: file.buffer, contentType: 'application/pdf' }];
+        const mail = appliquerCartouche(buildDiffusionMail(r, ctx), cartouche);
+        const attachments = [{ filename, content: file.buffer, contentType: 'application/pdf' }, ...mail.inline];
         try {
           // SMTP propre au cabinet d'abord, sinon la boîte connectée de la personne : jamais l'adresse du SMTP
           // de la plateforme tant qu'une boîte est connectée (server/mailRoute.ts).
           await sendViaBestRoute(
             { supabaseAdmin, transporter, smtpUser, defaultAccount, ownSmtp, from, replyTo },
-            { to: r.email, subject: mail.subject, text: mail.text, html: mail.html, attachments },
+            { to: r.email, cc: copiePour(copie.cc, r.email), subject: mail.subject, text: mail.text, html: mail.html, attachments },
           );
           sent.push({ contact_id: r.contactId, name: r.name, email: r.email, observations: r.observations.length + r.previousObservations.length });
         } catch (err: any) {

@@ -2,6 +2,7 @@
 // RÉSERVÉ AU PLAN ENTERPRISE : chaque route passe par requireEnterprise, côté
 // serveur. Voir supabase/migrate_award_notices.sql pour la visibilité des avis
 // (public ou privé au cabinet) et server/awardNoticeStore.ts pour la logique.
+import { awardCategories, awardCategory } from '../../shared/awardCategories';
 import type { Express } from 'express';
 import multer from 'multer';
 import { parseAwardNoticeText } from '../awardNoticeParser';
@@ -10,7 +11,7 @@ import { loadTedNotice, parseTedReference } from '../awardNoticeTed';
 import type { ParsedAwardNotice } from '../awardNoticeParser';
 import { loadGroupProposal } from '../awardGroupArgument';
 import {
-  AwardNoticeError, ensureTenantLink, importCompetitorsFromNotice, listVisibleNotices, loadVisibleNotice, loadWinnersAndMembers,
+  type NoticeFilters, AwardNoticeError, ensureTenantLink, importCompetitorsFromNotice, listVisibleNotices, loadVisibleNotice, loadWinnersAndMembers,
   sanitizeGroupMembers, saveAwardNotice, savePublicAwardNotice, suggestTenders,
 } from '../awardNoticeStore';
 import { computeAwardStats } from '../awardNoticeStats';
@@ -100,16 +101,53 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
     } catch (e) { fail(res, e, 'award-notices import'); }
   });
 
+  async function classifiedNotices(tenantId: string, filters: NoticeFilters, category: unknown) {
+    if (category != null && (typeof category !== 'string' || !awardCategories.includes(category))) {
+      throw new AwardNoticeError('Catégorie invalide.');
+    }
+    const notices = await listVisibleNotices(supabaseAdmin, tenantId, { ...filters, limit: 1000, allPages: filters.allPages || !!category });
+    const overrides = new Map<string, string>();
+    for (let i = 0; i < notices.length; i += 150) {
+      const { data, error } = await supabaseAdmin.from('tenant_award_notices')
+        .select('notice_id, project_category').eq('tenant_id', tenantId)
+        .in('notice_id', notices.slice(i, i + 150).map(n => n.id));
+      if (error) throw error;
+      for (const link of data || []) {
+        if (awardCategories.includes(link.project_category)) overrides.set(link.notice_id, link.project_category);
+      }
+    }
+    return notices.map(n => ({
+      ...n, id: n.id, project_category: overrides.get(n.id) ?? null,
+      category: overrides.get(n.id) ?? awardCategory(n.title),
+    })).filter(n => !category || n.category === category);
+  }
+
+  app.put('/api/award-notices/:id/category', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
+      const category = req.body?.category;
+      if (category !== null && !awardCategories.includes(category)) return res.status(400).json({ error: 'Catégorie invalide.' });
+      const notice = await loadVisibleNotice(supabaseAdmin, tenantId, req.params.id);
+      if (!notice) return res.status(404).json({ error: 'Avis introuvable.' });
+      await ensureTenantLink(supabaseAdmin, tenantId, notice.id);
+      const { error } = await supabaseAdmin.from('tenant_award_notices').update({ project_category: category })
+        .eq('tenant_id', tenantId).eq('notice_id', notice.id);
+      if (error) throw error;
+      res.json({ success: true });
+    } catch (e) { fail(res, e, 'award-notices category'); }
+  });
+
   app.get('/api/award-notices', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
       const asDate = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
       const department = typeof req.query.department === 'string' && /^(\d{2,3}|2[AB])$/.test(req.query.department) ? req.query.department : undefined;
-      const notices = await listVisibleNotices(supabaseAdmin, tenantId, {
-        from: asDate(req.query.from), to: asDate(req.query.to), department, limit: Number(req.query.limit) || undefined,
-      });
-      res.json(notices);
+      const notices = await classifiedNotices(tenantId, {
+        from: asDate(req.query.from), to: asDate(req.query.to), department,
+      }, req.query.category);
+      res.json(notices.slice(0, Math.min(1000, Math.max(1, Number(req.query.limit) || 200))));
     } catch (e) { fail(res, e, 'award-notices list'); }
   });
 
@@ -120,7 +158,7 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
       const asDate = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
       const department = typeof req.query.department === 'string' && /^(\d{2,3}|2[AB])$/.test(req.query.department) ? req.query.department : undefined;
-      const notices = await listVisibleNotices(supabaseAdmin, tenantId, { from: asDate(req.query.from), to: asDate(req.query.to), department, limit: 1000 });
+      const notices = await classifiedNotices(tenantId, { from: asDate(req.query.from), to: asDate(req.query.to), department, allPages: true }, req.query.category);
       const { winners, members } = await loadWinnersAndMembers(supabaseAdmin, notices.map(n => n.id));
       res.json(computeAwardStats({ notices: notices as any, winners: winners as any, members: members as any }));
     } catch (e) { fail(res, e, 'award-notices stats'); }

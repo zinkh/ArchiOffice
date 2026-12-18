@@ -21,6 +21,11 @@ paths:
   - "src/lib/croquis*.ts"
   - "src/hooks/useCroquis*.ts"
   - "src/pages/Reunions.tsx"
+  - "src/components/reunions/**"
+  - "src/lib/meetingNotesDoc.ts"
+  - "src/lib/meetingExport.ts"
+  - "server/routes/meetings.ts"
+  - "server/routes/meetingTaskAssignees.ts"
 ---
 
 # Chantier : DET, RDT, comptes-rendus, planning, observations
@@ -152,6 +157,16 @@ tant que le registre est vide.
 - **Reconnexion** : `offlineQueue.ts` traite 401, 429, 502, 503 et 504 comme le réseau absent (écriture gardée, rejeu plus tard), jamais comme un refus définitif. Une session pas encore renouvelée au retour du réseau ne fait plus perdre une saisie.
 - **Envoi de photos sans saturer le serveur** (incident du 25 novembre 2026 : 16 photos de réunion rejouées en boucle, 503 `no_healthy_upstream`). Le serveur décode chaque photo en JavaScript (Jimp, sur le fil principal) : `handleSingleSitePhotoUpload` (`server/imageUpload.ts`) n'en accepte que `MAX_CONCURRENT_SITE_PHOTO_UPLOADS` (2) à la fois et répond 429 + `Retry-After` au-delà, avant de lire le fichier (`tests/sitePhotoConcurrency.test.ts`). Côté file : au plus 4 photos et 12 Mo par passage, 600 ms entre deux photos, lot suivant 4 s plus tard ; une entrée en échec transitoire attend `nextAttemptAt` (30 s doublant jusqu'à 10 min, `backoffDelayMs`), seul « Réessayer » (`replayNow(true)`) passe outre ; un 429 arrête le passage. Chaque passage qui échoue émet `OFFLINE_QUEUE_NOTICE_EVENT`, affiché en toast par `OfflineQueueToast` (monté dans l'en-tête). « Annuler l'envoi » (`cancelReplay`, pastille des envois en attente) interrompt la photo en cours et suspend TOUS les rejeux automatiques sans rien supprimer ; « Reprendre l'envoi » (`resumeReplay`) les relance.
 - **Intervenants hors ligne** (`src/lib/meetingAttendeesOffline.ts`, entité de file `meetingAttendee`, cache Dexie `meetingAttendeesCache`, v9) : ajout d'un contact existant ou d'un nouveau contact, changement de rôle, retrait. Les identifiants (intervenant, fiche contact) sont générés par l'appareil ; `POST /api/meetings/:id/attendees` et `/new-contact` les acceptent et rejouent sans doublon (200 au rejeu). La liste affichée = cache ou serveur + écritures en file rejouées par-dessus (`applyPendingAttendeeWrites`, testé). Les contacts viennent du cache `db.contacts` sans réseau.
+
+### Notes de réunion en blocs et tâches attribuées
+
+- **Éditeur** : les « Notes de réunion » utilisent l'éditeur de la Base de données (`BlockEditor`, menu « / », poignée de bloc), sans image ni fichier (les photos ont leur section). `BlockEditor` accepte désormais `blocks` (blocs proposés), `extraExtensions`, `extraBlocks` (entrées du menu « / » propres à l'écran), `ariaLabel`, `placeholder` et `onReady`.
+- **Stockage** (`supabase/migrate_meeting_notes_tasks.sql`, appliquée le 14/12/2026) : `meetings.notes_doc` (document Tiptap) ; `meetings.notes` reste le TEXTE BRUT, recalculé à chaque enregistrement (`docToText`, `src/lib/meetingNotesDoc.ts`, testé) : agents, recherche et anciens écrans le lisent toujours, les tâches y figurent en « Tâche : intitulé (attributaire, pour le JJ/MM/AAAA) ». Une réunion sans `notes_doc` s'ouvre depuis `notes`, une ligne par paragraphe. Brouillon local `{"v":2,"doc":...}` (un ancien brouillon texte est relu). La transcription s'ajoute en paragraphes à la fin (`appendTextToDoc`), jamais deux fois. Le PUT refuse un `notes_doc` qui n'est pas un document (400) ou trop gros (413) ; instance non migrée : seul le texte est écrit.
+- **Tâches** : bloc atomique `meetingTask` (`src/components/reunions/meetingTaskNode.tsx`) qui porte l'id d'une VRAIE tâche du projet (table `tasks`, onglet Tâches, Kanban, calendrier) et une copie (intitulé, attributaire, échéance, faite) pour l'affichage hors ligne et les exports ; la copie suit la tâche à l'ouverture. Création par « / Tâche attribuée » ou « Ajouter une tâche » (`MeetingTaskDialog`), en ligne seulement et sur une réunion déjà envoyée. Supprimer le bloc par son bouton supprime aussi la tâche (confirmation) ; l'effacer au clavier la laisse dans l'onglet Tâches.
+- **Attribution** : `tasks.assignee_kind` (`membre` / `entreprise` / `cotraitant`), `assignee_id` (membre), `assignee_contact_id` (fiche contact de l'entreprise titulaire d'un lot ou du cotraitant, inscrite dans `merge_contacts`), `assignee_label` (nom figé) et `meeting_id`. Le serveur (`server/routes/tasks.ts`, `checkAssignment`) vérifie le contact, le membre et la réunion dans le cabinet (400 sinon) ; un `assignee_id` vide SANS `assignee_kind` (formulaire du Kanban) ne retire pas une entreprise. Instance non migrée : le Kanban garde l'attribution à un membre. `GET /api/tasks?meeting_id=` filtre par réunion.
+- **Liste des attributaires** : `GET /api/meetings/:id/task-assignees` (`server/routes/meetingTaskAssignees.ts`) : membres du projet (sinon toute l'équipe du cabinet), entreprises titulaires des lots (`project_lots.contact_id`, une entrée par entreprise avec tous ses lots), cotraitants (`project_cotraitants.contact_id`). Réunion sans projet : l'équipe seule.
+- **Exports** PDF et Word : les notes restent le texte brut, suivies d'un récapitulatif « Tâches décidées » (Tâche, Attribuée à, Échéance, État), noir et gris, sans fond (`meetingTaskExportRows`, `src/lib/meetingExport.ts`).
+- Tests : `src/lib/__tests__/meetingNotesDoc.test.ts`, `tests/meetingTasks.test.ts`. **Pas vérifié** dans un navigateur réel connecté à Supabase.
 
 ### Croquis de réunion et de compte-rendu
 

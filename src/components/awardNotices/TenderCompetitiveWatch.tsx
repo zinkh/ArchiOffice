@@ -1,3 +1,4 @@
+import { ProjectCategorySelect } from '../ProjectCategorySelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconLock, IconUpload, IconX, IconCheck, IconEyeOff, IconEye, IconSparkles, IconCopy } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -15,12 +16,14 @@ interface AwardStats {
   byYear: StatRow[];
   topWinners: StatRow[];
   topBuyers: StatRow[];
+  byCategory: StatRow[];
   byDepartment: StatRow[];
   byCity: StatRow[];
   betByRole: Record<string, StatRow[]>;
   links: StatLink[];
 }
 interface NoticeRow {
+  category: string; project_category?: string | null;
   id: string; title: string | null; notice_date: string | null; buyer_name: string | null;
   department: string | null; place_city: string | null; tenant_id: string | null;
 }
@@ -111,6 +114,7 @@ function BuyerWinnerSchema({ links }: { links: StatLink[] }) {
 }
 
 function StatsView() {
+  const [category, setCategory] = useState('');
   const { t } = useTranslation();
   const { toast, showToast } = useToastWithUndo();
   const [stats, setStats] = useState<AwardStats | null>(null);
@@ -121,22 +125,27 @@ function StatsView() {
 
   useEffect(() => {
     const qs = new URLSearchParams();
+    if (category) qs.set('category', category);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
     if (department.trim()) qs.set('department', department.trim());
     setLoading(true);
+    let active = true;
+    setStats(null);
     fetchJson<AwardStats>(`/api/award-notices/stats?${qs.toString()}`)
-      .then(setStats)
+      .then(data => { if (active) setStats(data); })
       .catch((e: any) => showToast(e?.message || t('award_load_error'), 'error'))
-      .finally(() => setLoading(false));
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, department]);
+  }, [from, to, department, category]);
 
   const roles = useMemo(() => Object.entries(stats?.betByRole || {}).filter(([, rows]) => rows.length > 0), [stats]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
+        <ProjectCategorySelect value={category} onChange={setCategory} />
         <label className="text-sm">{t('award_filter_from')}
           <input type="date" className="tblr-input block mt-1" value={from} onChange={e => setFrom(e.target.value)} />
         </label>
@@ -194,6 +203,7 @@ function StatsView() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <RankingCard title={t('award_category')} rows={stats.byCategory.map(row => ({ ...row, label: t(`award_cat_${row.key}`) }))} />
             <RankingCard title={t('award_top_winners')} rows={stats.topWinners} />
             <RankingCard title={t('award_top_buyers')} rows={stats.topBuyers} />
             <RankingCard title={t('award_by_department')} rows={stats.byDepartment} />
@@ -400,7 +410,7 @@ function HistoryImport({ onImported }: { onImported: () => void }) {
         </label>
         {source === 'boamp' ? (
           <label className="text-sm">{t('award_history_department')}
-            <input className="tblr-input block w-28" value={department} disabled={running} maxLength={3} onChange={e => { setDepartment(e.target.value); setFound(null); }} />
+            <input className="tblr-input block w-56" value={department} disabled={running} placeholder="54, 57, 67, 68" onChange={e => { setDepartment(e.target.value); setFound(null); }} />
           </label>
         ) : (
           <label className="text-sm">{t('award_history_country')}
@@ -418,7 +428,7 @@ function HistoryImport({ onImported }: { onImported: () => void }) {
   );
 }
 
-function NoticeDetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function NoticeDetailPanel({ id, row, onClose, onChanged }: { id: string; row: NoticeRow; onClose: () => void; onChanged: () => void }) {
   const { t } = useTranslation();
   const { toast, showToast } = useToastWithUndo();
   const [detail, setDetail] = useState<NoticeDetail | null>(null);
@@ -451,6 +461,8 @@ function NoticeDetailPanel({ id, onClose, onChanged }: { id: string; onClose: ()
       <div className="flex items-start justify-between gap-2">
         <div>
           <h4 className="font-semibold">{detail.notice.title}</h4>
+          <ProjectCategorySelect endpoint={`/api/award-notices/${id}/category`} title={row.title}
+            value={row.project_category} onChange={onChanged} />
           <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{detail.notice.buyer_name} · {detail.notice.notice_date}</p>
         </div>
         <button className="btn btn-ghost" onClick={onClose} aria-label={t('award_close')}><IconX size={16} /></button>
@@ -484,22 +496,28 @@ function NoticeDetailPanel({ id, onClose, onChanged }: { id: string; onClose: ()
 function NoticesView({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
   const { t } = useTranslation();
   const { toast, showToast } = useToastWithUndo();
+  const [category, setCategory] = useState('');
   const [rows, setRows] = useState<NoticeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
-    fetchJson<NoticeRow[]>('/api/award-notices')
-      .then(setRows)
+    let active = true;
+    fetchJson<NoticeRow[]>(`/api/award-notices?limit=1000${category ? '&category=' + category : ''}`)
+      .then(data => { if (active) setRows(data); })
       .catch((e: any) => showToast(e?.message || t('award_load_error'), 'error'))
-      .finally(() => setLoading(false));
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey]);
+  }, [refreshKey, category]);
+
+  const selectedRow = rows.find(row => row.id === selected);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div className="card border rounded-lg overflow-x-auto" style={CARD}>
+        <div className="p-3"><ProjectCategorySelect value={category} onChange={next => { setSelected(null); setCategory(next); }} /></div>
         {loading ? <p className="p-4 text-sm">{t('award_loading')}</p> : rows.length === 0 ? (
           <p className="p-4 text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_empty')}</p>
         ) : (
@@ -516,14 +534,14 @@ function NoticesView({ refreshKey, onChanged }: { refreshKey: number; onChanged:
                 <tr key={r.id} className="cursor-pointer" style={selected === r.id ? { background: 'var(--tblr-primary-lt)' } : undefined} onClick={() => setSelected(r.id)}>
                   <td className="px-3 py-2 whitespace-nowrap">{r.notice_date}</td>
                   <td className="px-3 py-2">{r.buyer_name}</td>
-                  <td className="px-3 py-2">{r.title}</td>
+                  <td className="px-3 py-2">{r.title}<span className="block text-xs text-muted">{t(`award_cat_${r.category}`)}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
-      {selected && <NoticeDetailPanel id={selected} onClose={() => setSelected(null)} onChanged={onChanged} />}
+      {selectedRow && <NoticeDetailPanel key={selectedRow.id} row={selectedRow} id={selectedRow.id} onClose={() => setSelected(null)} onChanged={onChanged} />}
       <Toast toast={toast} />
     </div>
   );

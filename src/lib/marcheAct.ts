@@ -7,6 +7,7 @@
 //   - DPGF : celui du lot, aux prix de l'offre retenue, FIGÉS à la constitution
 //     (`offre_snapshot`) : un DPGF modifié ensuite ne change pas le marché ;
 //   - acte d'engagement : le formulaire PDF prérempli (entreprise, lot, prix).
+import { estTypeChiffrable } from './ligneChiffrable';
 import type { Contact, ProjectLot } from '../types';
 import type { DPGF, Ligne, Lot, OffreDocument, PosteAjoute } from '../types/dpgf';
 import { sumLigne, recomputeLot } from '../components/pro/treeOps';
@@ -163,6 +164,8 @@ export function dpgfDuMarche(doc: DPGF, lotNumero: string, snapshot: SnapshotOff
       return { ...l, children, prixTotal: arrondi(children.reduce((s, c) => s + sumLigne(c), 0)) };
     }
     if (!snapshot) return { ...l, prixUnitaire: 0, prixTotal: 0 };
+    // Un titre resté sans sous-article ne se chiffre pas : ni prix, ni « manquant » (ligneChiffrable.ts).
+    if (!estTypeChiffrable(l)) return { ...l, prixUnitaire: 0, prixTotal: 0 };
     const p = snapshot.prix[l.id];
     if (p === undefined) manquants++;
     const pu = typeof p === 'number' ? p : 0;

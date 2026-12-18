@@ -77,7 +77,7 @@ export function TaskCard({ task, projectName, assigneeName, isDragging, isDone, 
           </div>
         </div>
         <span className="text-xs shrink-0" style={{ color: 'var(--tblr-muted)' }}>{task.progress || 0}%</span>
-        {task.assignee_id && (
+        {(task.assignee_id || task.assignee_label) && (
           <span
             title={assigneeName}
             className="w-5 h-5 rounded-full flex items-center justify-center text-[0.625rem] font-bold shrink-0"
