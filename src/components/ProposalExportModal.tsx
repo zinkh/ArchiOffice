@@ -221,6 +221,11 @@ function GanttChart({ data }: { data: ProposalPdfData }) {
   );
 }
 
+// Bloc des totaux : le libellé peut passer à la ligne, le montant jamais (un
+// montant coupé débordait sur la ligne suivante, « dont tranches conditionnelles »).
+const TOTAL_ROW: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '4mm' };
+const AMOUNT: React.CSSProperties = { whiteSpace: 'nowrap', flexShrink: 0, textAlign: 'right' };
+
 // ─── Per-page chrome ────────────────────────────────────────────────────────
 // En-tête, pied et pagination ne sont plus posés dans chaque page : le document
 // est un seul bloc continu, et ces repères sont dessinés par-dessus, page après
@@ -247,7 +252,7 @@ function PageFooter({ d, page, total }: { d: ProposalPdfData; page: number; tota
       display: 'flex', justifyContent: 'space-between', fontSize: '7pt',
       color: '#94a3b8', borderTop: '0.5px solid #e2e8f0', paddingTop: '2mm',
     }}>
-      <div>{d.agenceNom} - {d.dateEmission}</div>
+      <div>{d.agenceNom} - {d.dateEmission} - Réf: {d.reference}{d.indice ? ` | Ind: ${d.indice}` : ''}</div>
       {/* Pagination du cabinet : P1|2 */}
       <div style={{ fontWeight: 'bold', color: '#111827' }}>P{page}|{total}</div>
     </div>
@@ -571,34 +576,34 @@ const renderHonoraires: SectionRenderer = (d, t, ctx, newPage) => {
         </>
       )}
 
-      <div data-pdf-keep="true" style={{ marginTop: density.blockGap, marginLeft: 'auto', width: '60mm' }}>
+      <div data-pdf-keep="true" style={{ marginTop: density.blockGap, marginLeft: 'auto', width: '80mm' }}>
         {d.remiseHonoraires > 0 && (<>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
-            <span>Honoraires HT{d.partPcSeul !== null ? ` (PC seul, ${d.partPcSeul} %)` : ''}</span><span>{formatCurrency(d.montantHonorairesBrut)}</span>
+          <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
+            <span>Honoraires HT{d.partPcSeul !== null ? ` (PC seul, ${d.partPcSeul} %)` : ''}</span><span style={AMOUNT}>{formatCurrency(d.montantHonorairesBrut)}</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
-            <span>Remise</span><span>- {formatCurrency(d.remiseHonoraires)}</span>
+          <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
+            <span>Remise</span><span style={AMOUNT}>- {formatCurrency(d.remiseHonoraires)}</span>
           </div>
         </>)}
         {d.totauxTranches && d.tranches.some(x => x.type === 'conditionnelle') && (<>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
-            <span>dont tranches fermes</span><span>{formatCurrency(d.totauxTranches.ferme)}</span>
+          <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
+            <span>dont tranches fermes</span><span style={AMOUNT}>{formatCurrency(d.totauxTranches.ferme)}</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
-            <span>dont tranches conditionnelles</span><span>{formatCurrency(d.totauxTranches.conditionnel)}</span>
+          <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
+            <span>dont tranches conditionnelles</span><span style={AMOUNT}>{formatCurrency(d.totauxTranches.conditionnel)}</span>
           </div>
         </>)}
-        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
+        <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
           <span>Total Honoraires HT</span>
-          <span style={{ fontWeight: 'bold' }}>{formatCurrency(d.montantHonorairesHT)}</span>
+          <span style={{ ...AMOUNT, fontWeight: 'bold' }}>{formatCurrency(d.montantHonorairesHT)}</span>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0', borderBottom: '1px solid #eee' }}>
+        <div style={{ ...TOTAL_ROW, padding: '1mm 0', borderBottom: '1px solid #eee' }}>
           <span>TVA ({d.tauxTVA}%)</span>
-          <span>{formatCurrency(d.montantTVA)}</span>
+          <span style={AMOUNT}>{formatCurrency(d.montantTVA)}</span>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2mm 0', fontSize: '11pt', fontWeight: 'bold', color: t.visual.primaryColor }}>
+        <div style={{ ...TOTAL_ROW, padding: '2mm 0', fontSize: '11pt', fontWeight: 'bold', color: t.visual.primaryColor }}>
           <span>TOTAL TTC</span>
-          <span>{formatCurrency(d.montantTTC)}</span>
+          <span style={AMOUNT}>{formatCurrency(d.montantTTC)}</span>
         </div>
       </div>
 

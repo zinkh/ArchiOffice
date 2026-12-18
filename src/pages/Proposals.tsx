@@ -54,7 +54,8 @@ import { MiqcpComplexityWizardModal } from '../components/MiqcpComplexityWizardM
 import { MIQCP_PHASE_REPARTITION_GUIDE } from '../lib/miqcpGuide';
 import { DEFAULT_MISSIONS, calculateFeeRatios, defaultFeeDistribution, exportFeeDistributionToXlsx } from '../lib/feeDistribution';
 import { FeeDistributionGrid } from '../components/FeeDistributionGrid';
-import { TranchesToolbar, TranchesSummary } from '../components/TranchesControls';
+import { TranchesSummary } from '../components/TranchesControls';
+import { FeeDistributionToolbar } from '../components/FeeDistributionToolbar';
 import { computeFees, applyDiscountAndVat, scopeShare, roundFee, FEE_ROUNDING_OPTIONS, PC_SCOPE_DEFAULT_SHARE_PCT, PC_SCOPE_MISSION_IDS, type FeeRounding, type MissionScope } from '../lib/proposalFees';
 
 const fieldStyle = { background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' };
@@ -1650,84 +1651,37 @@ export default function Proposals() {
 
                 {/* Section 10: Répartition des Honoraires */}
                 <div className="space-y-4 border-t border-[var(--tblr-border)] pt-6">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-3">
                     <h3 id="prop-sec-10" className="scroll-mt-16 text-sm font-bold text-[var(--tblr-primary)] flex items-center gap-2">
                       <span className="w-6 h-6 rounded-full bg-[var(--tblr-primary-lt)] flex items-center justify-center text-[0.6875rem]">10</span>
                       {t('proposals_section_fee_distribution')}
                     </h3>
-                    <div className="flex items-center gap-4">
-                      <div className="flex items-center gap-2 bg-[var(--tblr-surface-2)] px-2 py-1 rounded-lg border border-[var(--tblr-border)]">
-                        <label className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase tracking-wider">{t('prop_f_decimals')}</label>
-                        <input 
-                          type="number" 
-                          min="0" 
-                          max="4" 
-                          value={(typeof newProposal.decimal_precision === 'number' && isNaN(newProposal.decimal_precision)) ? '' : (newProposal.decimal_precision ?? '')} 
-                          onChange={(e) => setNewProposal(prev => ({ ...prev, decimal_precision: Number(e.target.value) }))}
-                          className="w-10 bg-transparent text-xs font-bold text-[var(--tblr-text)] outline-none"
-                        />
-                      </div>
-                      <button 
-                        type="button"
-                        onClick={() => exportFeeDistributionToXlsx(newProposal.fee_distribution, newProposal.specialties_list, contacts, newProposal.vat_rate, newProposal.reference || 'Projet', settings ?? {}, newProposal.amount)}
-                        className="text-[0.6875rem] flex items-center gap-1 text-green-700 hover:text-green-800 font-bold uppercase tracking-wider bg-green-100 dark:bg-green-900/30 px-2 py-1 rounded"
-                      >
-                        <IconFileSpreadsheet size={12} /> {t('proposals_export_xlsx')}
-                      </button>
-                      <TranchesToolbar
-                        feeDistribution={newProposal.fee_distribution}
-                        onChange={(fd) => setNewProposal(prev => ({ ...prev, fee_distribution: fd }))}
-                      />
-                      <button
-                        type="button"
-                        onClick={handleLoadMiqcpPhaseRepartition}
-                        className="text-[0.6875rem] flex items-center gap-1 text-[var(--tblr-primary)] hover:opacity-80 font-bold uppercase tracking-wider bg-[var(--tblr-primary-lt)] px-2 py-1 rounded"
-                      >
-                        {t('miqcp_wizard_load_phase_repartition_btn')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const currentData = JSON.parse(newProposal.fee_distribution || '{}');
-                          const newMission = { id: `mission-${Date.now()}`, name: t('prop_new_mission_base'), category: 'Mission base', percentages: { architect: 100 } };
-                          const newData = { ...currentData, missions: [...(currentData.missions || []), newMission] };
-                          setNewProposal(prev => ({ ...prev, fee_distribution: JSON.stringify(newData) }));
-                        }}
-                        className="text-[0.6875rem] flex items-center gap-1 text-[var(--tblr-primary)] hover:opacity-80 font-bold uppercase tracking-wider bg-[var(--tblr-primary-lt)] px-2 py-1 rounded"
-                      >
-                        <IconPlus size={12} /> {t('proposals_mission_base')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const currentData = JSON.parse(newProposal.fee_distribution || '{}');
-                          const newMission = { id: `mission-${Date.now()}`, name: t('prop_new_mission_exe'), category: 'Mission Exécution', percentages: { architect: 100 } };
-                          const newData = { ...currentData, missions: [...(currentData.missions || []), newMission] };
-                          setNewProposal(prev => ({ ...prev, fee_distribution: JSON.stringify(newData) }));
-                        }}
-                        className="text-[0.6875rem] flex items-center gap-1 text-green-600 hover:text-green-700 font-bold uppercase tracking-wider bg-green-50 dark:bg-green-900/20 px-2 py-1 rounded"
-                      >
-                        <IconPlus size={12} /> {t('proposals_mission_execution')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const currentData = JSON.parse(newProposal.fee_distribution || '{}');
-                          const newMission = { id: `mission-${Date.now()}`, name: t('prop_new_mission_comp'), category: 'Missions complémentaires', percentages: { architect: 100 } };
-                          const newData = { ...currentData, missions: [...(currentData.missions || []), newMission] };
-                          setNewProposal(prev => ({ ...prev, fee_distribution: JSON.stringify(newData) }));
-                        }}
-                        className="text-[0.6875rem] flex items-center gap-1 text-purple-600 hover:text-purple-700 font-bold uppercase tracking-wider bg-purple-50 dark:bg-purple-900/20 px-2 py-1 rounded"
-                      >
-                        <IconPlus size={12} /> {t('proposals_mission_complementary')}
-                      </button>
-                    </div>
+                    <FeeDistributionToolbar
+                      feeDistribution={newProposal.fee_distribution}
+                      onFeeDistributionChange={(fd) => setNewProposal(prev => ({ ...prev, fee_distribution: fd }))}
+                      decimals={newProposal.decimal_precision}
+                      onDecimalsChange={(v) => setNewProposal(prev => ({ ...prev, decimal_precision: v }))}
+                      onAddMission={(category) => {
+                        const names: Record<string, string> = {
+                          'Mission base': t('prop_new_mission_base'),
+                          'Mission Exécution': t('prop_new_mission_exe'),
+                          'Missions complémentaires': t('prop_new_mission_comp'),
+                        };
+                        setNewProposal(prev => {
+                          const currentData = JSON.parse(prev.fee_distribution || '{}');
+                          const newMission = { id: `mission-${Date.now()}`, name: names[category], category, percentages: { architect: 100 } };
+                          return { ...prev, fee_distribution: JSON.stringify({ ...currentData, missions: [...(currentData.missions || []), newMission] }) };
+                        });
+                      }}
+                      onExportXlsx={() => exportFeeDistributionToXlsx(newProposal.fee_distribution, newProposal.specialties_list, contacts, newProposal.vat_rate, newProposal.reference || 'Projet', settings ?? {}, newProposal.amount)}
+                      onLoadMop={handleLoadMiqcpPhaseRepartition}
+                    />
                   </div>
                   <TranchesSummary
                     feeDistribution={newProposal.fee_distribution}
                     onChange={(fd) => setNewProposal(prev => ({ ...prev, fee_distribution: fd }))}
                   />
-                  <div className="overflow-x-auto border border-[var(--tblr-border)] rounded-lg p-2 bg-[var(--tblr-surface)] min-h-[400px]">
+                  <div className="overflow-x-auto border border-[var(--tblr-border)] rounded-lg bg-[var(--tblr-surface)]">
                     <FeeDistributionGrid
                       doc={newProposal}
                       milestoneEntityField="proposal_id"

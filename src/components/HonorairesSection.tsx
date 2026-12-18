@@ -19,7 +19,8 @@ import { MiqcpComplexityWizardModal } from './MiqcpComplexityWizardModal';
 import { MIQCP_PHASE_REPARTITION_GUIDE } from '../lib/miqcpGuide';
 import { DEFAULT_MISSIONS, calculateFeeRatios, defaultFeeDistribution, exportFeeDistributionToXlsx } from '../lib/feeDistribution';
 import { FeeDistributionGrid } from './FeeDistributionGrid';
-import { TranchesToolbar, TranchesSummary } from './TranchesControls';
+import { TranchesSummary } from './TranchesControls';
+import { FeeDistributionToolbar } from './FeeDistributionToolbar';
 import { useSettings } from '../hooks/useSettings';
 
 export interface HonorairesSpecialty {
@@ -296,43 +297,21 @@ export function HonorairesSection({ doc, onChange, contacts, onContactCreated, m
       )}
 
       {/* Répartition des honoraires */}
-      <div className="space-y-4 border-t border-zinc-100 dark:border-zinc-800 pt-6">
+      <div className="space-y-4 border-t border-[var(--tblr-border)] pt-6">
         <div className="flex items-center justify-between flex-wrap gap-3">
-          <h3 className="text-sm font-bold text-blue-600 dark:text-blue-400">{t('proposals_section_fee_distribution')}</h3>
-          <div className="flex items-center gap-4 flex-wrap">
-            <div className="flex items-center gap-2 bg-zinc-100 dark:bg-zinc-800 px-2 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700">
-              <label className="text-[0.6875rem] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Décimales</label>
-              <input
-                type="number" min="0" max="4"
-                value={(typeof doc.decimal_precision === 'number' && isNaN(doc.decimal_precision)) ? '' : (doc.decimal_precision ?? '')}
-                onChange={e => onChange({ decimal_precision: Number(e.target.value) })}
-                className="w-10 bg-transparent text-xs font-bold text-zinc-900 dark:text-white outline-none"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => exportFeeDistributionToXlsx(doc.fee_distribution, doc.specialties_list, contacts, doc.vat_rate, filenameLabel, settings ?? {}, doc.amount)}
-              className="text-[0.6875rem] flex items-center gap-1 text-green-700 hover:text-green-800 font-bold uppercase tracking-wider bg-green-100 dark:bg-green-900/30 px-2 py-1 rounded"
-            >
-              <IconFileSpreadsheet size={12} /> {t('proposals_export_xlsx')}
-            </button>
-            <TranchesToolbar feeDistribution={doc.fee_distribution} onChange={fd => onChange({ fee_distribution: fd })} />
-            <button type="button" onClick={handleLoadMiqcpPhaseRepartition} className="text-[0.6875rem] flex items-center gap-1 text-blue-600 hover:text-blue-700 font-bold uppercase tracking-wider bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded">
-              {t('miqcp_wizard_load_phase_repartition_btn')}
-            </button>
-            <button type="button" onClick={() => addMission('Mission base', 'Nouvelle Mission Base')} className="text-[0.6875rem] flex items-center gap-1 text-blue-600 hover:text-blue-700 font-bold uppercase tracking-wider bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded">
-              <IconPlus size={12} /> {t('proposals_mission_base')}
-            </button>
-            <button type="button" onClick={() => addMission('Mission Exécution', 'Nouvelle Mission Exé')} className="text-[0.6875rem] flex items-center gap-1 text-green-600 hover:text-green-700 font-bold uppercase tracking-wider bg-green-50 dark:bg-green-900/20 px-2 py-1 rounded">
-              <IconPlus size={12} /> {t('proposals_mission_execution')}
-            </button>
-            <button type="button" onClick={() => addMission('Missions complémentaires', 'Nouvelle Mission Comp')} className="text-[0.6875rem] flex items-center gap-1 text-purple-600 hover:text-purple-700 font-bold uppercase tracking-wider bg-purple-50 dark:bg-purple-900/20 px-2 py-1 rounded">
-              <IconPlus size={12} /> {t('proposals_mission_complementary')}
-            </button>
-          </div>
+          <h3 className="text-sm font-bold text-[var(--tblr-primary)]">{t('proposals_section_fee_distribution')}</h3>
+          <FeeDistributionToolbar
+            feeDistribution={doc.fee_distribution}
+            onFeeDistributionChange={fd => onChange({ fee_distribution: fd })}
+            decimals={doc.decimal_precision}
+            onDecimalsChange={v => onChange({ decimal_precision: v })}
+            onAddMission={cat => addMission(cat, cat === 'Mission base' ? 'Nouvelle Mission Base' : cat === 'Mission Exécution' ? 'Nouvelle Mission Exé' : 'Nouvelle Mission Comp')}
+            onExportXlsx={() => exportFeeDistributionToXlsx(doc.fee_distribution, doc.specialties_list, contacts, doc.vat_rate, filenameLabel, settings ?? {}, doc.amount)}
+            onLoadMop={handleLoadMiqcpPhaseRepartition}
+          />
         </div>
         <TranchesSummary feeDistribution={doc.fee_distribution} onChange={fd => onChange({ fee_distribution: fd })} />
-        <div className="overflow-x-auto border border-zinc-200 dark:border-zinc-700 rounded-lg p-2 bg-white dark:bg-zinc-900/50 min-h-[400px]">
+        <div className="overflow-x-auto border border-[var(--tblr-border)] rounded-lg bg-[var(--tblr-surface)]">
           <FeeDistributionGrid
             doc={doc}
             contacts={contacts}
