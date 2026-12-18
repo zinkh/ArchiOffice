@@ -225,6 +225,8 @@ export async function extractKnowledgeDocText(
   // message n'apporterait rien qu'une lecture locale n'ait déjà donné.
   // Vrai pour une lecture ponctuelle (analyse du DCE, génération du CCTP).
   allowNomic: boolean = true,
+  // Optional physical page references, only for PDFs with a local text layer.
+  pdfPages?: Map<number, string>,
 ): Promise<string | null> {
   const fetched = await readStorageObject(supabaseAdmin, tenantId, doc.file_url);
   if (!fetched) return null;
@@ -238,7 +240,23 @@ export async function extractKnowledgeDocText(
 
   let text: string | null = null;
   if (lowerName.endsWith('.pdf')) {
-    text = (await pdfParse(buffer)).text;
+    // PDF.js expects Uint8Array.slice() to copy its input. Buffer.slice() shares memory.
+    const input = pdfPages ? new Uint8Array(buffer) : buffer;
+    text = (await pdfParse(input, pdfPages ? {
+      pagerender: async (page: any) => {
+        const { items } = await page.getTextContent();
+        let line: number | undefined;
+        let content = '';
+        for (const item of items) {
+          const y = item.transform[5];
+          if (line !== undefined && y !== line) content += '\n';
+          content += item.str;
+          line = y;
+        }
+        if (Number.isInteger(page.pageNumber) && page.pageNumber > 0) pdfPages.set(page.pageNumber, content);
+        return content;
+      },
+    } : undefined)).text;
   } else if (lowerName.endsWith('.docx')) {
     text = (await mammoth.extractRawText({ buffer })).value;
   } else if (contentType.includes('text') || contentType.includes('json') || contentType.includes('csv') || contentType.includes('xml')) {
@@ -247,7 +265,10 @@ export async function extractKnowledgeDocText(
 
   if (isOcrCandidate(lowerName, text)) {
     const ocr = await ocrDocument(lowerName, buffer).catch(() => null);
-    if (ocr?.text?.trim()) text = ocr.text;
+    if (ocr?.text?.trim()) {
+      pdfPages?.clear();
+      text = ocr.text;
+    }
   }
 
   return text && text.trim() ? text : null;
