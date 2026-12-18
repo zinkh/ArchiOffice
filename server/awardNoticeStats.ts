@@ -78,7 +78,7 @@ function average(values: number[]): number | null {
   return values.length ? Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) / 10 : null;
 }
 
-export function computeAwardStats(input: AwardStatsInput, opts: { top?: number } = {}): AwardStats {
+export function computeAwardStats(input: AwardStatsInput, opts: { top?: number; allWinners?: boolean } = {}): AwardStats {
   const top = opts.top ?? 20;
   const noticeIds = new Set(input.notices.map(n => n.id));
   const winners = input.winners.filter(w => noticeIds.has(w.notice_id));
@@ -111,7 +111,11 @@ export function computeAwardStats(input: AwardStatsInput, opts: { top?: number }
 
   const topWinners = new Counter();
   const links = new Map<string, StatLink>();
+  const seenWins = new Set<string>();
   for (const w of winners) {
+    const win = JSON.stringify([w.notice_id, w.name_normalized]);
+    if (seenWins.has(win)) continue;
+    seenWins.add(win);
     topWinners.add(w.name_normalized, w.name);
     const notice = noticeById.get(w.notice_id);
     if (!notice?.buyer_normalized) continue;
@@ -147,7 +151,7 @@ export function computeAwardStats(input: AwardStatsInput, opts: { top?: number }
     },
     coverage: input.notices.length ? Math.round((withGroup / input.notices.length) * 1000) / 10 : null,
     byYear: byYear.rows(50).sort((a, b) => a.key.localeCompare(b.key)),
-    topWinners: topWinners.rows(top),
+    topWinners: topWinners.rows(opts.allWinners ? Infinity : top),
     topBuyers: topBuyers.rows(top),
     byCategory: byCategory.rows(Infinity),
     byDepartment: byDepartment.rows(top),

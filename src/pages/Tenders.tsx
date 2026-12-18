@@ -1,5 +1,7 @@
+import { CommercialStats, FacetFields } from '../components/TenderAnalysis';
+import { matches, choices, classify, type Facets } from '../../shared/tenderFacets';
 import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
-import { formatDeadline } from '../lib/tenderDeadline';
+import { deadlineParts, formatDeadline } from '../lib/tenderDeadline';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import { awardCategory } from '../../shared/awardCategories';
 import * as React from 'react';
@@ -61,6 +63,9 @@ export default function Tenders() {
     ville_execution: ''
   };
   const [newTender, setNewTender] = useState<Partial<Tender>>(initialTenderState);
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [facets, setFacets] = useState<Facets>({});
   const [category, setCategory] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [filterType, setFilterType] = useState<string>('All');
@@ -232,6 +237,10 @@ export default function Tenders() {
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
   const filteredTenders = tenders.filter(t => {
+    const day = deadlineParts(t.submission_deadline).date;
+    if (fromDate && (!day || day < fromDate)) return false;
+    if (toDate && (!day || day > toDate)) return false;
+    if (!matches(t, facets)) return false;
     if (category && (t.project_category || awardCategory(t.title)) !== category) return false;
     const statusMatch = filterStatus === 'All' || t.status === filterStatus;
     const typeMatch = filterType === 'All' || t.type === filterType;
@@ -276,6 +285,7 @@ export default function Tenders() {
     const { exporterListe, FORMAT_EURO } = await import('../lib/xlsxLetterhead');
     let settings: any = {};
     try { settings = (await fetch('/api/settings').then(r => r.ok ? r.json() : null)) ?? {}; } catch { /* */ }
+    const translate = t;
     await exporterListe({
       fichier: 'appels-offres.xlsx',
       nom: "Appels d'offres",
@@ -286,6 +296,8 @@ export default function Tenders() {
         { cle: 'titre', header: 'Titre', width: 38 },
         { cle: 'ville', header: "Ville d'exécution", width: 22 },
         { cle: 'client', header: 'Client', width: 26 },
+        { cle: 'category', header: t('ta_category'), width: 26 },
+        ...Object.keys(choices).map(cle => ({ cle, header: t('ta_' + cle), width: 24 })),
         { cle: 'statut', header: 'Statut', width: 14 },
         { cle: 'type', header: 'Type', width: 14 },
         { cle: 'rendu', header: 'Date de rendu', width: 16, align: 'center' },
@@ -296,6 +308,8 @@ export default function Tenders() {
       ],
       lignes: filteredTenders.map(t => ({
         titre: t.title, ville: t.ville_execution || '', client: t.client || '',
+        category: translate('award_cat_' + (t.project_category || awardCategory(t.title))),
+        ...Object.fromEntries(Object.entries(classify(t)).map(([key, value]) => [key, translate('ta_' + value)])),
         statut: t.status || '', type: t.type || '', rendu: t.submission_deadline || '',
         valeur: t.value || '', honoraires: t.honoraires_percent || '',
         surface: t.surface || '', travaux: t.construction_cost || '',
@@ -401,8 +415,21 @@ export default function Tenders() {
 
       {activeTab === 'list' && (
       <>
+      <div className="flex flex-wrap gap-4 items-center">
+        <FacetFields value={facets} change={setFacets} />
+        <fieldset className="flex flex-wrap items-center gap-2 text-sm">
+          <legend className="sr-only">{t('ta_deadline')}</legend>
+          <span>{t('ta_deadline')}</span>
+          <label>{t('award_filter_from')} <input type="date" className="tblr-input" max={toDate || undefined}
+            value={fromDate} onChange={e => setFromDate(e.target.value)} /></label>
+          <label>{t('award_filter_to')} <input type="date" className="tblr-input" min={fromDate || undefined}
+            value={toDate} onChange={e => setToDate(e.target.value)} /></label>
+          {(fromDate || toDate) && <button className="btn btn-sm" onClick={() => { setFromDate(''); setToDate(''); }}>{t('ta_all')}</button>}
+        </fieldset>
+      </div>
+      <CommercialStats rows={filteredTenders} />
       <div
-        className="flex flex-col md:flex-row gap-4 items-center justify-between p-4 rounded-lg shadow-sm"
+        className="flex flex-col md:flex-row flex-wrap gap-4 items-center justify-between p-4 rounded-lg shadow-sm"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         <div className="relative w-full md:w-72">

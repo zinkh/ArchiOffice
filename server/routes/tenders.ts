@@ -1,3 +1,4 @@
+import { validFacets } from '../../shared/tenderFacets';
 // Phase 7 extraction — moved out of server.ts's inline Tenders CRUD section
 // (just above "--- Veille RSS des appels d'offres ---", which now lives in
 // server/routes/tenderRss.ts). Tenders (appels d'offres) is a standalone
@@ -136,10 +137,12 @@ export function registerTenderRoutes(app: Express, { supabaseAdmin, getTenantId,
   app.put("/api/tenders/:id/category", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
+      const facets = req.body?.facets;
       const category = req.body?.category;
-      if (category !== null && !awardCategories.includes(category)) return res.status(400).json({ error: 'Catégorie invalide.' });
+      if (facets !== undefined && !validFacets(facets)) return res.status(400).json({ error: 'Classement invalide.' });
+      if (facets === undefined && category !== null && !awardCategories.includes(category)) return res.status(400).json({ error: 'Catégorie invalide.' });
       const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
-        .update({ project_category: category }).eq('id', req.params.id).select('id').maybeSingle();
+        .update(facets === undefined ? { project_category: category } : { project_facets: facets }).eq('id', req.params.id).select('id').maybeSingle();
       if (error) throw error;
       if (!data) return res.status(404).json({ error: "Appel d'offres introuvable." });
       res.json({ success: true });

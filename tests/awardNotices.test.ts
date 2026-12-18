@@ -268,3 +268,28 @@ it('inclut la deuxième page dans les statistiques et le filtre par catégorie',
   const sports = await request(app).get('/api/award-notices?department=81&category=sports').set(authHeader(token)).expect(200);
   expect(sports.body.map((row: any) => row.id)).toEqual(['bulk-1000']);
 });
+
+it('croise les critères du cabinet et limite la fiche aux avis visibles sans doublonner les lots', async () => {
+  const a = enterpriseUser();
+  const b = enterpriseUser();
+  const url = '/api/award-notices';
+  fakeSupabaseAdmin.seed('award_notices', [
+    { id: 'public-profile', title: 'Extension du collège', tenant_id: null },
+    { id: 'private-profile', title: 'Extension confidentielle', tenant_id: b.tenantId },
+  ]);
+  fakeSupabaseAdmin.seed('award_winners', ['public-profile','public-profile','private-profile'].map((notice_id, index) =>
+    ({ id: 'winner-' + index, notice_id, name: 'Test Studio', name_normalized: 'teststudio' })));
+  fakeSupabaseAdmin.seed('award_group_members', [{ id: 'member-test', notice_id: 'public-profile', name: 'BET A', name_normalized: 'beta', role: 'bet' }]);
+  const save = (facets: object) => request(app).put(url + '/public-profile/category').set(authHeader(a.token)).send({ facets });
+  await save({ works: 'invalide' }).expect(400);
+  await save({ works: 'renovation', mission: 'moe' }).expect(200);
+  const stats = (token: string, facets: object) => request(app).get(url + '/stats').set(authHeader(token))
+    .query({ winner: 'teststudio', facets: JSON.stringify(facets) }).expect(200);
+  const { body } = await stats(a.token, { works: 'renovation', mission: 'moe' });
+  expect(body.profile.awards.map((a: any) => a.id)).toEqual(['public-profile']);
+  expect(body.topWinners[0].count).toBe(1);
+  expect(body.profile.partners[0].label).toBe('BET A');
+  expect((await stats(b.token, { works: 'renovation' })).body.totals.notices).toBe(0);
+  await save({}).expect(200);
+  expect((await stats(a.token, { works: 'extension' })).body.totals.notices).toBe(1);
+});

@@ -17,6 +17,7 @@ import {
 import { colonnesRetenues, orientationJsPdf, resoudreMiseEnPage, type MiseEnPageAct } from './actMiseEnPage';
 import { bareme, classerOffres, coefficient, montantReference, totalPonderations, type CritereNote } from './actNotation';
 import { construireRaoDetaille, type OffreRaoDetail } from './actRaoDetail';
+import type { DemandeRegularisation } from './actRegularisation';
 import type { AnalyseLot, AnalyseOffre } from './actAnalyseDetail';
 import type { Negociation } from './actNegociation';
 
@@ -58,6 +59,8 @@ export interface ConsultationExport {
   entreprises: EntrepriseRao[];
   criteres: CritereNote[];
   offres: OffreExport[];
+  /** Historique des régularisations demandées (RAO détaillé seulement). */
+  regularisations?: DemandeRegularisation[];
   attributions: { lot_id: string; entreprise_id: string; montant: number; directe?: boolean }[];
   comparatif?: { lot_id: string; articles: ComparatifArticleExport[] }[];
   /** Rapport détaillé : offres telles qu'ouvertes, négociations (montants vérifiés), objet du marché et analyses par lot. */
@@ -461,6 +464,7 @@ export async function generateRAODetaille(
     offres: consultation.offres as OffreRaoDetail[],
     offresOuverture: consultation.offres_ouverture,
     negociations: consultation.negociations,
+    regularisations: consultation.regularisations,
     criteres: consultation.criteres,
     attributions: consultation.attributions,
     analysesLots: consultation.analyses_lots,

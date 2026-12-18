@@ -66,6 +66,37 @@ describe('texte saisi', () => {
   });
 });
 
+describe('régularisations au rapport détaillé', () => {
+  const demande = {
+    id: 'r1', lot_id: 'l1', entreprise_id: 'a', type: 'regularisation' as const, signalement_code: 'incomplete',
+    objet: 'Offre incomplète : DIMEY TP', motif: 'Postes 1.2 et 1.3 sans prix', statut: 'acceptee' as const,
+    demandee_le: '2026-03-02T09:00:00.000Z', demande_par: 'K. Sektaoui', reponse_le: '2026-03-04T09:00:00.000Z',
+    decide_le: '2026-03-05T09:00:00.000Z', decide_par: 'K. Sektaoui', decision_motif: 'Ajout seul, offre inchangée',
+  };
+
+  it('reprend l\'historique daté à la fiche de l\'offre concernée', () => {
+    const t = textes(construireRaoDetaille(entree({ regularisations: [demande] })).blocs).join('\n');
+    expect(t).toContain('Offre incomplète : DIMEY TP');
+    expect(t).toContain('Régularisation demandée le 02/03/2026');
+    expect(t).toContain('Réponse reçue le 04/03/2026');
+    expect(t).toContain('Acceptée le 05/03/2026');
+    expect(t).toContain('Ajout seul, offre inchangée');
+  });
+
+  it('ne reprend pas la demande d\'une autre entreprise ni d\'un autre lot', () => {
+    const autre = { ...demande, entreprise_id: 'b', lot_id: 'l2', objet: 'Demande de GCT' };
+    const ailleurs = { ...demande, id: 'r2', lot_id: 'l2', objet: 'Demande du lot 2' };
+    const t = textes(construireRaoDetaille(entree({ regularisations: [autre, ailleurs] })).blocs).join('\n');
+    expect(t).not.toContain('Demande de GCT');
+    expect(t).not.toContain('Demande du lot 2');
+  });
+
+  it('sans demande, le rapport est celui d\'avant', () => {
+    const sans = textes(construireRaoDetaille(entree()).blocs);
+    expect(sans.some(s => s.includes('Régularisation demandée'))).toBe(false);
+  });
+});
+
 describe('contenu du rapport détaillé', () => {
   const { blocs } = construireRaoDetaille(entree());
 
@@ -131,6 +162,23 @@ describe('contenu du rapport détaillé', () => {
   });
 });
 
+describe('décisions motivées reprises au rapport', () => {
+  it('cite la levée d\'un signalement et la décision sur une pièce hors délai, avec auteur, date et motif', () => {
+    const { blocs } = construireRaoDetaille(entree({
+      offres: [{
+        lot_id: 'l1', entreprise_id: 'a', montant_base: 1000, conforme: true,
+        irregularites: [{ code: 'non_titulaire', source: 'auto', motif: 'Pas titulaire du lot 1.', levee: { motif: 'Titulaire confirmé par le maître d\'ouvrage', par: 'K. Sektaoui', le: '2026-12-12T10:00:00Z' } }],
+        pieces: [{ id: 'p', type: 'dpgf', depose_le: '2026-12-10', decision_tardive: { decision: 'acceptee', motif: 'Retard de deux minutes, panne du portail', par: 'K. Sektaoui', le: '2026-12-12T11:00:00Z' } }],
+      }],
+    }));
+    const t = textes(blocs).join('\n');
+    expect(t).toContain('Signalement levé (Irrégulière, non titulaire)');
+    expect(t).toContain('Titulaire confirmé par le maître d\'ouvrage');
+    expect(t).toContain('Pièce remise hors délai (DPGF) : acceptée par K. Sektaoui');
+    expect(t).toContain('panne du portail');
+  });
+});
+
 describe('entreprise pressentie', () => {
   const e = entree();
 
@@ -180,5 +228,30 @@ describe('génération PDF et Word', () => {
     const [blob, nom] = saveAsMock.mock.calls[0];
     expect(nom).toBe('RAO_Ecole_Detaille.docx');
     expect(blob.size).toBeGreaterThan(5000);
+  });
+});
+
+describe('bonus de visite de site (sous-critères)', () => {
+  const grille = [
+    { id: 'prix', nom: 'Prix des prestations', poids: 60 },
+    { id: 'orga', nom: 'Organisation', poids: 40, points_max: 5, sous_criteres: [
+      { id: 's21', nom: 'Compréhension du site', points_max: 3, bonus_visite: 1 },
+      { id: 's22', nom: 'Moyens humains', points_max: 2 },
+    ] },
+  ];
+  const construire = (presence?: 'presente' | 'absente') => construireRaoDetaille(entree({
+    criteres: grille,
+    entreprises: entree().entreprises.map(x => (x.id === 'a' ? { ...x, visite_creneau_id: 'c1', visite_presence: presence } : x)),
+    offres: [{ lot_id: 'l1', entreprise_id: 'a', montant_base: 43489.45, conforme: true, notes_criteres: { orga: 4 },
+      notes_sous_criteres: { 'orga:s21': 2, 'orga:s22': 1 } }],
+  }));
+
+  it('trace le bonus comme élément extérieur au mémoire pour une entreprise qui a visité', () => {
+    expect(textes(construire('presente').blocs).join('\n')).toContain('Bonus visite de site : +1 point sur « Compréhension du site », élément extérieur au mémoire technique.');
+  });
+
+  it('ne dit rien du bonus pour une entreprise absente ou sans visite', () => {
+    expect(textes(construire('absente').blocs).join('\n')).not.toContain('Bonus visite de site');
+    expect(textes(construire().blocs).join('\n')).not.toContain('Bonus visite de site');
   });
 });
