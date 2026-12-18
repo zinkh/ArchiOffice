@@ -270,10 +270,9 @@ describe('set_postes : quantités proposées par l\'entreprise', () => {
 });
 
 // ── Lignes « titre » sans sous-article mais chiffrées (SELIA, lot 03, déc. 2026) ──
-// Constat : 3.1, 3.2 et 3.3.1 sont de type `titre`, sans enfant, avec quantité et P.U. Le DPGF (totaux, exports,
-// read_dpgf) les compte ; la saisie des offres, le comparatif et set_postes les excluent. set_postes répond alors
-// « introuvable » et la saisie part en « postes ajoutés ». Les cas `it.fails` décrivent le comportement attendu après
-// correction : ils échouent tant que le bug est là (la CI reste verte) et passent en `it` avec la correction.
+// Constat : 3.1, 3.2 et 3.3.1 étaient de type `titre`, sans enfant, avec quantité et P.U. Le DPGF (totaux, exports,
+// read_dpgf) les comptait ; la saisie des offres, le comparatif et set_postes les excluaient : set_postes répondait
+// « introuvable » et la saisie partait en « postes ajoutés ». Une seule règle désormais (src/lib/ligneChiffrable.ts).
 describe('set_postes : titres sans sous-article chiffrés', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -292,31 +291,38 @@ describe('set_postes : titres sans sous-article chiffrés', () => {
     }],
   });
 
-  it('reproduit le refus : la ligne titre chiffrée est absente des articles alors que le DPGF la compte', () => {
+  it("un titre sans sous-article n'est pas un article, ni pour set_postes ni pour le total du DPGF", () => {
     const doc = titresChiffres();
     expect(articlesDuLot(doc.lots[0]).map(a => a.numero)).toEqual(['3.3.2']);
-    expect(trouverArticle(articlesDuLot(doc.lots[0]), { numero: '3.1' }, '02').erreur).toContain('introuvable');
-    // Le total du DPGF, lui, compte les trois titres : 2 400 + 3 500 + 3 403,74 de plus que le comparatif.
-    expect(recalculerTotaux(JSON.parse(JSON.stringify(doc))).sous_totaux[0].sous_total_ht).toBe(34342.52);
+    // Avant : 34 342,52 (les trois titres comptés par le DPGF, ignorés par le comparatif).
+    expect(recalculerTotaux(JSON.parse(JSON.stringify(doc))).sous_totaux[0].sous_total_ht).toBe(25038.78);
   });
 
-  it.fails('le total du DPGF et le comparatif comptent les mêmes lignes', () => {
+  it('le total du DPGF et le comparatif comptent les mêmes lignes', () => {
     const doc = titresChiffres();
     const articles = articlesDuLot(doc.lots[0]);
     const estimation = articles.reduce((s, a) => s + a.quantite * (doc.lots[0].chapitres[0].lignes.flatMap((l: any) => [l, ...l.children]).find((l: any) => l.id === a.id)!.prixUnitaire), 0);
     expect(recalculerTotaux(JSON.parse(JSON.stringify(doc))).sous_totaux[0].sous_total_ht).toBeCloseTo(estimation, 2);
   });
 
-  it.fails('set_postes nomme la cause au lieu de « introuvable » : un titre sans sous-article', async () => {
+  it('set_postes nomme la cause au lieu de « introuvable » : un titre sans sous-article', async () => {
     const m = monde({ doc: () => titresChiffres() });
     const r = await run({ offres: [{ lot: '02', entreprise: 'Dupont SARL', postes: [{ numero: '3.1', prix_unitaire: 2230 }] }] });
-    expect(r.response.non_traites[0].erreurs[0].raison).toMatch(/titre/i);
+    expect(r.response.non_traites[0].erreurs[0].raison).toMatch(/titre sans sous-article/);
+    expect(r.response.non_traites[0].erreurs[0].raison).not.toContain('introuvable');
     expect(m.ecritures).toHaveLength(0);
   });
 
-  it.fails('manage_dpgf ne laisse pas chiffrer un titre sans sous-article sans en faire un article', () => {
+  it('manage_dpgf ne laisse pas chiffrer un titre sans sous-article sans en faire un article', () => {
     const { doc } = appliquerOperation(titresChiffres(), { action: 'update_ligne', numero: '3.2', prix_unitaire: 3500 });
     expect(doc.lots[0].chapitres[0].lignes[1].type).toBe('ouvrage');
+    // Devenu article, il compte : 3 500 de plus que les seuls articles.
+    expect(recalculerTotaux(doc).sous_totaux[0].sous_total_ht).toBe(25038.78 + 3500);
+  });
+
+  it("manage_dpgf ne convertit pas un titre qu'on ne chiffre pas (quantité et prix à zéro)", () => {
+    const { doc } = appliquerOperation(titresChiffres(), { action: 'update_ligne', numero: '3.2', prix_unitaire: 0, quantite: 0 });
+    expect(doc.lots[0].chapitres[0].lignes[1].type).toBe('titre');
   });
 
   it('une fois les lignes redevenues des articles, set_postes les accepte', async () => {
@@ -327,7 +333,7 @@ describe('set_postes : titres sans sous-article chiffrés', () => {
     expect(m.etat.consultation.offres[0].montant_base).toBeCloseTo(1400 + 567.29 * 10, 2);
   });
 
-  it.fails('chiffrer le vrai poste retire le « poste ajouté » saisi à sa place : aucun double comptage', async () => {
+  it('chiffrer le vrai poste retire le « poste ajouté » saisi à sa place : aucun double comptage', async () => {
     // État SARL Ferry Charpente : les trois lignes saisies en postes ajoutés faute d'article reconnu.
     const ajouts = [
       { id: 'p31', lotId: 'dl2', numero: '3.1', designation: 'Sécurité collective et individuelle', unite: 'Ens.', quantite: 1, prixUnitaire: 6690 },
@@ -344,5 +350,18 @@ describe('set_postes : titres sans sous-article chiffrés', () => {
     // 3.2 et 3.3.1 sont désormais des prix ; leurs postes ajoutés disparaissent, 3.1 (quantité différente) reste à part.
     expect(m.etat.offres[0].postesAjoutes.map((p: any) => p.id)).toEqual(['p31']);
     expect(m.etat.consultation.offres[0].montant_base).toBeCloseTo(78 * 321.01 + 1400 + 5672.9 + 6690, 2);
+    expect(r.response.saisies[0].postes_ajoutes_remplaces_par_le_vrai_poste.map((p: any) => p.numero)).toEqual(['3.2', '3.3.1']);
+  });
+
+  it('un poste ajouté rattaché à son article (articleId) reste compté une seule fois', async () => {
+    const m = monde({
+      doc: () => titresChiffres('ouvrage'),
+      offres: [{ id: 'o1', entrepriseId: 'e1', fichierNom: 'Saisie manuelle', importedAt: '2026-12-14', prix: { a332: 78 }, postesAjoutes: [
+        { id: 'p31', lotId: 'dl2', numero: '3.1', designation: 'Sécurité collective et individuelle', unite: 'Ens.', quantite: 1, prixUnitaire: 6690, articleId: 't31' },
+      ] }],
+    });
+    const r = await run({ offres: [{ lot: '02', entreprise: 'Dupont SARL', postes: [{ numero: '3.3.2', prix_unitaire: 78 }] }] });
+    expect(r.response.success).toBe(true);
+    expect(m.etat.consultation.offres[0].montant_base).toBeCloseTo(78 * 321.01 + 6690, 2);
   });
 });

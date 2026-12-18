@@ -3,6 +3,7 @@
 // Fonctions pures, partagées par le CCTP, le DPGF et l'Estimation. Différence avec `evalFormula`
 // (components/pro/treeOps.ts), conservée pour le reste du code : un calcul invalide est SIGNALÉ ici
 // (`{ ok: false }`) au lieu de valoir 0, qui est une quantité (ou un prix) comme une autre.
+import { typeApresChiffrage } from './ligneChiffrable';
 import { parsePrixSaisi } from '../components/pro/treeOps';
 import { formatQuantite } from './quantiteFormat';
 import type { Batiment, Ligne, QuantiteDetail } from '../types/dpgf';
@@ -279,6 +280,7 @@ export function quantitePatch(ligne: Ligne, raw: string): Partial<Ligne> | null 
     quantite,
     prixTotal: ligne.pourMemoire ? 0 : propre(quantite * ligne.prixUnitaire),
     quantiteFormule: saisie.startsWith('=') ? saisie : undefined,
+    ...typeApresChiffrage(ligne, quantite),
   };
 }
 
@@ -304,7 +306,7 @@ export function prixPatch(ligne: Ligne, raw: string): Partial<Ligne> | null {
   if (ligne.children?.length) return null;
   const c = calculerSaisie(raw);
   if (!c.ok) return null;
-  return { pourMemoire: undefined, prixUnitaire: c.valeur, prixTotal: propre(ligne.quantite * c.valeur) };
+  return { pourMemoire: undefined, prixUnitaire: c.valeur, prixTotal: propre(ligne.quantite * c.valeur), ...typeApresChiffrage(ligne, c.valeur) };
 }
 
 /**
@@ -318,7 +320,7 @@ export function prixTotalPatch(ligne: Ligne, raw: string): Partial<Ligne> | null
   if (ligne.children?.length) return null;
   const c = calculerSaisie(raw);
   if (!c.ok) return null;
-  const patch: Partial<Ligne> = { pourMemoire: undefined, prixTotal: c.valeur };
+  const patch: Partial<Ligne> = { pourMemoire: undefined, prixTotal: c.valeur, ...typeApresChiffrage(ligne, c.valeur) };
   if (ligne.quantite > 0) patch.prixUnitaire = propre(c.valeur / ligne.quantite);
   return patch;
 }
