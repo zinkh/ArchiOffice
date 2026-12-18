@@ -121,7 +121,8 @@ n'était exposé et Sophie répondait sur un stagiaire sans voir sa fiche (« d�
 
 - **Périmètre, pas ressource CRUD** : l'entrée `stagiaires` d'`AGENT_RESOURCES` n'a ni création, ni modification, ni liste
   (`knownFields: []`) ; elle sert à la case de `/agents/:id/edit` et au MCP. `create_record` et consorts ne s'y appliquent pas.
-  Donnée par défaut au métier `secretaire` (`AGENT_DEFAULT_ACTION_SCOPES`) ; un agent existant la reçoit en la cochant.
+  Donnée au métier `secretaire` (`AGENT_DEFAULT_ACTION_SCOPES` et `supabase/migrate_agent_stagiaires_scope.sql` pour les
+  agents existants) ; un autre agent la reçoit en la cochant dans `/agents/:id/edit`.
 - **Actions** : `list` (filtres `recherche`, `statut`), `get` (`stagiaire` par nom, exact puis partiel unique, ou `stagiaire_id`),
   `create` (`contact` par nom exact ou `contact_id`, le contact doit exister ; dates obligatoires), `update` (seuls les champs
   donnés partent, la route complète avec la fiche) et `remove` (`needs_confirmation` puis `confirm: true`).
