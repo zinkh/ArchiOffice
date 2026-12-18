@@ -111,6 +111,25 @@ réécrit toute la fiche (jalons, critères, groupement) et exigerait de renvoye
   leurs parts par défaut restent à l'écran : un intervenant absent de la proposition est refusé.
 - Test : `tests/agentFeeDistribution.test.ts`.
 
+### Suivi des stagiaires (agents et MCP : `manage_stagiaires`)
+
+`manage_stagiaires` (`stagiairesTool.ts`, branché dans `businessTools.ts` hors de la voie `project_id`, périmètre `stagiaires`,
+exposé au MCP par `buildAgentTools(MCP_CAPS)`) est un simple client de `/api/stagiaires` (`server/routes/stagiaires.ts`) : même
+jeton, même cabinet, mêmes validations que l'onglet Stagiaires d'Équipe et RH, et même réservation aux rôles `admin`, `manager` et
+`administratif` (`ROLES_STAGIAIRES`) : le 403 de la route est relayé, l'agent dit que c'est réservé. Avant (décembre 2026), rien
+n'était exposé et Sophie répondait sur un stagiaire sans voir sa fiche (« désigner un tuteur » alors qu'il y en avait un).
+
+- **Périmètre, pas ressource CRUD** : l'entrée `stagiaires` d'`AGENT_RESOURCES` n'a ni création, ni modification, ni liste
+  (`knownFields: []`) ; elle sert à la case de `/agents/:id/edit` et au MCP. `create_record` et consorts ne s'y appliquent pas.
+  Donnée par défaut au métier `secretaire` (`AGENT_DEFAULT_ACTION_SCOPES`) ; un agent existant la reçoit en la cochant.
+- **Actions** : `list` (filtres `recherche`, `statut`), `get` (`stagiaire` par nom, exact puis partiel unique, ou `stagiaire_id`),
+  `create` (`contact` par nom exact ou `contact_id`, le contact doit exister ; dates obligatoires), `update` (seuls les champs
+  donnés partent, la route complète avec la fiche) et `remove` (`needs_confirmation` puis `confirm: true`).
+- **Tuteur par son nom, son e-mail ou son id**, lu dans `/api/team` (invités exclus) ; chaîne vide = retirer. La réponse nomme le tuteur.
+- **Calculs lus, jamais écrits** : statut, minimum légal de gratification et alertes viennent du serveur (`calcul`).
+- **Pièces jointes hors de portée** (conventions, attestations) : ni l'outil, ni l'index RAG, ni le contexte du chat ne les lisent.
+- Test : `tests/agentStagiairesTool.test.ts`.
+
 ### Intervenants d'une affaire (agents et MCP)
 
 Les intervenants (`project_stakeholders`, liste « Intervenants » de la fiche) ne sont pas une
