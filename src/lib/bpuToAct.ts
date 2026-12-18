@@ -16,6 +16,9 @@
 // comme alias : c'est le nom que le code et les tests existants connaissent.
 import type { Lot, Ligne, OffreDocument, PosteAjoute } from '../types/dpgf';
 import { articleRattache, montantPoste } from './postesAjoutes';
+import { estArticleChiffrable } from './ligneChiffrable';
+
+const estHorsBaseLigne = (l: Ligne) => !!l.nature && l.nature !== 'base';
 import { quantiteRetenue, quantitesAcceptees, quantitesDifferent, quantitesEntreprise, type BaseQuantites } from './quantitesOffre';
 
 /** Forme des articles attendue par ACTModule (voir son ComparatifArticle). */
@@ -45,6 +48,8 @@ export interface ComparatifArticle {
    * Les montants de `prix` suivent la base de quantités demandée (voir `versComparatif`).
    */
   ecartsQuantites?: Record<string, { quantite: number; acceptee: boolean; prixUnitaire: number | null }>;
+  /** Option, PSE ou variante (nature portée par l'article ou un parent) : comparée, jamais comptée dans le sous-total. */
+  hors_base?: boolean;
 }
 
 export interface ComparatifLot {
@@ -87,7 +92,7 @@ export function versComparatif(lots: Lot[], offres: OffreDocument[], base: BaseQ
     // article (en plus de son P.U. éventuel) au lieu de figurer dans la section des postes ajoutés. Un rattachement
     // vers un article qui n'existe plus est ignoré : le poste reste alors un poste ajouté ordinaire.
     const idsFeuilles = new Set<string>();
-    const collecter = (ls: Ligne[]) => { for (const l of ls) { if (l.children?.length) collecter(l.children); else idsFeuilles.add(l.id); } };
+    const collecter = (ls: Ligne[]) => { for (const l of ls) { if (l.children?.length) collecter(l.children); else if (estArticleChiffrable(l)) idsFeuilles.add(l.id); } };
     for (const chap of lot.chapitres) collecter(chap.lignes);
     const tous = retenues.flatMap(o => (o.postesAjoutes ?? []).filter(p => p.lotId === lot.id).map(p => ({ o, p })));
     const rattaches = new Map<string, { o: OffreDocument; p: PosteAjoute }[]>();
@@ -104,11 +109,15 @@ export function versComparatif(lots: Lot[], offres: OffreDocument[], base: BaseQ
         prix: {}, is_section_header: true,
       });
 
-      const walk = (lignes: Ligne[]) => {
+      const walk = (lignes: Ligne[], horsBaseParent = false) => {
         for (const l of lignes) {
+          const horsBase = horsBaseParent || estHorsBaseLigne(l);
           // Un article parent porte la somme de ses enfants : il ne se chiffre
           // pas et n'a donc rien à faire dans un comparatif de prix.
-          if (l.children?.length) { walk(l.children); continue; }
+          if (l.children?.length) { walk(l.children, horsBase); continue; }
+          // Même règle que les totaux, la saisie et l'écran comparatif (ligneChiffrable.ts) : un titre resté sans
+          // sous-article n'est pas un article.
+          if (!estArticleChiffrable(l)) continue;
           const prix: Record<string, number> = {};
           const ecarts: NonNullable<ComparatifArticle['ecartsQuantites']> = {};
           for (const o of retenues) {
@@ -130,6 +139,7 @@ export function versComparatif(lots: Lot[], offres: OffreDocument[], base: BaseQ
           articles.push({
             id: l.id, code: l.numero, titre: l.designation, unite: l.unite,
             quantite: l.quantite, estimatif: l.prixTotal || undefined, prix,
+            ...(horsBase ? { hors_base: true } : {}),
             ...(Object.keys(ecarts).length ? { ecartsQuantites: ecarts } : {}),
             ...(propositions.length ? { propositions } : {}),
           });
@@ -160,7 +170,8 @@ export function versComparatif(lots: Lot[], offres: OffreDocument[], base: BaseQ
     const sousTotaux: Record<string, number> = {};
     for (const o of retenues) {
       const total = articles.reduce(
-        (s, a) => s + (a.is_section_header ? 0 : (a.prix[o.entrepriseId!] ?? 0)), 0,
+        // Une option, une PSE ou une variante se compare ligne à ligne mais ne compte pas dans le total de base.
+        (s, a) => s + (a.is_section_header || a.hors_base ? 0 : (a.prix[o.entrepriseId!] ?? 0)), 0,
       );
       if (total > 0) sousTotaux[o.entrepriseId!] = total;
     }

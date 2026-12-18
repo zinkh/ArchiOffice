@@ -11,6 +11,7 @@
 //                contrediraient sans que rien ne le dise.
 import type { Lot, Ligne, OffreDocument, PosteAjoute } from '../types/dpgf';
 import { versComparatif, type ComparatifLot } from './bpuToAct';
+import { estArticleChiffrable } from './ligneChiffrable';
 import { articleRattache, montantPoste } from './postesAjoutes';
 import type { BaseQuantites } from './quantitesOffre';
 
@@ -94,7 +95,8 @@ export interface LotCompare {
 
 // ── Lecture du document ──────────────────────────────────────────────────────
 
-const estChiffrable = (l: Ligne) => l.type !== 'titre' && l.type !== 'commentaire' && l.type !== 'sous-total' && !l.cctpOnly;
+// Règle commune à tout le logiciel (ligneChiffrable.ts) : le parcours ci-dessous descend déjà dans les sous-articles.
+const estChiffrable = (l: Ligne) => estArticleChiffrable({ ...l, children: [] });
 export const estHorsBase = (l: Ligne) => !!l.nature && l.nature !== 'base';
 
 /** Articles feuilles chiffrables d'un lot, dans l'ordre du document, rangés par chapitre. */

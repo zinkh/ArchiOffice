@@ -12,6 +12,7 @@
 // chiffré 0 € » — autre chose au moment de classer les offres.
 import type { Lot, Ligne } from '../types/dpgf';
 import { forEachLigne } from '../components/pro/treeOps';
+import { estTypeChiffrable } from './ligneChiffrable';
 import { SHEET_META, BPU_SHEET_SCHEMA } from './bpuExport';
 
 /** Garde-fou sur un fichier fourni par un tiers. */
@@ -228,8 +229,9 @@ function indexArticles(document: DocumentAvecArticles): ArticleRef[] {
   // `refBpu` n'existe que sur BPULigne ; l'intersection le lit sans forcer
   // Ligne (le type de base, partagé avec le DPGF) à le porter.
   forEachLigne(document.lots, (l: Ligne & { refBpu?: string }) => {
-    // Un article parent porte la somme de ses enfants, il ne se chiffre pas.
-    if (l.children?.length) return;
+    // Un article parent porte la somme de ses enfants, il ne se chiffre pas ; un titre resté sans sous-article
+    // non plus (ligneChiffrable.ts).
+    if (l.children?.length || !estTypeChiffrable(l)) return;
     out.push({
       id: l.id, numero: l.numero, designation: l.designation, unite: l.unite,
       quantite: l.quantite, prixUnitaire: l.prixUnitaire, refBpu: l.refBpu,
