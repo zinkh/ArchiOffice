@@ -817,6 +817,7 @@ export interface Tender {
     exclusivity: 'totale' | 'partielle' | 'aucune' | 'indeterminee';
     excerpt: string | null;
   } | null;
+  project_category?: string | null;
   consultation_summary?: string | null;
   id: string;
   title: string;

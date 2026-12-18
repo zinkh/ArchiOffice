@@ -186,26 +186,33 @@ export interface NoticeFilters {
   to?: string;
   department?: string;
   limit?: number;
+  allPages?: boolean;
 }
 
 /** Avis publics et avis privés du cabinet, du plus récent au plus ancien. */
 export async function listVisibleNotices(supabaseAdmin: any, tenantId: string, filters: NoticeFilters = {}): Promise<Record<string, any>[]> {
   const limit = Math.min(Math.max(filters.limit ?? 200, 1), 1000);
-  const build = (scope: (q: any) => any) => {
-    let q = scope(supabaseAdmin.from('award_notices').select('*'));
-    if (filters.from) q = q.gte('notice_date', filters.from);
-    if (filters.to) q = q.lte('notice_date', filters.to);
-    if (filters.department) q = q.eq('department', filters.department);
-    return q.order('notice_date', { ascending: false }).limit(limit);
+  const read = async (scope: (q: any) => any) => {
+    const rows: Record<string, any>[] = [];
+    do {
+      let q = scope(supabaseAdmin.from('award_notices').select('*'));
+      if (filters.from) q = q.gte('notice_date', filters.from);
+      if (filters.to) q = q.lte('notice_date', filters.to);
+      if (filters.department) q = q.eq('department', filters.department);
+      const { data, error } = await q.order('notice_date', { ascending: false }).order('id')
+        .range(rows.length, rows.length + limit - 1);
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < limit) break;
+    } while (filters.allPages);
+    return rows;
   };
-  const [pub, own] = await Promise.all([build(q => q.is('tenant_id', null)), build(q => q.eq('tenant_id', tenantId))]);
-  if (pub.error) throw pub.error;
-  if (own.error) throw own.error;
+  const [pub, own] = await Promise.all([read(q => q.is('tenant_id', null)), read(q => q.eq('tenant_id', tenantId))]);
   // Un avis déposé par le cabinet avant d'être publié par le serveur ne compte qu'une fois : la version publique l'emporte.
-  const publicIds = new Set((pub.data || []).map((n: any) => n.idweb).filter(Boolean));
-  return [...(pub.data || []), ...(own.data || []).filter((n: any) => !publicIds.has(n.idweb))]
+  const publicIds = new Set(pub.map((n: any) => n.idweb).filter(Boolean));
+  return [...pub, ...own.filter((n: any) => !publicIds.has(n.idweb))]
     .sort((a, b) => String(b.notice_date || '').localeCompare(String(a.notice_date || '')))
-    .slice(0, limit);
+    .slice(0, filters.allPages ? undefined : limit);
 }
 
 const ID_CHUNK = 150;

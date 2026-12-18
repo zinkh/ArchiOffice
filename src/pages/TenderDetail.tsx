@@ -1,5 +1,7 @@
 import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
 import { formatDeadline } from '../lib/tenderDeadline';
+import { ActivityNotes } from '../components/ActivityNotes';
+import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -14,7 +16,7 @@ import { type EmailAttachment } from '../lib/emailAttachments';
 import EmailAttachmentsField from '../components/EmailAttachmentsField';
 import type {
   Tender, Contact, TenderCompetitor, TenderPieceRequise, TenderReference,
-  TenderMethodologyNote, TenderActivityNote, TenderEvaluationCriterion, Project, SimilarTender,
+  TenderMethodologyNote, TenderEvaluationCriterion, Project, SimilarTender,
   TenderRssMatch, TenderGroupementMembre, Milestone, TenderPartnerSolicitation,
 } from '../types';
 import { useTranslation } from 'react-i18next';
@@ -138,8 +140,6 @@ export default function TenderDetail() {
   const [isSavingApercu, setIsSavingApercu] = useState(false);
   const [competitors, setCompetitors] = useState<TenderCompetitor[]>([]);
   const [competitorForm, setCompetitorForm] = useState({ name: '', info: '', risk_level: 'moyen' as TenderCompetitor['risk_level'] });
-  const [activityNotes, setActivityNotes] = useState<TenderActivityNote[]>([]);
-  const [newActivityNote, setNewActivityNote] = useState('');
   const [aperçuLoaded, setAperçuLoaded] = useState(false);
   const [enveloppeDraft, setEnveloppeDraft] = useState('');
   const [isEstimatingEnveloppe, setIsEstimatingEnveloppe] = useState(false);
@@ -270,7 +270,6 @@ export default function TenderDetail() {
     if (activeTab === 'apercu' && !aperçuLoaded) {
       setAperçuLoaded(true);
       fetchJson<TenderCompetitor[]>(`/api/tender-competitors?tender_id=${tender.id}`).then(setCompetitors).catch(console.error);
-      fetchJson<TenderActivityNote[]>(`/api/tender-activity-notes?tender_id=${tender.id}`).then(setActivityNotes).catch(console.error);
       fetchJson<SimilarTender[]>(`/api/tenders/${tender.id}/candidatures-similaires`).then(setSimilarTenders).catch(console.error);
       fetchJson<TenderRssMatch[]>(`/api/tender-rss-matches?tender_id=${tender.id}`).then(matches => setSourceMatch(matches[0] || null)).catch(console.error);
     }
@@ -397,15 +396,6 @@ export default function TenderDetail() {
   const updateCompetitorRisk = async (comp: TenderCompetitor, risk_level: TenderCompetitor['risk_level']) => {
     setCompetitors(prev => prev.map(c => c.id === comp.id ? { ...c, risk_level } : c));
     await apiFetch(`/api/tender-competitors/${comp.id}`, { method: 'PUT', body: JSON.stringify({ ...comp, risk_level }) });
-  };
-
-  const addActivityNote = async () => {
-    if (!tender || !newActivityNote.trim()) return;
-    const created = await apiFetch<TenderActivityNote>('/api/tender-activity-notes', {
-      method: 'POST', body: JSON.stringify({ tender_id: tender.id, content: newActivityNote.trim() }),
-    });
-    setActivityNotes(prev => [created, ...prev]);
-    setNewActivityNote('');
   };
 
   // ── Documents / pièces handlers ──
@@ -735,6 +725,9 @@ export default function TenderDetail() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold" style={{ color: 'var(--tblr-text)' }}>{tender.title}</h1>
+            <ProjectCategorySelect key={tender.id} endpoint={`/api/tenders/${tender.id}/category`}
+              title={tender.title} value={tender.project_category}
+              onChange={value => setTender(prev => prev?.id === tender.id ? { ...prev, project_category: value || null } : prev)} />
             <p className="flex items-center gap-2 mt-1 text-sm" style={{ color: 'var(--tblr-muted)' }}>
               <IconBuildingSkyscraper size={16} />
               {tender.client}
@@ -1062,29 +1055,7 @@ export default function TenderDetail() {
           </div>
 
           {/* Notes de suivi */}
-          <div className="rounded-lg p-5 space-y-3 h-fit" style={surfaceCardStyle()}>
-            <h3 className="text-sm font-bold" style={{ color: 'var(--tblr-text)' }}>{t('tender_detail_activity_notes')}</h3>
-            <div className="space-y-2">
-              <textarea
-                rows={2}
-                placeholder={t('tender_detail_activity_note_placeholder')}
-                className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-                style={inputStyle()}
-                value={newActivityNote}
-                onChange={e => setNewActivityNote(e.target.value)}
-              />
-              <button onClick={addActivityNote} className="w-full text-xs font-bold uppercase px-3 py-1.5 rounded-lg" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}>{t('tender_detail_add_note')}</button>
-            </div>
-            <div className="space-y-3 max-h-96 overflow-y-auto pt-2 border-t" style={{ borderColor: 'var(--tblr-border)' }}>
-              {activityNotes.map(note => (
-                <div key={note.id} className="text-sm">
-                  <p style={{ color: 'var(--tblr-text)' }}>{note.content}</p>
-                  <p className="text-[0.6875rem] mt-0.5" style={{ color: 'var(--tblr-muted)' }}>{note.author_name} · {new Date(note.created_at).toLocaleString('fr-FR')}</p>
-                </div>
-              ))}
-              {activityNotes.length === 0 && <p className="text-xs italic" style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_no_activity_notes')}</p>}
-            </div>
-          </div>
+          <ActivityNotes key={tender.id} tenderId={tender.id} />
         </div>
       )}
 
