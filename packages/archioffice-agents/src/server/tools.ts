@@ -242,6 +242,8 @@ export function describeAuthorizedResources(actionScopes: string[]): string {
     .map(r => {
       const ops = [r.create && 'créer', r.update && 'modifier', r.delete && 'supprimer'].filter(Boolean).join(', ');
       const searchNote = (r.list && (r.identityField || r.key === 'contacts')) ? ' — recherche disponible (search_records)' : '';
+      // Un périmètre servi par un outil dédié (stagiaires) n'a aucune action CRUD générique.
+      if (!ops && !searchNote) return `- ${r.label} : ${r.fields}`;
       return `- ${r.label} (resource: "${r.key}") — actions autorisées : ${ops}${searchNote}. Champs : ${r.fields}`;
     })
     .join('\n');
