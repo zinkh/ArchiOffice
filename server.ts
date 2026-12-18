@@ -51,6 +51,7 @@ import { registerCroquisRoutes } from "./server/routes/croquis";
 import { registerMeetingRoutes } from "./server/routes/meetings";
 import { registerMeetingNotesAiRoutes } from "./server/routes/meetingNotesAi";
 import { registerMeetingAttendeeRoutes } from "./server/routes/meetingAttendees";
+import { registerMeetingTaskAssigneeRoutes } from "./server/routes/meetingTaskAssignees";
 import { registerDocumentTemplateRoutes } from "./server/routes/documentTemplates";
 import { registerEmailTemplateRoutes } from "./server/routes/emailTemplates";
 import { registerContratsMoeRoutes } from "./server/routes/contratsMoe";
@@ -1303,6 +1304,7 @@ export async function createApp() {
   registerMeetingRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, uploadToStorage, deleteFromStorage });
   registerMeetingNotesAiRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerMeetingAttendeeRoutes(app, { supabaseAdmin, getTenantId });
+  registerMeetingTaskAssigneeRoutes(app, { supabaseAdmin, getTenantId });
   registerDocumentTemplateRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerEmailTemplateRoutes(app, { supabaseAdmin, getTenantId });
   registerContratsMoeRoutes(app, { supabaseAdmin, getTenantId, captureWithContext });
