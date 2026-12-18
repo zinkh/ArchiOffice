@@ -49,4 +49,6 @@ export const invoiceSchema = z.object({
     montant_phase: z.number(),
   })).optional(),
   items: z.array(invoiceItemSchema).optional(),
+  // Modèle de document retenu (Paramètres > Modèles) ; null = modèle par défaut du cabinet.
+  document_model_id: z.string().uuid().optional().nullable(),
 });

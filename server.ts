@@ -53,6 +53,7 @@ import { registerMeetingNotesAiRoutes } from "./server/routes/meetingNotesAi";
 import { registerMeetingAttendeeRoutes } from "./server/routes/meetingAttendees";
 import { registerDocumentTemplateRoutes } from "./server/routes/documentTemplates";
 import { registerEmailTemplateRoutes } from "./server/routes/emailTemplates";
+import { registerDocumentModelRoutes } from "./server/routes/documentModels";
 import { registerContratsMoeRoutes } from "./server/routes/contratsMoe";
 import { registerNotesHonorairesRoutes } from "./server/routes/notesHonoraires";
 import { registerProfileRoutes } from "./server/routes/profile";
@@ -1299,6 +1300,7 @@ export async function createApp() {
   registerMeetingAttendeeRoutes(app, { supabaseAdmin, getTenantId });
   registerDocumentTemplateRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerEmailTemplateRoutes(app, { supabaseAdmin, getTenantId });
+  registerDocumentModelRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   registerContratsMoeRoutes(app, { supabaseAdmin, getTenantId, captureWithContext });
   registerNotesHonorairesRoutes(app, { supabaseAdmin, getTenantId, captureWithContext, getNextDocNumber, getNextAffaireInvoiceNumber, getUserName, logActivity });
   registerProfileRoutes(app, { supabaseAdmin, getTenantId, uploadToStorage, deleteFromStorage });

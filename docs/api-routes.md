@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-960 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+966 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1592](../server.ts#L1592) |
+| GET | `*` | [server.ts:1594](../server.ts#L1594) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -205,6 +205,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/detail-situations/:id` | [server/routes/situations.ts:221](../server/routes/situations.ts#L221) |
 | DELETE | `/api/devis-travaux-modificatifs/:id` | [server/routes/travauxModificatifs.ts:344](../server/routes/travauxModificatifs.ts#L344) |
 | PUT | `/api/devis-travaux-modificatifs/:id` | [server/routes/travauxModificatifs.ts:327](../server/routes/travauxModificatifs.ts#L327) |
+| GET | `/api/document_models` | [server/routes/documentModels.ts:41](../server/routes/documentModels.ts#L41) |
+| POST | `/api/document_models` | [server/routes/documentModels.ts:57](../server/routes/documentModels.ts#L57) |
+| DELETE | `/api/document_models/:id` | [server/routes/documentModels.ts:165](../server/routes/documentModels.ts#L165) |
+| PUT | `/api/document_models/:id` | [server/routes/documentModels.ts:84](../server/routes/documentModels.ts#L84) |
+| POST | `/api/document_models/:id/duplicate` | [server/routes/documentModels.ts:118](../server/routes/documentModels.ts#L118) |
+| PUT | `/api/document_models/defaut/:type` | [server/routes/documentModels.ts:140](../server/routes/documentModels.ts#L140) |
 | GET | `/api/document_templates` | [server/routes/documentTemplates.ts:16](../server/routes/documentTemplates.ts#L16) |
 | POST | `/api/document_templates` | [server/routes/documentTemplates.ts:46](../server/routes/documentTemplates.ts#L46) |
 | DELETE | `/api/document_templates/:id` | [server/routes/documentTemplates.ts:82](../server/routes/documentTemplates.ts#L82) |
@@ -283,7 +289,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1144](../server.ts#L1144) |
+| GET | `/api/health` | [server.ts:1145](../server.ts#L1145) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -297,12 +303,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/inspiration-items` | [server/routes/inspirations.ts:219](../server/routes/inspirations.ts#L219) |
 | DELETE | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:342](../server/routes/inspirations.ts#L342) |
 | PUT | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:318](../server/routes/inspirations.ts#L318) |
-| GET | `/api/invoices` | [server/routes/invoices.ts:49](../server/routes/invoices.ts#L49) |
-| POST | `/api/invoices` | [server/routes/invoices.ts:112](../server/routes/invoices.ts#L112) |
-| DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:433](../server/routes/invoices.ts#L433) |
-| GET | `/api/invoices/:id` | [server/routes/invoices.ts:88](../server/routes/invoices.ts#L88) |
-| PUT | `/api/invoices/:id` | [server/routes/invoices.ts:265](../server/routes/invoices.ts#L265) |
-| POST | `/api/invoices/:id/sync-retry` | [server/routes/invoices.ts:482](../server/routes/invoices.ts#L482) |
+| GET | `/api/invoices` | [server/routes/invoices.ts:71](../server/routes/invoices.ts#L71) |
+| POST | `/api/invoices` | [server/routes/invoices.ts:134](../server/routes/invoices.ts#L134) |
+| DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:463](../server/routes/invoices.ts#L463) |
+| GET | `/api/invoices/:id` | [server/routes/invoices.ts:110](../server/routes/invoices.ts#L110) |
+| PUT | `/api/invoices/:id` | [server/routes/invoices.ts:287](../server/routes/invoices.ts#L287) |
+| POST | `/api/invoices/:id/sync-retry` | [server/routes/invoices.ts:512](../server/routes/invoices.ts#L512) |
 | POST | `/api/kb/databases/:id/import` | [server/routes/knowledgeBase.ts:366](../server/routes/knowledgeBase.ts#L366) |
 | GET | `/api/kb/databases/:id/properties` | [server/routes/knowledgeBase.ts:338](../server/routes/knowledgeBase.ts#L338) |
 | POST | `/api/kb/databases/:id/properties` | [server/routes/knowledgeBase.ts:426](../server/routes/knowledgeBase.ts#L426) |
@@ -951,7 +957,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1569](../server.ts#L1569) |
+| GET | `/manifest.webmanifest` | [server.ts:1571](../server.ts#L1571) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |

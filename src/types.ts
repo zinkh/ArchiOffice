@@ -1418,6 +1418,9 @@ export interface Invoice {
   // miroir, une facture déjà numérotée doit rester dans la séquence légale.
   zoho_invoice_id?: string;
   accounting_deleted_at?: string | null;
+  // Modèle de document retenu (Paramètres > Modèles, voir src/lib/documentModels.ts) ;
+  // null = modèle par défaut du cabinet. Figé une fois la facture envoyée.
+  document_model_id?: string | null;
 }
 
 export interface InvoiceItem {

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useTranslation } from 'react-i18next';
 import { IconX, IconEye, IconEdit, IconDownload, IconPlus, IconTrash, IconDeviceFloppy } from '@tabler/icons-react';
@@ -11,6 +11,12 @@ import type { Invoice, Project, InvoiceItem, InvoicePhase } from '../types';
 import { autoSaveDocument } from '../lib/autoSaveDocument';
 import { buildFacturXCiiXml } from '../lib/facturX';
 import { appliquerProprietesPdf, proprietesDocument } from '../lib/documentProperties';
+import { construireFacturePdf, type FacturePdfDonnees } from '../lib/invoicePdf';
+import { choisirModele, NOM_MODELE_STANDARD, type DocumentModel } from '../lib/documentModels';
+import { listerModeles } from '../lib/documentModelsApi';
+import { loadLogoDataUrl, type LogoImage } from '../lib/pdfLetterhead';
+import type { AgencySettings } from '../lib/proposalExport';
+import { PdfPreviewFrame } from './documents/PdfPreviewFrame';
 
 // Factures créées avant le modèle multi-phases : un seul mission_name/
 // advancement_pct — on les affiche comme une phase unique de secours.
@@ -73,37 +79,33 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
               ? new Date(Date.now() + settings.invoicePaymentTermsDays * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
               : prev.due_date
           }));
-          if (settings.logoUrl) setLogoUrl(settings.logoUrl);
+          setReglages(settings);
         }
       })
       .catch(() => {});
   }, []);
 
-  const [logoUrl, setLogoUrl] = useState('');
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const previewRef = useRef<HTMLDivElement>(null);
   useEscapeKey(true, onClose);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const scalerRef = useRef<HTMLDivElement>(null);
-  // Largeur d'une page A4 à 96 dpi : l'aperçu est réduit pour tenir dans l'écran.
-  const A4_WIDTH_PX = 794;
-  const A4_HEIGHT_PX = 1123;
-  const [previewScale, setPreviewScale] = useState(1);
+  // Réglages du cabinet (en-tête, thème) et modèles de facture (Paramètres > Modèles).
+  const [reglages, setReglages] = useState<AgencySettings>({});
+  const [logo, setLogo] = useState<LogoImage | null>(null);
+  const [modeles, setModeles] = useState<DocumentModel[]>([]);
+  const [modelesErreur, setModelesErreur] = useState<string | null>(null);
   useEffect(() => {
-    const el = contentRef.current;
-    if (!el || view !== 'preview') return;
-    const fit = () => {
-      const style = getComputedStyle(el);
-      const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      setPreviewScale(Math.min(1, Math.max(0.2, room / A4_WIDTH_PX)));
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [view]);
+    let annule = false;
+    listerModeles('facture')
+      .then(liste => { if (!annule) setModeles(liste); })
+      .catch(e => { if (!annule) setModelesErreur((e as { message?: string }).message || 'Modèles indisponibles.'); });
+    return () => { annule = true; };
+  }, []);
+  useEffect(() => {
+    let annule = false;
+    loadLogoDataUrl(typeof reglages.logoUrl === 'string' ? reglages.logoUrl : undefined).then(l => { if (!annule) setLogo(l); });
+    return () => { annule = true; };
+  }, [reglages.logoUrl]);
 
   const calculateTotals = () => {
     const net = data.items?.reduce((acc, item) => acc + (item.quantity * item.unit_price), 0) || 0;
@@ -186,45 +188,36 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
     }
   };
 
+  // Données de la facture pour le générateur PDF (invoicePdf.ts), lues depuis l'état de l'écran.
+  const donneesPdf = (): FacturePdfDonnees => ({
+    invoice_number: data.invoice_number || '',
+    invoice_type: data.invoice_type,
+    issue_date: data.issue_date,
+    due_date: data.due_date,
+    affaire_invoice_number: data.affaire_invoice_number,
+    currency: data.currency,
+    items: (data.items || []).map(item => ({ description: item.description, quantity: item.quantity, unit_price: item.unit_price, vat_rate: item.vat_rate })),
+    phases: getEffectivePhases(data),
+    projectName: project?.name,
+    seller: {
+      name: data.seller_name || '', address: data.seller_address, siret: data.seller_siret, vatNumber: data.seller_vat_number,
+      iban: data.seller_iban, bic: data.seller_bic,
+    },
+    buyer: {
+      name: buyer.name, address: buyer.address, siret: buyer.siret, vatNumber: buyer.vatNumber,
+      attention: data.billing_contact && data.billing_contact.name !== buyer.name ? data.billing_contact.name : undefined,
+    },
+  });
+  // Modèle appliqué : celui que la facture retient, sinon le modèle par défaut du cabinet, sinon le standard.
+  const { config: configModele } = choisirModele(modeles, 'facture', data.document_model_id);
+  // Pas de useCallback : l'aperçu ne se reconstruit que lorsque `cleApercu` change (PdfPreviewFrame garde la dernière fonction).
+  const construirePdf = () => construireFacturePdf(donneesPdf(), reglages, configModele, { logo });
+  const cleApercu = JSON.stringify([data, configModele, !!logo, reglages.agencyName]);
+
   const exportPDF = async () => {
-    if (!previewRef.current) return;
     setIsGenerating(true);
-    
-    // Hide icons before generation to prevent html2canvas errors
-    const icons = previewRef.current.querySelectorAll('svg');
-    icons.forEach(icon => icon.style.display = 'none');
-    // La capture se fait à l'échelle réelle de la page, pas à celle de l'écran.
-    const scaler = scalerRef.current;
-    const scaledTransform = scaler?.style.transform ?? '';
-    if (scaler) scaler.style.transform = 'none';
-    
     try {
-      const { default: jsPDF } = await import('jspdf');
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = pdf.internal.pageSize.getHeight();
-
-      const page = previewRef.current.querySelector('.pdf-page') as HTMLElement;
-
-      // html2canvas-pro (et non html2canvas) : Tailwind 4 écrit ses couleurs en
-      // oklch(), que html2canvas 1.4 ne sait pas lire et fait échouer la capture.
-      const { default: html2canvas } = await import('html2canvas-pro');
-      const canvas = await html2canvas(page, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: page.scrollWidth });
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      const imgHeight = (canvas.height * pdfWidth) / canvas.width;
-      let remaining = imgHeight;
-      let offset = 0;
-      pdf.addImage(imgData, 'JPEG', 0, offset, pdfWidth, imgHeight);
-      remaining -= pdfHeight;
-      while (remaining > 1) {
-        offset -= pdfHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, 'JPEG', 0, offset, pdfWidth, imgHeight);
-        remaining -= pdfHeight;
-      }
-
-      // Note: Full Factur-X PDF/A-3 embedding is complex in browser.
-      // We provide the XML as a separate download for now to ensure compliance with structured data requirement.
+      const pdf = await construirePdf();
       const invoiceLabel = data.invoice_type === 'acompte' ? 'Acompte' : 'Facture';
       const filename = `${invoiceLabel}_${data.invoice_number}.pdf`;
       // Métadonnées : le cabinet émetteur (réglages actifs, à défaut le vendeur de la facture) et l'affaire facturée.
@@ -250,7 +243,7 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
         category: 'Contract',
       });
 
-      // Also download the XML
+      // Le XML Factur-X part à côté du PDF (l'intégration PDF/A-3 viendra ensuite).
       const xml = generateFacturXXML();
       const blob = new Blob([xml], { type: 'text/xml' });
       const url = URL.createObjectURL(blob);
@@ -259,14 +252,10 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
       a.download = `factur-x.xml`;
       a.click();
       URL.revokeObjectURL(url);
-
     } catch (err) {
       console.error('PDF Generation Error:', err);
       alert(t('invoice_generator_pdf_generation_failed'));
     } finally {
-      // Restore icons
-      icons.forEach(icon => icon.style.display = '');
-      if (scaler) scaler.style.transform = scaledTransform;
       setIsGenerating(false);
     }
   };
@@ -333,6 +322,19 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Modèle de la facture (Paramètres > Modèles) ; vide = modèle par défaut du cabinet. */}
+            <label className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--tblr-muted)' }}>
+              <span className="hidden sm:inline">Modèle</span>
+              <select
+                className="tblr-input max-w-[12rem]"
+                aria-label="Modèle de la facture"
+                value={data.document_model_id && modeles.some(m => m.id === data.document_model_id) ? data.document_model_id : ''}
+                onChange={e => setData({ ...data, document_model_id: e.target.value || null })}
+              >
+                <option value="">Par défaut ({modeles.find(m => m.est_defaut)?.nom ?? NOM_MODELE_STANDARD})</option>
+                {modeles.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
+              </select>
+            </label>
             <button
               onClick={handleSave}
               disabled={isSaving}
@@ -364,139 +366,15 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
         </div>
 
         {/* Content */}
-        <div ref={contentRef} className="flex-1 overflow-y-auto p-3 sm:p-6 bg-zinc-100 dark:bg-zinc-950 relative">
-          <div className={view === 'preview' ? "flex flex-col items-center py-4 sm:py-8 min-h-full" : "fixed -left-[9999px] top-0"}>
-            {/* Cadre de la taille réduite : la page A4 garde ses dimensions réelles à l'intérieur. */}
-            <div style={view === 'preview' ? { width: A4_WIDTH_PX * previewScale, height: A4_HEIGHT_PX * previewScale } : undefined}>
-            <div ref={scalerRef} style={view === 'preview' ? { width: A4_WIDTH_PX, transform: `scale(${previewScale})`, transformOrigin: 'top left' } : undefined}>
-            <div ref={previewRef}>
-              <div className="pdf-page bg-white text-black w-[210mm] h-[297mm] p-[20mm] shadow-xl font-sans text-[10pt] leading-relaxed flex flex-col" style={{ fontFamily: 'Inter, sans-serif' }}>
-                {/* Header */}
-                <div className="flex justify-between items-start mb-12">
-                  <div>
-                    {logoUrl && <img src={logoUrl} alt="Logo" style={{ height: '56px', maxWidth: '160px', objectFit: 'contain', marginBottom: '8px', display: 'block' }} crossOrigin="anonymous" />}
-                    <h1 className="text-2xl font-bold tracking-tight">{data.seller_name || 'KHALDOUN SEKTAOUI'}</h1>
-                    <p className="text-sm text-zinc-600">Architecture + Urbanisme</p>
-                    <div className="mt-4 text-[8pt] text-zinc-500">
-                      <p>{data.seller_address}</p>
-                      <p>SIRET : {data.seller_siret}</p>
-                      <p>TVA : {data.seller_vat_number}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <h2 className="text-xl font-bold uppercase mb-1">
-                      {data.invoice_type === 'acompte' ? "Facture d'acompte" : 'Facture'}
-                    </h2>
-                    <p className="text-sm font-bold">N° {data.invoice_number}</p>
-                    {data.affaire_invoice_number && (
-                      <p className="text-xs text-zinc-500">Réf. affaire : {data.affaire_invoice_number}</p>
-                    )}
-                    <p className="text-sm text-zinc-500 mt-2">Date : {new Date(data.issue_date || '').toLocaleDateString('fr-FR')}</p>
-                  </div>
-                </div>
-
-                {/* Addresses */}
-                <div className="grid grid-cols-2 gap-12 mb-12">
-                  <div>
-                    <h3 className="text-[8pt] font-bold uppercase text-zinc-400 mb-2">Émetteur</h3>
-                    <div className="text-[9pt]">
-                      <p className="font-bold">{data.seller_name || 'KHALDOUN SEKTAOUI ARCHITECTE'}</p>
-                      <p>{data.seller_address}</p>
-                    </div>
-                  </div>
-                  <div>
-                    <h3 className="text-[8pt] font-bold uppercase text-zinc-400 mb-2">Destinataire</h3>
-                    <div className="text-[9pt]">
-                      <p className="font-bold">{buyer.name}</p>
-                      {data.billing_contact && data.billing_contact.name !== buyer.name && <p>À l'attention de : {data.billing_contact.name}</p>}
-                      <p>{buyer.address || 'Adresse non renseignée'}</p>
-                      {buyer.siret && <p>SIRET : {buyer.siret}</p>}
-                      {buyer.vatNumber && <p>TVA : {buyer.vatNumber}</p>}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Acompte reference block */}
-                {data.invoice_type === 'acompte' && getEffectivePhases(data).length > 0 && (
-                  <div className="mb-6 p-3 border border-amber-200 bg-amber-50 rounded-lg text-[9pt]">
-                    <p className="font-bold text-amber-800 mb-1">Avancement par phase</p>
-                    <div className="space-y-0.5 text-zinc-700">
-                      {getEffectivePhases(data).map((phase, idx) => (
-                        <div key={phase.phase_id || idx} className="grid grid-cols-[1fr_auto_auto] gap-x-4">
-                          <span className="font-medium">{phase.phase_name}</span>
-                          <span>{phase.avancement_pct}% d'avancement</span>
-                          <span className="font-medium">{formatCurrency(phase.montant_phase, data.currency)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Items Table */}
-                <div className="flex-1">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b-2 border-black text-[8pt] font-bold uppercase">
-                        <th className="py-2">Description</th>
-                        <th className="py-2 text-center w-20">Qté</th>
-                        <th className="py-2 text-right w-32">Prix Unitaire</th>
-                        <th className="py-2 text-right w-32">Total HT</th>
-                      </tr>
-                    </thead>
-                    <tbody className="text-[9pt]">
-                      {data.items?.map((item, idx) => (
-                        <tr key={idx} className="border-b border-zinc-100">
-                          <td className="py-3">{item.description}</td>
-                          <td className="py-3 text-center">{item.quantity}</td>
-                          <td className="py-3 text-right">{formatCurrency(item.unit_price, data.currency)}</td>
-                          <td className="py-3 text-right font-bold">{formatCurrency(item.quantity * item.unit_price, data.currency)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Totals */}
-                <div className="ml-auto w-[250px] mt-8 space-y-2 text-[10pt]">
-                  <div className="flex justify-between">
-                    <span>Total HT</span>
-                    <span>{formatCurrency(net, data.currency)}</span>
-                  </div>
-                  <div className="flex justify-between text-zinc-500">
-                    <span>TVA ({data.vat_rate}%)</span>
-                    <span>{formatCurrency(vat, data.currency)}</span>
-                  </div>
-                  <div className="flex justify-between font-bold text-lg border-t-2 border-black pt-2">
-                    <span>Total TTC</span>
-                    <span>{formatCurrency(gross, data.currency)}</span>
-                  </div>
-                </div>
-
-                {/* Payment Info */}
-                <div className="mt-12 p-4 bg-zinc-50 rounded-lg text-[8pt]">
-                  <h4 className="font-bold uppercase mb-2">Informations de paiement</h4>
-                  <div className="grid grid-cols-[80px_1fr] gap-y-1">
-                    <span className="text-zinc-500">IBAN :</span>
-                    <span className="font-mono">{data.seller_iban}</span>
-                    <span className="text-zinc-500">BIC :</span>
-                    <span className="font-mono">{data.seller_bic}</span>
-                    <span className="text-zinc-500">Échéance :</span>
-                    <span className="font-bold">{data.due_date ? new Date(data.due_date).toLocaleDateString('fr-FR') : '---'}</span>
-                  </div>
-                </div>
-
-                {/* Legal Footer */}
-                <div className="mt-auto pt-8 border-t border-zinc-200 text-[7pt] text-center text-zinc-400">
-                  <p>Facture conforme à la norme NF EN 16931 (Factur-X Ready)</p>
-                  <p>{[data.seller_name, data.seller_address, data.seller_siret ? `SIRET ${data.seller_siret}` : '', data.seller_vat_number ? `TVA ${data.seller_vat_number}` : ''].filter(Boolean).join('  ·  ')}</p>
-                  {/* Pagination du cabinet : P1|2, en bas à droite */}
-                  <p className="text-right font-bold text-zinc-700">P1|1</p>
-                </div>
-              </div>
-            </div>
-            </div>
-            </div>
-          </div>
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-zinc-100 dark:bg-zinc-950 relative flex flex-col">
+          {modelesErreur && (
+            <p role="alert" className="mb-2 text-xs" style={{ color: 'var(--tblr-warning)' }}>
+              Les modèles de facture n’ont pas pu être lus ({modelesErreur}) : le modèle standard s’applique.
+            </p>
+          )}
+          {view === 'preview' && (
+            <PdfPreviewFrame construire={construirePdf} cle={cleApercu} titre="Aperçu de la facture" className="h-full min-h-[60dvh]" />
+          )}
 
           {view === 'edit' && (
             <div className="max-w-4xl mx-auto space-y-8">
