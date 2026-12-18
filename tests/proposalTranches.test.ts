@@ -83,4 +83,24 @@ describe('Proposals : tranches', () => {
     expect((contrats[0].missions_list as any[]).map(m => m.id)).toEqual(['esquisse']);
     expect(contrats[0].montant_honoraires).toBe(1000);
   });
+
+  it('conserve dans le contrat la répartition de chaque mission', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const id = `p-${Math.random().toString(36).slice(2)}`;
+    fakeSupabaseAdmin.seed('proposals', [{ id, tenant_id: tenantId, title: 'Devis groupement', status: 'Sent', amount: 9000 }]);
+    const fee = JSON.stringify({ missions: [
+      { id: 'esquisse', name: 'Esquisse', category: 'Mission base', amount: 2500, percentages: { architect: 60, ida: 40 } },
+      { id: 'aps', name: 'A.P.S.', category: 'Mission base', amount: 3000, percentages: { architect: 50, ida: 50 } },
+      { id: 'apd', name: 'A.P.D.', category: 'Mission base', amount: 3500, percentages: { architect: 35, ida: 65 } },
+    ] });
+    const res = await request(app).put(`/api/proposals/${id}`).set(authHeader(token)).send({
+      title: 'Devis groupement', status: 'Accepted', amount: 9000, fee_distribution: fee,
+      specialties_list: [{ specialty_name: "Architecte d'intérieur", contact_id: 'ida' }],
+    });
+    expect(res.status).toBe(200);
+    const [contrat] = fakeSupabaseAdmin.getTable('contrats_moe').filter(c => c.tenant_id === tenantId);
+    expect((contrat.cotraitants as any[])[0].parts_missions).toEqual({ esquisse: 40, aps: 50, apd: 65 });
+    expect((contrat.missions_list as any[]).map(m => m.part_agence)).toEqual([60, 50, 35]);
+  });
 });
