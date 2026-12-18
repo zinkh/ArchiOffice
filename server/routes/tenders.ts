@@ -3,6 +3,7 @@
 // server/routes/tenderRss.ts). Tenders (appels d'offres) is a standalone
 // CRM-like domain, not part of the invoices/proposals/auth/billing group
 // deliberately deferred to last.
+import { awardCategories } from '../../shared/awardCategories';
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
@@ -130,6 +131,22 @@ export function registerTenderRoutes(app: Express, { supabaseAdmin, getTenantId,
       logActivity(tenantId, req.user.id, userName, `Suppression de l'appel d'offres "${title}"`, title, id, 'tender', 'Appels d\'offres');
       res.json({ success: true });
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to delete tender" }); }
+  });
+
+  app.put("/api/tenders/:id/category", async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const category = req.body?.category;
+      if (category !== null && !awardCategories.includes(category)) return res.status(400).json({ error: 'Catégorie invalide.' });
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
+        .update({ project_category: category }).eq('id', req.params.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: "Appel d'offres introuvable." });
+      res.json({ success: true });
+    } catch (e) {
+      captureWithContext(e, { route: 'PUT /api/tenders/:id/category', userId: req.user?.id });
+      res.status(500).json({ error: 'Enregistrement impossible.' });
+    }
   });
 
   app.put("/api/tenders/:id", async (req: any, res: any) => {

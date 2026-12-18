@@ -195,3 +195,16 @@ describe('reprise de l\'historique', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+it('compte et importe les départements en une requête groupée sans doublons', async () => {
+  const { token } = enterpriseUser();
+  const get = mockBoamp([]);
+  for (const dry_run of [true, false]) {
+    await request(app).post('/api/award-notices/history').set(authHeader(token))
+      .send({ from: '2025-01-01', to: '2025-12-31', department: '54, 2a; 971 54', dry_run }).expect(200);
+  }
+  expect(get).toHaveBeenCalledTimes(2);
+  for (const [, config] of get.mock.calls) {
+    expect((config?.params as { where: string }).where).toContain('AND (code_departement="54" OR code_departement="2A" OR code_departement="971")');
+  }
+});

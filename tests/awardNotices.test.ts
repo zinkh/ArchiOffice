@@ -221,3 +221,50 @@ describe('fonctions pures du magasin', () => {
     expect(same?.reasons).toContain('Même acheteur');
   });
 });
+
+it('classe les avis et applique la correction du cabinet aux statistiques uniquement pour ce cabinet', async () => {
+  const a = enterpriseUser();
+  const b = enterpriseUser();
+  fakeSupabaseAdmin.seed('award_notices', [
+    { id: 'public-cat', department: '09', tenant_id: null, title: 'Extension du Centre Hospitalier de Toul' },
+    { id: 'public-school', department: '09', tenant_id: null, title: 'RÉHABILITATION DU LYCÉE' },
+  ]);
+  const update = (category: string | null) => request(app).put('/api/award-notices/public-cat/category')
+    .set(authHeader(a.token)).send({ category });
+  await update('unknown').expect(400);
+  await update('sports').expect(200);
+  const stats = await request(app).get('/api/award-notices/stats?category=sports').set(authHeader(a.token)).expect(200);
+  expect(stats.body.totals.notices).toBe(1);
+  expect(stats.body.byCategory).toEqual([{ key: 'sports', label: 'sports', count: 1 }]);
+  const list = (token: string) => request(app).get('/api/award-notices?category=health').set(authHeader(token));
+  expect((await list(a.token)).body).toHaveLength(0);
+  expect((await list(b.token)).body).toHaveLength(1);
+  await update(null).expect(200);
+  expect((await list(a.token)).body).toHaveLength(1);
+  const all = await request(app).get('/api/award-notices/stats?department=09').set(authHeader(a.token));
+  expect(all.body.byCategory.map((row: any) => row.key).sort()).toEqual(['education', 'health']);
+});
+
+it('enregistre la catégorie de la candidature sans modifier les autres champs', async () => {
+  const a = enterpriseUser();
+  const b = enterpriseUser();
+  fakeSupabaseAdmin.seed('tenders', [{ id: 'cat-tender', tenant_id: a.tenantId, title: 'Projet' }]);
+  const url = '/api/tenders/cat-tender/category';
+  await request(app).put(url).set(authHeader(b.token)).send({ category: 'sports' }).expect(404);
+  await request(app).put(url).set(authHeader(a.token)).send({ category: 'housing' }).expect(200);
+  const saved = await request(app).get('/api/tenders/cat-tender').set(authHeader(a.token)).expect(200);
+  expect(saved.body).toMatchObject({ title: 'Projet', project_category: 'housing' });
+});
+
+it('inclut la deuxième page dans les statistiques et le filtre par catégorie', async () => {
+  const { token, tenantId } = enterpriseUser();
+  fakeSupabaseAdmin.seed('award_notices', Array.from({ length: 1001 }, (_, index) => ({
+    id: 'bulk-' + String(index).padStart(4, '0'), tenant_id: tenantId, department: '81',
+    title: index === 1000 ? 'Gymnase' : 'École élémentaire',
+    notice_date: index === 1000 ? '2024-01-01' : '2025-01-01',
+  })));
+  const stats = await request(app).get('/api/award-notices/stats?department=81').set(authHeader(token)).expect(200);
+  expect(stats.body.totals.notices).toBe(1001);
+  const sports = await request(app).get('/api/award-notices?department=81&category=sports').set(authHeader(token)).expect(200);
+  expect(sports.body.map((row: any) => row.id)).toEqual(['bulk-1000']);
+});

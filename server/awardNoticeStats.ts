@@ -28,13 +28,14 @@ export interface AwardStats {
   byYear: StatRow[];
   topWinners: StatRow[];
   topBuyers: StatRow[];
+  byCategory: StatRow[];
   byDepartment: StatRow[];
   byCity: StatRow[];
   betByRole: Record<string, StatRow[]>;
   links: StatLink[];
 }
 
-interface NoticeRow { id: string; notice_date?: string | null; buyer_name?: string | null; buyer_normalized?: string | null; department?: string | null; place_city?: string | null; buyer_city?: string | null; offers_received?: number | null; sme_offers?: number | null; criteria?: Array<{ label?: string; weight?: number | null }> | null }
+interface NoticeRow { category?: string; id: string; notice_date?: string | null; buyer_name?: string | null; buyer_normalized?: string | null; department?: string | null; place_city?: string | null; buyer_city?: string | null; offers_received?: number | null; sme_offers?: number | null; criteria?: Array<{ label?: string; weight?: number | null }> | null }
 interface WinnerRow { notice_id: string; name: string; name_normalized: string }
 interface MemberRow { notice_id: string; name: string; name_normalized: string; role: string }
 
@@ -84,6 +85,7 @@ export function computeAwardStats(input: AwardStatsInput, opts: { top?: number }
   const members = input.members.filter(m => noticeIds.has(m.notice_id));
   const noticeById = new Map(input.notices.map(n => [n.id, n]));
 
+  const byCategory = new Counter();
   const byYear = new Counter();
   const topBuyers = new Counter();
   const byDepartment = new Counter();
@@ -96,6 +98,7 @@ export function computeAwardStats(input: AwardStatsInput, opts: { top?: number }
   for (const n of input.notices) {
     byYear.add(n.notice_date ? String(n.notice_date).slice(0, 4) : null);
     topBuyers.add(n.buyer_normalized, n.buyer_name);
+    byCategory.add(n.category);
     byDepartment.add(n.department);
     byCity.add(cityKey(n.place_city || n.buyer_city), n.place_city || n.buyer_city);
     if (typeof n.offers_received === 'number') {
@@ -146,6 +149,7 @@ export function computeAwardStats(input: AwardStatsInput, opts: { top?: number }
     byYear: byYear.rows(50).sort((a, b) => a.key.localeCompare(b.key)),
     topWinners: topWinners.rows(top),
     topBuyers: topBuyers.rows(top),
+    byCategory: byCategory.rows(Infinity),
     byDepartment: byDepartment.rows(top),
     byCity: byCity.rows(top),
     betByRole,
