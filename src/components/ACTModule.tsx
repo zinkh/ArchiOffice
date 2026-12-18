@@ -31,6 +31,21 @@ import { isEntrepriseContact, CONTACT_CATEGORY_ENTREPRISE } from '../lib/contact
 import NegociationPhase from './act/NegociationPhase';
 import LignesOffreEditor from './act/LignesOffreEditor';
 import { RemiseInput } from './act/negociationUi';
+import TitulairesPanel from './act/TitulairesPanel';
+import OffreRegularite from './act/OffreRegularite';
+import PiecesOffrePanel from './act/PiecesOffrePanel';
+import RecapitulatifPanel from './act/RecapitulatifPanel';
+import RaoIndicesPanel from './act/RaoIndicesPanel';
+import RelanceLotsPanel from './act/RelanceLotsPanel';
+import SousCriteresEditor from './act/SousCriteresEditor';
+import { aDejaVisite } from '../lib/actVisites';
+import { controlerOffre } from '../lib/actDateLimite';
+import { controlerTitulaire, codeVerdict, motifVerdict, type TitulaireListing } from '../lib/accordCadreTitulaires';
+import { lireListingServeur } from '../lib/actJournalApi';
+import { signaler, retirerSignalementAuto, aIrregulariteActive, irregularitesActives } from '../lib/actRegularite';
+import RegularisationPanel from './act/RegularisationPanel';
+import { lireRegularisations } from '../lib/actRegularisationsApi';
+import { controlerCompletude, motifIncomplete } from '../lib/actCompletude';
 import { brutDeOffre, libelleRemise, montantRemise, montantsAvecRemise, remiseActive, type RemiseCommerciale } from '../lib/remiseCommerciale';
 import {
   montantAttribution, offresAuPrixCourant, trouverNegociation,
@@ -135,6 +150,8 @@ interface CritereNotation {
   poids: number;
   /** Barème en points d'un critère noté par offre (5 par défaut) ; la valeur technique est sur 100 (voir actNotation.ts). */
   points_max?: number;
+  /** Sous-critères réglés par consultation (jamais codés en dur), voir src/lib/actSousCriteres.ts. */
+  sous_criteres?: import('../lib/actSousCriteres').SousCritere[];
 }
 
 interface PieceAdmin {
@@ -168,8 +185,16 @@ interface Offre extends AnalyseOffre {
   note_technique: number;
   /** Points obtenus par critère (hors prix et valeur technique), de 0 à son barème (voir actNotation.ts). */
   notes_criteres?: Record<string, number>;
+  /** Notes du mémoire par sous-critère (clé `critère:sous-critère`), hors bonus de visite, voir actSousCriteres.ts. */
+  notes_sous_criteres?: Record<string, number>;
   conforme: boolean;
   motif_nc?: string;
+  /** Signalements d'irrégularité (non titulaire, hors secteur, tardive...) ; `conforme` et `motif_nc` en sont synchronisés (actRegularite.ts). */
+  irregularites?: import('../lib/actRegularite').Irregularite[];
+  /** État de `conforme` / `motif_nc` avant le premier signalement, pour le rétablir quand tous sont levés. */
+  avant_irregularite?: { conforme: boolean; motif_nc?: string };
+  /** Pièces de l'offre avec leur horodatage (contrôle de la date limite, actDateLimite.ts). */
+  pieces?: import('../lib/actDateLimite').PieceOffre[];
   /** Devis qui ne chiffre qu'une partie du lot (spécialiste en chape, par exemple) : jamais classé ni noté. */
   partielle?: boolean;
   /** Ce que couvre l'offre partielle, en clair (« Chape liquide uniquement »). */
@@ -244,6 +269,9 @@ interface Consultation extends DonneesNegociation {
   offres_recues_fichiers?: OffreFichierRecu[];
   /** Négociations à mener, propositions de la maîtrise d'œuvre et de la commission, par lot (version détaillée du RAO). */
   analyses_lots?: Record<string, AnalyseLot>;
+  /** Listing des titulaires de l'accord-cadre (table accord_cadre_listings) et secteur de la consultation (« LN10 »). */
+  accord_cadre_listing_id?: string;
+  secteur?: string;
 }
 
 type Phase = 'preparation' | 'criteres' | 'portail' | 'collecte' | 'negociation' | 'analyse' | 'marches';
@@ -597,6 +625,62 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     setDirty(true);
   };
 
+  // ── Contrôle des titulaires : listing de l'accord-cadre lu depuis le serveur ─────────────────────────────────
+  const [listingTitulaires, setListingTitulaires] = useState<TitulaireListing[] | null>(null);
+  const listingId = consultation.accord_cadre_listing_id;
+  useEffect(() => {
+    if (!listingId) { setListingTitulaires(null); return; }
+    let annule = false;
+    lireListingServeur(listingId)
+      .then(d => { if (!annule) setListingTitulaires(d.titulaires.map(t => ({ ...t }))); })
+      // Listing illisible : aucun contrôle (jamais de signalement posé sur une lecture en échec).
+      .catch(() => { if (!annule) setListingTitulaires(null); });
+    return () => { annule = true; };
+  }, [listingId]);
+
+  // Pose ou retire les signalements AUTOMATIQUES (non titulaire, hors secteur) des offres chiffrées. Un signalement levé
+  // par écrit n'est jamais reposé. Idempotent : n'écrit que si une offre change.
+  useEffect(() => {
+    if (!loaded || !listingTitulaires) return;
+    let change = false;
+    const offres = consultation.offres.map(o => {
+      if (!(o.montant_base > 0)) return o;
+      const ent = consultation.entreprises.find(e => e.id === o.entreprise_id);
+      const lot = lots.find(l => l.id === o.lot_id);
+      if (!ent || !lot) return o;
+      const siret = contacts.find(c => c.id === ent.contact_id)?.siret;
+      const v = controlerTitulaire({ listing: listingTitulaires, entreprise: { nom: ent.nom, siret }, lot: String(lot.lot_number ?? lot.lot_title ?? ''), secteur: consultation.secteur });
+      const code = codeVerdict(v);
+      let n: Offre = o;
+      for (const autre of ['non_titulaire', 'hors_secteur'] as const) if (autre !== code) n = retirerSignalementAuto(n, autre);
+      if (code) {
+        const motif = motifVerdict(v, { lotLibelle: `lot ${lot.lot_number}`, secteur: consultation.secteur });
+        if (motif) n = signaler(n, { code, motif, source: 'auto' });
+      }
+      if (JSON.stringify([n.irregularites, n.conforme, n.motif_nc]) !== JSON.stringify([o.irregularites, o.conforme, o.motif_nc])) change = true;
+      return n;
+    });
+    if (change) update({ ...consultation, offres });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, listingTitulaires, consultation.offres, consultation.entreprises, consultation.secteur, lots, contacts]);
+
+  // Pièces hors délai : signalement AUTOMATIQUE « tardive » tant qu'une pièce reste bloquée (sans décision d'acceptation
+  // motivée), retiré quand la cause disparaît. Une date limite absente ne bloque jamais.
+  useEffect(() => {
+    if (!loaded) return;
+    const limite = { date: consultation.marche?.rc_date_limite, heure: consultation.marche?.rc_heure_limite };
+    let change = false;
+    const offres = consultation.offres.map(o => {
+      if (!o.pieces?.length && !o.irregularites?.some(i => i.code === 'tardive')) return o;
+      const { signalement } = controlerOffre(o.pieces, limite);
+      const n: Offre = signalement ? signaler(o, signalement) : retirerSignalementAuto(o, 'tardive');
+      if (JSON.stringify([n.irregularites, n.conforme, n.motif_nc]) !== JSON.stringify([o.irregularites, o.conforme, o.motif_nc])) change = true;
+      return n;
+    });
+    if (change) update({ ...consultation, offres });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, consultation.offres, consultation.marche?.rc_date_limite, consultation.marche?.rc_heure_limite]);
+
   // Enregistrement automatique, quelques instants après la dernière modification :
   // ajouter une entreprise ou changer un lot n'exige plus d'appuyer sur « Sauvegarder ».
   useEffect(() => {
@@ -888,6 +972,31 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     () => lots.filter(l => !lotsDocument.some(d => d.projectLotId === l.id)),
     [lots, lotsDocument],
   );
+
+  // Offre incomplète : signalement AUTOMATIQUE tant qu'une offre « poste par poste » laisse des postes de base du document
+  // de référence sans réponse (prix ou « pour mémoire »). Jamais posé ni retiré sans lecture réussie du document, ni sur
+  // une offre saisie au total ; un signalement levé par écrit n'est pas reposé. Idempotent.
+  useEffect(() => {
+    if (!loaded || docs.chargement || docs.erreur || !docs.document) return;
+    let change = false;
+    const offres = consultation.offres.map(o => {
+      const lotDoc = lotsDocument.find(l => l.projectLotId === o.lot_id);
+      if (!lotDoc) return o;
+      const prix = prixEntreprise(docs.offres, o.entreprise_id);
+      const mode = modeEffectif(o.mode_saisie, o.montant_base, aDesPrix(lotDoc, prix));
+      const c = mode === 'postes' ? controlerCompletude(lotDoc, prix) : null;
+      let n: Offre = o;
+      if (c && c.incomplete && !c.aucunPrix) {
+        n = signaler(o, { code: 'incomplete', motif: motifIncomplete(c, `lot ${lotDoc.numero}`), source: 'auto' });
+      } else {
+        n = retirerSignalementAuto(o, 'incomplete');
+      }
+      if (JSON.stringify([n.irregularites, n.conforme, n.motif_nc]) !== JSON.stringify([o.irregularites, o.conforme, o.motif_nc])) change = true;
+      return n;
+    });
+    if (change) update({ ...consultation, offres });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, docs.chargement, docs.erreur, docs.document, docs.offres, lotsDocument, consultation.offres]);
 
   const totalPostesLot = (lotId: string, entrepriseId: string, offres: OffreDocument[]): number => {
     const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
@@ -1283,6 +1392,12 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
       {phase === 'preparation' && (
         <div className="space-y-6">
 
+          <TitulairesPanel
+            listingId={consultation.accord_cadre_listing_id}
+            secteur={consultation.secteur}
+            onChange={patch => update({ ...consultation, ...patch })}
+          />
+
           {/* Lots */}
           <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
             <div className="p-5 border-b border-[var(--tblr-border)] flex items-center justify-between flex-wrap gap-3">
@@ -1545,7 +1660,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             </div>
             <div className="p-5 space-y-2">
               {consultation.criteres.map((c, idx) => (
-                <div key={c.id} className="flex items-center gap-3">
+                <div key={c.id}>
+                <div className="flex items-center gap-3">
                   <input className="flex-1 text-sm px-3 py-2 border border-[var(--tblr-border)] rounded-lg bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Nom du critère" value={c.nom}
                     onChange={e => { const cr = [...consultation.criteres]; cr[idx] = { ...c, nom: e.target.value }; update({ ...consultation, criteres: cr }); }} />
@@ -1566,6 +1682,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                     </div>
                   )}
                   <button onClick={() => update({ ...consultation, criteres: consultation.criteres.filter(x => x.id !== c.id) })} className="p-1 text-zinc-300 hover:text-red-500"><IconTrash size={13} /></button>
+                </div>
+                {c.id !== 'prix' && (
+                  <SousCriteresEditor critere={c}
+                    onChange={sous => { const cr = [...consultation.criteres]; cr[idx] = { ...c, sous_criteres: sous }; update({ ...consultation, criteres: cr }); }} />
+                )}
                 </div>
               ))}
               {(() => {
@@ -1856,6 +1977,20 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             onMarquerPlusieurs={(ids, statut) => update(marquerOffresRecues(consultation, ids, statut))}
             onRetirer={id => update(retirerOffreRecue(consultation, id))}
           />
+          <RegularisationPanel
+            projectId={projectId}
+            candidats={consultation.offres.flatMap(o => {
+              const entreprise = consultation.entreprises.find(e => e.id === o.entreprise_id);
+              const lot = lots.find(l => l.id === o.lot_id);
+              if (!entreprise || !lot) return [];
+              return irregularitesActives(o).map(i => ({
+                lotId: lot.id, lotLibelle: `Lot ${lot.lot_number ?? ''}`.trim(), entrepriseId: entreprise.id,
+                entrepriseNom: entreprise.nom, offreId: o.id, code: i.code, motif: i.motif,
+              }));
+            })}
+            nomEntreprise={id => consultation.entreprises.find(e => e.id === id)?.nom ?? 'Entreprise'}
+            libelleLot={id => { const l = lots.find(x => x.id === id); return l ? `Lot ${l.lot_number ?? ''}`.trim() : 'Lot'; }}
+          />
           {/* Document de référence : ses articles et son estimation servent à saisir et comparer les offres poste par poste. */}
           <div className="rounded-lg p-4 flex flex-wrap items-center justify-between gap-3" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
             <div className="min-w-0">
@@ -2037,11 +2172,21 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                             </td>
                             <td className="px-4 py-3 text-center">
                               <input type="checkbox" checked={!!offre.conforme}
+                                disabled={aIrregulariteActive(offre)}
+                                title={aIrregulariteActive(offre) ? 'Signalement actif : levez-le avec un motif écrit' : undefined}
                                 onChange={e => updateOffre({ conforme: e.target.checked })}
                                 className="w-4 h-4 rounded accent-green-600" />
                             </td>
                             <td className="px-4 py-3">
-                              {!offre.conforme && (
+                              <OffreRegularite
+                                projectId={projectId} lotId={lot.id} entrepriseId={entreprise.id} entrepriseNom={entreprise.nom}
+                                offre={offre} onChange={o => updateOffre(o as Partial<Offre>)} />
+                              <PiecesOffrePanel
+                                projectId={projectId} lotId={lot.id} entrepriseId={entreprise.id} entrepriseNom={entreprise.nom}
+                                pieces={offre.pieces ?? []}
+                                limite={{ date: consultation.marche?.rc_date_limite, heure: consultation.marche?.rc_heure_limite }}
+                                onChange={pieces => updateOffre({ pieces })} />
+                              {!offre.conforme && !aIrregulariteActive(offre) && (
                                 <input className="w-full text-xs px-2 py-1.5 border border-red-200 dark:border-red-800 rounded-lg bg-white dark:bg-zinc-900 outline-none"
                                   placeholder="Motif de non-conformité"
                                   value={offre.motif_nc || ''}
@@ -2401,6 +2546,40 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
 
       {phase === 'analyse' && (
         <div className="space-y-6">
+          <RecapitulatifPanel
+            projectName={projectName}
+            settings={settings ?? {}}
+            donnees={{
+              lots: lots.map(l => ({ id: l.id, lot_number: String(l.lot_number ?? ''), lot_title: String(l.lot_title ?? '') })),
+              entreprises: consultation.entreprises,
+              // Offres à l'ouverture : le récapitulatif applique lui-même le prix courant de la négociation.
+              offres: consultation.offres,
+              attributions: consultation.attributions,
+              negociations: consultation.negociations,
+              synthese: consultation.synthese,
+              parametres: consultation.parametres,
+              analyses_lots: consultation.analyses_lots,
+              comparatif: consultationCourante.comparatif,
+            }}
+          />
+          <RaoIndicesPanel projectId={projectId} />
+          <RelanceLotsPanel
+            projectName={projectName}
+            listing={listingTitulaires}
+            secteur={consultation.secteur}
+            entreprises={consultation.entreprises.map(e => ({ ...e, siret: contacts.find(c => c.id === e.contact_id)?.siret }))}
+            donnees={{
+              lots: lots.map(l => ({ id: l.id, lot_number: String(l.lot_number ?? ''), lot_title: String(l.lot_title ?? '') })),
+              entreprises: consultation.entreprises,
+              offres: consultation.offres,
+              attributions: consultation.attributions,
+              negociations: consultation.negociations,
+              synthese: consultation.synthese,
+              parametres: consultation.parametres,
+              analyses_lots: consultation.analyses_lots,
+              comparatif: consultationCourante.comparatif,
+            }}
+          />
           {/* Bouton global RAO */}
           <div className="flex items-center justify-between rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
             <div>
@@ -2410,9 +2589,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             <div className="flex gap-2">
               <button onClick={() => demanderMiseEnPage({
                 document: 'rao', titre: "Rapport d'analyse des offres (global)", sautPour: 'chaque partie (consultées, lots, retenues)', reglages: ['classement', 'estimation'], choixVersion: true,
-                action: (m, v) => (v.detail
+                action: async (m, v) => (v.detail
                   // Version détaillée : offres au prix courant, avec celles de l'ouverture pour le « montant à l'ouverture ».
-                  ? generateRAODetaille(lots, { ...consultationCourante, offres_ouverture: consultation.offres, objet: objetDuMarche(consultation.marche, projectName, operation?.adresse) }, projectName, settings ?? {}, v.format, m)
+                  // L'historique des régularisations est relu ici : s'il ne peut pas l'être, l'export échoue plutôt que de les omettre.
+                  ? generateRAODetaille(lots, { ...consultationCourante, regularisations: await lireRegularisations(projectId), offres_ouverture: consultation.offres, objet: objetDuMarche(consultation.marche, projectName, operation?.adresse) }, projectName, settings ?? {}, v.format, m)
                   : generateRAO(lots, consultationCourante, projectName, settings ?? {}, undefined, m)),
               })}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">
@@ -2573,6 +2753,10 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                 <AnalyseOffreDetail
                                   offre={offreBase}
                                   criteres={consultation.criteres}
+                                  projectId={projectId}
+                                  entreprise={entreprise?.nom ?? ''}
+                                  lot={`${lot.lot_number} ${lot.lot_title}`.trim()}
+                                  aVisite={!!entreprise && aDejaVisite(entreprise)}
                                   onChange={patch => update({ ...consultation, offres: consultation.offres.map(o => (o.id === offre.id ? { ...o, ...patch } : o)) })}
                                 />
                               </td>

@@ -5,11 +5,16 @@
 // Plan : 1. Présentation de la consultation (objet, lots, critères, définition des notes, estimation) ;
 // 2. Entreprises consultées et réponses ; 3. Analyse des offres, lot par lot (classement à l'ouverture, une fiche par offre,
 // classement après analyse, négociations, propositions) ; 4. Synthèse des offres pressenties.
+import { LIBELLES_IRREGULARITE, type Irregularite } from './actRegularite';
+import { sectionRegularisationsRao, type DemandeRegularisation } from './actRegularisation';
+import { LIBELLES_PIECE_OFFRE, type PieceOffre } from './actDateLimite';
 import { BASE_KEY, montantVerifie, trouverNegociation, type Negociation } from './actNegociation';
 import { PROPOSITIONS_MOE, blocsDeTexte, aDuTexte, type AnalyseLot, type AnalyseOffre } from './actAnalyseDetail';
 import {
   bareme, classerOffres, coefficient, estPrix, totalPonderations, type CritereNote, type OffreNotable,
 } from './actNotation';
+import { aDesSousCriteres, detailCritere, mentionBonusVisite, type CritereAvecSousCriteres } from './actSousCriteres';
+import { aDejaVisite } from './actVisites';
 import {
   estimationDuLot, reponsesParLot, syntheseConsultes, type EntrepriseRao, type LotRao,
 } from './actRaoSynthese';
@@ -27,11 +32,16 @@ export type BlocRao =
   | { t: 'saut'; force?: boolean };
 
 export interface OffreRaoDetail extends OffreNotable, AnalyseOffre {
+  /** Notes du mémoire par sous-critère (clé `critère:sous-critère`), voir actSousCriteres.ts. */
+  notes_sous_criteres?: Record<string, number>;
   id?: string;
   lot_id: string;
   entreprise_id: string;
   motif_nc?: string;
   perimetre?: string;
+  /** Signalements d'irrégularité et pièces horodatées : levées et décisions motivées reprises à la fiche de l'offre. */
+  irregularites?: Irregularite[];
+  pieces?: PieceOffre[];
 }
 
 export interface EntreeRaoDetail {
@@ -45,7 +55,9 @@ export interface EntreeRaoDetail {
   /** Offres telles qu'ouvertes : sert au « montant à l'ouverture » et, avec les négociations, au « montant vérifié ». */
   offresOuverture?: { lot_id: string; entreprise_id: string; montant_base: number }[];
   negociations?: Negociation[];
-  criteres: CritereNote[];
+  /** Demandes de régularisation (historique daté) : reprises à la fiche de l'offre concernée. */
+  regularisations?: DemandeRegularisation[];
+  criteres: CritereAvecSousCriteres[];
   attributions: { lot_id: string; entreprise_id: string; montant: number }[];
   analysesLots?: Record<string, AnalyseLot>;
   synthese?: Record<string, { estimation_pro_base?: number }>;
@@ -61,7 +73,7 @@ const euros = (n: number | null | undefined) =>
 const nombre = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 const pct = (n: number) => `${n > 0 ? '+' : ''}${(Math.round(n * 10) / 10).toFixed(1).replace('.', ',')} %`;
 
-const CRITERES_PAR_DEFAUT: CritereNote[] = [
+const CRITERES_PAR_DEFAUT: CritereAvecSousCriteres[] = [
   { id: 'prix', nom: 'Prix des prestations', poids: 60 },
   { id: 'tech', nom: 'Valeur technique', poids: 40 },
 ];
@@ -209,6 +221,19 @@ export function construireRaoDetaille(e: EntreeRaoDetail): RaoDetaille {
         const ligne = notation.find(l => l.offre === o);
         blocs.push({ t: 'titre3', texte: `Offre ${nomEntreprise(o.entreprise_id)}` });
         if (o.conforme === false) blocs.push({ t: 'texte', texte: `Offre non conforme : ${o.motif_nc || 'motif non précisé'}.`, gras: true });
+        for (const i of o.irregularites ?? []) {
+          if (!i.levee) continue;
+          blocs.push({ t: 'texte', texte: `Signalement levé (${LIBELLES_IRREGULARITE[i.code]}) : ${i.motif} Levée décidée par ${i.levee.par} le ${new Date(i.levee.le).toLocaleDateString('fr-FR')}, motif : ${i.levee.motif}`, gras: true });
+        }
+        for (const p of o.pieces ?? []) {
+          const d = p.decision_tardive;
+          if (!d) continue;
+          blocs.push({ t: 'texte', texte: `Pièce remise hors délai (${LIBELLES_PIECE_OFFRE[p.type]}${p.libelle ? `, ${p.libelle}` : ''}) : ${d.decision === 'acceptee' ? 'acceptée' : 'refusée'} par ${d.par} le ${new Date(d.le).toLocaleDateString('fr-FR')}, motif : ${d.motif}`, gras: true });
+        }
+        const regularisations = sectionRegularisationsRao(
+          (e.regularisations ?? []).filter(d => d.lot_id === lot.id && d.entreprise_id === o.entreprise_id),
+        );
+        for (const r of regularisations) blocs.push({ t: 'texte', texte: `${r.titre}. ${r.detail}`, gras: true });
         if (o.partielle) blocs.push({ t: 'texte', texte: `Offre partielle${o.perimetre ? ` : ${o.perimetre}` : ''}. Elle n'est ni notée ni classée.`, gras: true });
         if (e.afficherEstimation && est !== null && o.montant_base > 0) {
           blocs.push({ t: 'texte', texte: `Montant : ${euros(o.montant_base)} HT, soit ${pct(((o.montant_base - est) / est) * 100)} par rapport à l'estimation.` });
@@ -221,6 +246,16 @@ export function construireRaoDetaille(e: EntreeRaoDetail): RaoDetaille {
             lignes: ligne.criteres.map(c => [c.critere.nom || 'Critère sans nom', nombre(c.points), nombre(c.coefficient), nombre(c.note)]),
             pied: ['Total des critères hors prix', '', '', nombre(ligne.criteres.reduce((n, c) => n + c.note, 0))], droite: [1, 2, 3],
           });
+        }
+        // Bonus de visite de site : élément extérieur au mémoire, tracé et plafonné au barème du sous-critère.
+        if (ligne?.notable) {
+          const visite = aDejaVisite(e.entreprises.find(x => x.id === o.entreprise_id) ?? {});
+          for (const c of criteres.filter(aDesSousCriteres)) {
+            for (const l of detailCritere(c, o.notes_sous_criteres, visite).lignes) {
+              const mention = mentionBonusVisite(l);
+              if (mention) blocs.push({ t: 'texte', texte: mention });
+            }
+          }
         }
         if (aDuTexte(o.conclusion)) blocs.push({ t: 'texte', texte: 'Conclusion', gras: true }, ...blocsParagraphes(o.conclusion));
         if (aDuTexte(o.pistes_economie)) blocs.push({ t: 'texte', texte: "Pistes d'économie", gras: true }, ...blocsParagraphes(o.pistes_economie));

@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-963 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+981 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1598](../server.ts#L1598) |
+| GET | `*` | [server.ts:1610](../server.ts#L1610) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -18,6 +18,14 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/accord-cadre-consultations/:cid` | [server/routes/accordCadreConsultations.ts:145](../server/routes/accordCadreConsultations.ts#L145) |
 | POST | `/api/accord-cadre-consultations/:cid/abandonner` | [server/routes/accordCadreConsultations.ts:237](../server/routes/accordCadreConsultations.ts#L237) |
 | POST | `/api/accord-cadre-consultations/:cid/attribuer` | [server/routes/accordCadreConsultations.ts:185](../server/routes/accordCadreConsultations.ts#L185) |
+| GET | `/api/accord-cadre-listings` | [server/routes/accordCadreListings.ts:72](../server/routes/accordCadreListings.ts#L72) |
+| POST | `/api/accord-cadre-listings` | [server/routes/accordCadreListings.ts:107](../server/routes/accordCadreListings.ts#L107) |
+| DELETE | `/api/accord-cadre-listings/:id` | [server/routes/accordCadreListings.ts:181](../server/routes/accordCadreListings.ts#L181) |
+| GET | `/api/accord-cadre-listings/:id` | [server/routes/accordCadreListings.ts:85](../server/routes/accordCadreListings.ts#L85) |
+| PUT | `/api/accord-cadre-listings/:id` | [server/routes/accordCadreListings.ts:146](../server/routes/accordCadreListings.ts#L146) |
+| POST | `/api/accord-cadre-listings/:id/titulaires` | [server/routes/accordCadreListings.ts:131](../server/routes/accordCadreListings.ts#L131) |
+| DELETE | `/api/accord-cadre-listings/:id/titulaires/:titulaireId` | [server/routes/accordCadreListings.ts:167](../server/routes/accordCadreListings.ts#L167) |
+| POST | `/api/accord-cadre-listings/preview` | [server/routes/accordCadreListings.ts:101](../server/routes/accordCadreListings.ts#L101) |
 | GET | `/api/address-reverse` | [server/routes/geoProxy.ts:536](../server/routes/geoProxy.ts#L536) |
 | GET | `/api/address-search` | [server/routes/geoProxy.ts:391](../server/routes/geoProxy.ts#L391) |
 | GET | `/api/admin/ai-provider` | [server/routes/superAdmin.ts:512](../server/routes/superAdmin.ts#L512) |
@@ -284,7 +292,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1149](../server.ts#L1149) |
+| GET | `/api/health` | [server.ts:1155](../server.ts#L1155) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -557,6 +565,16 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/projects/:id/whatsapp-messages` | [server/routes/whatsapp.ts:148](../server/routes/whatsapp.ts#L148) |
 | GET | `/api/projects/:projectId/act` | [server/routes/actData.ts:16](../server/routes/actData.ts#L16) |
 | PUT | `/api/projects/:projectId/act` | [server/routes/actData.ts:34](../server/routes/actData.ts#L34) |
+| POST | `/api/projects/:projectId/act-appreciation` | [server/routes/actAppreciation.ts:32](../server/routes/actAppreciation.ts#L32) |
+| GET | `/api/projects/:projectId/act-journal` | [server/routes/actJournal.ts:34](../server/routes/actJournal.ts#L34) |
+| POST | `/api/projects/:projectId/act-journal` | [server/routes/actJournal.ts:53](../server/routes/actJournal.ts#L53) |
+| GET | `/api/projects/:projectId/act-rao-indices` | [server/routes/actRaoIndices.ts:48](../server/routes/actRaoIndices.ts#L48) |
+| POST | `/api/projects/:projectId/act-rao-indices` | [server/routes/actRaoIndices.ts:59](../server/routes/actRaoIndices.ts#L59) |
+| GET | `/api/projects/:projectId/act-rao-indices/comparer` | [server/routes/actRaoIndices.ts:98](../server/routes/actRaoIndices.ts#L98) |
+| GET | `/api/projects/:projectId/act-recapitulatif` | [server/routes/actRecapitulatif.ts:45](../server/routes/actRecapitulatif.ts#L45) |
+| GET | `/api/projects/:projectId/act-regularisations` | [server/routes/actRegularisations.ts:67](../server/routes/actRegularisations.ts#L67) |
+| POST | `/api/projects/:projectId/act-regularisations` | [server/routes/actRegularisations.ts:84](../server/routes/actRegularisations.ts#L84) |
+| PUT | `/api/projects/:projectId/act-regularisations/:id` | [server/routes/actRegularisations.ts:127](../server/routes/actRegularisations.ts#L127) |
 | GET | `/api/projects/:projectId/bpu` | [server/routes/bpu.ts:34](../server/routes/bpu.ts#L34) |
 | PUT | `/api/projects/:projectId/bpu` | [server/routes/bpu.ts:48](../server/routes/bpu.ts#L48) |
 | GET | `/api/projects/:projectId/bpu/offres` | [server/routes/bpu.ts:106](../server/routes/bpu.ts#L106) |
@@ -954,7 +972,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1575](../server.ts#L1575) |
+| GET | `/manifest.webmanifest` | [server.ts:1587](../server.ts#L1587) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |
