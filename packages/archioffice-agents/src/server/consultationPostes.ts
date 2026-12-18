@@ -23,6 +23,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 export interface Article { id: string; numero: string; designation: string; unite: string; quantite: number; horsBase: boolean }
 
 const estHorsBase = (l: Json) => !!l.nature && l.nature !== 'base';
+/** Copie conforme de `estTypeChiffrable` (src/lib/ligneChiffrable.ts) : un titre, un commentaire ou un sous-total ne se chiffre pas. */
+export const estTypeChiffrable = (l: Json) => !['titre', 'commentaire', 'sous-total'].includes(String(l.type ?? ''));
 
 /** Articles feuilles chiffrables d'un lot du DPGF, dans l'ordre du document (comme `chapitresDuLot`). */
 export function articlesDuLot(lot: Json): Article[] {
@@ -30,7 +32,7 @@ export function articlesDuLot(lot: Json): Article[] {
     if (l.cctpOnly) return [];
     const hb = horsBaseParent || estHorsBase(l);
     if (Array.isArray(l.children) && l.children.length) return feuilles(l.children, hb);
-    if (l.type === 'titre' || l.type === 'commentaire' || l.type === 'sous-total') return [];
+    if (!estTypeChiffrable(l)) return [];
     return [{ id: String(l.id), numero: text(l.numero), designation: text(l.designation), unite: text(l.unite), quantite: Number(l.quantite) || 0, horsBase: hb }];
   });
   return (Array.isArray(lot.chapitres) ? lot.chapitres : [])
@@ -61,6 +63,30 @@ export function trouverArticle(articles: Article[], ref: Json, numeroLot: string
     if (trouves.length > 1) return { erreur: `numéro ${text(ref.numero)} porté par ${trouves.length} postes du lot : ${trouves.map(t => `« ${t.designation} »`).join(', ')} (utilise id)` };
   }
   return { erreur: `poste ${text(ref.numero)} introuvable dans le DPGF de ce lot` };
+}
+
+/** Lignes du lot sans sous-article qu'on ne peut pas chiffrer (titre, commentaire, sous-total), pour expliquer un refus. */
+export function lignesNonChiffrables(lot: Json): { numero: string; designation: string; type: string }[] {
+  const out: { numero: string; designation: string; type: string }[] = [];
+  const marche = (lignes: Json[]) => lignes.forEach(l => {
+    if (l.cctpOnly) return;
+    if (Array.isArray(l.children) && l.children.length) { marche(l.children); return; }
+    if (!estTypeChiffrable(l)) out.push({ numero: text(l.numero), designation: text(l.designation), type: text(l.type) });
+  });
+  for (const c of Array.isArray(lot.chapitres) ? lot.chapitres : []) if (!c.cctpOnly) marche(Array.isArray(c.lignes) ? c.lignes : []);
+  return out;
+}
+
+/** Raison d'un refus quand le numéro désigne un titre (ou un commentaire) sans sous-article : on dit pourquoi au lieu de « introuvable ». */
+export function raisonNonChiffrable(lot: Json, ref: Json, numeroLot: string): string | undefined {
+  const brut = cleNumero(ref.numero);
+  if (!brut) return undefined;
+  const prefixe = cleNumero(numeroLot);
+  const candidats = [brut, ...(prefixe && brut.startsWith(`${prefixe}.`) ? [brut.slice(prefixe.length + 1)] : [])];
+  const l = lignesNonChiffrables(lot).find(x => candidats.includes(cleNumero(x.numero)));
+  if (!l) return undefined;
+  return `le poste ${l.numero} « ${l.designation} » est un ${l.type} sans sous-article dans le DPGF : il ne se chiffre pas. `
+    + "S'il porte réellement un prix, fais-en un article (manage_dpgf update_ligne avec sa quantité ou son prix_unitaire le convertit) puis rappelle set_postes ; ne le saisis pas en poste ajouté.";
 }
 
 // ── Prix d'une entreprise (reprise de comparatifPrix.ts) ─────────────────────
@@ -222,6 +248,8 @@ const puSaisi = (v: unknown): number | null | undefined => {
 interface Plan {
   label: string; item: Json; lot: Json; docLot: Json; articles: Article[]; entId: string | null; entNom: string;
   prixLot: Prix; ajouts: PosteAjoute[]; total: number; nbChiffres: number; nbMemoire: number; nbAjoutes: number; ancien?: Json;
+  /** Postes ajoutés retirés parce que le vrai poste du DPGF est désormais chiffré (pas de double comptage). */
+  remplaces: PosteAjoute[];
   /** Quantités de l'entreprise à écrire (seulement quand l'appel en donne) et articles acceptés ; écarts constatés avec le DPGF. */
   quantitesLot?: Record<string, number | undefined>; accepteesLot?: Set<string>; ecartsQuantites: Json[];
 }
@@ -261,7 +289,7 @@ export async function manageOffresPostes(c: PostesCtx): Promise<Result> {
     const quantitesDonnees: Record<string, number | undefined> = {}; let quantitesFournies = false;
     for (const p of postes) {
       const { article, erreur } = trouverArticle(articles, p, text(docLot.numero));
-      if (!article) { erreurs.push({ poste: text(p.numero ?? p.id), raison: erreur }); continue; }
+      if (!article) { erreurs.push({ poste: text(p.numero ?? p.id), raison: (!text(p.id) && raisonNonChiffrable(docLot, p, text(docLot.numero))) || erreur }); continue; }
       if (articlesVus.has(article.id)) { erreurs.push({ poste: article.numero, raison: 'poste indiqué deux fois' }); continue; }
       articlesVus.add(article.id);
       const pu = puSaisi(p.pour_memoire === true ? null : p.prix_unitaire);
@@ -289,6 +317,16 @@ export async function manageOffresPostes(c: PostesCtx): Promise<Result> {
       const meme = ajouts.find(x => cleNumero(x.numero) === cleNumero(poste.numero) && norm(x.designation) === norm(poste.designation));
       if (meme) ajouts = ajouts.map(x => (x === meme ? { ...poste, id: meme.id, ...(meme.articleId ? { articleId: meme.articleId } : {}) } : x));
       else ajouts.push(poste);
+    }
+    // Un poste du DPGF chiffré ici remplace le « poste ajouté » saisi à sa place (même numéro, même désignation, non
+    // rattaché) : sans ce retrait, le même ouvrage serait compté deux fois dans le total du lot.
+    const remplaces: PosteAjoute[] = [];
+    for (const a of articles) {
+      if (!Object.prototype.hasOwnProperty.call(nouveaux, a.id)) continue;
+      const doublons = ajouts.filter(x => !x.articleId && cleNumero(x.numero) === cleNumero(a.numero) && norm(x.designation) === norm(a.designation));
+      if (!doublons.length) continue;
+      remplaces.push(...doublons);
+      ajouts = ajouts.filter(x => !doublons.includes(x));
     }
     if (erreurs.length) {
       non_traites.push({
@@ -321,7 +359,7 @@ export async function manageOffresPostes(c: PostesCtx): Promise<Result> {
       label, item: it, lot, docLot, articles, entId, entNom: ent ? String(ent.nom) : text(it.entreprise), prixLot, ajouts, total: Math.round(total * 100) / 100,
       nbChiffres: valeurs.filter(v => typeof v === 'number').length + ajouts.filter(p => p.prixUnitaire != null).length,
       nbMemoire: valeurs.filter(v => v === null).length + ajouts.filter(p => p.prixUnitaire == null).length,
-      nbAjoutes: ajouts.length,
+      nbAjoutes: ajouts.length, remplaces,
       ...(quantitesFournies ? { quantitesLot, accepteesLot } : {}), ecartsQuantites,
       ancien: ent ? (Array.isArray(consultation.offres) ? consultation.offres : []).find((o: Json) => o.lot_id === lot.id && o.entreprise_id === ent.id) : undefined,
     });
@@ -391,6 +429,7 @@ export async function manageOffresPostes(c: PostesCtx): Promise<Result> {
       lot: lotNum(String(p.lot.id)), entreprise: String(ent.nom), postes_chiffres: p.nbChiffres, postes_pour_memoire: p.nbMemoire, postes_ajoutes_par_l_entreprise: p.nbAjoutes,
       total_ht: p.total, ...(p.ancien?.montant_base ? { ancien_montant_ht: p.ancien.montant_base } : {}),
       articles_du_dpgf_non_chiffres: p.articles.filter(a => p.prixLot[a.id] === undefined).length,
+      ...(p.remplaces.length ? { postes_ajoutes_remplaces_par_le_vrai_poste: p.remplaces.map(x => ({ numero: x.numero, designation: x.designation, ancien_prix_unitaire: x.prixUnitaire, quantite: x.quantite })) } : {}),
       ...(p.ecartsQuantites.length ? { quantites_differentes_du_dpgf: p.ecartsQuantites } : {}),
       ...(() => { const m = postesSansPrix(p.articles, p.prixLot); return m.length && m.length < p.articles.filter(a => !a.horsBase && a.quantite > 0).length ? { postes_sans_prix: m, avertissement_offre_incomplete: "Des postes de base du DPGF n'ont ni prix ni « pour mémoire » : l'écran signale l'offre « incomplète » (ni notée ni classée) tant qu'ils ne sont pas chiffrés ou le signalement levé par un motif écrit." } : {}; })(),
     });

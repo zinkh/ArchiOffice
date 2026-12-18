@@ -17,6 +17,7 @@
 //     lot, `totalHT` et `totalTTC` le sont pour tout le document.
 
 import { PAR_AGENT, creerMarqueur, enCoursParAutre, libelleMarqueur, normaliserMarqueur } from '../src/lib/marqueurRedaction';
+import { estTypeChiffrable, typeApresChiffrage } from '../src/lib/ligneChiffrable';
 
 export class DpgfLignesError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -147,7 +148,8 @@ const sommeLigne = (l: Json): number => {
   if (l.pourMemoire || (l.nature && l.nature !== 'base')) return 0;
   return Array.isArray(l.children) && l.children.length
     ? l.children.reduce((s: number, c: Json) => s + sommeLigne(c), 0)
-    : Number(l.prixTotal) || 0;
+    // Un titre, un commentaire ou un sous-total sans sous-article ne porte pas de prix (ligneChiffrable.ts).
+    : estTypeChiffrable(l) ? Number(l.prixTotal) || 0 : 0;
 };
 
 /** Sous-total de chaque lot, totalHT et totalTTC (TVA du document, 20 % à défaut). */
@@ -266,8 +268,12 @@ function modifierLigne(doc: Json, op: Extract<Operation, { action: 'update_ligne
   if (op.unite !== undefined) l.unite = String(op.unite).trim();
   if (quantite !== undefined) l.quantite = quantite;
   if (prix !== undefined) l.prixUnitaire = prix;
+  // Chiffrer un titre resté sans sous-article en fait un article : sinon son montant ne compterait nulle part.
+  const devient = typeApresChiffrage(l, Math.max(quantite ?? 0, prix ?? 0));
+  const converti = devient.type !== undefined && l.type !== devient.type ? String(l.type) : undefined;
+  if (converti) l.type = devient.type;
   if (!(Array.isArray(l.children) && l.children.length)) l.prixTotal = round2((Number(l.quantite) || 0) * (Number(l.prixUnitaire) || 0));
-  return { ligne: resume(l, t) };
+  return { ligne: { ...resume(l, t), ...(converti ? { type_avant: converti, type: 'ouvrage', note: `Cette ligne était un ${converti} sans sous-article : chiffrée, elle devient un article.` } : {}) } };
 }
 
 function supprimerLigne(doc: Json, op: Extract<Operation, { action: 'delete_ligne' }>): Partial<Rapport> {

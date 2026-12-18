@@ -11,6 +11,8 @@ import { signatureEffective } from '../../lib/mailSignatureCabinet';
 import { MAX_EMAIL_TOTAL_BYTES } from '../../lib/emailAttachments';
 import { apiFetch } from '../../lib/api';
 import { envoyerMessageDirect, peutEnvoyer } from '../../lib/mailEnvoiDirect';
+import { adressesInvalides, copieEnvoi, splitAddresses } from '../../lib/mailAdresses';
+import { CopieCcField } from '../mail/CopieCcField';
 import type { EntrepriseSuivi } from '../../lib/actEntreprises';
 import type { PieceMarcheGeneree } from '../../lib/marchePieces';
 import { LIBELLE_MOTIF, lignesCochees, planEnvoiGroupe, type ModeEnvoi } from '../../lib/dceEnvoiGroupe';
@@ -88,6 +90,10 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
   const [coches, setCoches] = useState<Set<string>>(() => lignesCochees(plan));
   const [sujet, setSujet] = useState(TEXTES[mode].sujet);
   const [corps, setCorps] = useState(TEXTES[mode].corps);
+  // Copie commune : chaque message individuel part aussi à ces adresses (en plus de l'expéditeur).
+  const [cc, setCc] = useState('');
+  const ccInvalides = useMemo(() => adressesInvalides(cc), [cc]);
+  const nbCopies = splitAddresses(cc).length;
   const [apercuId, setApercuId] = useState<string>(() => plan.find(l => !l.motif)?.entreprise.id ?? plan[0]?.entreprise.id ?? '');
   const [statuts, setStatuts] = useState<Record<string, Statut>>({});
   const [phase, setPhase] = useState<'composition' | 'envoi' | 'termine'>('composition');
@@ -165,10 +171,10 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
         const texte = corpsFinal + (signature ? `\n\n${signature}` : '');
         // Le créneau n'est tenu pour notifié que si le message le dit vraiment (jeton conservé dans le texte).
         const creneauCite = !!blocs.visite && !!prep.donnees.visite?.assigne && corpsFinal.includes(blocs.visite);
-        const copie = compte?.email && !ligne.destinataires.some(a => a.toLowerCase() === compte.email!.toLowerCase()) ? compte.email : undefined;
+        const copie = copieEnvoi(cc, ligne.destinataires, compte?.email);
         await envoyerMessageDirect({
           account: compte, to: ligne.destinataires.join(', '), cc: copie,
-          subject: remplirModele(sujet, blocs), body: texte, files: prep.fichiers,
+          subject: remplirModele(sujet, blocs), body: texte, files: prep.fichiers, cartouche: true,
         });
         maj(id, { etat: 'envoye' });
         onEnvoyeRef.current(id, creneauCite);
@@ -183,9 +189,10 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
   };
 
   const envoyer = () => {
-    if (aEnvoyer.length === 0 || enCours) return;
+    if (aEnvoyer.length === 0 || enCours || ccInvalides.length > 0) return;
     const objet = TEXTES[mode].objet;
     const message = `Envoyer ${objet} à ${aEnvoyer.length} entreprise${aEnvoyer.length > 1 ? 's' : ''}, un message individuel chacune ?`
+      + (nbCopies ? `\n\nEn copie de chaque message : ${splitAddresses(cc).join(', ')}.` : '')
       + (dejaCoches ? `\n\n${dejaCoches} d'entre elles l'ont déjà reçu${mode === 'dce' || mode === 'quantites' ? ' : leur lien de dépôt précédent sera révoqué' : ''}.` : '');
     if (!window.confirm(message)) return;
     void lancer(aEnvoyer);
@@ -270,6 +277,8 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
                 <input className={CHAMP} value={sujet} disabled={lecture} onChange={e => setSujet(e.target.value)} />
               </label>
             </div>
+            <CopieCcField value={cc} onChange={setCc} disabled={lecture}
+              aide="Facultatif. Choisissez dans les contacts de l'agence ou saisissez des adresses séparées par des virgules : chacune reçoit une copie de chaque message envoyé (un par entreprise), et les entreprises la voient." />
             <label className="block text-xs font-semibold">Message (commun à toutes les entreprises)
               <textarea className={`${CHAMP} font-mono text-xs`} rows={14} value={corps} disabled={lecture} onChange={e => setCorps(e.target.value)} />
             </label>
@@ -285,7 +294,7 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
                 Jeton non reconnu, il restera tel quel dans le message : {inconnus.join(', ')}
               </p>
             )}
-            {signature && <p className="text-xs text-[var(--tblr-muted)]">Votre signature est ajoutée sous le message.</p>}
+            <p className="text-xs text-[var(--tblr-muted)]">{signature ? 'Votre signature est ajoutée sous le message, suivie' : 'Sous le message figure'} du cartouche de l'agence (logo et coordonnées des réglages).</p>
           </section>
 
           <section aria-label="Aperçu du message">
@@ -319,7 +328,7 @@ export default function DceEnvoiGroupeDialog({ titre, mode, dejaDiffusee, entrep
               </button>
             )}
             {phase === 'composition' ? (
-              <button type="button" onClick={envoyer} disabled={aEnvoyer.length === 0}
+              <button type="button" onClick={envoyer} disabled={aEnvoyer.length === 0 || ccInvalides.length > 0}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
                 <IconSend size={15} /> Envoyer à {aEnvoyer.length} entreprise{aEnvoyer.length > 1 ? 's' : ''}
               </button>

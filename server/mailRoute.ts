@@ -32,10 +32,12 @@ export interface MailRoute {
 
 export interface OutgoingMail {
   to: string;
+  /** Copie commune saisie par la personne (liste séparée par des virgules), déjà validée. */
+  cc?: string;
   subject: string;
   text: string;
   html: string;
-  attachments: { filename: string; content: Buffer; contentType: string }[];
+  attachments: { filename: string; content: Buffer; contentType: string; cid?: string }[];
 }
 
 /** Vrai quand les réglages du cabinet portent un SMTP complet (hôte, identifiant, mot de passe). */
@@ -46,7 +48,7 @@ export function hasOwnSmtp(settings: any): boolean {
 /** Envoie le message par le meilleur chemin disponible (voir l'en-tête). Relance l'erreur du dernier chemin essayé. */
 export async function sendViaBestRoute(route: MailRoute, mail: OutgoingMail): Promise<void> {
   const bySmtp = () => sendMailWithSenderFallback(route.transporter!, {
-    from: route.from, replyTo: route.replyTo, to: mail.to,
+    from: route.from, replyTo: route.replyTo, to: mail.to, cc: mail.cc || undefined,
     subject: mail.subject, text: mail.text, html: mail.html, attachments: mail.attachments,
   }, route.smtpUser);
   const byAccount = () => sendViaAccount(route.supabaseAdmin, route.defaultAccount, mail);
