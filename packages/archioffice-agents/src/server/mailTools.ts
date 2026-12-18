@@ -18,6 +18,11 @@
 // défaut de l'utilisateur.
 import type { FunctionDeclarationLike } from './toolTypes.js';
 import { internalHeaders, type InternalAuth } from './internalApi.js';
+import { loadOutgoingAttachments, parseDocumentIds, MAX_OUTGOING_ATTACHMENTS } from './outgoingAttachments.js';
+
+const DOCUMENT_IDS_DESCRIPTION =
+  `Pièces jointes : identifiants de documents de la GED du cabinet (list_documents ou l'identifiant indiqué dans les documents joints au chat), ${MAX_OUTGOING_ATTACHMENTS} au plus, 25 Mo en tout. ` +
+  "Le fichier est relu côté serveur : ne le recopie jamais. Un document introuvable refuse tout le brouillon.";
 
 // Vocabulaire aligné sur celui de la base (email_connections.provider) et du
 // frontend — 'microsoft'/'infomaniak', pas 'outlook'/'imap' comme avant ce
@@ -159,6 +164,7 @@ export function buildMailTools(canSend: boolean): FunctionDeclarationLike[] {
           cc: { type: 'string', description: 'Optionnel' },
           subject: { type: 'string' },
           body: { type: 'string', description: 'Corps du message, texte brut' },
+          document_ids: { type: 'array', items: { type: 'string' }, description: DOCUMENT_IDS_DESCRIPTION },
           compte: { type: 'string', description: COMPTE_PARAM_DESCRIPTION },
         },
         required: ['to', 'subject', 'body'],
@@ -179,7 +185,8 @@ export function buildMailTools(canSend: boolean): FunctionDeclarationLike[] {
     {
       name: 'update_draft',
       description:
-        "Modifie un brouillon EXISTANT (id renvoyé par create_draft ou list_drafts) au lieu d'en créer un second : corrige un destinataire, l'objet ou le corps. Seuls les champs fournis changent, les autres sont conservés. Ne l'envoie jamais. Pour corriger une adresse, retrouve d'abord la bonne dans les contacts ou les échanges de mails, puis appelle cet outil.",
+        "Modifie un brouillon EXISTANT (id renvoyé par create_draft ou list_drafts) au lieu d'en créer un second : corrige un destinataire, l'objet ou le corps. Seuls les champs fournis changent, les autres sont conservés. Ne l'envoie jamais. " +
+        "document_ids REMPLACE la liste complète des pièces jointes (redonne aussi celles à garder ; liste vide = tout retirer). Sans document_ids, sur Gmail et IMAP, un brouillon qui porte déjà des pièces jointes est refusé plutôt que de les perdre en silence. Pour corriger une adresse, retrouve d'abord la bonne dans les contacts ou les échanges de mails, puis appelle cet outil.",
       parametersJsonSchema: {
         type: 'object',
         properties: {
@@ -188,6 +195,7 @@ export function buildMailTools(canSend: boolean): FunctionDeclarationLike[] {
           cc: { type: 'string', description: 'Nouvelle copie (remplace la précédente ; chaîne vide pour la retirer)' },
           subject: { type: 'string', description: 'Nouvel objet' },
           body: { type: 'string', description: 'Nouveau corps du message, texte brut (remplace le précédent en entier)' },
+          document_ids: { type: 'array', items: { type: 'string' }, description: DOCUMENT_IDS_DESCRIPTION + ' Remplace TOUTES les pièces jointes actuelles du brouillon.' },
           compte: { type: 'string', description: "Le même compte que celui du brouillon (list_drafts rend le compte utilisé)." },
         },
         required: ['id'],
@@ -381,17 +389,25 @@ export async function executeMailTool(
     if (/[\r\n]/.test(to) || /[\r\n]/.test(subject) || /[\r\n]/.test(cc)) {
       return { response: { error: "Caractères invalides (retour à la ligne) dans le destinataire, la copie ou l'objet." } };
     }
+    const parsedIds = parseDocumentIds(args.document_ids);
+    if ('error' in parsedIds) return { response: { error: parsedIds.error } };
+    const outgoing = parsedIds.ids.length ? await loadOutgoingAttachments(baseUrl, auth, parsedIds.ids) : null;
+    if (outgoing && !outgoing.ok) return { response: { error: outgoing.error } };
+    const noms = outgoing?.ok ? outgoing.noms : [];
     try {
       const res = await fetch(baseUrl + '/api/mail/drafts', {
         method: 'POST',
         headers: internalHeaders(auth, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, account_id: account.id }),
+        body: JSON.stringify({
+          to, cc: cc || undefined, subject, text: bodyText, account_id: account.id,
+          ...(outgoing?.ok ? { attachments: outgoing.attachments } : {}),
+        }),
       });
       const json: any = await res.json().catch(() => ({}));
       if (!res.ok) return { response: { error: json?.error || `Échec de la création du brouillon (HTTP ${res.status}).` } };
       return {
-        response: { success: true, compte: account.email, to, subject, id: json?.id ?? null },
-        summary: `Brouillon créé dans ${account.email} à destination de ${to} — « ${subject} »`,
+        response: { success: true, compte: account.email, to, subject, id: json?.id ?? null, pieces_jointes: noms },
+        summary: `Brouillon créé dans ${account.email} à destination de ${to} — « ${subject} »${noms.length ? ` (${noms.length} pièce(s) jointe(s))` : ''}`,
       };
     } catch (e: any) {
       return { response: { error: e?.message || "Échec de la création du brouillon." } };
@@ -410,8 +426,11 @@ export async function executeMailTool(
   if (name === 'update_draft') {
     const id = String(args.id || '').trim();
     if (!id) return { response: { error: 'id est requis (voir list_drafts).' } };
-    const fields = ['to', 'cc', 'subject', 'body'].filter(k => args[k] !== undefined && args[k] !== null);
-    if (fields.length === 0) return { response: { error: 'Rien à modifier : fournis au moins to, cc, subject ou body.' } };
+    const fields = ['to', 'cc', 'subject', 'body', 'document_ids'].filter(k => args[k] !== undefined && args[k] !== null);
+    if (fields.length === 0) return { response: { error: 'Rien à modifier : fournis au moins to, cc, subject, body ou document_ids.' } };
+    const replaceAttachments = args.document_ids !== undefined && args.document_ids !== null;
+    const parsedIds = parseDocumentIds(args.document_ids);
+    if ('error' in parsedIds) return { response: { error: parsedIds.error } };
     // Relire l'existant : la route réécrit destinataires, objet ET corps, un
     // champ non fourni doit donc être repris tel quel, jamais effacé.
     let current: any;
@@ -432,12 +451,36 @@ export async function executeMailTool(
     if (/[\r\n]/.test(to) || /[\r\n]/.test(subject) || /[\r\n]/.test(cc)) {
       return { response: { error: "Caractères invalides (retour à la ligne) dans le destinataire, la copie ou l'objet." } };
     }
+    // Le PUT réécrit le message Gmail et IMAP SANS pièces jointes : sur un brouillon qui en porte déjà,
+    // ne rien dire les ferait disparaître. Outlook les conserve (PATCH). Refus plutôt que perte silencieuse.
+    const existing: Array<{ filename?: string }> = Array.isArray(current.attachments) ? current.attachments : [];
+    if (!replaceAttachments && existing.length && account.provider !== 'microsoft') {
+      return {
+        response: {
+          error:
+            `Ce brouillon porte déjà ${existing.length} pièce(s) jointe(s) (${existing.map(a => a.filename).filter(Boolean).join(', ')}) que cette modification effacerait sur ${account.provider === 'google' ? 'Gmail' : 'IMAP'}. ` +
+            "Rappelle update_draft avec document_ids (identifiants GED de TOUTES les pièces à garder) ou, si elles ne sont pas dans la GED, demande à l'utilisateur de les enregistrer d'abord dans les documents du cabinet.",
+          pieces_jointes_actuelles: existing.map(a => a.filename),
+        },
+      };
+    }
+    const outgoing = replaceAttachments && parsedIds.ids.length ? await loadOutgoingAttachments(baseUrl, auth, parsedIds.ids) : null;
+    if (outgoing && !outgoing.ok) return { response: { error: outgoing.error } };
+    const noms = outgoing?.ok ? outgoing.noms : [];
     try {
-      const res = await fetch(`${baseUrl}/api/mail/drafts/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        headers: internalHeaders(auth, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, account_id: account.id }),
-      });
+      // Avec document_ids, la liste complète des pièces jointes est réécrite : même route que la fenêtre de
+      // rédaction (POST + replaces_id), qui remplace le brouillon en gardant son fil. Sinon, simple PUT.
+      const res = replaceAttachments
+        ? await fetch(`${baseUrl}/api/mail/drafts`, {
+            method: 'POST',
+            headers: internalHeaders(auth, { 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, account_id: account.id, replaces_id: id, attachments: outgoing?.ok ? outgoing.attachments : [] }),
+          })
+        : await fetch(`${baseUrl}/api/mail/drafts/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            headers: internalHeaders(auth, { 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, account_id: account.id }),
+          });
       const json: any = await res.json().catch(() => ({}));
       if (!res.ok) return { response: { error: json?.error || `Échec de la modification du brouillon (HTTP ${res.status}).` } };
       return {
@@ -445,8 +488,8 @@ export async function executeMailTool(
           success: true, compte: account.email,
           // L'identifiant peut changer (IMAP réécrit le message) : le rendre pour la suite.
           id: json?.id ?? id,
-          avant: { to: current.to, cc: current.cc, subject: current.subject },
-          apres: { to, cc, subject },
+          avant: { to: current.to, cc: current.cc, subject: current.subject, pieces_jointes: existing.map(a => a.filename) },
+          apres: { to, cc, subject, ...(replaceAttachments ? { pieces_jointes: noms } : {}) },
           modifies: fields,
         },
         summary: `Brouillon modifié dans ${account.email} (${fields.join(', ')}) : à ${to} — « ${subject} »`,
