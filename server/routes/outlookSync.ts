@@ -36,6 +36,7 @@ import { normalizeOutlookFolders } from '../mailFolders';
 import { isInsufficientScopeError } from '../mailProviderErrors';
 import { mailAttachmentUpload, ATTACHMENT_MAX_FILE_BYTES } from '../mailAttachmentUpload';
 import { encryptSecret } from '../secretsCrypto';
+import { appliquerCartouche, cartoucheDemande, chargerCartouche, type PieceInline } from '../mailCartouche';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -424,17 +425,28 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
 
       const toRecipients = String(to).split(',').map((a: string) => ({ emailAddress: { address: a.trim() } })).filter((r: any) => r.emailAddress.address);
       const ccRecipients = cc ? String(cc).split(',').map((a: string) => ({ emailAddress: { address: a.trim() } })).filter((r: any) => r.emailAddress.address) : undefined;
+      // Envois groupés (DCE, convocations) : logo et coordonnées de l'agence sous le message.
+      const corps = cartoucheDemande(req.body?.cartouche)
+        ? appliquerCartouche({ text, html }, await chargerCartouche(supabaseAdmin, tenantId))
+        : { text, html, inline: [] as PieceInline[] };
       const message = {
         subject,
-        body: { contentType: html ? 'HTML' : 'Text', content: html || text || '' },
+        body: { contentType: corps.html ? 'HTML' : 'Text', content: corps.html || corps.text || '' },
         toRecipients,
         ccRecipients,
-        attachments: files.map(f => ({
-          '@odata.type': '#microsoft.graph.fileAttachment',
-          name: f.originalname,
-          contentType: f.mimetype,
-          contentBytes: f.buffer.toString('base64'),
-        })),
+        attachments: [
+          ...files.map(f => ({
+            '@odata.type': '#microsoft.graph.fileAttachment',
+            name: f.originalname,
+            contentType: f.mimetype,
+            contentBytes: f.buffer.toString('base64'),
+          })),
+          ...corps.inline.map(p => ({
+            '@odata.type': '#microsoft.graph.fileAttachment',
+            name: p.filename, contentType: p.contentType, contentBytes: p.content.toString('base64'),
+            isInline: true, contentId: p.cid,
+          })),
+        ],
       };
 
       const accessToken = await getAccessToken(connection);

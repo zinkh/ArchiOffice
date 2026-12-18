@@ -16,6 +16,8 @@ import { tenantScopedFrom } from '../tenantScopedFrom';
 import { handleDocumentUpload } from '../documentUpload';
 import { resolveEmailSender } from '../emailSender';
 import { hasOwnSmtp, sendViaBestRoute } from '../mailRoute';
+import { copiePour, lireCopie } from '../mailCopie';
+import { appliquerCartouche, cartoucheAgence } from '../mailCartouche';
 import { loadReserveContext, RESERVE_KINDS, RESERVE_TITLE, readIncludeLevees, readKind, readLots, type ReserveKind } from '../reserveDiffusionContext';
 import {
   buildReserveMail, statutDiffusion,
@@ -131,6 +133,8 @@ export function registerReserveExportRoutes(app: Express, { supabaseAdmin, getTe
       const key = String(req.body?.key ?? '');
       const recipient = [...ctx.recipients.intervenants, ...ctx.recipients.entreprises].find(r => r.key === key);
       if (!recipient) return res.status(400).json({ error: 'Destinataire inconnu de cette opération.' });
+      const copie = lireCopie(req.body?.cc);
+      if ('erreur' in copie) return res.status(400).json({ error: copie.erreur });
 
       const [settingsRes, profileRes, defaultAccountRes] = await Promise.all([
         supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).maybeSingle(),
@@ -171,20 +175,20 @@ export function registerReserveExportRoutes(app: Express, { supabaseAdmin, getTe
       const replyTo = sender.replyTo || settings.email || req.user.email || undefined;
 
       const open = ctx.reserves.filter(r => recipient.reserveIds.includes(r.id) && !['Levée', 'Quitus Transmis'].includes(r.status)).length;
-      const mail = buildReserveMail({
+      const mail = appliquerCartouche(buildReserveMail({
         role: recipient.role, recipientName: recipient.name, title: RESERVE_TITLE[kind], projectName: ctx.project.name,
         projectCode: ctx.project.project_code, projectAddress: ctx.project.address, agencyName: settings.agency_name,
         signature: (profileRes.data as any)?.mail_signature, note: entry.note, count: recipient.reserveIds.length, open,
-      });
+      }), cartoucheAgence(settings));
       const filename = `${RESERVE_TITLE[kind].replace(/\s+/g, '_')}_${(ctx.project.project_code || ctx.project.name || 'operation').replace(/[^\w-]+/g, '_')}${recipient.role === 'entreprise' ? `_${recipient.name.replace(/[^\w-]+/g, '_')}` : ''}.pdf`.slice(0, 120);
-      const attachments = [{ filename, content: file.buffer, contentType: 'application/pdf' }];
+      const attachments = [{ filename, content: file.buffer, contentType: 'application/pdf' }, ...mail.inline];
 
       try {
         // SMTP propre au cabinet d'abord, sinon la boîte connectée de la personne : jamais l'adresse du SMTP de
         // la plateforme tant qu'une boîte est connectée (server/mailRoute.ts).
         await sendViaBestRoute(
           { supabaseAdmin, transporter, smtpUser, defaultAccount, ownSmtp: hasOwnSmtp(settings), from: sender.from, replyTo },
-          { to: recipient.email, subject: mail.subject, text: mail.text, html: mail.html, attachments },
+          { to: recipient.email, cc: copiePour(copie.cc, recipient.email), subject: mail.subject, text: mail.text, html: mail.html, attachments },
         );
       } catch (err: any) {
         console.error('[POST reserve-exports/send] envoi impossible', recipient.key, err?.message);

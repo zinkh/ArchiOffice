@@ -51,6 +51,7 @@ import { registerCroquisRoutes } from "./server/routes/croquis";
 import { registerMeetingRoutes } from "./server/routes/meetings";
 import { registerMeetingNotesAiRoutes } from "./server/routes/meetingNotesAi";
 import { registerMeetingAttendeeRoutes } from "./server/routes/meetingAttendees";
+import { registerMeetingTaskAssigneeRoutes } from "./server/routes/meetingTaskAssignees";
 import { registerDocumentTemplateRoutes } from "./server/routes/documentTemplates";
 import { registerEmailTemplateRoutes } from "./server/routes/emailTemplates";
 import { registerContratsMoeRoutes } from "./server/routes/contratsMoe";
@@ -203,7 +204,7 @@ import { registerAgentMailReviewRoutes } from "./server/routes/agentMailReview";
 import { notifyTenantAdmins, notifyPlatformAdmins } from "./server/mailer";
 import { createRequestWatch, describeAlert, type WatchAlert } from "./server/requestWatch";
 import { logAdminAction } from "./server/adminAudit";
-import { isMfaEnrollmentRequired, enrollmentAllowedPath, MFA_ENROLLMENT_REQUIRED_CODE, MFA_ENROLLMENT_REQUIRED_MESSAGE } from "./server/adminMfaPolicy";
+import { isMfaEnrollmentRequired, enrollmentAllowedPath, issuesPersistentCredential, MFA_ENROLLMENT_REQUIRED_CODE, MFA_ENROLLMENT_REQUIRED_MESSAGE } from "./server/adminMfaPolicy";
 import { registerAgentAlertRoutes } from "./server/routes/agentAlerts";
 import { startTenantPurge } from "./server/tenantPurge";
 import { startTenantBackups } from "./server/tenantBackup";
@@ -1112,11 +1113,15 @@ export async function createApp() {
       }
     }
     req.activeTenantId = activeTenantId;
-    // Double authentification obligatoire pour les administrateurs (server/adminMfaPolicy.ts) :
-    // sans facteur vérifié, tout /api est refusé sauf ce dont l'écran d'inscription a besoin.
+    // Double authentification obligatoire pour les administrateurs du cabinet servi
+    // (server/adminMfaPolicy.ts) : sans facteur vérifié, tout /api est refusé sauf ce dont
+    // l'écran d'inscription a besoin. Les autres rôles ne sont jamais bloqués.
     // Une lecture impossible refuse, comme aalGuard : un échec silencieux ouvrirait la porte.
     try {
-      if (await isMfaEnrollmentRequired(supabaseAdmin, user.id, noSecondFactor)) {
+      if (await isMfaEnrollmentRequired(supabaseAdmin, user.id, noSecondFactor, {
+        activeTenantId,
+        issuesCredential: issuesPersistentCredential(req.method, pathOnly),
+      })) {
         if (!enrollmentAllowedPath(pathOnly)) {
           return res.status(403).json({ error: MFA_ENROLLMENT_REQUIRED_MESSAGE, code: MFA_ENROLLMENT_REQUIRED_CODE });
         }
@@ -1298,6 +1303,7 @@ export async function createApp() {
   registerMeetingRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, uploadToStorage, deleteFromStorage });
   registerMeetingNotesAiRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerMeetingAttendeeRoutes(app, { supabaseAdmin, getTenantId });
+  registerMeetingTaskAssigneeRoutes(app, { supabaseAdmin, getTenantId });
   registerDocumentTemplateRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerEmailTemplateRoutes(app, { supabaseAdmin, getTenantId });
   registerContratsMoeRoutes(app, { supabaseAdmin, getTenantId, captureWithContext });

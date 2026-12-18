@@ -90,7 +90,11 @@ describe('POST /api/tenders/:id/analyze-dce', () => {
       id: 'doc-1', tenant_id: tenantId, resource_type: 'tenders', resource_id: tenderId,
       name: 'reglement.pdf', file_url: 'archioffice://documents/reglement.pdf',
     }]);
-    mockChatJson({ pieces: [
+    const excerpt = 'Un cotraitant ne peut rejoindre plusieurs équipes sur un même lot.';
+    extractKnowledgeDocText.mockResolvedValue(`Structure et fluides exigés. ${excerpt}`);
+    mockChatJson({ partner_analysis: {
+      specialties: [' Structure ', 'structure', null, 'Fluides'], exclusivity: 'partielle', excerpt,
+    }, pieces: [
       { section: 'candidature', label: 'DC1 — lettre de candidature', obligatoire: true, source_hint: 'RC p.5' },
       { section: 'offre_technique', label: 'Mémoire technique', obligatoire: true, quantity_required: 3 },
     ] });
@@ -98,6 +102,9 @@ describe('POST /api/tenders/:id/analyze-dce', () => {
     const res = await request(app).post(`/api/tenders/${tenderId}/analyze-dce`).set(authHeader(token));
     expect(res.status).toBe(200);
     expect(res.body.inserted).toBe(2);
+    expect(res.body.partner_analysis).toEqual({ specialties: ['Structure', 'Fluides'], exclusivity: 'partielle', excerpt });
+    expect(fakeSupabaseAdmin.getTable('tenders').find((row: any) => row.id === tenderId)?.partner_analysis)
+      .toEqual(res.body.partner_analysis);
 
     const pieces = fakeSupabaseAdmin.getTable('tender_pieces').filter((p: any) => p.tender_id === tenderId);
     expect(pieces).toHaveLength(2);

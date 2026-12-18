@@ -30,6 +30,8 @@ function withContextualType(meeting: any) {
   };
 }
 
+const MAX_NOTES_DOC_CHARS = 2_000_000;
+
 export function registerMeetingRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, uploadToStorage, deleteFromStorage }: RouteDeps) {
   app.get("/api/meetings", async (req: any, res: any) => {
     try {
@@ -98,9 +100,25 @@ export function registerMeetingRoutes(app: Express, { supabaseAdmin, getTenantId
     try {
       const tenantId = await getTenantId(req.user.id);
       const { id } = req.params;
-      const { title, date, notes } = req.body;
+      const { title, date, notes, notes_doc } = req.body;
       const updated_at = new Date().toISOString();
-      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'meetings').update({ title, date, notes: notes || null, updated_at }).eq('id', id);
+      const row: Record<string, any> = { title, date, notes: notes || null, updated_at };
+      // Notes en blocs (supabase/migrate_meeting_notes_tasks.sql) : le document Tiptap, `notes` en reste le texte brut.
+      if (notes_doc !== undefined) {
+        if (notes_doc !== null && (typeof notes_doc !== 'object' || Array.isArray(notes_doc) || notes_doc.type !== 'doc')) {
+          return res.status(400).json({ error: 'Notes de réunion illisibles.' });
+        }
+        if (notes_doc && JSON.stringify(notes_doc).length > MAX_NOTES_DOC_CHARS) {
+          return res.status(413).json({ error: 'Notes de réunion trop longues.' });
+        }
+        row.notes_doc = notes_doc;
+      }
+      let { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'meetings').update(row).eq('id', id);
+      // Instance pas encore migrée : le texte brut est enregistré, rien n'est perdu.
+      if (error && row.notes_doc !== undefined && /notes_doc/i.test(String(error.message || ''))) {
+        delete row.notes_doc;
+        ({ error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'meetings').update(row).eq('id', id));
+      }
       if (error) throw error;
       res.json({ success: true });
     } catch (e: any) {

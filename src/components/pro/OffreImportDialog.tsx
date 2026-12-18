@@ -8,6 +8,7 @@ import {
 } from '@tabler/icons-react';
 import type { OffreDocument, OffreAnomalie, Lot } from '../../types/dpgf';
 import { postesDepuisLignes, totalPostesAjoutes } from '../../lib/postesAjoutes';
+import { estTypeChiffrable } from '../../lib/ligneChiffrable';
 import { parseOffreFile, type DocumentAvecArticles, type ResultatImport, type Rapprochement, type LigneImportee } from '../../lib/bpuImport';
 import { formatCurrency } from '../../lib/utils';
 import { quantitesUtiles } from '../../lib/quantitesEntreprise';
@@ -129,6 +130,7 @@ export const OffreImportDialog: React.FC<Props> = ({
     const out: { id: string; numero: string; designation: string }[] = [];
     const walk = (lignes: any[]) => lignes.forEach(l => {
       if (l.children?.length) { walk(l.children); return; }
+      if (!estTypeChiffrable(l)) return;
       out.push({ id: l.id, numero: l.numero, designation: l.designation });
     });
     doc.lots.forEach(lot => lot.chapitres.forEach(c => walk(c.lignes)));
