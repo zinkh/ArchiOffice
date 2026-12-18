@@ -169,6 +169,38 @@ describe('Notes d\'honoraires', () => {
     expect(fakeSupabaseAdmin.getTable('notes_honoraires').find(n => n.id === id)?.montant).toBe('SECRET');
   });
 
+  it('updates the linked draft in place, using the agency share and the stored link only', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    fakeSupabaseAdmin.seed('notes_honoraires', [{ id: 'nh', tenant_id: tenantId, project_id: 'p', invoice_id: 'draft', numero: 'NH-02', montant_ht: 100 }]);
+    fakeSupabaseAdmin.seed('invoices', [{ id: 'draft', tenant_id: tenantId, project_id: 'p', status: 'Draft', invoice_number: 'FAC-019', amount: 100 }]);
+    const phases = [{ phase_id: 'PRO', montant_phase: 250, avancement_pct: 25 }];
+    const response = await request(app).put('/api/notes_honoraires/nh').set(authHeader(token)).send({
+      invoice_id: 'other', montant_ht: 250, montant_tva: 50, montant_ttc: 300, pct_facturation_cumule: 40,
+      objet: 'PRO', phases, cotraitants_facturation: [{ nom: 'BET', montant_ht: 400 }],
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.invoice_id).toBe('draft');
+    expect(fakeSupabaseAdmin.getTable('invoices').find(i => i.id === 'draft')).toMatchObject({
+      invoice_number: 'FAC-019', status: 'Draft', amount: 250, tax_amount: 50, total_amount: 300,
+      advancement_pct: 40, description: "Note d'honoraires NH-02 — PRO", phases,
+    });
+  });
+
+  it.each(['Paid', 'Sent', 'Draft'])('protects issued or synced invoices (%s)', async status => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    fakeSupabaseAdmin.seed('notes_honoraires', [{ id: 'nh', tenant_id: tenantId, project_id: 'p', invoice_id: 'inv', montant_ht: 100 }]);
+    fakeSupabaseAdmin.seed('invoices', [{ id: 'inv', tenant_id: tenantId, project_id: 'p', status, amount: 100 }]);
+    if (status === 'Draft') fakeSupabaseAdmin.seed('invoice_accounting_sync', [
+      { id: 'link', tenant_id: tenantId, local_invoice_id: 'inv', sync_status: 'synced' },
+    ]);
+    const result = await request(app).put('/api/notes_honoraires/nh').set(authHeader(token)).send({ montant_ht: 500 });
+    expect(result.status).toBe(409);
+    expect(fakeSupabaseAdmin.getTable('notes_honoraires').find(n => n.id === 'nh' && n.tenant_id === tenantId)?.montant_ht).toBe(100);
+    expect(fakeSupabaseAdmin.getTable('invoices').find(i => i.id === 'inv' && i.tenant_id === tenantId)?.amount).toBe(100);
+  });
+
   it('creates a draft invoice from a note, agence amounts only, and is idempotent', async () => {
     const tenantId = makeTenant();
     const { token } = makeUser(tenantId);

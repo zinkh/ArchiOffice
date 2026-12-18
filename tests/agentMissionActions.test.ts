@@ -112,6 +112,28 @@ describe('POST /api/agent-missions/:id/execute', () => {
     expect(sendViaAccount).toHaveBeenCalledTimes(1);
   });
 
+  it('ajoute la signature du cabinet au mail et apprend que l\'expéditeur compte', async () => {
+    const tenant = makeTenant({ agent_missions_enabled: true });
+    const { userId, token } = makeUser(tenant);
+    fakeSupabaseAdmin.seed('settings', [{ tenant_id: tenant, agency_name: 'Atelier AAZS', architect_name: 'Khaldoun Sektaoui', phone: '06 00 00 00 00' }]);
+    fakeSupabaseAdmin.seed('email_connections', [{
+      id: `conn-${tenant}`, tenant_id: tenant, user_id: userId, provider: 'google', external_account_email: 'moi@cabinet.fr', is_default: true,
+    }]);
+    const mission = seedMission(tenant, userId, {
+      source_ref: `review:moi@cabinet.fr:sig-${tenant}`,
+      source_excerpt: 'Boîte du cabinet : moi@cabinet.fr\nDe : Jean <jean@entreprise.fr>\nObjet : CCTP',
+      plan: { action: { kind: 'reply_email', to: 'jean@entreprise.fr', subject: 'CCTP', body: 'Bonjour,\n\nCi-joint.\n\nCordialement,', documents: [] } },
+    });
+    stubTasks();
+
+    const res = await request(app).post(`/api/agent-missions/${mission.id}/execute`).set(authHeader(token));
+    expect(res.status).toBe(200);
+    const sent = (sendViaAccount.mock.calls[0] as any[])[2];
+    expect(sent.text).toBe('Bonjour,\n\nCi-joint.\n\nCordialement,\n\nKhaldoun Sektaoui\nAtelier AAZS\nTél : 06 00 00 00 00');
+    const learned = fakeSupabaseAdmin.getTable('mail_sender_importance').find((r: any) => r.tenant_id === tenant);
+    expect(learned).toMatchObject({ sender: 'jean@entreprise.fr', answered: 1 });
+  });
+
   it('refuse sans destinataire et ne garde rien en cours si aucune boîte n\'est connectée', async () => {
     const tenant = makeTenant({ agent_missions_enabled: true });
     const { userId, token } = makeUser(tenant);
@@ -124,5 +146,45 @@ describe('POST /api/agent-missions/:id/execute', () => {
     expect(sendViaAccount).not.toHaveBeenCalled();
     const row = fakeSupabaseAdmin.getTable('agent_missions').find((m: any) => m.id === noBox.id);
     expect(row?.status).toBe('review');
+  });
+});
+
+describe('pièces jointes du mail d\'une mission', () => {
+  it('liste les documents d\'une affaire rattachés par project_id comme par resource_id', async () => {
+    const tenant = makeTenant({ agent_missions_enabled: true });
+    const { token } = makeUser(tenant);
+    const projectId = `proj-docs-${tenant}`;
+    fakeSupabaseAdmin.seed('projects', [{ id: projectId, tenant_id: tenant, name: 'GOGI', project_code: '2607' }]);
+    fakeSupabaseAdmin.seed('documents', [
+      { id: `d1-${tenant}`, tenant_id: tenant, name: 'CCTP.pdf', project_id: projectId, resource_type: 'projects', resource_id: projectId, uploaded_at: '2026-12-01' },
+      { id: `d2-${tenant}`, tenant_id: tenant, name: 'Notice sécurité.pdf', project_id: null, resource_type: 'projects', resource_id: projectId, uploaded_at: '2026-12-02' },
+      { id: `d3-${tenant}`, tenant_id: tenant, name: 'Agent.pdf', project_id: projectId, resource_type: 'agents', resource_id: 'a', uploaded_at: '2026-12-03' },
+    ]);
+    const res = await request(app).get(`/api/agent-missions/dossier-documents?type=project&id=${projectId}`).set(authHeader(token));
+    expect(res.status).toBe(200);
+    expect(res.body.documents.map((d: any) => d.name)).toEqual(['Notice sécurité.pdf', 'CCTP.pdf']);
+  });
+
+  it('cherche un document du cabinet par son nom, sans ceux des agents ni d\'un autre cabinet', async () => {
+    const tenant = makeTenant({ agent_missions_enabled: true });
+    const other = makeTenant({ agent_missions_enabled: true });
+    const { token } = makeUser(tenant);
+    fakeSupabaseAdmin.seed('documents', [
+      { id: `s1-${tenant}`, tenant_id: tenant, name: 'Plan EXE cuisine.pdf', resource_type: 'agency_library', resource_id: tenant, uploaded_at: '2026-12-01' },
+      { id: `s2-${tenant}`, tenant_id: tenant, name: 'Plan EXE agent.pdf', resource_type: 'agents', resource_id: 'a', uploaded_at: '2026-12-01' },
+      { id: `s3-${other}`, tenant_id: other, name: 'Plan EXE voisin.pdf', resource_type: 'projects', resource_id: 'p', uploaded_at: '2026-12-01' },
+    ]);
+    const res = await request(app).get('/api/agent-missions/document-search?q=plan%20exe').set(authHeader(token));
+    expect(res.status).toBe(200);
+    expect(res.body.documents).toEqual([{ id: `s1-${tenant}`, name: 'Plan EXE cuisine.pdf', version: null, origin: 'Bibliothèque du cabinet' }]);
+    expect((await request(app).get('/api/agent-missions/document-search?q=p').set(authHeader(token))).body.documents).toEqual([]);
+  });
+
+  it('rend la signature d\'envoi avec les choix de correction', async () => {
+    const tenant = makeTenant({ agent_missions_enabled: true });
+    const { token } = makeUser(tenant);
+    fakeSupabaseAdmin.seed('settings', [{ tenant_id: tenant, agency_name: 'Atelier AAZS', architect_name: 'K. Sektaoui' }]);
+    const res = await request(app).get('/api/agent-missions/options').set(authHeader(token));
+    expect(res.body.signature).toBe('K. Sektaoui\nAtelier AAZS');
   });
 });

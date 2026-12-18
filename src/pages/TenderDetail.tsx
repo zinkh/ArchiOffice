@@ -150,6 +150,33 @@ export default function TenderDetail() {
   const [refPickerSort, setRefPickerSort] = useState<'none' | 'budget_desc' | 'budget_asc'>('none');
 
   // ── Note méthodologique ──
+  const requestedSummary = React.useRef<string | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryError, setSummaryError] = useState('');
+
+  async function loadSummary(tenderId: string, refresh = false) {
+    requestedSummary.current = tenderId;
+    setSummarizing(true);
+    setSummaryError('');
+    try {
+      const { summary } = await apiFetch<{ summary: string }>(`/api/tenders/${tenderId}/methodology/summary`, {
+        method: 'POST', body: JSON.stringify({ refresh }),
+      });
+      setTender(prev => prev?.id === tenderId ? { ...prev, consultation_summary: summary } : prev);
+    } catch (error) {
+      if (requestedSummary.current === tenderId) setSummaryError(error instanceof Error ? error.message : t('tender_summary_error'));
+    } finally {
+      if (requestedSummary.current === tenderId) setSummarizing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'methodologie' && isEnterprise && tender && tender.id === id &&
+        !tender.consultation_summary && requestedSummary.current !== id) {
+      void loadSummary(tender.id);
+    }
+  }, [activeTab, isEnterprise, tender, id]);
+
   const [methodologyNotes, setMethodologyNotes] = useState<TenderMethodologyNote[]>([]);
   const [methodologyLoaded, setMethodologyLoaded] = useState(false);
   const [newNoteTitle, setNewNoteTitle] = useState('');
@@ -1321,6 +1348,19 @@ export default function TenderDetail() {
       {activeTab === 'methodologie' && (
         <div className="space-y-4">
           {!isEnterprise && <EnterpriseLockBanner label={t('tender_detail_ai_enterprise_only')} />}
+          {isEnterprise && (
+            <section className="rounded-lg p-4 text-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="flex items-center gap-2 font-semibold"><IconSparkles size={16} />{t('tender_summary')}</h3>
+                <button disabled={summarizing} className="text-xs font-medium disabled:opacity-60" style={{ color: 'var(--tblr-primary)' }}
+                  onClick={() => loadSummary(tender.id, !!tender.consultation_summary)}>
+                  {t(summarizing ? 'tender_summarizing' : tender.consultation_summary ? 'tender_refresh_summary' : 'tender_retry')}
+                </button>
+              </div>
+              {tender.consultation_summary && <p className="mt-2 leading-relaxed">{tender.consultation_summary}</p>}
+              {summaryError && <p role="alert" className="mt-2" style={{ color: 'var(--tblr-danger)' }}>{summaryError}</p>}
+            </section>
+          )}
           {methodologyError && (
             <div className="flex items-center gap-2 p-3 rounded-lg text-sm" style={{ background: 'var(--tblr-danger-lt)', color: 'var(--tblr-danger)' }}>
               <IconAlertTriangle size={16} /> {methodologyError}

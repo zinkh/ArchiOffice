@@ -72,9 +72,10 @@ describe('tenant isolation — filtered update + previously-unfiltered read-back
     const tenantA = makeTenant();
     const { token } = makeUser(tenantA);
 
-    const res = await request(app).put(`/api/notes_honoraires/${noteId}`).set(authHeader(token)).send({});
+    const res = await request(app).put(`/api/notes_honoraires/${noteId}`).set(authHeader(token)).send({ numero: 'CHANGED' });
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(404);
+    expect(fakeSupabaseAdmin.getTable('notes_honoraires').find(n => n.id === noteId && n.tenant_id === tenantB)?.numero).toBe('SECRET-NOTE-B');
     expect(JSON.stringify(res.body)).not.toContain('SECRET-NOTE-B');
   });
 

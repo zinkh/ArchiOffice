@@ -24,7 +24,7 @@ export const DOSSIER_LABEL: Record<DossierType, string> = {
 };
 
 const MAX_CANDIDATES = 6;
-const MAX_DOCS_PER_DOSSIER = 25;
+const MAX_DOCS_PER_DOSSIER = 40;
 const STOP_WORDS = new Set([
   'projet', 'affaire', 'maison', 'rue', 'avenue', 'nancy', 'devis', 'lot', 'lots', 'les', 'des', 'pour',
   'avec', 'dans', 'sur', 'travaux', 'renovation', 'rehabilitation', 'construction', 'extension', 'mission',
@@ -79,15 +79,33 @@ export async function findDossierCandidates(db: any, tenantId: string, text: str
 /** Documents rangés dans ces dossiers, les plus récents d'abord. */
 export async function dossierDocuments(db: any, tenantId: string, dossiers: DossierRef[]): Promise<DossierDocument[]> {
   const out: DossierDocument[] = [];
+  const cols = 'id,name,version,project_id,resource_type,resource_id,uploaded_at';
   for (const d of dossiers.slice(0, 3)) {
-    let query = db.from('documents').select('id,name,version,project_id,resource_type,resource_id,uploaded_at')
-      .eq('tenant_id', tenantId);
-    query = d.type === 'project'
-      ? query.eq('project_id', d.id)
-      : query.eq('resource_type', d.type === 'proposal' ? 'proposals' : 'tenders').eq('resource_id', d.id);
-    const { data, error } = await query.order('uploaded_at', { ascending: false }).limit(MAX_DOCS_PER_DOSSIER);
-    if (error) throw error;
-    for (const doc of (data || []) as any[]) {
+    // Une affaire porte ses documents de deux façons : `project_id` (onglet Documents,
+    // pièces des sous-fiches) ou seulement `resource_type = projects` + `resource_id`
+    // (dépôts par fiche, agents, import de mail). Ne lire que la première en oubliait.
+    const queries = d.type === 'project'
+      ? [
+        db.from('documents').select(cols).eq('tenant_id', tenantId).eq('project_id', d.id),
+        db.from('documents').select(cols).eq('tenant_id', tenantId).eq('resource_type', 'projects').eq('resource_id', d.id),
+      ]
+      : [
+        db.from('documents').select(cols).eq('tenant_id', tenantId)
+          .eq('resource_type', d.type === 'proposal' ? 'proposals' : 'tenders').eq('resource_id', d.id),
+      ];
+    const results = await Promise.all(queries.map(q => q.order('uploaded_at', { ascending: false }).limit(MAX_DOCS_PER_DOSSIER)));
+    const seen = new Set<string>();
+    const rows: any[] = [];
+    for (const { data, error } of results) {
+      if (error) throw error;
+      for (const doc of (data || []) as any[]) {
+        if (seen.has(String(doc.id))) continue;
+        seen.add(String(doc.id));
+        rows.push(doc);
+      }
+    }
+    rows.sort((a, b) => String(b.uploaded_at || '').localeCompare(String(a.uploaded_at || '')));
+    for (const doc of rows.slice(0, MAX_DOCS_PER_DOSSIER)) {
       if (doc.resource_type === 'agents' || doc.resource_type === 'stagiaires') continue;
       out.push({ id: String(doc.id), name: clean(doc.name), version: doc.version ?? null, dossier_id: d.id });
     }

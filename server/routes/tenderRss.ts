@@ -191,6 +191,27 @@ export function registerTenderRssRoutes(app: Express, { supabaseAdmin, getTenant
   app.get("/api/tender-rss-matches", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
+      // Keep the array response for the selected listings and tender detail tabs.
+      if (req.query.page !== undefined) {
+        const page = Number(req.query.page);
+        const size = Number(req.query.size) === 100 ? 100 : 50;
+        if (!Number.isSafeInteger(page) || page < 1 || page > 1000000) {
+          return res.status(400).json({ error: 'Page invalide' });
+        }
+        const term = String(req.query.q || '').trim().slice(0, 200);
+        let history = tenantScopedFrom(supabaseAdmin, tenantId, 'tender_watch_history')
+          .select('*', { count: 'exact' });
+        if (term) {
+          const literal = term.replace(/[\\%_*]/g, '\\$&');
+          history = history.ilike('search_text', `%${literal}%`);
+        } else {
+          history = history.in('status', ['new', 'read']);
+        }
+        const { data, count, error } = await history.order('listed_at', { ascending: false })
+          .order('id').range((page - 1) * size, page * size - 1);
+        if (error) throw error;
+        return res.json({ items: (data || []).map(({ search_text, ...item }: any) => item), total: count });
+      }
       let query = tenantScopedFrom(supabaseAdmin, tenantId, 'tender_rss_matches').select('*, tender_rss_sources(name)').order('pub_date', { ascending: false, nullsFirst: false });
       if (req.query.status) query = query.eq('status', req.query.status as string);
       // Retrouve l'annonce d'origine d'un appel d'offres converti — utilisé

@@ -9,6 +9,7 @@
 //   create_invoice_from_note  facture brouillon d'une note d'honoraires (scope invoices)
 //   manage_accord_cadre       accords-cadres, marchés subséquents et remises en concurrence (scope marches_entreprises)
 //   manage_calendar           agenda : réunions, jalons, tâches et événements Google (scope meetings)
+//   manage_stagiaires         suivi des stagiaires : fiches, tuteur, période, gratification (scope stagiaires)
 //
 // Même contrat que projectWorkTools.ts : API REST avec le jeton de la personne, rejouer est
 // sans risque, rien ne se supprime ni ne s'écrase sans needs_confirmation puis confirm: true.
@@ -25,6 +26,7 @@ import { manageOffresPostes } from './consultationPostes.js';
 import { DEFAULT_LOCAL_RADIUS_KM, adresseDuProjet, analyseGeographique, cleEntreprise, detailContact, type Geocoder } from './consultationGeo.js';
 import { VISA_SUIVI_TOOL, manageVisas } from './visaSuiviTool.js';
 import { AWARD_NOTICE_TOOL, manageAwardNotices } from './awardNoticeTool.js';
+import { STAGIAIRES_TOOL, manageStagiaires } from './stagiairesTool.js';
 
 type Result = { response: Json; summary?: string };
 
@@ -51,6 +53,7 @@ export const BUSINESS_TOOL_SCOPES: Record<string, string> = {
   manage_award_notices: 'tenders',
   create_invoice_from_note: 'invoices',
   manage_calendar: 'meetings',
+  manage_stagiaires: 'stagiaires',
 };
 export const BUSINESS_TOOL_NAMES = Object.keys(BUSINESS_TOOL_SCOPES);
 
@@ -63,6 +66,7 @@ const projectId = { type: 'string', description: "Identifiant de l'opération (s
 const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
   VISA_SUIVI_TOOL as FunctionDeclarationLike,
   AWARD_NOTICE_TOOL as FunctionDeclarationLike,
+  STAGIAIRES_TOOL as FunctionDeclarationLike,
   {
     name: 'manage_situations',
     description:
@@ -158,6 +162,8 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
       "un lot saisi poste par poste n'est écrasé qu'avec confirmation ; " +
       "ANALYSE DES OFFRES (rapport détaillé) : set_offre accepte aussi notes_criteres = {critère (identifiant ou nom): points de 0 au barème du critère, 5 par défaut ; la valeur technique reste note_technique sur 100, le prix est calculé} et les commentaires analyse_financiere, analyse_technique, conclusion, pistes_economie ; list_offres rend les notes calculées (prix, critères, total, rang) comme à l'écran ; " +
       "set_analyse_lot : analyses = [{lot, negociations?, proposition_moe? (attribution|negociation|relance|infructueux|autre), proposition_moe_texte?, proposition_commission?}] ; " +
+      "RC : get_echeance_rc lit la date et l’heure de remise ; set_echeance_rc modifie rc_date_limite (YYYY-MM-DD) et/ou rc_heure_limite (HH:MM), conserve le reste. Régénérer le PDF depuis l’écran ; aucun envoi. " +
+      "VISITES ACT : list_visites ; add_visite (date_heure locale YYYY-MM-DDTHH:MM) ; update_visite (visite_id, date_heure) ; remove_visite (visite_id, confirmation, sans entreprise inscrite) ; set_visite_entreprises (visite_id, entreprises [{entreprise ou contact_id, visite_presence?}] ; retirer_visite: true pour désinscrire). Aucune convocation envoyée. " +
       "set_objet : objet = objet du marché en toutes lettres (repris dans le RC et le rapport détaillé), objet vide = revenir au texte par défaut ; list rend l'objet et la grille de critères ; " +
       "remove_offre : [{lot, entreprise}] avec confirmation en deux temps. " +
       "set_postes : saisie du DÉTAIL d'un devis dans le DPGF de référence, offres = [{lot, entreprise, postes: [{numero, prix_unitaire | pour_memoire: true, quantite?: quantité proposée par l'entreprise si elle diffère du DPGF}], postes_ajoutes?: [{numero?, designation, unite?, quantite?, prix_unitaire}]}] : " +
@@ -168,8 +174,12 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
       type: 'object',
       properties: {
         project_id: projectId,
-        action: { type: 'string', enum: ['list', 'add', 'update', 'remove', 'list_offres', 'set_offre', 'set_postes', 'remove_offre', 'set_analyse_lot', 'set_objet'] },
+        action: { type: 'string', enum: ['list', 'add', 'update', 'remove', 'list_offres', 'set_offre', 'set_postes', 'remove_offre', 'set_analyse_lot', 'set_objet', 'get_echeance_rc', 'set_echeance_rc', 'list_visites', 'add_visite', 'update_visite', 'remove_visite', 'set_visite_entreprises'] },
         objet: { type: 'string', description: 'set_objet : objet du marché (vide pour effacer)' },
+        rc_date_limite: { type: 'string', description: 'Date limite YYYY-MM-DD' },
+        rc_heure_limite: { type: 'string', description: 'Heure limite HH:MM' },
+        visite_id: { type: 'string', description: 'Identifiant du créneau ACT' },
+        date_heure: { type: 'string', description: 'Date et heure locale YYYY-MM-DDTHH:MM, sans fuseau' },
         include_contact_details: { type: 'boolean', description: "list : ajoute par entreprise la fiche contact (raison sociale, SIRET, adresse, code postal, commune, département, région, e-mail, téléphone)" },
         include_geographic_analysis: { type: 'boolean', description: "list : analyse géographique (entreprises locales, extérieures, non géolocalisées, distance à vol d'oiseau du chantier, ventilation par lot)" },
         local_radius_km: { type: 'number', description: `list : rayon « local » en km autour du chantier (défaut ${DEFAULT_LOCAL_RADIUS_KM})` },
@@ -222,6 +232,8 @@ const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
               contact_id: { type: 'string' }, nom: { type: 'string' }, entreprise: { type: 'string' }, email: { type: 'string' },
               lots: { type: 'array', items: { type: 'string' } }, envoyer_dce: { type: 'boolean' }, ne_repond_pas: { type: 'boolean' }, offre_hors_archioffice: { type: 'boolean' },
               dce_transmis_le: { type: 'string' }, relance_le: { type: 'string' }, offre_recue_le: { type: 'string' },
+              visite_presence: { type: 'string', enum: ['prevue', 'confirmee', 'presente', 'absente'] },
+              retirer_visite: { type: 'boolean', description: 'Désinscrire du créneau sans retirer de la consultation' },
             },
           },
         },
@@ -492,6 +504,83 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
   const view = (e: Json) => ({ id: e.id, nom: e.nom, contact_id: e.contact_id || null, email: e.email || null, lots: (e.lots_ids || []).map(lotNum), statut: statutEntreprise(e), dce_transmis_le: e.dce_transmis_le || null, relance_le: e.relance_le || null, offre_recue_le: e.offre_recue_le || null });
   const couverture = (list: Json[] = current) => lots.map(l => ({ lot: `${l.lot_number} ${l.lot_title}`, entreprises: list.filter(e => !e.ne_repond_pas && (e.lots_ids || []).includes(l.id)).length })).map(c => ({ ...c, a_etoffer: c.entreprises < MIN_PER_LOT }));
 
+  const validDay = (v: string) => ISO_DATE.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+  const validTime = (v: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
+  const writePatch = async (patch: Json, result: Json, summary: string): Promise<Result> => {
+    const { res, json } = await ecrireConsultation(request, pid, { ...EMPTY_CONSULTATION, ...consultation, ...patch }, baseUpdatedAt);
+    if (!res.ok) return failure(json?.error || `Enregistrement impossible (HTTP ${res.status}).`, json?.code ? { code: json.code } : {});
+    return { response: { success: true, project_id: pid, ...result, record_url: recordUrl }, summary };
+  };
+  if (action === 'get_echeance_rc' || action === 'set_echeance_rc') {
+    const marche: Json = { ...(consultation.marche && typeof consultation.marche === 'object' ? consultation.marche : {}) };
+    const echeance = (m: Json) => ({ rc_date_limite: m.rc_date_limite || null, rc_heure_limite: m.rc_heure_limite || null });
+    if (action === 'get_echeance_rc') return { response: { project_id: pid, ...echeance(marche), record_url: recordUrl } };
+    if (args.rc_date_limite === undefined && args.rc_heure_limite === undefined) return failure('Indique la date et/ou l’heure limite.');
+    if (args.rc_date_limite !== undefined && !validDay(text(args.rc_date_limite))) return failure('Date invalide (YYYY-MM-DD).');
+    if (args.rc_heure_limite !== undefined && !validTime(text(args.rc_heure_limite))) return failure('Heure invalide (HH:MM).');
+    const avant = echeance(marche);
+    if (args.rc_date_limite !== undefined) marche.rc_date_limite = text(args.rc_date_limite);
+    if (args.rc_heure_limite !== undefined) marche.rc_heure_limite = text(args.rc_heure_limite);
+    return writePatch({ marche }, { avant, ...echeance(marche), note: 'Le PDF précédent reste inchangé ; régénérer depuis ACT. Aucun envoi.' }, 'Échéance RC enregistrée');
+  }
+  if (['list_visites', 'add_visite', 'update_visite', 'remove_visite', 'set_visite_entreprises'].includes(action)) {
+    if (consultation.creneaux_visite != null && !Array.isArray(consultation.creneaux_visite)) return failure('Créneaux enregistrés illisibles.');
+    if (consultation.entreprises != null && !Array.isArray(consultation.entreprises)) return failure('Entreprises enregistrées illisibles.');
+    const slots: Json[] = consultation.creneaux_visite || [];
+    const slotView = (slot: Json, entreprises: Json[] = current) => ({
+      id: slot.id, date_heure: slot.date_heure,
+      entreprises: entreprises.filter(e => e.visite_creneau_id === slot.id).map(e => ({ ...view(e), visite_presence: e.visite_presence || 'prevue' })),
+    });
+    if (action === 'list_visites') return { response: { project_id: pid, creneaux: slots.map(c => slotView(c)), record_url: recordUrl } };
+    const id = text(args.visite_id);
+    const slot = slots.find(c => c.id === id);
+    if (action === 'add_visite' || action === 'update_visite') {
+      const d = text(args.date_heure);
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(d) || !validDay(d.slice(0,10)) || !validTime(d.slice(11))) return failure('Date et heure locales invalides (YYYY-MM-DDTHH:MM).');
+      if (action === 'update_visite' && !slot) return failure('Créneau introuvable : appelle list_visites.');
+      const duplicate = slots.find(c => c.date_heure === d && (action === 'add_visite' || c.id !== id));
+      if (duplicate) {
+        if (action === 'add_visite') return { response: { success: true, already_done: true, creneau: slotView(duplicate), record_url: recordUrl } };
+        return failure('Ce créneau existe déjà.');
+      }
+      if (action === 'add_visite') {
+        const added = { id: crypto.randomUUID(), date_heure: d };
+        return writePatch({ creneaux_visite: [...slots, added] }, { creneau: slotView(added) }, 'Créneau de visite ajouté');
+      }
+      if (!slot) return failure('Créneau introuvable.');
+      if (slot.date_heure === d) return { response: { success: true, already_done: true, creneau: slotView(slot), record_url: recordUrl } };
+      const updated = { ...slot, date_heure: d };
+      const entreprises = current.map(e => e.visite_creneau_id === id && e.visite_convoquee_creneau_id === id ? { ...e, visite_convoquee_creneau_id: undefined } : e);
+      return writePatch({ creneaux_visite: slots.map(c => c.id === id ? updated : c), entreprises }, { creneau: slotView(updated, entreprises), note: 'Aucune convocation envoyée.' }, 'Créneau modifié');
+    }
+    if (!slot) return failure('Créneau introuvable : appelle list_visites.');
+    if (action === 'remove_visite') {
+      const concerne = slotView(slot);
+      if (concerne.entreprises.length) return failure('Réaffecte ou désinscris les entreprises avant suppression.', { creneau: concerne });
+      if (args.confirm !== true) return confirmation(concerne);
+      return writePatch({ creneaux_visite: slots.filter(c => c.id !== id) }, { creneau_supprime: id }, 'Créneau supprimé');
+    }
+    const items = asItems(args.entreprises);
+    if (!items.length) return failure('entreprises est requis.');
+    const next = current.map(e => ({ ...e }));
+    const changed: Json[] = [];
+    for (const item of items) {
+      const ref = text(item.entreprise) || text(item.contact_id) || text(item.nom);
+      const matches = next.filter(e => ref && (String(e.id) === ref || e.contact_id === ref || norm(e.nom) === norm(ref)));
+      if (matches.length !== 1) return failure('Entreprise consultée introuvable ou ambiguë : précise son id de consultation.', { entreprise: ref, candidats: matches.map(view) });
+      const e = matches[0];
+      if (item.retirer_visite === true) {
+        if (e.visite_creneau_id !== id) return failure('Entreprise non inscrite à ce créneau.', { entreprise: e.nom });
+        e.visite_creneau_id = undefined; e.visite_presence = undefined;
+      } else {
+        const presence = item.visite_presence === undefined ? (e.visite_creneau_id === id ? e.visite_presence || 'prevue' : 'prevue') : text(item.visite_presence);
+        if (!['prevue', 'confirmee', 'presente', 'absente'].includes(presence)) return failure('Statut de présence invalide.');
+        e.visite_creneau_id = id; e.visite_presence = presence;
+      }
+      changed.push({ id: e.id, nom: e.nom, visite_creneau_id: e.visite_creneau_id || null, visite_presence: e.visite_presence || null });
+    }
+    return writePatch({ entreprises: next }, { creneau: slotView(slot, next), entreprises_modifiees: changed, note: 'Aucune convocation envoyée.' }, 'Inscriptions et présences mises à jour');
+  }
   const grille: CritereNote[] = Array.isArray(consultation.criteres) ? consultation.criteres : [];
   if (action === 'set_objet') {
     if (args.objet === undefined) return failure('objet est requis (texte vide pour effacer).');
@@ -573,7 +662,7 @@ async function manageConsultation(request: ToolRequest, pid: string, args: Json)
       ecrireConsultation: items => manageOffres({ request, pid, action: 'set_offre', args: { ...args, offres: items }, consultation, current, lots, lotNum, recordUrl, modePostes: true, baseUpdatedAt }),
     });
   }
-  if (!['add', 'update', 'remove'].includes(action)) return failure('action doit valoir list, add, update, remove, list_offres, set_offre, set_postes, remove_offre, set_analyse_lot ou set_objet.');
+  if (!['add', 'update', 'remove'].includes(action)) return failure('action doit valoir list, add, update, remove, list_offres, set_offre, set_postes, remove_offre, set_analyse_lot set_objet, get_echeance_rc, set_echeance_rc, list_visites, add_visite, update_visite, remove_visite ou set_visite_entreprises.');
   const items = asItems(args.entreprises);
   if (!items.length) return failure('entreprises est requis.');
 
@@ -1015,6 +1104,7 @@ export async function executeBusinessTool(baseUrl: string, auth: InternalAuth, n
     if (name === 'create_invoice_from_note') return await invoiceFromNote(request, args);
     if (name === 'manage_calendar') return await manageCalendar(request, args);
     if (name === 'manage_award_notices') return await manageAwardNotices(request, args);
+    if (name === 'manage_stagiaires') return await manageStagiaires(request, args);
     const pid = text(args.project_id);
     if (!pid) return failure('project_id est requis.');
     switch (name) {

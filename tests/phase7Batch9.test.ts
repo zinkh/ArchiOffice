@@ -277,3 +277,24 @@ describe('Milestones', () => {
     expect(fakeSupabaseAdmin.getTable('milestones').find(m => m.id === id)?.title).toBe('SECRET-MILESTONE-B');
   });
 });
+
+describe('RSS history', () => {
+  it('searches all statuses before pagination within the active tenant', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    fakeSupabaseAdmin.seed('tender_watch_history', [
+      ...Array.from({ length: 51 }, (_, i) => ({
+        id: String(i), tenant_id: tenantId, status: 'dismissed', search_text: 'École Metz',
+      })),
+      { id: 'other', tenant_id: makeTenant(), status: 'read', search_text: 'Metz' },
+      { id: 'inbox', tenant_id: tenantId, status: 'new', search_text: 'Nancy' },
+    ]);
+    const get = () => request(app).get('/api/tender-rss-matches').set(authHeader(token));
+    const page = await get().query({ page: 2, size: 50, q: 'metz' }).expect(200);
+    expect(page.body.total).toBe(51);
+    expect(page.body.items).toHaveLength(1);
+    expect(page.body.items[0]).not.toHaveProperty('search_text');
+    expect((await get().query({ page: 1 })).body.total).toBe(1);
+    await get().query({ page: -1 }).expect(400);
+  });
+});
