@@ -129,6 +129,7 @@ import { isMfaRecoveryPath, registerMfaEmailRecoveryRoutes } from "./server/mfaE
 import { getMemberRole, listMemberships, listTenantMemberIds, resolveActiveTenantId, tenantMembershipsByUser } from "./server/tenantMemberships";
 import { registerProposalRoutes } from "./server/routes/proposals";
 import { registerInvoiceRoutes } from "./server/routes/invoices";
+import { registerInvoiceCancellationRoutes } from "./server/routes/invoiceCancellation";
 import { registerOrdresDeServiceRoutes } from "./server/routes/ordresDeService";
 import { registerAvenantsMoeRoutes } from "./server/routes/avenantsMoe";
 import { registerVisaRoutes } from "./server/routes/visas";
@@ -1374,6 +1375,7 @@ export async function createApp() {
   registerZohoSignRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin });
   registerProposalRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, captureWithContext, getNextDocNumber, upload });
   registerInvoiceRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, captureWithContext, getNextDocNumber, getNextAffaireInvoiceNumber });
+  registerInvoiceCancellationRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, captureWithContext, getNextDocNumber });
   registerOrdresDeServiceRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerAvenantsMoeRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerVisaRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile });

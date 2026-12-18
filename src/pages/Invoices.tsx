@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { IconPlus, IconFileInvoice, IconCircleCheck, IconClock, IconX, IconTrash, IconDeviceFloppy, IconSearch, IconEdit, IconFileCode, IconChevronDown, IconChevronRight, IconArrowsSort, IconSortAscending, IconSortDescending, IconLayoutGrid, IconList, IconRefresh, IconSend, IconInfoCircle, IconEye, IconCloudUpload, IconLoader2, IconBuildingBank } from '@tabler/icons-react';
+import { IconPlus, IconFileInvoice, IconCircleCheck, IconClock, IconX, IconTrash, IconDeviceFloppy, IconSearch, IconEdit, IconFileCode, IconChevronDown, IconChevronRight, IconArrowsSort, IconSortAscending, IconSortDescending, IconLayoutGrid, IconList, IconRefresh, IconSend, IconInfoCircle, IconEye, IconCloudUpload, IconLoader2, IconBuildingBank, IconBan } from '@tabler/icons-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { launchOriginRef } from '../lib/launchOrigin';
 import { formatCurrency, cn } from '../lib/utils';
@@ -22,6 +22,9 @@ import { isClientContact } from '../lib/contactCategories';
 import { canWriteInvoices } from '../lib/invoicePermissions';
 import { useUser } from '../UserContext';
 import { ContactRecipientPicker } from '../components/ContactRecipientPicker';
+import { useConfirmDialog } from '../components/ui/ConfirmDialog';
+import { InvoiceCancellationPanel } from '../components/invoices/InvoiceCancellationPanel';
+import { cancelInvoice } from '../lib/invoiceCancellationApi';
 
 // Une facture sans échéance (avant que le délai de paiement par défaut du
 // cabinet ne s'applique systématiquement côté serveur, voir server/
@@ -231,6 +234,7 @@ export default function Invoices() {
   const [currency, setCurrency] = useState('EUR');
   const { currentUser } = useUser();
   const canWrite = canWriteInvoices(currentUser?.system_role);
+  const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
@@ -599,6 +603,42 @@ export default function Invoices() {
     }
   };
 
+  // Annulation d'une facture émise (POST /api/invoices/:id/cancel) : elle
+  // garde son numéro et passe au statut « Annulée », dans Zoho aussi quand
+  // elle y est liée. La rectification (avoir, facture rectificative) se
+  // propose ensuite dans la fenêtre de la facture.
+  const canCancel = (invoice: Invoice) => canWrite && invoice.status !== 'Draft' && invoice.status !== 'Cancelled' && invoice.invoice_type !== 'avoir';
+  const handleCancelInvoice = async (invoice: Invoice) => {
+    let reason = '';
+    const confirmed = await confirmAction({
+      title: t('invoice_cancel_title', { numero: invoice.invoice_number || '' }),
+      tone: 'danger',
+      confirmLabel: t('invoice_cancel_action'),
+      cancelLabel: t('invoice_cancel_keep'),
+      message: (
+        <>
+          <p>{t('invoice_cancel_message')}</p>
+          <label className="block mt-3 text-xs font-medium" style={{ color: 'var(--tblr-text)' }}>
+            {t('invoice_cancel_reason_label')}
+            <textarea className="tblr-input mt-1 w-full" rows={2} maxLength={500} onChange={e => { reason = e.target.value; }} />
+          </label>
+        </>
+      ),
+    });
+    if (!confirmed) return;
+    try {
+      const updated = await cancelInvoice(invoice.id, reason);
+      setInvoices(prev => prev.map(i => i.id === invoice.id ? { ...i, ...updated, project_name: i.project_name } : i));
+      if (editingInvoice?.id === invoice.id) {
+        setEditingInvoice(prev => prev ? { ...prev, ...updated } : prev);
+        setEditForm(prev => ({ ...prev, ...updated }));
+      }
+      alert(updated?.zoho_voided ? t('invoice_cancel_done_zoho') : t('invoice_cancel_done'));
+    } catch (err: any) {
+      alert(t('invoice_action_failed', { error: err?.message || '' }));
+    }
+  };
+
   // La liste (GET /api/invoices) ne porte plus les lignes chiffrées — voir
   // CLAUDE.md — donc ouvrir le générateur sur une facture existante va les
   // chercher à part plutôt que de compter sur ce que la liste avait déjà.
@@ -683,6 +723,7 @@ export default function Invoices() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-semibold" style={{ color: 'var(--tblr-text)' }}>{t('invoices')}</h1>
@@ -794,6 +835,7 @@ export default function Invoices() {
               { label: t('invoices_col_status'), render: inv => (
                 <div>
                   <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-bold uppercase" style={statusStyle(inv.status)}>{statusLabel(inv.status)}</span>
+                  {inv.invoice_type === 'avoir' && <span className="ml-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>{t('invoice_type_avoir')}</span>}
                   {inv.accounting_deleted_at && (
                     <span className="block mt-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase w-fit" style={{ background: '#ffe0e0', color: 'var(--tblr-danger)' }}>Supprimée sur Zoho</span>
                   )}
@@ -803,8 +845,9 @@ export default function Invoices() {
             actions={inv => (
               <div className="flex gap-2">
                 <button onClick={() => handleOpenGenerator(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconEye size={15} /></button>
-                {inv.status !== 'Paid' && <button onClick={() => handleUpdateStatus(inv, 'Paid')} className="p-1.5 rounded-lg" style={{ color: '#2f9e44', background: '#d3f9d8' }}><IconCircleCheck size={15} /></button>}
+                {inv.status !== 'Paid' && inv.status !== 'Cancelled' && <button onClick={() => handleUpdateStatus(inv, 'Paid')} className="p-1.5 rounded-lg" style={{ color: '#2f9e44', background: '#d3f9d8' }}><IconCircleCheck size={15} /></button>}
                 {canWrite && inv.status === 'Draft' && <button onClick={() => handleDeleteInvoice(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: '#ffe0e0' }} title="Supprimer"><IconTrash size={15} /></button>}
+                {canCancel(inv) && <button onClick={() => handleCancelInvoice(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: 'var(--tblr-surface-2)' }} title={t('invoice_cancel_action')} aria-label={t('invoice_cancel_action')}><IconBan size={15} /></button>}
               </div>
             )}
           />
@@ -929,6 +972,9 @@ export default function Invoices() {
                           <span className="px-2.5 py-1 rounded-full text-[0.6875rem] font-bold uppercase tracking-wider" style={statusStyle(invoice.status)}>
                             {statusLabel(invoice.status)}
                           </span>
+                          {invoice.invoice_type === 'avoir' && (
+                            <span className="block mt-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase tracking-wider w-fit" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>{t('invoice_type_avoir')}</span>
+                          )}
                           {invoice.accounting_deleted_at && (
                             <span className="block mt-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase tracking-wider w-fit" style={{ background: '#ffe0e0', color: 'var(--tblr-danger)' }} title={`Introuvable côté Zoho depuis le ${new Date(invoice.accounting_deleted_at).toLocaleDateString('fr-FR')} — probablement supprimée là-bas.`}>
                               Supprimée sur Zoho
@@ -959,6 +1005,17 @@ export default function Invoices() {
                                 <IconTrash size={18} />
                               </button>
                             )}
+                            {canCancel(invoice) && (
+                              <button
+                                onClick={() => handleCancelInvoice(invoice)}
+                                className="p-1.5 rounded-lg transition-colors hover:bg-[var(--tblr-surface-2)]"
+                                style={{ color: 'var(--tblr-danger)' }}
+                                title={t('invoice_cancel_action')}
+                                aria-label={t('invoice_cancel_action')}
+                              >
+                                <IconBan size={18} />
+                              </button>
+                            )}
                             <button
                               onClick={() => handleOpenGenerator(invoice)}
                               className="p-1.5 rounded-lg transition-colors"
@@ -969,7 +1026,7 @@ export default function Invoices() {
                             >
                               <IconFileCode size={18} />
                             </button>
-                            {invoice.status !== 'Paid' && (
+                            {invoice.status !== 'Paid' && invoice.status !== 'Cancelled' && (
                               <button
                                 onClick={() => openSendModal(invoice)}
                                 className="p-1.5 rounded-lg transition-colors"
@@ -981,7 +1038,7 @@ export default function Invoices() {
                                 <IconSend size={18} />
                               </button>
                             )}
-                            {invoice.status !== 'Paid' && (
+                            {invoice.status !== 'Paid' && invoice.status !== 'Cancelled' && (
                               <button
                                 onClick={() => handleUpdateStatus(invoice, 'Paid')}
                                 className="p-1.5 rounded-lg transition-colors"
@@ -1074,6 +1131,9 @@ export default function Invoices() {
                       <span className="px-2.5 py-1 rounded-full text-[0.6875rem] font-bold uppercase tracking-wider" style={statusStyle(invoice.status)}>
                         {statusLabel(invoice.status)}
                       </span>
+                      {invoice.invoice_type === 'avoir' && (
+                        <span className="block mt-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase tracking-wider w-fit" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>{t('invoice_type_avoir')}</span>
+                      )}
                       {invoice.accounting_deleted_at && (
                         <span className="block mt-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase tracking-wider w-fit" style={{ background: '#ffe0e0', color: 'var(--tblr-danger)' }} title={`Introuvable côté Zoho depuis le ${new Date(invoice.accounting_deleted_at).toLocaleDateString('fr-FR')} — probablement supprimée là-bas.`}>
                           Supprimée sur Zoho
@@ -1104,6 +1164,17 @@ export default function Invoices() {
                             <IconTrash size={18} />
                           </button>
                         )}
+                        {canCancel(invoice) && (
+                          <button
+                            onClick={() => handleCancelInvoice(invoice)}
+                            className="p-1.5 rounded-lg transition-colors hover:bg-[var(--tblr-surface-2)]"
+                            style={{ color: 'var(--tblr-danger)' }}
+                            title={t('invoice_cancel_action')}
+                            aria-label={t('invoice_cancel_action')}
+                          >
+                            <IconBan size={18} />
+                          </button>
+                        )}
                         <button
                           onClick={() => handleOpenGenerator(invoice)}
                           className="p-1.5 rounded-lg transition-colors"
@@ -1114,7 +1185,7 @@ export default function Invoices() {
                         >
                           <IconFileCode size={18} />
                         </button>
-                        {invoice.status !== 'Paid' && (
+                        {invoice.status !== 'Paid' && invoice.status !== 'Cancelled' && (
                           <button
                             onClick={() => openSendModal(invoice)}
                             className="p-1.5 rounded-lg transition-colors"
@@ -1126,7 +1197,7 @@ export default function Invoices() {
                             <IconSend size={18} />
                           </button>
                         )}
-                        {invoice.status !== 'Paid' && (
+                        {invoice.status !== 'Paid' && invoice.status !== 'Cancelled' && (
                           <button
                             onClick={() => handleUpdateStatus(invoice, 'Paid')}
                             className="p-1.5 rounded-lg transition-colors"
@@ -1355,6 +1426,23 @@ export default function Invoices() {
                   </div>
                 )}
 
+                <InvoiceCancellationPanel
+                  invoice={editingInvoice}
+                  canWrite={canWrite}
+                  showHistoryToggle
+                  onNotify={(message, tone) => { if (tone === 'error') alert(message); }}
+                  onChanged={() => { void fetchInvoices(); }}
+                  onOpenInvoice={(invoiceId) => {
+                    const target = invoices.find(i => i.id === invoiceId);
+                    if (target) openEditModal(target); else void fetchInvoices();
+                  }}
+                />
+                {canCancel(editingInvoice) && (
+                  <button type="button" className="btn-secondary" style={{ color: 'var(--tblr-danger)' }} onClick={() => handleCancelInvoice(editingInvoice)}>
+                    <IconBan size={14} aria-hidden /> {t('invoice_cancel_action')}
+                  </button>
+                )}
+
                 {/* Project attachment — always editable, notably to attach a
                     Zoho-imported invoice (which lands with no project) or to
                     reattach one to a different affaire. */}
@@ -1541,9 +1629,12 @@ export default function Invoices() {
                     className="w-full px-4 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20"
                     style={inputStyle}
                     value={editForm.status || 'Draft'}
+                    disabled={editingInvoice.status === 'Cancelled'}
                     onChange={e => setEditForm({ ...editForm, status: e.target.value as Invoice['status'] })}
                   >
-                    {(['Draft', 'Sent', 'Paid', 'Overdue'] as const).map(s => (
+                    {/* « Annulée » ne se choisit pas ici : l'action « Annuler la facture »
+                        l'annule aussi dans Zoho. Affichée seulement sur une facture annulée. */}
+                    {(editingInvoice.status === 'Cancelled' ? ['Cancelled'] as const : ['Draft', 'Sent', 'Paid', 'Overdue'] as const).map(s => (
                       <option key={s} value={s}>{statusLabel(s)}</option>
                     ))}
                   </select>

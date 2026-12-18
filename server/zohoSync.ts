@@ -6,8 +6,10 @@
 // them to the capitalized values the app actually uses, so whichever
 // integration synced last decided whether `invoices.status` was readable.
 
+import { recordInvoiceStatusEvent, type InvoiceEventSource } from './invoiceStatusEvents';
+
 /** The only values `invoices.status` is allowed to hold — see Invoice in src/types.ts. */
-export type InvoiceStatus = 'Draft' | 'Sent' | 'Paid' | 'Overdue';
+export type InvoiceStatus = 'Draft' | 'Sent' | 'Paid' | 'Overdue' | 'Cancelled';
 
 // Zoho's own invoice statuses, across both products. Anything unmapped (and
 // Zoho adds statuses over time) returns null, which callers treat as "leave the
@@ -21,9 +23,11 @@ const ZOHO_STATUS: Record<string, InvoiceStatus> = {
   overdue: 'Overdue',
   partially_paid: 'Sent',
   unpaid: 'Sent',
-  // A voided invoice is not a paid one; 'Draft' keeps it out of the receivables
-  // figures without inventing a status the app can't render.
-  void: 'Draft',
+  // Une facture annulée (« void ») dans Zoho est annulée dans ArchiOffice.
+  // Elle était traduite en 'Draft' faute de statut dédié : la facture
+  // redevenait un brouillon, sans date ni trace de l'annulation (voir
+  // supabase/migrate_invoice_cancellation.sql).
+  void: 'Cancelled',
 };
 
 export function mapZohoStatus(zohoStatus: string | undefined): InvoiceStatus | null {
@@ -265,7 +269,9 @@ export function zohoRealInvoiceNumber(raw: unknown): string | null {
   return value;
 }
 
-export function zohoInvoiceToLocalRow(zohoInv: any, tenantId: string, clientId: string | null = null): Record<string, unknown> {
+export function zohoInvoiceToLocalRow(
+  zohoInv: any, tenantId: string, clientId: string | null = null, source: InvoiceEventSource = 'zoho_invoice',
+): Record<string, unknown> {
   const total = Number(zohoInv?.total ?? 0);
   const untaxed = zohoInv?.sub_total != null ? Number(zohoInv.sub_total) : null;
   const tax = zohoInv?.tax_total != null
@@ -294,6 +300,12 @@ export function zohoInvoiceToLocalRow(zohoInv: any, tenantId: string, clientId: 
     description: zohoInv.customer_name || '',
     created_at: new Date().toISOString(),
     invoice_type: 'standard',
+    // Facture déjà annulée chez Zoho au moment de son import : la trace de
+    // l'annulation arrive avec elle (colonnes posées seulement dans ce cas,
+    // pour ne pas faire échouer l'import courant sur une instance non migrée).
+    ...(mapZohoStatus(zohoInv.status) === 'Cancelled'
+      ? { cancelled_at: zohoTimestamp(zohoInv.last_modified_time) || new Date().toISOString(), cancelled_source: source }
+      : {}),
   };
 }
 
@@ -304,4 +316,67 @@ export function zohoInvoiceToLocalRow(zohoInv: any, tenantId: string, clientId: 
  */
 export function isRateLimited(status: number | undefined, body?: any): boolean {
   return status === 429 || body?.code === 1301;
+}
+
+/**
+ * Applique à la facture locale le statut que Zoho lui donne, avec la trace de
+ * l'annulation (date, origine) et l'historique (invoice_status_events).
+ * Partagé par les synchros Zoho Invoice et Zoho Books.
+ *
+ * - Zoho `void` : la facture passe à 'Cancelled', `cancelled_at` vaut la date
+ *   de dernière modification connue chez Zoho (à défaut maintenant).
+ * - Facture annulée localement que Zoho ne donne plus pour annulée (« Convertir
+ *   en brouillon » après une annulation, côté Zoho) : le statut Zoho fait foi,
+ *   l'annulation est levée et l'historique le dit.
+ * - Statut Zoho inconnu : rien ne change.
+ *
+ * Renvoie true si la ligne locale a été modifiée.
+ */
+export async function applyZohoStatusToLocal(
+  supabaseAdmin: any,
+  tenantId: string,
+  local: { id: string; status: string },
+  zohoInv: any,
+  source: InvoiceEventSource,
+): Promise<boolean> {
+  const newStatus = mapZohoStatus(zohoInv?.status);
+  if (!newStatus || newStatus === local.status) return false;
+  const zohoChangedAt = zohoTimestamp(zohoInv?.last_modified_time) || new Date().toISOString();
+
+  const patch: Record<string, unknown> = { status: newStatus };
+  let kind: 'status' | 'cancelled' | 'restored' = 'status';
+  if (newStatus === 'Cancelled') {
+    kind = 'cancelled';
+    patch.cancelled_at = zohoChangedAt;
+    patch.cancelled_source = source;
+  } else if (local.status === 'Cancelled') {
+    kind = 'restored';
+    patch.cancelled_at = null;
+    patch.cancelled_source = null;
+    patch.cancellation_reason = null;
+  }
+
+  let { error } = await supabaseAdmin.from('invoices').update(patch).eq('id', local.id).eq('tenant_id', tenantId);
+  if (error && kind !== 'status') {
+    // Instance sans la migration (colonnes cancelled_* absentes) : le statut
+    // passe quand même, c'est lui que la synchro doit garder fidèle à Zoho.
+    console.warn('[zoho sync] colonnes d\'annulation absentes, statut seul :', error.message);
+    ({ error } = await supabaseAdmin.from('invoices').update({ status: newStatus }).eq('id', local.id).eq('tenant_id', tenantId));
+  }
+  if (error) throw new Error(`Mise à jour du statut de la facture ${local.id} échouée: ${error.message}`);
+
+  await recordInvoiceStatusEvent(supabaseAdmin, tenantId, {
+    invoiceId: local.id, fromStatus: local.status, toStatus: newStatus, source, kind,
+    occurredAt: zohoChangedAt,
+    detail: kind === 'cancelled' ? 'Facture annulée dans Zoho' : kind === 'restored' ? 'Annulation levée dans Zoho' : null,
+  });
+  return true;
+}
+
+/** Date ISO depuis un horodatage Zoho (« 2026-12-18T10:12:03+0100 ») ; null si illisible. */
+export function zohoTimestamp(value: unknown): string | null {
+  if (typeof value !== 'string' || !value) return null;
+  const normalized = value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+  const time = Date.parse(normalized);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
