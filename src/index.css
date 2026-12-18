@@ -261,6 +261,16 @@ select:-webkit-autofill {
     vertical-align: middle;
   }
   .tblr-table tbody tr:last-child td { border-bottom: none; }
+  /* Répartition des honoraires (FeeDistributionGrid) : cellules saisissables
+     sans flèches de champ numérique, la cellule active se signale par l'anneau
+     de focus bleu, comme le tableau du DPGF. */
+  .fee-grid input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+  .fee-grid input[type='number']::-webkit-inner-spin-button,
+  .fee-grid input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .fee-grid td:has(> input:focus) { box-shadow: inset 0 0 0 2px var(--tblr-primary); background: var(--tblr-surface); }
+  @media (hover: hover) and (pointer: fine) {
+    .fee-grid tbody tr:hover > td:not([colspan]) { background: var(--tblr-surface-2); }
+  }
   @media (hover: hover) and (pointer: fine) {
     .tblr-table tbody tr:hover { background: var(--tblr-surface-2); }
   }
