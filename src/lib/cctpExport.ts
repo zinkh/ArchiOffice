@@ -266,8 +266,12 @@ export async function exportCctpPdf(doc: DPGF, opts: CctpExportOptions): Promise
 
   const blocsPdf = cctpBlocs(doc, opts.batiment?.id, opts.contexte);
   const images = await chargerImages(blocsPdf);
+  let premierBlocPdf = true;
   for (const b of blocsPdf) {
     const retrait = Math.max(0, b.niveau - 3) * 4;
+    // Chaque chapitre (niveau 2) commence en haut d'une page (sauf le tout premier, déjà sous le titre).
+    if (b.niveau === 2 && !premierBlocPdf) { pdf.addPage(); y = Math.max(ENTETE_REDUIT_BAS, margin) + 2; }
+    premierBlocPdf = false;
     if (b.niveau === 1) { place(34); y += 4; ecrire(`${b.numero}  ${b.titre}`, 13, 'bold', GRIS_TEXTE, 0, 2); }
     else if (b.niveau === 2) { place(26); y += 2; ecrire(`${b.numero}  ${b.titre}`, 11, 'bold', GRIS_TEXTE, 0, 1.5); }
     else { place(18); ecrire(`${b.numero}  ${b.titre}`, 10, 'bold', GRIS_TEXTE, retrait, 1); }
@@ -352,11 +356,14 @@ export async function exportCctpDocx(doc: DPGF, opts: CctpExportOptions): Promis
 
   const blocsWord = cctpBlocs(doc, opts.batiment?.id, opts.contexte);
   const images = await chargerImages(blocsWord);
+  let premierBlocWord = true;
   for (const b of blocsWord) {
+    const debutDePage = b.niveau === 2 && !premierBlocWord;
+    premierBlocWord = false;
     const heading = b.niveau === 1 ? HeadingLevel.HEADING_1 : b.niveau === 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3;
     const taille = b.niveau === 1 ? 26 : b.niveau === 2 ? 22 : 20;
     body.push(new Paragraph({
-      heading, keepNext: true, indent: retrait(b.niveau), spacing: { before: b.niveau <= 2 ? 240 : 140, after: 80 },
+      heading, keepNext: true, pageBreakBefore: debutDePage, indent: retrait(b.niveau), spacing: { before: b.niveau <= 2 ? 240 : 140, after: 80 },
       children: [new TextRun({ text: `${b.numero}  ${b.titre}`, bold: true, size: taille, color: '111827' })],
     }));
     const mention = (texte: string) => body.push(new Paragraph({

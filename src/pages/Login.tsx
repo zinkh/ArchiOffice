@@ -7,6 +7,7 @@ import { isOfflineBuild } from '../lib/authToken';
 import { checkLocalStatus, localSetup, localSignIn } from '../lib/localAuth';
 import { checkCloudLinkStatus, cloudLink, isCloudMfaChallenge } from '../lib/cloudSync';
 import { CloudMfaStep } from '../components/CloudMfaStep';
+import { MfaEmailRecovery } from '../components/MfaEmailRecovery';
 import { ArchiOfficeLogo } from '../components/ArchiOfficeLogo';
 import { useUser } from '../UserContext';
 import { TURNSTILE_SITE_KEY, TurnstileWidget, useCaptcha } from '../lib/turnstile';
@@ -388,6 +389,10 @@ function MfaChallengeForm({ onVerified, onCancel }: { onVerified: () => void; on
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { t } = useTranslation();
+  // Parcours de secours : code envoyé par e-mail quand l'application TOTP est inaccessible
+  // (server/mfaEmailRecovery.ts). Réservé à cet écran : la personne est déjà en aal1.
+  const [recovering, setRecovering] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -406,6 +411,8 @@ function MfaChallengeForm({ onVerified, onCancel }: { onVerified: () => void; on
       setLoading(false);
     }
   };
+
+  if (recovering) return <MfaEmailRecovery onBack={() => setRecovering(false)} />;
 
   return (
     <div className="min-h-svh flex items-center justify-center bg-zinc-50 dark:bg-[#050505]">
@@ -437,6 +444,9 @@ function MfaChallengeForm({ onVerified, onCancel }: { onVerified: () => void; on
             className="w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium rounded-lg transition-colors"
           >
             {loading ? 'Vérification...' : 'Vérifier'}
+          </button>
+          <button type="button" onClick={() => setRecovering(true)} className="w-full text-sm text-zinc-500 hover:underline">
+            {t('mfa_recovery_link')}
           </button>
           <button type="button" onClick={() => void onCancel()} className="w-full text-sm text-zinc-500 hover:underline">
             Se connecter avec un autre compte

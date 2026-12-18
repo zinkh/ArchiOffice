@@ -407,9 +407,19 @@ Deux conséquences à ne pas défaire :
 
 Les parts d'une mission doivent totaliser 100 % ; l'écart est signalé sous le
 montant groupement (« répartition : 80 % ») plutôt que redistribué d'office, et
-un bouton « Répartir » remet la ligne sur la répartition du contrat
-(`fee_pct` par cotraitant, le solde à l'agence) — qui sert aussi de valeur par
-défaut à la création d'une note.
+un bouton « Répartir » remet la ligne sur la répartition du contrat POUR CETTE
+MISSION, qui sert aussi de valeur par défaut à la création d'une note.
+
+**Répartition par mission conservée dans le contrat** (déc. 2026,
+`src/lib/repartitionContrat.ts`). L'acceptation d'une proposition (serveur,
+`server/routes/proposals.ts`, et modale `contratFieldsFromProposal`) recopie la
+part de chaque membre sur chaque mission : `cotraitants[].parts_missions`
+(`{ id de mission: % }`, 0 si le membre est absent de la mission) et
+`missions_list[].part_agence` (`percentages.architect`). `fee_pct` n'est que
+leur moyenne pondérée et ne sert plus que de repli (contrat saisi à la main,
+mission ajoutée après coup), l'agence prenant alors le solde. Jsonb, sans DDL ;
+les contrats existants ont été repris depuis la proposition d'origine de
+l'affaire (`supabase/migrate_contrat_parts_missions.sql`, rejouable).
 
 ### Tableau de ventilation responsive et export PDF corrigé
 
@@ -606,3 +616,13 @@ traitement des retards. Les autres intégrations qui écrivent des factures
 `src/lib/profitability.ts` (pur, partagé serveur et écran, `src/lib/__tests__/profitability.test.ts`) fait le calcul : budget d'une phase = honoraires révisés x part de la mission du contrat MOE (`MISSION_ID_TO_PHASE`, déplacé hors de `ProjectDetail.tsx`), coût = heures x coût horaire de chaque membre, marge = budget - coût. `GET /api/projects/:projectId/time-by-phase` (administrateurs et managers seulement : le coût du temps ne se lit pas à tous) renvoie heures, heures facturables et coût par phase, et **la liste des membres ayant saisi du temps sans coût horaire** : l'écran (`ProjectProfitability.tsx`, onglet HONOS) le signale au lieu de présenter une marge flatteuse. Les missions qui ne sont pas une phase (OPC...) n'ont pas de budget ; leur temps se saisit sans phase et apparaît sur une ligne « Sans phase ». Tests : `tests/timePhaseCost.test.ts`.
 
 Pas encore couvert, voir ROADMAP.md : plan de charge prévisionnel (table d'affectations reliée aux congés), export FEC, notes de frais et factures fournisseurs.
+
+## Prévisionnel de paiement des honoraires (échéancier)
+
+- Table `honoraires_echeances` (`supabase/migrate_honoraires_echeances.sql`, appliquée sur le projet Supabase ArchiOffice) : une ligne = un règlement d'honoraires attendu, facturé ou encaissé pour une affaire dans un mois (`date_prevue` = premier jour du mois, `statut` `prevu` / `facture` / `paye`). Index d'empreinte d'import TOTAL (pas partiel : PostgREST n'émet pas le prédicat dans son `ON CONFLICT`).
+- Routes `/api/honoraires-echeances` (`server/routes/honorairesEcheances.ts`) : lecture par période, création, modification, suppression, `import/preview` et `import/commit`. Un rôle limité (`pm`) n'y a pas accès, comme aux factures.
+- Import du classeur « Planning des règlements d'honoraires » : lu dans le navigateur (`src/lib/honorairesImportXlsx.ts`, parseur pur `src/lib/honorairesPlanning.ts`). Une affaire commence à « NNNNN - Nom » (années sur la même ligne, 24 colonnes par année, 2 par mois) ; les montants sont sur la ligne « Euro », le statut se lit aux lignes « Facturée » / « Payée » à la même colonne. Rapprochement des affaires par `project_code` ou `reference`, sinon par nom identique ; l'utilisateur confirme chaque affaire. Un second import ne crée aucun doublon.
+- Écran : `/previsionnel-honoraires` (`src/pages/HonorairesPrevisionnel.tsx`). Tests : `src/lib/__tests__/honorairesPlanning.test.ts`, `tests/honorairesEcheances.test.ts`.
+- **Plan de charge** (`/plan-de-charge`, `src/pages/PlanDeCharge.tsx`, logique pure `src/lib/chargeEquipe.ts`, testée) : par personne et par mois, jours ouvrés couverts par au moins une tâche en cours (`tasks.assignee_id`, début et fin) et pic de tâches simultanées. Les tâches n'ont pas d'estimation en heures : c'est une OCCUPATION du calendrier, pas un temps passé. Congés et jours fériés non déduits.
+- **Gantt** : sous chaque affaire, « Honoraires ce mois » (montant et couleur du statut le moins avancé), lu par `listerEcheances` ; absent sans erreur pour un rôle sans accès.
+- Pas encore fait : échéances par mission, rapprochement avec les factures réelles, estimation en heures des tâches (pour un vrai plan de charge), congés dans le plan de charge, onglets communs de la vue « Planning ».

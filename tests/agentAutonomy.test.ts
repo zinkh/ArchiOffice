@@ -707,7 +707,8 @@ describe('préparation des écritures', () => {
 
   it('déclare un vocabulaire cohérent avec les champs connus de chaque ressource', () => {
     for (const resource of AGENT_RESOURCES) {
-      expect(resource.knownFields.length).toBeGreaterThan(0);
+      // Un périmètre servi par un outil dédié (stagiaires) n'écrit rien par create_record / update_record.
+      if (resource.create || resource.update) expect(resource.knownFields.length).toBeGreaterThan(0);
       for (const field of resource.required || []) {
         expect(resource.knownFields).toContain(field);
       }

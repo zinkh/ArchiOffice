@@ -228,3 +228,18 @@ describe('POST /api/tenders/:id/methodology/:noteId/draft-ai', () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe('POST /api/tenders/:id/methodology/summary', () => {
+  it('stores the summary and only bills a second generation on explicit refresh', async () => {
+    const tenantId = makeTenant({ plan: 'enterprise', ai_credit_balance_eur_cents: 10000 });
+    const { token } = makeUser(tenantId);
+    fakeSupabaseAdmin.seed('tenders', [{ id: 'summary-test', tenant_id: tenantId, title: 'École' }]);
+    generateContent.mockResolvedValue({ text: 'Réhabilitation de l’école.', usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 20 } });
+    const summary = () => request(app).post('/api/tenders/summary-test/methodology/summary').set(authHeader(token));
+    expect((await summary()).body.summary).toBe('Réhabilitation de l’école.');
+    expect((await summary()).body.summary).toBe('Réhabilitation de l’école.');
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    await summary().send({ refresh: true }).expect(200);
+    expect(generateContent).toHaveBeenCalledTimes(2);
+  });
+});

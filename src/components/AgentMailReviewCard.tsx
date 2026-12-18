@@ -1,14 +1,19 @@
 // Revue matinale des mails (voir server/agentMailReview.ts) : l'agent choisi
 // relit la boîte de la personne chaque matin et lui envoie une notification
-// par mail qui attend une réponse, avec une proposition de réponse. Réglage
+// par mail qui attend une réponse. Aucun brouillon : la réponse proposée devient
+// une mission à valider, et la liste des expéditeurs appris (importance) peut être
+// remise à zéro expéditeur par expéditeur. Réglage
 // personnel (une boîte mail l'est), action immédiate comme AgentMailInboxCard.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconLoader2, IconPlayerPlay } from '@tabler/icons-react';
+import { Link } from 'react-router-dom';
+import { IconLoader2, IconPlayerPlay, IconRefresh } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 
 interface Agent { id: string; name: string; is_active: boolean; mail_enabled?: boolean }
-interface ReviewItem { id: string; from: string; subject: string; urgency: string; proposal: string }
+interface ReviewItem { id: string; from: string; subject: string; urgency: string; proposal: string; mission?: 'created' | 'existing' | 'failed'; missionId?: string | null }
+type Verdict = 'importante' | 'faible' | 'ecarte' | 'inconnue';
+interface LearnedSender { id: string; sender: string; proposed: number; answered: number; dismissed: number; verdict: Verdict }
 interface Review {
   agent_id: string; enabled: boolean; hour_local: number; weekdays_only: boolean; max_mails: number;
   last_run_at: string | null; last_status: 'ok' | 'error' | 'skipped' | null; last_error: string | null;
@@ -26,16 +31,20 @@ export function AgentMailReviewCard() {
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [senders, setSenders] = useState<LearnedSender[]>([]);
+  const [resetting, setResetting] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const [agentList, current] = await Promise.all([
+        const [agentList, current, learned] = await Promise.all([
           apiFetch<Agent[]>('/api/agents'),
           apiFetch<Review | null>('/api/agent-mail-review'),
+          apiFetch<LearnedSender[]>('/api/agent-mail-review/senders').catch(() => []),
         ]);
         setAgents(agentList.filter(a => a.is_active && a.mail_enabled));
         setReview(current);
+        setSenders(learned);
       } catch (e: any) {
         setError(e.message || t('agent_mail_review_error'));
       } finally {
@@ -72,7 +81,22 @@ export function AgentMailReviewCard() {
     }
   };
 
+  const resetSender = async (id: string) => {
+    setResetting(id);
+    setError(null);
+    try {
+      await apiFetch(`/api/agent-mail-review/senders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setSenders(list => list.filter(s => s.id !== id));
+    } catch (e: any) {
+      setError(e.message || t('agent_mail_review_error'));
+    } finally {
+      setResetting(null);
+    }
+  };
+
   const enabled = !!review?.enabled;
+  // Seuls les expéditeurs dont l'historique change quelque chose sont montrés.
+  const learned = senders.filter(s => s.verdict !== 'inconnue' || s.dismissed > 0 || s.answered > 0);
 
   return (
     <div className="rounded-xl p-5 space-y-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -143,9 +167,38 @@ export function AgentMailReviewCard() {
                       <p className="font-semibold truncate">{item.subject}</p>
                       <p className="text-xs mb-1" style={{ color: 'var(--tblr-muted)' }}>{item.from}</p>
                       <p className="whitespace-pre-wrap">{item.proposal}</p>
+                      {item.mission && item.mission !== 'failed' && (
+                        <Link to="/agents/missions" className="text-xs underline" style={{ color: 'var(--tblr-primary)' }}>
+                          {t('agent_mail_review_open_mission')}
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>
+              )}
+
+              {learned.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('agent_mail_review_senders_title')}</h3>
+                  <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('agent_mail_review_senders_help')}</p>
+                  <ul className="space-y-1">
+                    {learned.map(s => (
+                      <li key={s.id} className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="truncate">{s.sender}</span>
+                        <span className="text-xs rounded px-1.5 py-0.5" style={{ border: '1px solid var(--tblr-border)', color: s.verdict === 'ecarte' ? 'var(--tblr-danger)' : 'var(--tblr-muted)' }}>
+                          {t(`agent_mail_review_verdict_${s.verdict}`)}
+                        </span>
+                        <span className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
+                          {t('agent_mail_review_senders_counts', { answered: s.answered, dismissed: s.dismissed })}
+                        </span>
+                        <button onClick={() => resetSender(s.id)} disabled={resetting === s.id} className="btn btn-sm btn-ghost inline-flex items-center gap-1 ml-auto">
+                          {resetting === s.id ? <IconLoader2 size={12} className="animate-spin" /> : <IconRefresh size={12} />}
+                          {t('agent_mail_review_sender_reset')}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </>
           )}
