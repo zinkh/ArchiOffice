@@ -59,10 +59,12 @@ export function registerAwardBoampRoutes(app: Express, { supabaseAdmin, getTenan
       const days = (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000;
       if (days > MAX_RANGE_DAYS) throw new AwardNoticeError("Une année au plus par appel : reprenez l'historique année par année.");
       const departmentRaw = req.body?.department;
-      if (departmentRaw != null && departmentRaw !== '' && !(typeof departmentRaw === 'string' && DEPARTMENT.test(departmentRaw.trim()))) {
+      const codes = typeof departmentRaw === 'string' && departmentRaw.trim()
+        ? [...new Set(departmentRaw.trim().toUpperCase().split(/[,;\s]+/))] : [];
+      if ((departmentRaw != null && typeof departmentRaw !== 'string') || codes.length > 101 || codes.some(code => !DEPARTMENT.test(code))) {
         throw new AwardNoticeError('Département invalide (ex. 54, 2A, 971).');
       }
-      const department = departmentRaw ? String(departmentRaw).trim().toUpperCase() : null;
+      const department = codes.join(',') || null;
       const source = req.body?.source === 'ted' ? 'ted' : 'boamp';
       const country = typeof req.body?.country === 'string' ? req.body.country.trim().toUpperCase() : '';
       if (source === 'ted' && !/^[A-Z]{3}$/.test(country)) throw new AwardNoticeError('Source TED : indiquez le pays de l\'acheteur (code à trois lettres : LUX, BEL, DEU...).');

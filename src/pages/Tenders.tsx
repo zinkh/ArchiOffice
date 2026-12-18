@@ -1,3 +1,5 @@
+import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
+import { awardCategory } from '../../shared/awardCategories';
 import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
@@ -57,6 +59,7 @@ export default function Tenders() {
     ville_execution: ''
   };
   const [newTender, setNewTender] = useState<Partial<Tender>>(initialTenderState);
+  const [category, setCategory] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [filterType, setFilterType] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -227,6 +230,7 @@ export default function Tenders() {
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
   const filteredTenders = tenders.filter(t => {
+    if (category && (t.project_category || awardCategory(t.title)) !== category) return false;
     const statusMatch = filterStatus === 'All' || t.status === filterStatus;
     const typeMatch = filterType === 'All' || t.type === filterType;
     if (!statusMatch || !typeMatch) return false;
@@ -411,6 +415,7 @@ export default function Tenders() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-4 w-full md:w-auto">
+          <ProjectCategorySelect value={category} onChange={setCategory} />
           <div className="flex items-center gap-2">
             <IconFilter size={18} style={{ color: 'var(--tblr-muted)' }} />
             <select
@@ -533,6 +538,7 @@ export default function Tenders() {
                       >
                         {tender.title}
                       </Link>
+                      <span className="text-xs text-muted">{t(`award_cat_${tender.project_category || awardCategory(tender.title)}`)}</span>
                       <span className="text-[0.6875rem] uppercase tracking-tight" style={{ color: 'var(--tblr-muted)' }}>{tender.mandataire_name || 'No representative'}</span>
                     </div>
                   </td>
@@ -688,6 +694,7 @@ export default function Tenders() {
                           >
                             {tender.title}
                           </Link>
+                          <span className="text-xs text-muted">{t(`award_cat_${tender.project_category || awardCategory(tender.title)}`)}</span>
                           <span className="text-[0.6875rem] uppercase tracking-tight" style={{ color: 'var(--tblr-muted)' }}>{tender.mandataire_name || t('tenders_no_representative')}</span>
                         </div>
                       </td>

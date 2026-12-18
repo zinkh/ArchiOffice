@@ -356,7 +356,10 @@ export interface BoampHistoryQuery {
 
 export function buildHistoryWhere(q: Pick<BoampHistoryQuery, 'from' | 'to' | 'department'>): string {
   const clauses = [`nature="ATTRIBUTION"`, `descripteur_code="${BOAMP_DESCRIPTOR_MOE}"`, `dateparution>="${q.from}"`, `dateparution<="${q.to}"`];
-  if (q.department) clauses.push(`code_departement="${q.department}"`);
+  if (q.department) {
+    const terms = q.department.split(',').map(code => `code_departement="${code}"`);
+    clauses.push(terms.length === 1 ? terms[0] : `(${terms.join(' OR ')})`);
+  }
   return clauses.join(' AND ');
 }
 
