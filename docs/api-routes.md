@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-959 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+960 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -84,13 +84,14 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/agent-missions` | [server/routes/agentMissions.ts:71](../server/routes/agentMissions.ts#L71) |
 | POST | `/api/agent-missions` | [server/routes/agentMissions.ts:179](../server/routes/agentMissions.ts#L179) |
 | GET | `/api/agent-missions/:id` | [server/routes/agentMissions.ts:148](../server/routes/agentMissions.ts#L148) |
-| PATCH | `/api/agent-missions/:id` | [server/routes/agentMissionActions.ts:121](../server/routes/agentMissionActions.ts#L121) |
+| PATCH | `/api/agent-missions/:id` | [server/routes/agentMissionActions.ts:156](../server/routes/agentMissionActions.ts#L156) |
 | POST | `/api/agent-missions/:id/approve-task` | [server/routes/agentMissions.ts:272](../server/routes/agentMissions.ts#L272) |
 | POST | `/api/agent-missions/:id/cancel` | [server/routes/agentMissions.ts:233](../server/routes/agentMissions.ts#L233) |
-| POST | `/api/agent-missions/:id/execute` | [server/routes/agentMissionActions.ts:216](../server/routes/agentMissionActions.ts#L216) |
+| POST | `/api/agent-missions/:id/execute` | [server/routes/agentMissionActions.ts:251](../server/routes/agentMissionActions.ts#L251) |
 | POST | `/api/agent-missions/:id/retry` | [server/routes/agentMissions.ts:253](../server/routes/agentMissions.ts#L253) |
-| GET | `/api/agent-missions/dossier-documents` | [server/routes/agentMissionActions.ts:108](../server/routes/agentMissionActions.ts#L108) |
-| GET | `/api/agent-missions/options` | [server/routes/agentMissionActions.ts:79](../server/routes/agentMissionActions.ts#L79) |
+| GET | `/api/agent-missions/document-search` | [server/routes/agentMissionActions.ts:127](../server/routes/agentMissionActions.ts#L127) |
+| GET | `/api/agent-missions/dossier-documents` | [server/routes/agentMissionActions.ts:113](../server/routes/agentMissionActions.ts#L113) |
+| GET | `/api/agent-missions/options` | [server/routes/agentMissionActions.ts:81](../server/routes/agentMissionActions.ts#L81) |
 | GET | `/api/agent-missions/pending` | [server/routes/agentMissions.ts:113](../server/routes/agentMissions.ts#L113) |
 | GET | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:27](../server/routes/agentMissions.ts#L27) |
 | PATCH | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:33](../server/routes/agentMissions.ts#L33) |
@@ -736,7 +737,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/rfis/:id` | [server/routes/rfis.ts:46](../server/routes/rfis.ts#L46) |
 | GET | `/api/rnb-buildings` | [server/routes/geoProxy.ts:945](../server/routes/geoProxy.ts#L945) |
 | GET | `/api/search` | [server/routes/globalSearch.ts:15](../server/routes/globalSearch.ts#L15) |
-| POST | `/api/send-email` | [server/routes/sendEmail.ts:32](../server/routes/sendEmail.ts#L32) |
+| POST | `/api/send-email` | [server/routes/sendEmail.ts:31](../server/routes/sendEmail.ts#L31) |
 | GET | `/api/settings` | [server/routes/settings.ts:70](../server/routes/settings.ts#L70) |
 | PUT | `/api/settings` | [server/routes/settings.ts:101](../server/routes/settings.ts#L101) |
 | DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:299](../server/routes/settings.ts#L299) |

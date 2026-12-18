@@ -22,6 +22,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024;
 const clean = (v: unknown) => String(v ?? '').trim();
+/** Pièces jamais jointes à un mail : réservées aux agents ou aux stagiaires. */
+const HIDDEN_RESOURCE_TYPES = ['agents', 'stagiaires'];
 
 /** Libellé et existence d'un dossier du cabinet. */
 export async function loadDossier(db: any, tenantId: string, type: DossierType, id: string): Promise<DossierRef | null> {
@@ -96,8 +98,11 @@ export function registerAgentMissionActionRoutes(app: Express, { db, getTenantId
         for (const p of (proposals.data || []) as any[]) push('proposal', String(p.id), [clean(p.reference), clean(p.title)].filter(Boolean).join(' '), [clean(p.reference)]);
         for (const t of (tenders.data || []) as any[]) if (!t.archived) push('tender', String(t.id), clean(t.title), []);
       }
+      const { resolveSenderSignature } = await import('../mailSignature');
       res.json({
         members: team.members.map(m => ({ id: m.id, name: m.name })),
+        // Aperçu de la signature ajoutée sous le mail à l'envoi.
+        signature: await resolveSenderSignature(db, tenantId, req.user.id).catch(() => ''),
         dossiers: dossiers.sort((a, b) => b.score - a.score).slice(0, 15)
           .map(d => ({ type: d.type, id: d.id, label: d.label, kind: DOSSIER_LABEL[d.type] })),
       });
@@ -114,6 +119,36 @@ export function registerAgentMissionActionRoutes(app: Express, { db, getTenantId
       if (!dossier) return res.status(404).json({ error: 'Dossier introuvable.' });
       const docs = await dossierDocuments(db, tenantId, [dossier]);
       res.json({ documents: docs.map(d => ({ id: d.id, name: d.name, version: d.version })) });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Recherche d'un document du cabinet par son nom (bibliothèque, autre affaire...),
+  // pour joindre au mail une pièce qui n'est pas dans le dossier retenu.
+  app.get('/api/agent-missions/document-search', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const q = clean(req.query.q).replace(/[%_,()*\\]/g, ' ').trim().slice(0, 80);
+      if (q.length < 2) return res.json({ documents: [] });
+      const { data, error } = await db.from('documents')
+        .select('id,name,version,resource_type,project_id,mime_type,uploaded_at')
+        .eq('tenant_id', tenantId).ilike('name', '%' + q + '%')
+        .order('uploaded_at', { ascending: false }).limit(60);
+      if (error) throw error;
+      const rows = ((data || []) as any[])
+        .filter(d => !HIDDEN_RESOURCE_TYPES.includes(d.resource_type) && d.mime_type !== 'text/uri-list')
+        .slice(0, 20);
+      const projects = new Map<string, string>();
+      const ids = [...new Set(rows.map(d => d.project_id).filter(Boolean))];
+      if (ids.length) {
+        const { data: p } = await db.from('projects').select('id,name,project_code').eq('tenant_id', tenantId).in('id', ids);
+        for (const row of (p || []) as any[]) projects.set(String(row.id), [clean(row.project_code), clean(row.name)].filter(Boolean).join(' '));
+      }
+      res.json({
+        documents: rows.map(d => ({
+          id: String(d.id), name: clean(d.name), version: d.version ?? null,
+          origin: d.resource_type === 'agency_library' ? 'Bibliothèque du cabinet' : (d.project_id ? projects.get(String(d.project_id)) || null : null),
+        })),
+      });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -186,7 +221,7 @@ export function registerAgentMissionActionRoutes(app: Express, { db, getTenantId
             const { data } = await db.from('documents').select('id,name,resource_type')
               .eq('tenant_id', tenantId).in('id', ids);
             documents = ((data || []) as any[])
-              .filter(d => !['agents', 'stagiaires'].includes(d.resource_type))
+              .filter(d => !HIDDEN_RESOURCE_TYPES.includes(d.resource_type))
               .map(d => ({ id: String(d.id), name: clean(d.name) }));
             if (documents.length !== ids.length) return res.status(400).json({ error: 'Un document joint est introuvable dans ce cabinet.' });
           }
@@ -294,7 +329,7 @@ async function sendMissionMail(db: any, tenantId: string, userId: string, missio
     const { data: docs } = await db.from('documents').select('id,name,file_url,mime_type,resource_type')
       .eq('tenant_id', tenantId).in('id', ids);
     for (const doc of (docs || []) as any[]) {
-      if (['agents', 'stagiaires'].includes(doc.resource_type) || !doc.file_url) continue;
+      if (HIDDEN_RESOURCE_TYPES.includes(doc.resource_type) || !doc.file_url) continue;
       const file = await readStorageObject(db, tenantId, doc.file_url);
       if (!file) throw new Error('Document illisible : ' + doc.name + '.');
       total += file.buffer.length;
@@ -304,8 +339,11 @@ async function sendMissionMail(db: any, tenantId: string, userId: string, missio
     if (attachments.length !== ids.length) throw new Error('Un document joint est introuvable.');
   }
   const { sendViaAccount } = await import('../mailSend');
+  const { applyMailSignature, resolveSenderSignature } = await import('../mailSignature');
+  // Signature de la personne, sinon celle du cabinet servi (jamais celle que l'agent se serait donnée).
+  const { text } = applyMailSignature({ text: action.body }, await resolveSenderSignature(db, tenantId, userId));
   const result = await sendViaAccount(db, account, {
-    to: action.to, subject: action.subject, text: action.body, attachments,
+    to: action.to, subject: action.subject, text: text ?? action.body, attachments,
   });
   return { sent_at: new Date().toISOString(), message_id: result.id, from: account.external_account_email || null };
 }

@@ -8,6 +8,8 @@ import {
   normalizeSender, senderVerdict, senderHint, reviewMissionSender, recordSenderFeedback,
 } from '../server/mailImportance';
 import { FakeSupabaseAdmin } from './fakeSupabaseAdmin';
+import { stripAgentSignature } from '../server/mailSignature';
+import { missionUploadFields } from '../src/lib/missionAttachmentUpload';
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
 
 const stat = (answered: number, dismissed: number) => ({ sender: 'a@x.fr', proposed: answered + dismissed, answered, dismissed });
@@ -122,5 +124,26 @@ describe('routes : sort des missions et expéditeurs appris', () => {
     fakeSupabaseAdmin.getTable('agent_missions').find(m => m.id === mission.id)!.source_ref = 'imap:42';
     await request(app).post(`/api/agent-missions/${mission.id}/cancel`).set(authHeader(token));
     expect((await request(app).get('/api/agent-mail-review/senders').set(authHeader(token))).body).toEqual([]);
+  });
+});
+
+describe('stripAgentSignature', () => {
+  it('retire la signature que l\'agent s\'est donnée, garde la formule de politesse', () => {
+    const body = 'Bonjour,\n\nVoici les documents.\n\nCordialement,\nSophie\nCoordinateur de missions\nCabinet KSXA\n';
+    expect(stripAgentSignature(body, 'Sophie')).toBe('Bonjour,\n\nVoici les documents.\n\nCordialement,');
+    expect(stripAgentSignature('Merci.\nSophie, coordinatrice', 'Sophie')).toBe('Merci.');
+  });
+  it('ne touche pas un corps qui cite l\'agent ailleurs qu\'en signature', () => {
+    const body = 'Sophie\nvous a transmis le plan.\n1\n2\n3\n4\n5\n6\nCordialement,';
+    expect(stripAgentSignature(body, 'Sophie')).toBe(body);
+    expect(stripAgentSignature('Bonjour', '')).toBe('Bonjour');
+  });
+});
+
+describe('missionUploadFields', () => {
+  it('classe un fichier dans l\'affaire, la proposition ou l\'appel d\'offres', () => {
+    expect(missionUploadFields('project', 'p1')).toEqual({ project_id: 'p1', resource_type: 'projects', resource_id: 'p1' });
+    expect(missionUploadFields('proposal', 'x')).toEqual({ resource_type: 'proposals', resource_id: 'x' });
+    expect(missionUploadFields('tender', 'y')).toEqual({ resource_type: 'tenders', resource_id: 'y' });
   });
 });
