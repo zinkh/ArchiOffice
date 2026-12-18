@@ -639,11 +639,11 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/projects/:projectId/study-requests` | [server/routes/projectStudyRequests.ts:89](../server/routes/projectStudyRequests.ts#L89) |
 | POST | `/api/projects/:projectId/tasks/sync` | [server/routes/tasks.ts:171](../server/routes/tasks.ts#L171) |
 | GET | `/api/projects/:projectId/time-by-phase` | [server/routes/timeTracking.ts:220](../server/routes/timeTracking.ts#L220) |
-| GET | `/api/proposals` | [server/routes/proposals.ts:31](../server/routes/proposals.ts#L31) |
-| POST | `/api/proposals` | [server/routes/proposals.ts:46](../server/routes/proposals.ts#L46) |
-| DELETE | `/api/proposals/:id` | [server/routes/proposals.ts:241](../server/routes/proposals.ts#L241) |
-| PUT | `/api/proposals/:id` | [server/routes/proposals.ts:84](../server/routes/proposals.ts#L84) |
-| GET | `/api/proposals/:id/export` | [server/routes/proposals.ts:262](../server/routes/proposals.ts#L262) |
+| GET | `/api/proposals` | [server/routes/proposals.ts:32](../server/routes/proposals.ts#L32) |
+| POST | `/api/proposals` | [server/routes/proposals.ts:47](../server/routes/proposals.ts#L47) |
+| DELETE | `/api/proposals/:id` | [server/routes/proposals.ts:247](../server/routes/proposals.ts#L247) |
+| PUT | `/api/proposals/:id` | [server/routes/proposals.ts:85](../server/routes/proposals.ts#L85) |
+| GET | `/api/proposals/:id/export` | [server/routes/proposals.ts:268](../server/routes/proposals.ts#L268) |
 | GET | `/api/proposals/:id/feasibility` | [server/routes/proposalFeasibility.ts:135](../server/routes/proposalFeasibility.ts#L135) |
 | POST | `/api/proposals/:id/feasibility` | [server/routes/proposalFeasibility.ts:152](../server/routes/proposalFeasibility.ts#L152) |
 | PUT | `/api/proposals/:id/feasibility-meta` | [server/routes/proposalFeasibility.ts:112](../server/routes/proposalFeasibility.ts#L112) |
@@ -654,7 +654,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/proposals/:id/feasibility/order` | [server/routes/proposalFeasibility.ts:177](../server/routes/proposalFeasibility.ts#L177) |
 | POST | `/api/proposals/:id/feasibility/prefill-sections` | [server/routes/proposalFeasibilityAi.ts:88](../server/routes/proposalFeasibilityAi.ts#L88) |
 | POST | `/api/proposals/:id/follow-up` | [server/routes/proposalFollowUp.ts:7](../server/routes/proposalFollowUp.ts#L7) |
-| PUT | `/api/proposals/:id/illustrations` | [server/routes/proposals.ts:227](../server/routes/proposals.ts#L227) |
+| PUT | `/api/proposals/:id/illustrations` | [server/routes/proposals.ts:233](../server/routes/proposals.ts#L233) |
 | GET | `/api/proposals/:id/revisions` | [server/routes/proposalRevisions.ts:39](../server/routes/proposalRevisions.ts#L39) |
 | GET | `/api/proposals/:id/revisions/:revisionId` | [server/routes/proposalRevisions.ts:56](../server/routes/proposalRevisions.ts#L56) |
 | PUT | `/api/proposals/:id/revisions/:revisionId` | [server/routes/proposalRevisions.ts:68](../server/routes/proposalRevisions.ts#L68) |
@@ -662,7 +662,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/proposals/:id/signature` | [server/routes/signatures.ts:70](../server/routes/signatures.ts#L70) |
 | GET | `/api/proposals/:id/signature/pdf` | [server/routes/signatures.ts:126](../server/routes/signatures.ts#L126) |
 | POST | `/api/proposals/:id/signature/sync` | [server/routes/signatures.ts:110](../server/routes/signatures.ts#L110) |
-| POST | `/api/proposals/import` | [server/routes/proposals.ts:274](../server/routes/proposals.ts#L274) |
+| POST | `/api/proposals/import` | [server/routes/proposals.ts:280](../server/routes/proposals.ts#L280) |
 | GET | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:526](../server/routes/consultationDepotPublic.ts#L526) |
 | POST | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:543](../server/routes/consultationDepotPublic.ts#L543) |
 | GET | `/api/public/chantier/:token` | [server/routes/panneaux.ts:179](../server/routes/panneaux.ts#L179) |
