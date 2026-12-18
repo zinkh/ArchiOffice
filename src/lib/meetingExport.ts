@@ -12,6 +12,8 @@ import { partnerLogosParagraph } from './docxPartnerLogos';
 import { STYLES_WORD_ARIAL, docxSectionChrome } from './docxRunningHeader';
 import { fitInBox, type CroquisExportItem } from './croquis/exportLayout';
 import { drawCroquisSection } from './croquis/pdfSection';
+import { collectMeetingTasks, formatDueDate, type MeetingTaskAttrs } from './meetingNotesDoc';
+import type { JSONContent } from '@tiptap/core';
 
 // ── Public types ──────────────────────────────────────────────────────────────
 
@@ -42,6 +44,25 @@ function attendeeName(att: MeetingAttendee): string {
   if (!c) return 'Inconnu';
   return [c.first_name, c.last_name].filter(Boolean).join(' ') || c.company_name || 'Sans nom';
 }
+
+/** Tâches décidées en réunion (blocs « Tâche » des notes), pour le récapitulatif des exports. */
+export interface MeetingTaskExportRow { title: string; assignee: string; due: string; status: string }
+
+export function meetingTaskExportRows(meeting: Pick<Meeting, 'notes_doc'>): MeetingTaskExportRow[] {
+  return collectMeetingTasks(meeting.notes_doc as JSONContent | undefined).map((task: MeetingTaskAttrs) => ({
+    title: task.title,
+    assignee: task.assigneeLabel || 'Non attribuée',
+    due: formatDueDate(task.dueDate),
+    status: task.done ? 'Faite' : 'À faire',
+  }));
+}
+
+const TASK_COLUMNS: { key: keyof MeetingTaskExportRow; label: string; width: number }[] = [
+  { key: 'title', label: 'Tâche', width: 46 },
+  { key: 'assignee', label: 'Attribuée à', width: 28 },
+  { key: 'due', label: 'Échéance', width: 14 },
+  { key: 'status', label: 'État', width: 12 },
+];
 
 function sanitizeFilename(name: string) {
   return name.replace(/[^a-zA-Z0-9_\-]/g, '_');
@@ -184,6 +205,44 @@ export async function exportMeetingToPDF(
       y += lineH;
     }
     y += 5;
+  }
+
+  // ── Récapitulatif des tâches (noir et gris, sans fond) ───────────────────────
+  const taskRows = meetingTaskExportRows(meeting);
+  if (taskRows.length > 0) {
+    ensureSpace(16);
+    applyFont('bold', 10);
+    pdf.text('Tâches décidées', margin, y);
+    y += 5;
+    const colX: number[] = [];
+    let x = margin;
+    for (const col of TASK_COLUMNS) { colX.push(x); x += (contentW * col.width) / 100; }
+    const drawHeader = () => {
+      applyFont('bold', 8, '#111827');
+      TASK_COLUMNS.forEach((col, i) => pdf.text(col.label, colX[i] + 1, y + 4));
+      y += 6;
+      pdf.setDrawColor(17, 24, 39);
+      pdf.setLineWidth(0.3);
+      pdf.line(margin, y, margin + contentW, y);
+      y += 1;
+    };
+    drawHeader();
+    const lineH = 4;
+    for (const row of taskRows) {
+      applyFont('normal', 8, '#111827');
+      const cells = TASK_COLUMNS.map(col => pdf.splitTextToSize(row[col.key], (contentW * col.width) / 100 - 2) as string[]);
+      const rowH = Math.max(...cells.map(c => c.length)) * lineH + 3;
+      ensureSpace(rowH + 1);
+      cells.forEach((lines, i) => lines.forEach((line, j) => {
+        applyFont('normal', 8, TASK_COLUMNS[i].key === 'title' ? '#111827' : '#374151');
+        pdf.text(line, colX[i] + 1, y + 4 + j * lineH);
+      }));
+      y += rowH;
+      pdf.setDrawColor(209, 213, 219);
+      pdf.setLineWidth(0.2);
+      pdf.line(margin, y, margin + contentW, y);
+    }
+    y += 7;
   }
 
   // ── Croquis ───────────────────────────────────────────────────────────────
@@ -382,6 +441,38 @@ export async function exportMeetingToDocx(
     });
   }
 
+  // ── Récapitulatif des tâches : en-tête en gras souligné, sans fond ─────────
+  const taskRows = meetingTaskExportRows(meeting);
+  const taskBorder = (color: string, size: number) => ({ style: BorderStyle.SINGLE, size, color });
+  const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const taskTableChildren: (Paragraph | Table)[] = taskRows.length ? [
+    new Paragraph({
+      spacing: { before: 200, after: 160 },
+      children: [new TextRun({ text: 'Tâches décidées', bold: true, size: 24 })],
+    }),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: { top: NONE, left: NONE, right: NONE, bottom: NONE, insideVertical: NONE, insideHorizontal: taskBorder('D1D5DB', 4) },
+      rows: [
+        new TableRow({
+          tableHeader: true,
+          children: TASK_COLUMNS.map(col => new TableCell({
+            width: { size: col.width, type: WidthType.PERCENTAGE },
+            borders: { bottom: taskBorder('111827', 8), top: NONE, left: NONE, right: NONE },
+            children: [new Paragraph({ children: [new TextRun({ text: col.label, bold: true, size: 18 })] })],
+          })),
+        }),
+        ...taskRows.map(row => new TableRow({
+          children: TASK_COLUMNS.map(col => new TableCell({
+            width: { size: col.width, type: WidthType.PERCENTAGE },
+            children: [new Paragraph({ children: [new TextRun({ text: row[col.key], size: 18, color: col.key === 'title' ? '111827' : '374151' })] })],
+          })),
+        })),
+      ],
+    }),
+    new Paragraph({ children: [], spacing: { after: 280 } }),
+  ] : [];
+
   // ── Photo grid (3 per row) ────────────────────────────────────────────────
   const photoSectionChildren: (Paragraph | Table)[] = [];
   const photos = meeting.photos || [];
@@ -544,6 +635,9 @@ export async function exportMeetingToDocx(
           ),
           new Paragraph({ children: [], spacing: { after: 280 } }),
         ] : []),
+
+        // Tâches décidées
+        ...taskTableChildren,
 
         // Croquis
         ...croquisChildren,
