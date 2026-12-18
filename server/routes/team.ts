@@ -27,6 +27,8 @@ import {
   updateMembership,
 } from '../tenantMemberships';
 
+interface InviteMailResult { emailSent: boolean; emailError: string | null }
+
 export interface RouteDeps {
   supabaseAdmin: any;
   getTenantId: (userId: string) => Promise<string>;
@@ -38,6 +40,70 @@ export interface RouteDeps {
 }
 
 export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota, logActivity, getUserName }: RouteDeps) {
+  // Envoi de l'e-mail d'invitation : SMTP du cabinet d'abord (colonnes brutes de
+  // `settings`, pas la forme camelCase de /api/settings), à défaut celui de
+  // l'instance, pour qu'un cabinet qui vient d'être créé puisse quand même inviter.
+  // Un envoi accepté par le serveur SMTP ne garantit pas la remise (spam, refus de
+  // Gmail) : d'où le renvoi et le lien à copier (POST /api/team/:id/resend-invite).
+  async function sendInviteMail(tenantId: string, email: string, name: string, actionLink: string | undefined): Promise<InviteMailResult> {
+    if (!actionLink) return { emailSent: false, emailError: "Le lien d'invitation n'a pas pu être généré." };
+    if (/[\r\n]/.test(email)) return { emailSent: false, emailError: 'Adresse e-mail invalide.' };
+    const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).maybeSingle();
+    const smtpHost = (settings as any)?.smtp_host || process.env.SMTP_HOST;
+    const smtpPort = (settings as any)?.smtp_port || process.env.SMTP_PORT || '587';
+    const smtpUser = (settings as any)?.smtp_user || process.env.SMTP_USER;
+    const smtpPass = (settings as any)?.smtp_pass || process.env.SMTP_PASS;
+    const missing = [!smtpHost && 'smtpHost', !smtpUser && 'smtpUser', !smtpPass && 'smtpPass'].filter(Boolean) as string[];
+    if (missing.length) {
+      console.warn(`[Team invite] Cannot send invite email (${missing.join(', ')}).`);
+      return { emailSent: false, emailError: `Configuration SMTP manquante : ${missing.join(', ')}` };
+    }
+    const cabinetName = escapeHtml((settings as any)?.agency_name || 'ArchiOffice');
+    const link = escapeHtml(actionLink);
+    try {
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: parseInt(String(smtpPort)),
+        secure: String(smtpPort) === '465',
+        auth: { user: smtpUser, pass: smtpPass },
+      });
+      await transporter.sendMail({
+        from: `"ArchiOffice" <${smtpUser}>`,
+        to: email,
+        subject: `Invitation à rejoindre ${(settings as any)?.agency_name || 'ArchiOffice'} sur ArchiOffice`.replace(/[\r\n]/g, ' '),
+        html: `
+          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+            <h2 style="color: #111;">Bienvenue sur ArchiOffice</h2>
+            <p>Bonjour ${escapeHtml(name || '')},</p>
+            <p>Vous avez été invité(e) à rejoindre le cabinet <strong>${cabinetName}</strong> sur ArchiOffice.</p>
+            <p style="margin: 24px 0;"><a href="${link}" style="background:#111;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Choisir mon mot de passe et accéder au cabinet</a></p>
+            <p style="color: #666; font-size: 14px;">Si le bouton ne fonctionne pas, copiez ce lien : ${link}</p>
+            <p style="color: #666; font-size: 14px; margin-top: 30px;">Ce lien est à usage unique et personnel.</p>
+          </div>
+        `,
+      });
+      console.log(`[Team invite] Invite email accepted by SMTP for ${email}`);
+      return { emailSent: true, emailError: null };
+    } catch (err: any) {
+      console.error('[Team invite] Failed to send invite email:', err?.message);
+      return { emailSent: false, emailError: err?.message || 'Envoi refusé par le serveur SMTP.' };
+    }
+  }
+
+  // Trace dans le journal d'activité du cabinet : qui a invité qui, et ce que le
+  // serveur SMTP a répondu. Sans elle, un e-mail perdu ne laissait aucune trace
+  // hors des journaux du serveur. Une trace manquante ne bloque rien.
+  async function traceInvite(req: any, tenantId: string, memberLabel: string, memberId: string, verb: string, sent: InviteMailResult) {
+    if (!logActivity || !getUserName) return;
+    try {
+      const adminName = await getUserName(tenantId, req.user.id, req.user.email);
+      const outcome = sent.emailSent ? 'e-mail accepté par le serveur d\'envoi' : `e-mail non envoyé (${sent.emailError || 'erreur inconnue'})`;
+      await logActivity(tenantId, req.user.id, adminName, `${verb} de ${memberLabel} : ${outcome}`, memberLabel, memberId, 'user', 'Équipe');
+    } catch (traceErr: any) {
+      console.error('[Team invite] activity log failed:', traceErr?.message);
+    }
+  }
+
   app.get("/api/team", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
@@ -249,68 +315,15 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
       await addMembership(supabaseAdmin, {
         userId: id, tenantId, role: role || 'Member', systemRole: system_role || 'user', makeDefault: true,
       });
-      // Send email
-      let emailSent = false;
-      let emailError: string | null = null;
-      const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).single();
-      // Tenant's own SMTP first (raw snake_case columns — this is NOT the camelCase
-      // shape /api/settings returns), falling back to the platform's SMTP env vars
-      // so invites still go out for a brand-new tenant that hasn't configured SMTP yet.
-      const smtpHost = (settings as any)?.smtp_host || process.env.SMTP_HOST;
-      const smtpPort = (settings as any)?.smtp_port || process.env.SMTP_PORT || '587';
-      const smtpUser = (settings as any)?.smtp_user || process.env.SMTP_USER;
-      const smtpPass = (settings as any)?.smtp_pass || process.env.SMTP_PASS;
-      const cabinetName = (settings as any)?.agency_name || 'ArchiOffice';
       const actionLink = linkData.properties?.action_link;
-
-      console.log(`[Team Creation] Attempting to send invite email to ${email} using host ${smtpHost}:${smtpPort}`);
-
-      if (smtpHost && smtpUser && smtpPass && actionLink) {
-        try {
-          const transporter = nodemailer.createTransport({
-            host: smtpHost,
-            port: parseInt(String(smtpPort)),
-            secure: String(smtpPort) === '465',
-            auth: {
-              user: smtpUser,
-              pass: smtpPass,
-            },
-          });
-
-          await transporter.sendMail({
-            from: `"ArchiOffice" <${smtpUser}>`,
-            to: email,
-            subject: `Invitation à rejoindre ${cabinetName} sur ArchiOffice`,
-            html: `
-              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
-                <h2 style="color: #2563eb;">Bienvenue sur ArchiOffice</h2>
-                <p>Bonjour ${name},</p>
-                <p>Vous avez été invité(e) à rejoindre le cabinet <strong>${cabinetName}</strong> sur ArchiOffice.</p>
-                <p style="margin: 24px 0;"><a href="${actionLink}" style="background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Choisir mon mot de passe et accéder au cabinet</a></p>
-                <p style="color: #64748b; font-size: 14px;">Si le bouton ne fonctionne pas, copiez ce lien : ${actionLink}</p>
-                <p style="color: #64748b; font-size: 14px; margin-top: 30px;">Ce lien est à usage unique et personnel.</p>
-              </div>
-            `
-          });
-          console.log(`Invite email sent to ${email}`);
-          emailSent = true;
-        } catch (err: any) {
-          console.error("[Team Creation] Failed to send invite email:", err);
-          emailError = err.message;
-        }
-      } else {
-        const missing: string[] = [];
-        if (!smtpHost) missing.push('smtpHost');
-        if (!smtpUser) missing.push('smtpUser');
-        if (!smtpPass) missing.push('smtpPass');
-        if (!actionLink) missing.push('actionLink');
-        console.warn(`[Team Creation] Cannot send invite email (${missing.join(', ')}).`);
-        emailError = missing.includes('actionLink')
-          ? "Le lien d'invitation n'a pas pu être généré."
-          : `Configuration SMTP manquante : ${missing.join(', ')}`;
-      }
-
-      res.status(201).json({ id, name, email, role, system_role, emailSent, emailError });
+      const sent = await sendInviteMail(tenantId, email, name, actionLink);
+      await traceInvite(req, tenantId, name || email, id, 'Invitation', sent);
+      // Le lien n'est rendu à l'administrateur que si l'e-mail n'a pas pu partir :
+      // il le transmet alors lui-même à la personne invitée.
+      res.status(201).json({
+        id, name, email, role, system_role, emailSent: sent.emailSent, emailError: sent.emailError,
+        inviteLink: sent.emailSent ? null : actionLink ?? null,
+      });
     } catch (error: any) {
       console.error("Error creating team member:", error);
       res.status(error.status || 500).json({ error: error.message || "Failed to create team member" });
@@ -454,6 +467,62 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
     } catch (e: any) {
       console.error("[POST /api/team/:id/reset-password]", e);
       res.status(e.status || 500).json({ error: e.status ? e.message : "Échec de la réinitialisation" });
+    }
+  });
+
+  // Renvoie l'invitation à un membre qui ne s'est encore jamais connecté (e-mail
+  // perdu, parti en spam, refusé par la messagerie du destinataire). Le lien est
+  // aussi rendu à l'administrateur, pour qu'il le transmette lui-même par un autre
+  // canal : un envoi accepté par le serveur SMTP ne prouve pas que la personne
+  // l'a reçu. Jamais pour un compte déjà utilisé : ce lien ouvre une session sans
+  // mot de passe, et un compte actif se dépanne par « Réinitialiser le mot de
+  // passe », dont le lien n'est jamais montré à l'administrateur.
+  app.post("/api/team/:id/resend-invite", async (req: any, res: any) => {
+    try {
+      const tenantId = await requireTenantAdmin(req.user.id);
+      const { id } = req.params;
+      if (!(await findMembership(supabaseAdmin, id, tenantId))) {
+        return res.status(404).json({ error: 'Membre introuvable dans ce cabinet' });
+      }
+      const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.getUserById(id);
+      const authUser = authData?.user;
+      if (authErr || !authUser) {
+        return res.status(502).json({ error: "Le compte de ce membre n'a pas pu être lu. Réessayez dans un instant." });
+      }
+      if (authUser.last_sign_in_at) {
+        return res.status(409).json({
+          error: "Cette personne s'est déjà connectée : utilisez « Réinitialiser le mot de passe ».",
+          code: 'INVITE_ALREADY_ACCEPTED',
+        });
+      }
+      const { data: profile } = await supabaseAdmin.from('profiles').select('email, name').eq('id', id).maybeSingle();
+      const email = (profile as any)?.email || authUser.email;
+      if (!email) return res.status(400).json({ error: "Ce membre n'a pas d'adresse e-mail enregistrée." });
+      const name = (profile as any)?.name || '';
+
+      // Un compte invité mais jamais confirmé accepte un nouveau lien d'invitation ;
+      // si Supabase le refuse (compte confirmé sans connexion), un lien de
+      // récupération ouvre la même page de choix du mot de passe.
+      const appUrl = process.env.APP_URL || 'http://localhost:3000';
+      const redirectTo = `${appUrl}/reset-password`;
+      let { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+        type: 'invite', email, options: { data: { name }, redirectTo },
+      });
+      if (linkErr || !linkData?.properties?.action_link) {
+        ({ data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+          type: 'recovery', email, options: { redirectTo },
+        }));
+      }
+      const actionLink: string | undefined = linkData?.properties?.action_link;
+      if (linkErr || !actionLink) {
+        return res.status(500).json({ error: linkErr?.message || "Le lien d'invitation n'a pas pu être généré." });
+      }
+      const sent = await sendInviteMail(tenantId, email, name, actionLink);
+      await traceInvite(req, tenantId, name || email, id, "Renvoi de l'invitation", sent);
+      res.json({ success: true, emailSent: sent.emailSent, emailError: sent.emailError, inviteLink: actionLink });
+    } catch (e: any) {
+      console.error("[POST /api/team/:id/resend-invite]", e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "Échec du renvoi de l'invitation" });
     }
   });
 

@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
 import { cn } from '../lib/utils';
 import { useTranslation } from 'react-i18next';
-import { getAllUsers, updateUserRole, updateUserManager, createUser, revokeUser, resetUserPassword, resetUserMfa, UserProfile, getJoinRequests, decideJoinRequest, JoinRequest } from '../services/userService';
+import { getAllUsers, updateUserRole, updateUserManager, createUser, revokeUser, resetUserPassword, resendUserInvite, resetUserMfa, UserProfile, getJoinRequests, decideJoinRequest, JoinRequest } from '../services/userService';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { JOIN_REQUESTS_CHANGED } from '../components/Sidebar';
 import { useUser } from '../UserContext';
@@ -177,7 +177,12 @@ export default function Team() {
       if (result.emailSent) {
         setNotice({ kind: 'info', text: t('team_user_created_email_sent') });
       } else {
-        setNotice({ kind: 'error', text: t('team_user_created_email_failed', { error: result.emailError || t('team_unknown_error') }) });
+        setNotice({
+          kind: 'error',
+          text: t('team_user_created_email_failed', { error: result.emailError || t('team_unknown_error') })
+            + (result.inviteLink ? ' ' + t('team_invite_link_hint', 'Transmettez-lui ce lien vous-même :') : ''),
+          link: result.inviteLink ?? null,
+        });
       }
     } catch (err: any) {
       console.error(err);
@@ -197,6 +202,20 @@ export default function Team() {
       setNotice({ kind: 'success', text: t('team_revoked', { name: target.name, defaultValue: 'Accès de {{name}} révoqué.' }) });
     } catch (err: any) {
       setNotice({ kind: 'error', text: err.message || t('team_revoke_failed', 'La révocation a échoué.') });
+    }
+  };
+
+  const handleResendInvite = async (id: string) => {
+    const target = team.find((m) => m.id === id);
+    if (!target) return;
+    try {
+      const result = await resendUserInvite(id);
+      const hint = result.inviteLink ? ' ' + t('team_invite_link_hint', 'Transmettez-lui ce lien vous-même :') : '';
+      setNotice(result.emailSent
+        ? { kind: 'success', text: t('team_resend_invite_sent', { name: target.name, defaultValue: 'Invitation renvoyée à {{name}}. Si elle n\'arrive pas (pensez au dossier Spam), transmettez ce lien vous-même :' }), link: result.inviteLink }
+        : { kind: 'error', text: t('team_resend_invite_not_sent', { error: result.emailError || '', defaultValue: 'L\'e-mail n\'a pas pu partir : {{error}}.' }) + hint, link: result.inviteLink });
+    } catch (err: any) {
+      setNotice({ kind: 'error', text: err.message || t('team_resend_invite_failed', 'Le renvoi de l\'invitation a échoué.') });
     }
   };
 
@@ -259,6 +278,7 @@ export default function Team() {
     onManagerChange: handleManagerChange,
     onRevoke: handleRevoke,
     onResetPassword: handleResetPassword,
+    onResendInvite: handleResendInvite,
     onResetMfa: handleResetMfa,
   };
 
