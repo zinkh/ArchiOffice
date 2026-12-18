@@ -62,3 +62,19 @@ test('croise les critères et recalcule le bilan des dossiers décidés', async 
   await page.getByRole('button', { name: 'Effacer ces filtres' }).click();
   await expect(total).toContainText('50 %');
 });
+
+test('signale les lectures partielles du DCE et retrouve la pièce source', async ({ page }) => {
+  await page.route('**/api/documents?**', route => route.fulfill({ json: [
+    { id: 'rc', name: 'RC.pdf', category: 'DCE', mime_type: 'application/pdf', file_url: 'archioffice://documents/rc.pdf' },
+  ] }));
+  await page.goto('/e2e/fixtures/tender-follow-up.html?dce');
+  await expect(page.getByText('Documents non analysés · Plan.pdf')).toBeVisible();
+  await expect(page.getByText('Documents lus en partie · CCAP.pdf')).toBeVisible();
+  const attachment = page.locator('#tender-document-rc');
+  await expect(attachment).toBeVisible();
+  await page.getByRole('button', { name: 'RC.pdf · p. 2' }).click();
+  await expect(attachment).toBeFocused();
+  await page.getByText('Présentation et nombre de pages', { exact: false }).click();
+  await page.getByRole('button', { name: 'Annexe.docx', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Pièce introuvable');
+});

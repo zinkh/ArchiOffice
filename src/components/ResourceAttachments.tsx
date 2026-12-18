@@ -248,6 +248,7 @@ export function ResourceAttachments({ resourceType, resourceId, category }: {
             <div key={doc.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] rounded-lg group">
               <button
                 type="button"
+                id={resourceType === 'tenders' ? 'tender-document-' + doc.id : undefined}
                 onClick={() => (isLinkAttachment(doc) ? openLink(doc.file_url) : openSignedUrl(doc.file_url))}
                 className="flex items-center gap-2 min-w-0 text-left hover:underline"
                 title={isLinkAttachment(doc) ? doc.file_url : 'Ouvrir'}
