@@ -167,7 +167,7 @@ repère « référence | Étude de faisabilité | Indice X » sur la première p
 seulement (repère seul ensuite), titre en majuscules, champs en lignes (pas de
 tableau de garde) avec indice et date de diffusion, sommaire, rubriques à la
 suite sous un titre majuscule souligné, extraits de cartes avec légende,
-pagination « P1|2 ». Indice et date vivent dans `proposals.feasibility_indice` /
+pagination « P1|2 », et sous chaque rubrique la liste de ses pièces jointes rangées (`attachment_ids`, noms lus par `loadAttachmentNames`, option `attachmentNames`). Indice et date vivent dans `proposals.feasibility_indice` /
 `feasibility_issue_date` (`supabase/migrate_proposal_feasibility_meta.sql`),
 écrits par `PUT /api/proposals/:id/feasibility-meta` ; sans valeur, l'export
 prend « A » et la date du jour. Le Word reste modifiable (texte, puces, images).

@@ -8,7 +8,7 @@ import type { Proposal } from '../types';
 
 type ProposalForExport = Partial<Proposal>;
 import type { AgencySettings } from './proposalExport';
-import { classifyContentLine, feasibilityCoverFields, feasibilityFilename, parseInlineMarkdown, stripInlineMarkdown, type FeasibilitySection } from './feasibilityBlocks';
+import { classifyContentLine, feasibilityCoverFields, feasibilityFilename, parseInlineMarkdown, sectionAttachmentNames, stripInlineMarkdown, type FeasibilitySection } from './feasibilityBlocks';
 import { partnerLogosParagraph } from './docxPartnerLogos';
 import { agencyFooterLine, drawAgencyFooters, drawAgencyHeader, drawCompactHeader, loadLogoDataUrl, reglagesEntete } from './pdfLetterhead';
 import { compressImage, type CompressedImage } from './imageCompression';
@@ -37,6 +37,19 @@ export interface FeasibilityExportOptions {
   issueDate?: string;
   /** Faux : le PDF n'est pas téléchargé, il est rendu (pour une pièce jointe d'e-mail). */
   download?: boolean;
+  /** Nom de chaque pièce jointe de la proposition, par identifiant de document : sert à citer celles rangées dans une rubrique. */
+  attachmentNames?: Record<string, string>;
+}
+
+/** Nom des pièces jointes d'une proposition par identifiant (vide si la lecture échoue : l'export omet alors la mention). */
+export async function loadAttachmentNames(proposalId: string): Promise<Record<string, string>> {
+  try {
+    const { apiFetch } = await import('./api');
+    const docs = await apiFetch<Array<{ id: string; name: string }>>(`/api/documents?resource_type=proposals&resource_id=${encodeURIComponent(proposalId)}`);
+    return Object.fromEntries((Array.isArray(docs) ? docs : []).map(d => [d.id, d.name]));
+  } catch {
+    return {};
+  }
 }
 
 function formatIssueDate(iso?: string): string {
@@ -218,6 +231,23 @@ export async function exportFeasibilityPdf(p: ProposalForExport, sections: Feasi
         y += cap.length * 4 + 2;
       }
     }
+
+    const pieces = sectionAttachmentNames(s, options.attachmentNames);
+    if (pieces.length) {
+      y += 2;
+      font('bold', 9, GRIS_TEXTE);
+      ensure(6);
+      pdf.text('Pièces jointes', margin, y);
+      y += 4.5;
+      font('normal', 9, GRIS_DOUX);
+      for (const name of pieces) {
+        const lines = pdf.splitTextToSize(name, contentW - 5) as string[];
+        ensure(lines.length * 4 + 1);
+        pdf.text('•', margin + 1, y);
+        pdf.text(lines, margin + 5, y);
+        y += lines.length * 4 + 0.8;
+      }
+    }
   }
 
   drawAgencyFooters(pdf, settings, letterhead);
@@ -328,6 +358,13 @@ export async function exportFeasibilityDocx(p: ProposalForExport, sections: Feas
         children: [new ImageRun({ type: 'jpg', data: img.buffer, transformation: { width: DOCX_IMAGE_W, height: Math.round((img.h / img.w) * DOCX_IMAGE_W) } })],
       }));
       if (ill.caption) body.push(new Paragraph({ spacing: { after: 200 }, children: [new TextRun({ text: ill.caption, italics: true, size: 17, color: '6B7280' })] }));
+    }
+    const pieces = sectionAttachmentNames(s, options.attachmentNames);
+    if (pieces.length) {
+      body.push(new Paragraph({ keepNext: true, spacing: { before: 160, after: 60 }, children: [new TextRun({ text: 'Pièces jointes', bold: true, size: 18, color: '111827' })] }));
+      for (const name of pieces) {
+        body.push(new Paragraph({ bullet: { level: 0 }, spacing: { after: 40 }, children: [new TextRun({ text: name, size: 18, color: '6B7280' })] }));
+      }
     }
   }
 

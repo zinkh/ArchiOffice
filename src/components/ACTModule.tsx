@@ -82,6 +82,7 @@ import DceMatrice from './act/DceMatrice';
 import DceVersementPro from './act/DceVersementPro';
 import { genererPiecesMarchePdf } from '../lib/marchePieces';
 import { rattacherPieces, type SpecPieceDce } from '../lib/dceVersement';
+import { partagerParRemise, type SaisieLot } from '../lib/actOffresRemises';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -116,6 +117,8 @@ interface EntrepriseConsultee {
   relance_le?: string;
   offre_recue_le?: string;
   ne_repond_pas?: boolean;
+  /** Offre remise en dehors d'ArchiOffice, déclarée à la main (menu de la pastille de statut). */
+  offre_hors_archioffice?: boolean;
   visite_creneau_id?: string;
   visite_presence?: import('../lib/actVisites').PresenceVisite;
   /** Créneau cité dans le dernier message de convocation (ou d'envoi du DCE) et date de ce message. */
@@ -491,6 +494,13 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
     if (n.has(lotId)) n.delete(lotId); else n.add(lotId);
     return n;
   });
+  // Lots de la collecte où l'on affiche aussi les entreprises consultées qui n'ont pas remis d'offre.
+  const [lotsTousConsultes, setLotsTousConsultes] = useState<Set<string>>(new Set());
+  const basculerTousConsultes = (lotId: string) => setLotsTousConsultes(prev => {
+    const n = new Set(prev);
+    if (n.has(lotId)) n.delete(lotId); else n.add(lotId);
+    return n;
+  });
   const [lignesOuvertes, setLignesOuvertes] = useState<Set<string>>(new Set());
   const basculerLignes = (cle: string) => setLignesOuvertes(prev => {
     const n = new Set(prev);
@@ -844,6 +854,29 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
         totalSaisi: consultation.offres.find(o => o.lot_id === lotId && o.entreprise_id === e.id)?.montant_base ?? 0,
       })),
   [consultation.entreprises, consultation.offres, modeDe]);
+
+  /**
+   * Entreprises du lot ayant remis une offre (dépôt ArchiOffice, remise hors ArchiOffice, réception datée)
+   * et les autres. Une entreprise dont des prix sont déjà saisis compte toujours comme ayant remis.
+   */
+  const remisesDuLot = useCallback((lotId: string) => {
+    const lotDoc = lotsDocument.find(l => l.projectLotId === lotId);
+    const saisieDe = (entrepriseId: string): SaisieLot => {
+      const neg = trouverNegociation(consultation.negociations, lotId, entrepriseId);
+      return {
+        montant: consultation.offres.find(o => o.lot_id === lotId && o.entreprise_id === entrepriseId)?.montant_base ?? 0,
+        aPrixPostes: lotDoc ? aDesPrix(lotDoc, prixEntreprise(docs.offres, entrepriseId)) : false,
+        aNegociation: !!neg && (neg.lignes.length > 0 || (neg.tours?.length ?? 0) > 0),
+      };
+    };
+    return partagerParRemise(consultation.entreprises, lotId, depot.depots, saisieDe);
+  }, [consultation.entreprises, consultation.offres, consultation.negociations, lotsDocument, docs.offres, depot.depots]);
+
+  /** Colonnes du comparatif des prix unitaires : seulement les entreprises ayant remis une offre. */
+  const entreprisesAvecOffreDuLot = useCallback((lotId: string): EntrepriseComparee[] => {
+    const ids = new Set(remisesDuLot(lotId).avecOffre.map(e => e.id));
+    return entreprisesDuLot(lotId).filter(e => ids.has(e.id));
+  }, [remisesDuLot, entreprisesDuLot]);
 
   // Le comparatif lu par l'analyse, la négociation et l'export Excel se déduit
   // des offres pour les lots rattachés au document ; les autres gardent leur saisie manuelle.
@@ -1872,8 +1905,13 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             </div>
           </div>
           {lots.map(lot => {
-            const entreprisesLot = consultation.entreprises.filter(e => e.lots_ids.includes(lot.id));
             const lotDoc = lotDocumentDe(lot.id);
+            // Seules les entreprises ayant remis une offre (dépôt ArchiOffice, remise hors ArchiOffice,
+            // réception datée) figurent au détail ; une entreprise dont des prix sont saisis n'en sort jamais.
+            const { avecOffre, sansOffre } = remisesDuLot(lot.id);
+            const tousAffiches = lotsTousConsultes.has(lot.id);
+            const entreprisesLot = tousAffiches ? [...avecOffre, ...sansOffre] : avecOffre;
+            const nbConsultees = avecOffre.length + sansOffre.length;
             return (
               <div key={lot.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
                 <div className={cn('p-5', !lotsReplies.has(lot.id) && 'border-b border-[var(--tblr-border)]')}>
@@ -1888,7 +1926,14 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                     </button>
                   </h3>
                   <div className="flex items-center justify-between gap-3 mt-0.5">
-                    <p className="text-[0.6875rem] text-[var(--tblr-muted)]">{entreprisesLot.length} entreprise(s) consultée(s) sur ce lot</p>
+                    <p className="text-[0.6875rem] text-[var(--tblr-muted)]">
+                      {avecOffre.length} offre(s) remise(s) sur {nbConsultees} entreprise(s) consultée(s)
+                      {sansOffre.length > 0 && (
+                        <button type="button" onClick={() => basculerTousConsultes(lot.id)} className="ml-2 font-bold text-[var(--tblr-primary)] hover:underline">
+                          {tousAffiches ? 'Masquer les entreprises sans offre' : `Afficher aussi les ${sansOffre.length} sans offre`}
+                        </button>
+                      )}
+                    </p>
                     <button
                       onClick={() => demanderMiseEnPage({
                         document: 'pv', titre: `PV d'ouverture, lot ${lot.lot_number}`, sautPour: 'chaque lot',
@@ -2040,7 +2085,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                         );
                       })}
                       {entreprisesLot.length === 0 && (
-                        <tr><td colSpan={8} className="px-4 py-6 text-center text-[var(--tblr-muted)] italic text-sm">Aucune entreprise affectée à ce lot (phase 1).</td></tr>
+                        <tr><td colSpan={8} className="px-4 py-6 text-center text-[var(--tblr-muted)] italic text-sm">
+                          {nbConsultees === 0
+                            ? 'Aucune entreprise affectée à ce lot (phase 1).'
+                            : 'Aucune offre remise sur ce lot. Une offre déposée sur l’espace de dépôt apparaît ici d’elle-même ; pour une offre reçue autrement, cochez « Offre remise hors ArchiOffice » dans le statut de l’entreprise (liste des entreprises consultées).'}
+                        </td></tr>
                       )}
                     </tbody>
                   </table>
@@ -2055,7 +2104,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             lots={lots}
             documentLots={lotsDocument}
             offres={docs.offres}
-            entreprisesDuLot={entreprisesDuLot}
+            entreprisesDuLot={entreprisesAvecOffreDuLot}
             documentLabel={libelleDocument}
             onExport={() => generateComparatifExcel(lots, consultationCourante, projectName, settings ?? {})}
             base={consultation.base_quantites ?? 'moe'}

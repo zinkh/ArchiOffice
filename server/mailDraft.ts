@@ -251,6 +251,8 @@ export interface DraftContent {
   cc: string;
   subject: string;
   text: string;
+  /** Pièces jointes déjà présentes (noms seulement) : un PUT Gmail ou IMAP les réécrirait sans elles. */
+  attachments: Array<{ filename: string; size?: number }>;
 }
 
 function htmlToPlainText(html: string): string {
@@ -263,8 +265,12 @@ function htmlToPlainText(html: string): string {
     .trim();
 }
 
-function toContent(m: { id: string; to: string; cc: string; subject: string; bodyText: string | null; bodyHtml: string | null }): DraftContent {
-  return { id: m.id, to: m.to, cc: m.cc, subject: m.subject, text: m.bodyText ?? (m.bodyHtml ? htmlToPlainText(m.bodyHtml) : '') };
+function toContent(m: { id: string; to: string; cc: string; subject: string; bodyText: string | null; bodyHtml: string | null; attachments?: Array<{ filename?: string; size?: number }> }): DraftContent {
+  return {
+    id: m.id, to: m.to, cc: m.cc, subject: m.subject,
+    text: m.bodyText ?? (m.bodyHtml ? htmlToPlainText(m.bodyHtml) : ''),
+    attachments: (m.attachments || []).map(a => ({ filename: String(a.filename || 'piece-jointe'), ...(typeof a.size === 'number' ? { size: a.size } : {}) })),
+  };
 }
 
 const DRAFT_LIST_LIMIT = 20;

@@ -1,5 +1,9 @@
+import { centsHT, subcontractorAllowance, subcontractorBilling } from '../lib/subcontractorBilling';
+import { SubcontractorBilling, formatCentsHT } from '../components/SubcontractorBilling';
 import React, { Fragment, useState, useEffect, useMemo, ChangeEvent, useRef, useId, type Dispatch, type SetStateAction } from 'react';
 import { MISSION_PHASES, MISSION_ID_TO_PHASE } from '../lib/profitability';
+import { contratAvecNomsContacts } from '../lib/noteHonorairesNoms';
+import { partAgenceMission, partCotraitantMission } from '../lib/repartitionContrat';
 import ProjectProfitability from '../components/projectDetail/ProjectProfitability';
 import { ProjectShareButton } from '../components/projectDetail/ProjectShareButton';
 import CreatableSelect from 'react-select/creatable';
@@ -354,6 +358,8 @@ export default function ProjectDetail() {
   const [isAddingNote, setIsAddingNote] = useState(false);
   const [editingNote, setEditingNote] = useState<any | null>(null);
   const [noteForm, setNoteForm] = useState<any>(null);
+  const [noteProgressDraft, setNoteProgressDraft] = useState<Record<string, string>>({});
+  const [notesLoadedFor, setNotesLoadedFor] = useState<string | null>(null);
 
   const [newOs, setNewOs] = useState({
     title: '',
@@ -839,12 +845,22 @@ export default function ProjectDetail() {
   }, [contratHonoraires, project?.id, project?.remuneration, project?.construction_cost]);
 
   useEffect(() => {
-    if (activeTab === 'HONOS' && id) {
-      fetch(`/api/notes_honoraires?project_id=${id}`)
-        .then(r => r.json())
-        .then((data: any[]) => setNotesHonoraires(data || []))
-        .catch(() => {});
-    }
+    setNotesLoadedFor(null);
+    if (activeTab !== 'HONOS' || !id) return;
+    const controller = new AbortController();
+    fetch(`/api/notes_honoraires?project_id=${id}`, { signal: controller.signal })
+      .then(async r => {
+        if (!r.ok) throw new Error(r.statusText);
+        const data = await r.json();
+        if (!Array.isArray(data)) throw new Error('Invalid fee notes');
+        if (controller.signal.aborted) return;
+        setNotesHonoraires(data);
+        setNotesLoadedFor(id);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) showToast(t('projectdetail_notes_load_error', { defaultValue: "Impossible de charger les notes d’honoraires. Rouvrez l’onglet pour réessayer." }), 'error');
+      });
+    return () => controller.abort();
   }, [activeTab, id]);
 
   useEffect(() => {
@@ -2547,19 +2563,22 @@ export default function ProjectDetail() {
                     { id: 'aor', name: 'AOR — Assistance à la Réception' },
                   ];
                   const honRevises = (Number(project.remuneration) || 0) + cumulAvenantsApprouves;
-                  const contrat = linkedContratsMoe.find((c: any) => c.status === 'Signé') || linkedContratsMoe[0];
+                  // Noms des intervenants relus sur leur fiche contact : sans ça, un
+                  // cotraitant enregistré sous sa fonction s'affichait « ARCHITECTE
+                  // D'INTÉRIEUR » au lieu du nom de sa société.
+                  const contrat: any = contratAvecNomsContacts(linkedContratsMoe.find((c: any) => c.status === 'Signé') || linkedContratsMoe[0], contacts);
                   const cotraitants: any[] = contrat?.cotraitants || [];
                   const sousTraitants: any[] = contrat?.sous_traitants || [];
                   const phases = contrat?.missions_list?.filter((m: any) => m.incluse).map((m: any) => ({ id: m.id, name: m.name })) ?? DEFAULT_PHASES;
 
-                  // Parts de répartition par défaut, reprises du contrat : chaque
-                  // cotraitant a la part qui lui est contractuellement due
-                  // (`fee_pct`), l'agence le solde. C'est la répartition la plus
-                  // probable d'une mission, à ajuster mission par mission dans la
-                  // note (une esquisse peut pencher davantage vers l'agence que le
-                  // contrat dans son ensemble).
-                  const partCotraitantDefaut = (ct: any) => Number(ct?.fee_pct) || 0;
-                  const partAgenceDefaut = Math.max(0, 100 - cotraitants.reduce((s: number, ct: any) => s + partCotraitantDefaut(ct), 0));
+                  // Parts de répartition par défaut, reprises du contrat MISSION
+                  // PAR MISSION : la proposition fixe une part par mission
+                  // (esquisse 60/40, APS 50/50, APD 35/65...) que le contrat
+                  // conserve (`parts_missions`, `part_agence`). La part globale
+                  // `fee_pct` ne sert que de repli, l'agence prenant alors le
+                  // solde (src/lib/repartitionContrat.ts).
+                  const partCotraitantDefaut = (ct: any, phaseId: string) => partCotraitantMission(ct, phaseId);
+                  const partAgenceDefaut = (phaseId: string) => partAgenceMission(contrat, phaseId);
 
                   const initNoteForm = () => ({
                     numero: `NH-${String(notesHonoraires.length + 1).padStart(2, '0')}`,
@@ -2567,13 +2586,14 @@ export default function ProjectDetail() {
                     objet: '',
                     status: 'Brouillon',
                     tva_rate: 20,
-                    phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partAgenceDefaut })),
+                    phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partAgenceDefaut(p.id) })),
                     cotraitants_facturation: cotraitants.map((ct: any) => ({
                       contact_id: ct.contact_id, nom: ct.contact_name || ct.specialty || '',
-                      phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partCotraitantDefaut(ct) })),
+                      phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partCotraitantDefaut(ct, p.id) })),
                       montant_ht: 0, tva_rate: 20, montant_ttc: 0,
                     })),
                     sous_traitants_facturation: sousTraitants.map((st: any) => ({
+                      contrat_st_id: st.id,
                       contact_id: st.contact_id, nom: st.contact_name || st.specialty || '',
                       phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0 })),
                       montant_ht: 0, tva_rate: 20, montant_ttc: 0,
@@ -2648,16 +2668,38 @@ export default function ProjectDetail() {
                   // précédentes du même contrat — ne jamais laisser le total, toutes
                   // notes confondues, dépasser ce qui est dû.
                   const contratIdForCaps = contrat?.id || null;
-                  const priorNotesForCaps = notesHonoraires.filter((n: any) => n.contrat_id === contratIdForCaps && n.id !== editingNote?.id);
-                  // L'avancement se cumule en POURCENTAGE et non en montant : c'est
-                  // le groupement qui porte l'avancement d'une mission, et une
-                  // mission ne peut pas être facturée au-delà de 100 %.
-                  const cumulGroupementPct = (phaseId: string) => priorNotesForCaps.reduce((s: number, n: any) =>
-                    s + (Number((n.phases || []).find((p: any) => p.phase_id === phaseId)?.avancement_pct) || 0), 0);
-                  const cumulStTotal = (key: string) => priorNotesForCaps.reduce((s: number, n: any) => {
-                    const st = (n.sous_traitants_facturation || []).find((x: any) => (x.contact_id || x.nom) === key);
-                    return s + (st?.montant_ht || 0);
-                  }, 0);
+                  const priorNotesForCaps = notesHonoraires.filter(n =>
+                    (n.contrat_id ?? null) === contratIdForCaps && n.id !== editingNote?.id);
+                  // Les notes postérieures limitent encore la saisie, mais ne figurent
+                  // pas dans le cumul précédent (y compris en édition le même jour).
+                  const previousNotesFor = (contractId: string | null, date?: string, noteId?: string) => {
+                    // L'API renvoie les notes par ordre décroissant de création.
+                    const index = notesHonoraires.findIndex(item => item.id === noteId);
+                    return notesHonoraires.filter((n, i) => {
+                      if ((n.contrat_id ?? null) !== contractId || n.id === noteId) return false;
+                      if (!n.date || !date) return true;
+                      return n.date !== date ? n.date < date : i > index;
+                    });
+                  };
+                  const priorNotes = previousNotesFor(contratIdForCaps, noteForm?.date, editingNote?.id);
+                  const roundPct = (value: number) => Number(value.toFixed(4));
+                  const previousProgress = (notes: any[], phaseId: string) => roundPct(notes.reduce((sum, n) =>
+                    sum + (Number(n.phases?.find((p: any) => p.phase_id === phaseId)?.avancement_pct) || 0), 0));
+                  const phaseProgress = (phase: any) => {
+                    const previous = previousProgress(priorNotes, phase.phase_id);
+                    const later = previousProgress(priorNotesForCaps.filter(n => !priorNotes.includes(n)), phase.phase_id);
+                    const max = roundPct(100 - later);
+                    const value = noteProgressDraft[phase.phase_id] ?? roundPct(previous + (Number(phase.avancement_pct) || 0));
+                    const invalid = value === '' || !Number.isFinite(Number(value)) || Number(value) < previous || Number(value) > max
+                      || roundPct(previous + (Number(phase.avancement_pct) || 0)) !== roundPct(Number(value));
+                    return { previous, max, value, invalid };
+                  };
+                  const invalidProgress = noteForm?.phases?.some((phase: any) => phaseProgress(phase).invalid);
+                  const billing = subcontractorBilling(contratIdForCaps, sousTraitants, notesHonoraires,
+                    editingNote?.id, noteForm?.sous_traitants_facturation);
+                  const showBilling = notesLoadedFor === id && billing.rows.length > 0;
+                  const overLimit = billing.rows.some(row => row.current > 0 && row.limit !== null &&
+                    row.prior + row.current > row.limit);
 
                   // Montant total d'une mission pour TOUT le groupement : le
                   // pourcentage de mission du contrat appliqué aux honoraires
@@ -2852,11 +2894,14 @@ export default function ProjectDetail() {
                     return recalcNote(form);
                   };
 
-                  // Avancement du groupement sur une mission — la seule valeur
-                  // d'avancement saisie de toute la note.
-                  const updateGroupementPct = (phaseIdx: number, pct: number) => {
-                    const nextPhases = [...(noteForm.phases || [])];
-                    nextPhases[phaseIdx] = { ...nextPhases[phaseIdx], avancement_pct: pct };
+                  // La saisie est cumulative. Seul l'écart alimente la ventilation et la facture.
+                  const updateGroupementPct = (phaseIdx: number, raw: string) => {
+                    const nextPhases = [...noteForm.phases];
+                    const phase = nextPhases[phaseIdx];
+                    const { previous, max } = phaseProgress(phase);
+                    setNoteProgressDraft(draft => ({ ...draft, [phase.phase_id]: raw }));
+                    const pct = roundPct(Math.max(0, Math.min(Number(raw), max) - previous));
+                    nextPhases[phaseIdx] = { ...phase, avancement_pct: pct };
                     setNoteForm(recalcNote({ ...noteForm, phases: nextPhases }));
                   };
 
@@ -2868,25 +2913,26 @@ export default function ProjectDetail() {
                     setNoteForm(recalcNote({ ...noteForm, phases: nextPhases }));
                   };
 
-                  // Remet la répartition d'une mission sur celle du contrat :
-                  // chaque cotraitant à sa part contractuelle, l'agence au solde.
+                  // Remet la répartition d'une mission sur celle du contrat pour
+                  // CETTE mission : chaque membre à sa part contractuelle de la
+                  // mission, et non à sa part moyenne sur tout le contrat.
                   const resetRepartition = (phaseIdx: number) => {
                     const phaseId = (noteForm.phases || [])[phaseIdx]?.phase_id;
                     if (!phaseId) return;
                     const nextPhases = [...(noteForm.phases || [])];
-                    nextPhases[phaseIdx] = { ...nextPhases[phaseIdx], part_pct: partAgenceDefaut };
+                    nextPhases[phaseIdx] = { ...nextPhases[phaseIdx], part_pct: partAgenceDefaut(phaseId) };
                     const cts = (noteForm.cotraitants_facturation || []).map((ct: any) => {
                       const rec = cotraitants.find((c: any) => (c.contact_id || c.contact_name) === (ct.contact_id || ct.nom));
                       return {
                         ...ct,
-                        phases: (ct.phases || []).map((p: any) => p.phase_id === phaseId ? { ...p, part_pct: partCotraitantDefaut(rec) } : p),
+                        phases: (ct.phases || []).map((p: any) => p.phase_id === phaseId ? { ...p, part_pct: partCotraitantDefaut(rec, phaseId) } : p),
                       };
                     });
                     setNoteForm(recalcNote({ ...noteForm, phases: nextPhases, cotraitants_facturation: cts }));
                   };
 
                   const saveNote = async () => {
-                    if (!noteForm || !id) return;
+                    if (!noteForm || !id || invalidProgress || overLimit || notesLoadedFor !== id) return;
                     const montant_ht = (noteForm.phases || []).reduce((s: number, p: any) => s + (Number(p.montant_phase) || 0), 0);
                     const montant_tva = montant_ht * (noteForm.tva_rate || 20) / 100;
                     const montant_ttc = montant_ht + montant_tva;
@@ -2894,15 +2940,16 @@ export default function ProjectDetail() {
                     // Honoraires Cumulés HT" / "Montant à l'Acompte Précédent HT" sur
                     // le modèle papier — pris au moment de l'enregistrement pour ne
                     // pas bouger rétroactivement si une note antérieure est éditée.
-                    const contratId = contrat?.id || null;
-                    const priorNotes = notesHonoraires.filter((n: any) =>
-                      n.contrat_id === contratId && n.id !== editingNote?.id
-                      && (!n.date || !noteForm.date || n.date <= noteForm.date));
+                    const contratId = contratIdForCaps;
                     const montant_cumule_precedent_ht = priorNotes.reduce((s: number, n: any) => s + (Number(n.montant_ht) || 0), 0);
                     const montant_cumule_ht = montant_cumule_precedent_ht + montant_ht;
                     const pct_facturation_cumule = honRevises > 0 ? Math.min(100, parseFloat((montant_cumule_ht / honRevises * 100).toFixed(2))) : 0;
                     const payload = {
                       ...noteForm, project_id: id, contrat_id: contratId, montant_ht, montant_tva, montant_ttc,
+                      // Figer le cumul avec la note, comme pour le cumul HT.
+                      phases: noteForm.phases.map((phase: any) => ({
+                        ...phase, avancement_precedent_pct: previousProgress(priorNotes, phase.phase_id),
+                      })),
                       montant_cumule_precedent_ht, montant_cumule_ht, pct_facturation_cumule,
                     };
                     // Un échec fermait jusqu'ici le formulaire comme une réussite :
@@ -2920,12 +2967,16 @@ export default function ProjectDetail() {
                         showToast(t('projectdetail_note_save_failed', { error: err?.error || res.statusText }), 'error', { duration: 6000 });
                         return;
                       }
+                      const savedNote = await res.json();
+                      if (savedNote.invoice_id) void fetchInvoices();
+                      setNotesHonoraires(notes => editingNote
+                        ? notes.map(n => n.id === editingNote.id ? savedNote : n)
+                        : [savedNote, ...notes]);
                       setIsAddingNote(false);
                       setEditingNote(null);
                       setNoteForm(null);
                       showToast(t('projectdetail_note_saved'));
-                      const listRes = await fetch(`/api/notes_honoraires?project_id=${id}`);
-                      if (listRes.ok) setNotesHonoraires((await listRes.json()) || []);
+
                     } catch (err) {
                       console.error('Failed to save fee note:', err);
                       showToast(t('projectdetail_note_save_failed', { error: (err as Error)?.message || '' }), 'error', { duration: 6000 });
@@ -2940,10 +2991,16 @@ export default function ProjectDetail() {
 
                   const exportNotePdf = async (note: any) => {
                     const { exportNoteHonorairesToPDF } = await import('../lib/noteHonorairesExport');
+                    // Reconstituer uniquement les cumuls absents des anciennes notes.
+                    const history = previousNotesFor(note.contrat_id ?? null, note.date, note.id);
+                    const phases = (note.phases || []).map((phase: any) => ({
+                      ...phase,
+                      avancement_precedent_pct: phase.avancement_precedent_pct ?? previousProgress(history, phase.phase_id),
+                    }));
                     await exportNoteHonorairesToPDF(
-                      note, contrat,
-                      { name: project.name, client: project.client, construction_cost: project.construction_cost },
-                      settings ?? {},
+                      { ...note, phases }, note.contrat_id ? contratAvecNomsContacts(linkedContratsMoe.find(c => c.id === note.contrat_id), contacts) : contrat,
+                      { name: project.name, client: project.client },
+                      settings ?? {}, history, ordresDeService,
                     );
                   };
 
@@ -3020,7 +3077,9 @@ export default function ProjectDetail() {
                         action={
                           <button
                             type="button"
+                            disabled={notesLoadedFor !== id || isSavingNote}
                             onClick={() => {
+                              setNoteProgressDraft({});
                               setNoteForm(initNoteForm());
                               setEditingNote(null);
                               setIsAddingNote(true);
@@ -3051,6 +3110,12 @@ export default function ProjectDetail() {
                         </div>
                       )}
 
+                      {showBilling && !isAddingNote && (
+                        <div className="p-4 border-b border-[var(--tblr-border)]">
+                          <SubcontractorBilling rows={billing.rows} editing={false} />
+                        </div>
+                      )}
+
                       {/* Formulaire nouvelle note */}
                       {isAddingNote && noteForm && (
                         <div className="p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
@@ -3063,7 +3128,7 @@ export default function ProjectDetail() {
                             <div className="space-y-1">
                               <label htmlFor="note-date" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_col_date')}</label>
                               <input id="note-date" type="date" className="w-full bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-                                value={noteForm.date} onChange={e => setNoteForm({ ...noteForm, date: e.target.value })} />
+                                value={noteForm.date} onChange={e => { setNoteProgressDraft({}); setNoteForm({ ...noteForm, date: e.target.value }); }} />
                             </div>
                             <div className="space-y-1">
                               <label htmlFor="note-tva" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_note_vat')}</label>
@@ -3101,7 +3166,7 @@ export default function ProjectDetail() {
                                     <th rowSpan={2} className="text-left font-bold text-[var(--tblr-muted)] uppercase p-2 sticky left-0 bg-[var(--tblr-surface-2)] align-bottom whitespace-nowrap">{t('projectdetail_note_col_mission')}</th>
                                     {/* Groupement : le pourcentage de la mission facturé par
                                         l'ensemble de l'équipe dans cette note, et son montant. */}
-                                    <th colSpan={2} title={t('projectdetail_note_col_groupement_title')} className="text-center font-bold text-[var(--tblr-muted)] uppercase p-1 border-l border-[var(--tblr-border)]">{t('projectdetail_note_col_groupement')}</th>
+                                    <th colSpan={4} className="text-center font-bold text-[var(--tblr-muted)] uppercase p-1 border-l border-[var(--tblr-border)]">{t('projectdetail_note_col_groupement')}</th>
                                     {/* L'agence (mandataire) et les cotraitants sous une même
                                         entête : ce sont les membres du groupement titulaires du
                                         marché de maîtrise d'œuvre, par opposition aux
@@ -3114,7 +3179,9 @@ export default function ProjectDetail() {
                                     )}
                                   </tr>
                                   <tr className="bg-[var(--tblr-surface-2)]">
-                                    <th className="text-center font-bold text-[var(--tblr-muted)] uppercase p-2 border-l border-[var(--tblr-border)]">%</th>
+                                    <th className="p-2 border-l border-[var(--tblr-border)]">{t('projectdetail_note_previous_pct', { defaultValue: 'Cumul précédent' })}</th>
+                                    <th className="p-2">{t('projectdetail_note_current_pct', { defaultValue: 'Nouveau cumul' })}</th>
+                                    <th className="p-2">{t('projectdetail_note_period_pct', { defaultValue: 'Cette note' })}</th>
                                     <th className="text-center font-bold text-[var(--tblr-muted)] uppercase p-2">€</th>
                                     <th className="text-center font-bold text-[var(--tblr-muted)] uppercase p-2 border-l border-[var(--tblr-border)]" colSpan={2}>{agencyName}</th>
                                     {(noteForm.cotraitants_facturation || []).map((ct: any, i: number) => (
@@ -3137,9 +3204,8 @@ export default function ProjectDetail() {
                                     const baseGroupement = groupementPhaseBase(phase.phase_id);
                                     const pctGroupement = Number(phase.avancement_pct) || 0;
                                     const montantGroupement = baseGroupement * pctGroupement / 100;
-                                    // Une mission ne se facture pas au-delà de 100 %, cumul des
-                                    // notes précédentes du même contrat compris.
-                                    const pctRestant = Math.max(0, 100 - cumulGroupementPct(phase.phase_id));
+                                    const { previous, max, value, invalid } = phaseProgress(phase);
+                                    const formatPct = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 4 }) + ' %';
                                     const ctPhasesRow = (noteForm.cotraitants_facturation || []).map((ct: any) =>
                                       (ct.phases || []).find((p: any) => p.phase_id === phase.phase_id) || { part_pct: 0, montant_phase: 0 });
                                     const stPhasesRow = (noteForm.sous_traitants_facturation || []).map((st: any) =>
@@ -3186,17 +3252,21 @@ export default function ProjectDetail() {
                                             )}
                                           </span>
                                         </td>
-                                        <td className="p-1 border-l border-[var(--tblr-border)]">
+                                        <td className="p-2 text-center whitespace-nowrap border-l border-[var(--tblr-border)]">{formatPct(previous)}</td>
+                                        <td className="p-1 text-center">
                                           <div className="flex items-center gap-1 justify-center">
-                                            <input type="number" min={0} max={pctRestant} step={5}
-                                              title={t('projectdetail_note_groupement_pct_title', { remaining: pctRestant.toFixed(1) })}
-                                              aria-label={t('projectdetail_note_groupement_pct_aria', { mission: basePhase?.name || phase.phase_name })}
-                                              className="w-14 bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] rounded p-1 text-center font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                                              value={phase.avancement_pct}
-                                              onChange={e => updateGroupementPct(idx, Math.min(pctRestant, Math.max(0, parseFloat(e.target.value) || 0)))} />
+                                            <input type="number" min={previous} max={max} step="any"
+                                              aria-label={t('projectdetail_note_cumulative_aria', { defaultValue: 'Nouveau cumul (%) — {{mission}}', mission: basePhase?.name || phase.phase_name })}
+                                              aria-invalid={invalid}
+                                              className="w-20 bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] rounded p-1 text-center font-bold focus:ring-2 focus:ring-blue-500"
+                                              value={value} disabled={previous === max && !invalid}
+                                              onFocus={e => e.currentTarget.select()}
+                                              onChange={e => updateGroupementPct(idx, e.target.value)} />
                                             <span className="text-[var(--tblr-muted)]">%</span>
                                           </div>
+                                          {invalid && <span role="alert" className="text-red-600 whitespace-nowrap">{formatPct(previous)} – {formatPct(max)}</span>}
                                         </td>
+                                        <td className="p-2 text-center whitespace-nowrap">{formatPct(pctGroupement)}</td>
                                         <td className="p-2 text-right font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap"
                                           title={t('projectdetail_note_groupement_amount_title', { amount: eur(baseGroupement) })}>
                                           {eur(montantGroupement)}
@@ -3265,32 +3335,38 @@ export default function ProjectDetail() {
                                         })}
                                         {(noteForm.sous_traitants_facturation || []).map((st: any, stIdx: number) => {
                                           const stPhase = stPhasesRow[stIdx];
-                                          const stKey = st.contact_id || st.nom;
-                                          // Les sous-traitants n'ont pas de répartition par mission dans
-                                          // le contrat (un seul montant global) : le plafond porte donc
-                                          // sur le montant total du sous-traitant, réparti sur les autres
-                                          // missions déjà saisies dans cette note et le cumul des notes
-                                          // précédentes.
-                                          const stRecord = sousTraitants.find((s: any) => (s.contact_id || s.contact_name) === stKey);
-                                          const stTotal = stRecord?.montant || 0;
-                                          const stOtherPhasesSum = (st.phases || []).filter((p: any) => p.phase_id !== phase.phase_id).reduce((s: number, p: any) => s + (Number(p.montant_phase) || 0), 0);
-                                          // Second plafond : la sous-traitance d'une mission sort de
-                                          // l'enveloppe de cette mission, elle ne peut donc pas la
-                                          // dépasser (les autres sous-traitants de la ligne déjà
-                                          // saisis comptent dans ce qui reste).
-                                          const resteMission = Math.max(0, montantGroupement - (stTotalMission - (Number(stPhase.montant_phase) || 0)));
-                                          const stCap = Math.min(
-                                            Math.max(0, stTotal - cumulStTotal(stKey) - stOtherPhasesSum),
-                                            resteMission,
-                                          );
+                                          const account = billing.byLine[stIdx];
+                                          const entered = centsHT(stPhase.montant_phase);
+                                          const { other, stCap } = subcontractorAllowance(account, entered,
+                                            centsHT(montantGroupement), centsHT(stTotalMission));
+                                          const changeAmount = (value: string) => {
+                                            const requested = Math.max(0, centsHT(parseFloat(value)));
+                                            if (requested > stCap) {
+                                              const message = account.limit === null
+                                                ? t('note_st_set_limit', { defaultValue: 'Renseignez le montant HT de {{name}} dans le contrat.', name: account.name })
+                                                : requested + other > account.limit
+                                                  ? t('note_st_requested_over', {
+                                                    defaultValue: '{{name}} — dépassement de {{excess}} sur le plafond de {{limit}}. Saisie limitée à {{max}} pour cette mission.',
+                                                    name: account.name, excess: formatCentsHT(requested + other - account.limit),
+                                                    limit: formatCentsHT(account.limit), max: formatCentsHT(stCap),
+                                                  })
+                                                  : t('note_st_mission_limit', {
+                                                    defaultValue: '{{name}} — montant disponible sur cette mission limité à {{max}}.',
+                                                    name: account.name, max: formatCentsHT(stCap),
+                                                  });
+                                              showToast(message, 'error', { duration: 6500 });
+                                            }
+                                            updateIntervenantPhase('sous_traitants_facturation', stIdx, phase.phase_id,
+                                              basePhase?.name || phase.phase_name, { montant_phase: Math.min(requested, stCap) / 100 });
+                                          };
                                           return (
                                             <td key={`st-${stIdx}`} className="p-1 border-l border-[var(--tblr-border)]">
-                                              <input type="number" min={0} max={stCap}
+                                              <input type="number" min={0} step="0.01" max={stCap / 100}
                                                 title={t('projectdetail_note_st_amount_title', { name: stDisplayName(st) })}
                                                 aria-label={t('projectdetail_note_st_amount_aria', { name: stDisplayName(st), mission: basePhase?.name || phase.phase_name })}
                                                 className="w-20 bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] rounded p-1 text-right outline-none focus:ring-2 focus:ring-blue-500"
                                                 value={stPhase.montant_phase}
-                                                onChange={e => updateIntervenantPhase('sous_traitants_facturation', stIdx, phase.phase_id, basePhase?.name || phase.phase_name, { montant_phase: Math.min(Math.max(0, parseFloat(e.target.value) || 0), stCap) })} />
+                                                onChange={e => changeAmount(e.target.value)} />
                                             </td>
                                           );
                                         })}
@@ -3315,7 +3391,8 @@ export default function ProjectDetail() {
                                       const baseGroupement = (noteForm.phases || []).reduce((s: number, p: any) => s + groupementPhaseBase(p.phase_id), 0);
                                       return (
                                         <>
-                                          <td className="p-2 border-l border-[var(--tblr-border)] text-center whitespace-nowrap">
+                                          <td colSpan={2} className="border-l border-[var(--tblr-border)]" />
+                                          <td className="p-2 text-center whitespace-nowrap">
                                             {baseGroupement > 0 ? `${(totalGroupement / baseGroupement * 100).toFixed(1)} %` : ''}
                                           </td>
                                           <td className="p-2 text-right whitespace-nowrap">
@@ -3354,11 +3431,11 @@ export default function ProjectDetail() {
                             </details>
                           </div>
 
+                          {showBilling && <SubcontractorBilling rows={billing.rows} editing />}
+
                           {/* Suivi du pourcentage de facturation */}
                           {honRevises > 0 && (() => {
                             const montant_ht_preview = (noteForm.phases || []).reduce((s: number, p: any) => s + (Number(p.montant_phase) || 0), 0);
-                            const contratId = contrat?.id || null;
-                            const priorNotes = notesHonoraires.filter((n: any) => n.contrat_id === contratId && n.id !== editingNote?.id);
                             const cumulPrecedent = priorNotes.reduce((s: number, n: any) => s + (Number(n.montant_ht) || 0), 0);
                             const pct = Math.min(100, (cumulPrecedent + montant_ht_preview) / honRevises * 100);
                             return (
@@ -3376,7 +3453,7 @@ export default function ProjectDetail() {
 
                           <div className="flex gap-2 justify-end pt-2 border-t border-[var(--tblr-border)]">
                             <button type="button" onClick={() => { setIsAddingNote(false); setNoteForm(null); setEditingNote(null); }} className="px-4 py-2 text-sm font-bold text-[var(--tblr-muted)] hover:text-zinc-900 dark:hover:text-white transition-colors">{t('projectdetail_dialog_cancel')}</button>
-                            <button type="button" onClick={saveNote} disabled={isSavingNote} aria-busy={isSavingNote} className="px-4 py-2 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition disabled:opacity-60 disabled:cursor-wait">
+                            <button type="button" onClick={saveNote} disabled={isSavingNote || invalidProgress || overLimit || notesLoadedFor !== id} aria-busy={isSavingNote} className="px-4 py-2 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition disabled:opacity-60 disabled:cursor-wait">
                               {isSavingNote && <span aria-hidden className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                               {editingNote ? t('projectdetail_note_save_edit') : t('projectdetail_note_save_new')}
                             </button>
@@ -3450,6 +3527,7 @@ export default function ProjectDetail() {
                                     )}
                                     <button type="button" title={t('projectdetail_note_export_pdf')} aria-label={t('projectdetail_note_export_pdf')} onClick={() => exportNotePdf(note)} className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconFileDownload size={16} /></button>
                                     <button type="button" title={t('projectdetail_edit_note')} aria-label={t('projectdetail_edit_note')} onClick={() => {
+                                      setNoteProgressDraft({});
                                       setEditingNote(note);
                                       setNoteForm(noteFormFromSaved(note));
                                       setIsAddingNote(true);

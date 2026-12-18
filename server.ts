@@ -124,7 +124,8 @@ import { registerStagiairesRoutes } from "./server/routes/stagiaires";
 import { registerTenantMembershipRoutes } from "./server/routes/tenantMemberships";
 import { runWithTenantContext, activeTenantFor, TENANT_HEADER } from "./server/tenantContext";
 import { suspensionFor, TENANT_SUSPENDED_CODE, TENANT_SUSPENDED_MESSAGE } from "./server/tenantSuspension";
-import { checkSessionAal } from "./server/aalGuard";
+import { checkSessionAal, MFA_REQUIRED_CODE } from "./server/aalGuard";
+import { isMfaRecoveryPath, registerMfaEmailRecoveryRoutes } from "./server/mfaEmailRecovery";
 import { getMemberRole, listMemberships, listTenantMemberIds, resolveActiveTenantId, tenantMembershipsByUser } from "./server/tenantMemberships";
 import { registerProposalRoutes } from "./server/routes/proposals";
 import { registerInvoiceRoutes } from "./server/routes/invoices";
@@ -132,6 +133,7 @@ import { registerOrdresDeServiceRoutes } from "./server/routes/ordresDeService";
 import { registerAvenantsMoeRoutes } from "./server/routes/avenantsMoe";
 import { registerVisaRoutes } from "./server/routes/visas";
 import { registerVisaSuiviRoutes } from "./server/routes/visaSuivi";
+import { registerHonorairesEcheancesRoutes } from "./server/routes/honorairesEcheances";
 import { registerReceptionRoutes } from "./server/routes/receptions";
 import { registerDoeAtelierRoutes } from "./server/routes/doeAtelier";
 import { registerDoeAtelierPublicRoutes } from "./server/routes/doeAtelierPublic";
@@ -1084,7 +1086,13 @@ export async function createApp() {
     // mcp_at_, tg_at_, ds_at_ ... sont résolus plus haut et ont leur propre
     // révocation.
     const aalVerdict = await checkSessionAal(supabaseAdmin, user.id, token);
-    if (!aalVerdict.ok) return res.status(aalVerdict.status).json(aalVerdict.body);
+    // Seule exception : la récupération par code e-mail (server/mfaEmailRecovery.ts).
+    // La personne qui a perdu son application est en aal1 par définition ; ces deux
+    // routes contrôlent elles-mêmes la session (adresse du jeton, code à usage unique).
+    if (!aalVerdict.ok && !(aalVerdict.body.code === MFA_REQUIRED_CODE && isMfaRecoveryPath(pathOnly))) {
+      return res.status(aalVerdict.status).json(aalVerdict.body);
+    }
+    const noSecondFactor = aalVerdict.ok ? aalVerdict.noSecondFactor : undefined;
     req.user = user;
 
     // Cabinet actif de la requête. L'en-tête n'est jamais cru sur parole :
@@ -1107,7 +1115,7 @@ export async function createApp() {
     // sans facteur vérifié, tout /api est refusé sauf ce dont l'écran d'inscription a besoin.
     // Une lecture impossible refuse, comme aalGuard : un échec silencieux ouvrirait la porte.
     try {
-      if (await isMfaEnrollmentRequired(supabaseAdmin, user.id, aalVerdict.noSecondFactor)) {
+      if (await isMfaEnrollmentRequired(supabaseAdmin, user.id, noSecondFactor)) {
         if (!enrollmentAllowedPath(pathOnly)) {
           return res.status(403).json({ error: MFA_ENROLLMENT_REQUIRED_MESSAGE, code: MFA_ENROLLMENT_REQUIRED_CODE });
         }
@@ -1358,6 +1366,7 @@ export async function createApp() {
   registerRegistrationRoutes(app, { supabaseAdmin });
   registerAgencySetupRoutes(app, { supabaseAdmin });
   registerTeamRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, checkQuota, logActivity, getUserName });
+  registerMfaEmailRecoveryRoutes(app, { supabaseAdmin, logActivity, getUserName });
   registerStagiairesRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireRole, removeBusinessFile });
   registerTenantMembershipRoutes(app, { supabaseAdmin, getTenantId });
   registerProposalFollowUpRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
@@ -1369,6 +1378,7 @@ export async function createApp() {
   registerAvenantsMoeRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerVisaRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile });
   registerVisaSuiviRoutes(app, { supabaseAdmin, getTenantId });
+  registerHonorairesEcheancesRoutes(app, { supabaseAdmin, getTenantId });
   registerReceptionRoutes(app, { supabaseAdmin, getTenantId });
   registerDoeAtelierRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
   registerDoeAtelierPublicRoutes(app, { supabaseAdmin, checkQuota, storeBusinessFile, removeBusinessFile });

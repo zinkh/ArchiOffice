@@ -12,6 +12,7 @@ export interface EntrepriseRao {
   offre_recue_le?: string;
   depot_recu_le?: string;
   ne_repond_pas?: boolean;
+  offre_hors_archioffice?: boolean;
 }
 
 export interface OffreRao {
@@ -47,9 +48,9 @@ export function dateFr(iso?: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 }
 
-/** Une entreprise a répondu dès qu'une offre est saisie ou qu'une réception est datée (dépôt compris). */
+/** Une entreprise a répondu dès qu'une offre est saisie, qu'une réception est datée (dépôt compris) ou déclarée hors ArchiOffice. */
 export function aRepondu(e: EntrepriseRao, offres: OffreRao[]): boolean {
-  return !!e.offre_recue_le || !!e.depot_recu_le || offres.some(o => o.entreprise_id === e.id);
+  return !!e.offre_recue_le || !!e.depot_recu_le || !!e.offre_hors_archioffice || offres.some(o => o.entreprise_id === e.id);
 }
 
 export function reponseEntreprise(e: EntrepriseRao, offres: OffreRao[]): ReponseEntreprise {

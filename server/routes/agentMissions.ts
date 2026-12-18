@@ -5,6 +5,7 @@ import { enqueueAgentMission, missionEvent } from '../agentMissions';
 import { getAgentMissionSettings, isAgentMissionEnabled } from '../agentMissionSettings';
 import { filterStoredReferences, missionSourceLabel } from '../missionScope';
 import { createMissionTask, registerAgentMissionActionRoutes } from './agentMissionActions';
+import { recordMissionFeedback } from '../mailImportance';
 
 export interface MissionRouteDeps {
   supabaseAdmin: any;
@@ -243,6 +244,8 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
       if (error) throw error;
       if (!data) return res.status(409).json({ error: 'La mission a changé entre-temps.' });
       await missionEvent(db, data, 'cancelled', 'Annulation par le demandeur.');
+      // Une mission de la revue des mails annulée : la proposition était inutile pour cet expéditeur.
+      await recordMissionFeedback(db, data, 'dismissed');
       res.json(data);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
@@ -309,6 +312,7 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
       if (error) throw error;
       if (!done) return res.status(409).json({ error: 'Mission modifiée pendant la validation.' });
       await missionEvent(db, done, 'approved', 'Tâche ' + taskId + ' créée après accord explicite.');
+      await recordMissionFeedback(db, done, 'answered');
       res.json({ task_id: taskId, task, mission: done });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });

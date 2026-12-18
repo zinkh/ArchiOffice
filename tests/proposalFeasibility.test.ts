@@ -248,6 +248,98 @@ describe('POST /api/proposals/:id/feasibility/:sectionId/draft-ai', () => {
   });
 });
 
+describe('rangement des pièces jointes par rubrique (attachment_ids)', () => {
+  function seedDoc(tenantId: string, proposalId: string, id: string, resourceType = 'proposals') {
+    fakeSupabaseAdmin.seed('documents', [{ id, tenant_id: tenantId, resource_type: resourceType, resource_id: proposalId, name: `${id}.pdf`, file_url: 'x' }]);
+  }
+  const create = async (token: string, proposalId: string, title: string) =>
+    (await request(app).post(`/api/proposals/${proposalId}/feasibility`).set(authHeader(token)).send({ title })).body;
+  const put = (token: string, proposalId: string, sectionId: string, body: unknown) =>
+    request(app).put(`/api/proposals/${proposalId}/feasibility/${sectionId}`).set(authHeader(token)).send(body as any);
+  const list = async (token: string, proposalId: string) =>
+    (await request(app).get(`/api/proposals/${proposalId}/feasibility`).set(authHeader(token))).body;
+
+  it('range des pièces de la proposition dans une rubrique, sans doublon, et les relit', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const proposalId = seedProposal(tenantId);
+    const a = `att-a-${++seq}`, b = `att-b-${seq}`;
+    seedDoc(tenantId, proposalId, a); seedDoc(tenantId, proposalId, b);
+    const section = await create(token, proposalId, 'Terrain');
+    expect(section.attachment_ids ?? []).toEqual([]);
+
+    const res = await put(token, proposalId, section.id, { attachment_ids: [a, b, a, 42] });
+    expect(res.status).toBe(200);
+    expect((await list(token, proposalId))[0].attachment_ids).toEqual([a, b]);
+  });
+
+  it("refuse un document inconnu, d'une autre fiche ou d'un autre cabinet", async () => {
+    const tenantId = makeTenant();
+    const otherTenant = makeTenant();
+    const { token } = makeUser(tenantId);
+    const proposalId = seedProposal(tenantId);
+    const otherProposal = seedProposal(tenantId);
+    const foreign = seedProposal(otherTenant);
+    const n = ++seq;
+    seedDoc(tenantId, otherProposal, `att-other-${n}`);
+    seedDoc(otherTenant, foreign, `att-foreign-${n}`);
+    seedDoc(tenantId, proposalId, `att-meeting-${n}`, 'meetings');
+    const section = await create(token, proposalId, 'Terrain');
+
+    for (const id of [`att-other-${n}`, `att-foreign-${n}`, `att-meeting-${n}`, 'nope']) {
+      const res = await put(token, proposalId, section.id, { attachment_ids: [id] });
+      expect(res.status).toBe(400);
+      expect(res.body.inconnus).toEqual([id]);
+    }
+    expect((await put(token, proposalId, section.id, { attachment_ids: 'x' })).status).toBe(400);
+    expect((await list(token, proposalId))[0].attachment_ids).toEqual([]);
+  });
+
+  it("une pièce n'est rangée que dans une rubrique : la ranger ailleurs la déplace", async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const proposalId = seedProposal(tenantId);
+    const a = `att-a-${++seq}`, b = `att-b-${seq}`;
+    seedDoc(tenantId, proposalId, a); seedDoc(tenantId, proposalId, b);
+    const s1 = await create(token, proposalId, 'Terrain');
+    const s2 = await create(token, proposalId, 'Urbanisme');
+    await put(token, proposalId, s1.id, { attachment_ids: [a, b] });
+
+    expect((await put(token, proposalId, s2.id, { attachment_ids: [a] })).status).toBe(200);
+    const rows = await list(token, proposalId);
+    expect(rows.find((s: any) => s.id === s1.id).attachment_ids).toEqual([b]);
+    expect(rows.find((s: any) => s.id === s2.id).attachment_ids).toEqual([a]);
+  });
+
+  it('ignore à la lecture un document supprimé de la proposition, sans toucher aux autres champs', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const proposalId = seedProposal(tenantId);
+    const a = `att-a-${++seq}`, b = `att-b-${seq}`;
+    seedDoc(tenantId, proposalId, a); seedDoc(tenantId, proposalId, b);
+    const section = await create(token, proposalId, 'Terrain');
+    await put(token, proposalId, section.id, { content: 'Texte', attachment_ids: [a, b] });
+
+    const docs = fakeSupabaseAdmin.getTable('documents');
+    docs.splice(docs.findIndex((d: any) => d.id === a), 1);
+    const [row] = await list(token, proposalId);
+    expect(row.attachment_ids).toEqual([b]);
+    expect(row.content).toBe('Texte');
+  });
+
+  it('une modification sans attachment_ids ne touche pas au rangement', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const proposalId = seedProposal(tenantId);
+    const a = `att-a-${++seq}`;
+    seedDoc(tenantId, proposalId, a);
+    const section = await create(token, proposalId, 'Terrain');
+    await put(token, proposalId, section.id, { attachment_ids: [a] });
+    await put(token, proposalId, section.id, { content: 'Nouveau texte' });
+    expect((await list(token, proposalId))[0].attachment_ids).toEqual([a]);
+  });
+});
+
 describe('GET /api/feasibility/map-tile', () => {
   it('only relays whitelisted layers within the tile matrix', async () => {
     const tenantId = makeTenant();

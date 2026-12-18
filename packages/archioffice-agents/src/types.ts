@@ -112,7 +112,7 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
       'Terrain : adresse_terrain, cp_ville_terrain, ref_cadastrale, zone_plu, surface_parcelle. ' +
       "Maître d'ouvrage : adresse_client, cp_client, ville_client, telephone, portable, email_client, is_entreprise, nom_societe, rcs, representant, qualite. " +
       "Une proposition d'honoraires (devis) se crée ICI et jamais dans « projects », réservé aux affaires acceptées. " +
-      "La répartition des honoraires par mission n'est pas écrite par l'agent : elle se règle à l'écran." },
+      "La répartition des honoraires par mission et par tranche s'écrit avec l'outil manage_fee_distribution, jamais avec update_record." },
   { key: 'projects', label: 'Projets', basePath: '/api/projects', create: true, update: true, delete: true, list: true, identityField: 'name',
     knownFields: [
       'name', 'client', 'status', 'client_id', 'budget', 'category', 'start_date', 'end_date', 'description', 'address', 'ref_cadastrale',
@@ -315,6 +315,13 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
     enums: { kind: ['page', 'database'] },
     defaults: { kind: 'page' },
     fields: "title*, texte (texte brut de la page : un paragraphe par ligne, sans mise en forme), parent_id (identifiant de la page parente ou de la base : la page devient une sous-page ou une fiche de cette base), project_id (affaire liée), icon (un emoji), kind (page par défaut, database crée une base vide). Notes, fiches techniques, détails constructifs et fabricants du cabinet : ce ne sont pas des documents joints. Une page qui contient déjà des titres, tableaux ou fichiers ne se réécrit pas en texte brut (refus) : créer une nouvelle page. Supprimer met la page à la corbeille (restaurable)." },
+  // Suivi des stagiaires (Équipe et RH) : un PÉRIMÈTRE plutôt qu'une ressource CRUD. Tout passe par l'outil
+  // manage_stagiaires (businessTools.ts, stagiairesTool.ts), qui désigne le contact et le tuteur par leur nom ;
+  // create_record et consorts ne s'y appliquent pas. La route reste réservée aux administrateurs, managers et
+  // au profil administratif : l'agent n'a jamais plus de droits que la personne qui lui parle.
+  { key: 'stagiaires', label: 'Stagiaires (suivi RH)', basePath: '/api/stagiaires', create: false, update: false, delete: false, list: false,
+    knownFields: [],
+    fields: "lecture et écriture par l'outil manage_stagiaires uniquement (list, get, create, update, remove) : fiche, école, formation, période, tuteur, heures, absences, gratification, notes." },
 ];
 
 // Périmètre d'écriture par défaut d'un métier, appliqué quand un cabinet
@@ -324,7 +331,7 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
 // cas d'une base où la migration de backfill n'a pas encore tourné.
 export const AGENT_DEFAULT_ACTION_SCOPES: Record<string, string[]> = {
   // 'kb_pages' (base de données du cabinet) est donné à tous les métiers : voir supabase/migrate_agent_kb_pages_scope.sql.
-  'secretaire':          ['contacts', 'meetings', 'tasks', 'milestones', 'projects', 'permits', 'tenders', 'phone_calls', 'kb_pages'],
+  'secretaire':          ['contacts', 'meetings', 'tasks', 'milestones', 'projects', 'permits', 'tenders', 'phone_calls', 'kb_pages', 'stagiaires'],
   'charge-projet':       ['projects', 'tasks', 'milestones', 'meetings', 'contacts', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'permits', 'tenders', 'rfis', 'avenants_moe', 'kb_pages'],
   'pilote-chantier':     ['meetings', 'tasks', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'gpa_reserves', 'rfis', 'marches_entreprises', 'kb_pages'],
   'economiste':          ['proposals', 'marches_entreprises', 'notes_honoraires', 'articles_type', 'kb_pages'],
