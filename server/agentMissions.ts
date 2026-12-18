@@ -8,6 +8,7 @@ import { isAgentMissionEnabled, isAgentMissionSchemaReady } from './agentMission
 import { retrieveRag, formatRagForAgent, minimalRagReferences, type RagReference } from './rag/retrieval';
 import { keepMissionScope } from './missionScope';
 import { ADDRESSEE_RULE } from './mailAddressee';
+import { stripAgentSignature } from './mailSignature';
 import {
   type DossierCandidate, type DossierDocument, type DossierRef, type MissionAction,
   dossierDocuments, findDossierCandidates, formatDossiersForAgent, formatTeamForAgent,
@@ -315,7 +316,7 @@ function coordinatorPrompt(agent: any, colleagues: any[]) {
     'Tu ne disposes d\'aucun outil et ne dois ni créer de tâche ni envoyer de message : tu PROPOSES, la personne valide.',
     'Identifie le dossier concerné (affaire, proposition ou appel d\'offres) parmi la liste fournie, sinon dossier=null.',
     'Si la bonne suite est de répondre par mail (envoyer un document demandé, confirmer, relancer), propose action.kind="reply_email" :',
-    'destinataire = adresse écrite dans la source, objet, corps poli et court signé du cabinet, et document_ids parmi les documents du dossier.',
+    'destinataire = adresse écrite dans la source, objet, corps poli et court terminé par une formule de politesse SANS signature ni nom (la signature du cabinet est ajoutée à l\'envoi), et document_ids parmi les documents du dossier.',
     'Sinon action.kind="task".',
     'Tu peux choisir un seul collègue pour une relecture spécialisée parmi cette liste :',
     colleagueText || 'Aucun collègue disponible.',
@@ -406,6 +407,8 @@ export async function runAgentMission(db: any, candidate: any, deps: MissionDeps
       }
       if (parsed.actionable) {
         const extra = parseDossierAndAction(planJson(finalOutput), row.source_excerpt, candidates, documents);
+        // La signature de l'expéditeur est ajoutée à l'envoi : celle que l'agent se serait donnée est retirée.
+        if (extra.action?.body) extra.action = { ...extra.action, body: stripAgentSignature(extra.action.body, agent.name) || null };
         const assignee = parseAssignee(planJson(finalOutput)?.task?.assignee_id, team);
         parsed = {
           ...parsed, dossier: extra.dossier, action: extra.action,

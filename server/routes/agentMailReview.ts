@@ -5,6 +5,7 @@
 import type { Express } from 'express';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { tenantScopedFrom } from '../tenantScopedFrom';
+import { senderVerdict, type SenderStat } from '../mailImportance';
 import { computeNextReviewRun, executeMailReview, type MailReview, type MailReviewDeps } from '../agentMailReview';
 
 export interface RouteDeps {
@@ -17,6 +18,7 @@ export interface RouteDeps {
 const MANUAL_RUN_COOLDOWN_MS = 2 * 60 * 1000;
 const DEFAULT_HOUR = 8;
 const DEFAULT_MAX_MAILS = 8;
+const SENDER_LIST_LIMIT = 200;
 
 export function registerAgentMailReviewRoutes(app: Express, { supabaseAdmin, getTenantId, reviewDeps }: RouteDeps) {
   const loadReview = async (tenantId: string, userId: string): Promise<MailReview | null> => {
@@ -80,6 +82,41 @@ export function registerAgentMailReviewRoutes(app: Express, { supabaseAdmin, get
       res.json(result.data);
     } catch (e: any) {
       console.error('[PUT /api/agent-mail-review]', e);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  // GET /api/agent-mail-review/senders — ce que la revue a appris des expéditeurs de la personne.
+  app.get('/api/agent-mail-review/senders', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'mail_sender_importance')
+        .select('id, sender, proposed, answered, dismissed, last_feedback_at')
+        .eq('user_id', req.user.id)
+        .order('updated_at', { ascending: false })
+        .limit(SENDER_LIST_LIMIT);
+      if (error) throw error;
+      res.json((data || []).map((row: SenderStat) => ({ ...row, verdict: senderVerdict(row) })));
+    } catch (e: any) {
+      console.error('[GET /api/agent-mail-review/senders]', e);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  // DELETE /api/agent-mail-review/senders/:id — oublie l'historique d'un expéditeur (il redevient « inconnu »).
+  app.delete('/api/agent-mail-review/senders/:id', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const scoped = () => tenantScopedFrom(supabaseAdmin, tenantId, 'mail_sender_importance');
+      const { data: row, error: readError } = await scoped()
+        .select('id').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+      if (readError) throw readError;
+      if (!row) return res.status(404).json({ error: 'Expéditeur introuvable.' });
+      const { error } = await scoped().delete().eq('id', row.id).eq('user_id', req.user.id);
+      if (error) throw error;
+      res.json({ success: true });
+    } catch (e: any) {
+      console.error('[DELETE /api/agent-mail-review/senders/:id]', e);
       res.status(500).json({ error: e.message });
     }
   });
