@@ -813,6 +813,7 @@ export interface TenderGroupementMembre {
 
 export interface Tender {
   project_category?: string | null;
+  project_facets?: Record<string, string> | null;
   consultation_summary?: string | null;
   id: string;
   title: string;

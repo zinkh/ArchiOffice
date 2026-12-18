@@ -1,3 +1,5 @@
+import { CommercialStats, FacetFields } from '../components/TenderAnalysis';
+import { matches, type Facets } from '../../shared/tenderFacets';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import { awardCategory } from '../../shared/awardCategories';
 import * as React from 'react';
@@ -59,6 +61,7 @@ export default function Tenders() {
     ville_execution: ''
   };
   const [newTender, setNewTender] = useState<Partial<Tender>>(initialTenderState);
+  const [facets, setFacets] = useState<Facets>({});
   const [category, setCategory] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [filterType, setFilterType] = useState<string>('All');
@@ -230,6 +233,7 @@ export default function Tenders() {
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
   const filteredTenders = tenders.filter(t => {
+    if (!matches(t, facets)) return false;
     if (category && (t.project_category || awardCategory(t.title)) !== category) return false;
     const statusMatch = filterStatus === 'All' || t.status === filterStatus;
     const typeMatch = filterType === 'All' || t.type === filterType;
@@ -399,8 +403,10 @@ export default function Tenders() {
 
       {activeTab === 'list' && (
       <>
+      <FacetFields value={facets} change={setFacets} />
+      <CommercialStats rows={filteredTenders} />
       <div
-        className="flex flex-col md:flex-row gap-4 items-center justify-between p-4 rounded-lg shadow-sm"
+        className="flex flex-col md:flex-row flex-wrap gap-4 items-center justify-between p-4 rounded-lg shadow-sm"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         <div className="relative w-full md:w-72">

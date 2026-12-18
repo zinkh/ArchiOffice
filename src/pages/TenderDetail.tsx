@@ -1,3 +1,4 @@
+import { FacetFields } from '../components/TenderAnalysis';
 import { ActivityNotes } from '../components/ActivityNotes';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
@@ -677,6 +678,9 @@ export default function TenderDetail() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold" style={{ color: 'var(--tblr-text)' }}>{tender.title}</h1>
+            <FacetFields key={'facets-' + tender.id} value={tender.project_facets || {}} row={tender}
+              endpoint={`/api/tenders/${tender.id}/category`}
+              change={next => setTender(prev => prev?.id === tender.id ? { ...prev, project_facets: next } : prev)} />
             <ProjectCategorySelect key={tender.id} endpoint={`/api/tenders/${tender.id}/category`}
               title={tender.title} value={tender.project_category}
               onChange={value => setTender(prev => prev?.id === tender.id ? { ...prev, project_category: value || null } : prev)} />
