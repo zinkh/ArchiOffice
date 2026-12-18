@@ -115,6 +115,20 @@ describe('manage_consultation / set_postes', () => {
     expect(r.response.saisies[0]).toMatchObject({ lot: '02', entreprise: 'Dupont SARL', total_ht: 4550, postes_chiffres: 2, postes_pour_memoire: 1, articles_du_dpgf_non_chiffres: 1 });
   });
 
+  it("nomme les postes de base laissés sans prix (offre incomplète), sans en faire un refus", async () => {
+    monde();
+    const r = await run({ offres: [{ lot: '02', entreprise: 'Dupont SARL', postes: [{ numero: '1.1', prix_unitaire: 100 }] }] });
+    expect(r.response.success).toBe(true);
+    expect(r.response.saisies[0].postes_sans_prix.map((p: any) => p.poste)).toEqual(['1.2', '3.1']);
+    expect(r.response.saisies[0].avertissement_offre_incomplete).toMatch(/incompl/);
+  });
+
+  it("ne signale rien quand tous les postes de base ont un prix ou « pour mémoire »", async () => {
+    monde();
+    const r = await run({ offres: [devis] });
+    expect(r.response.saisies[0].postes_sans_prix).toBeUndefined();
+  });
+
   it("ne modifie jamais le DPGF (aucune écriture sur le document)", async () => {
     const m = monde();
     await run({ offres: [devis] });

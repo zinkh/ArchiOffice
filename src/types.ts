@@ -818,6 +818,7 @@ export interface Tender {
     excerpt: string | null;
   } | null;
   project_category?: string | null;
+  project_facets?: Record<string, string> | null;
   consultation_summary?: string | null;
   id: string;
   title: string;

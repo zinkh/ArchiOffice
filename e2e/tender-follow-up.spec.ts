@@ -46,3 +46,19 @@ test('reclasse une candidature et conserve la note après une erreur puis un rec
   await page.reload();
   await expect(page.getByText('Relancer le BET', { exact: true })).toHaveCount(1);
 });
+
+test('croise les critères et recalcule le bilan des dossiers décidés', async ({ page }) => {
+  await page.goto('/e2e/fixtures/tender-follow-up.html?analysis');
+  await page.getByText('Bilan commercial du cabinet', { exact: false }).click();
+  const total = page.locator('tfoot tr');
+  await expect(total).toContainText('50 %');
+  await page.getByText('Filtres complémentaires', { exact: false }).click();
+  await page.getByRole('combobox', { name: 'Nature des travaux' }).selectOption('extension');
+  await expect(total).toContainText('100 %');
+  await page.getByRole('combobox', { name: 'Regrouper par' }).selectOption('quarter');
+  await expect(page.locator('tbody')).toContainText('2025 · T2');
+  await page.getByRole('combobox', { name: 'Mission', exact: true }).selectOption('amo');
+  await expect(total.locator('td').nth(1)).toHaveText('0');
+  await page.getByRole('button', { name: 'Effacer ces filtres' }).click();
+  await expect(total).toContainText('50 %');
+});

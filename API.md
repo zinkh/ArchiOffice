@@ -144,7 +144,10 @@ Endpoints are grouped by resource. Most resources follow a standard `GET (list) 
 - `GET /api/award-notices` and `GET /api/award-notices/stats` accept an optional `category` key, a single `department`, and `from` and `to` dates. The list returns the effective `category` and nullable override `project_category`. Statistics include `byCategory` rows with `key`, `label` and `count`.
 - `POST /api/award-notices/history` accepts a BOAMP date range and optional department codes in one string, e.g. `{"from":"2025-01-01","to":"2025-12-31","department":"54,57,2A,971","dry_run":true}`. Omit `dry_run` to import. Repeat with the returned `next_offset` as `offset` until `done` is true.
 
-Award notice routes require Enterprise. Apply [the category migration](supabase/migrate_award_project_categories.sql) before deploying the updated routes.
+- Both category endpoints also accept `{"facets":{"works":"extension","mission":"moe"}}` instead of a category. This replaces the firm's full override map. Send `{"facets":{}}` to restore automatic values. See [field definitions](shared/tenderFacets.ts).
+- List and statistics routes accept `facets` as a URL-encoded JSON object. All selected criteria must match. Send a normalized `winner` key from `topWinners` to the statistics route for a filtered profile with `awards` and `partners`.
+
+Apply [the facets migration](supabase/migrate_award_project_facets.sql) before enabling these filters. Award notice routes require Enterprise. Apply [the category migration](supabase/migrate_award_project_categories.sql) before deploying the updated routes.
 
 ### Proposals, contracts, fees
 - `GET/POST/PUT/DELETE /api/proposals(/:id)`, `GET /api/proposals/:id/export`, `POST /api/proposals/import` (file upload).
