@@ -11,9 +11,12 @@ import { z } from 'zod';
 
 export const TASK_STATUSES = ['todo', 'in_progress', 'review', 'done'] as const;
 export const TASK_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+/** À qui la tâche est confiée (supabase/migrate_meeting_notes_tasks.sql). */
+export const TASK_ASSIGNEE_KINDS = ['membre', 'entreprise', 'cotraitant'] as const;
 
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export type TaskAssigneeKind = (typeof TASK_ASSIGNEE_KINDS)[number];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}/, 'date au format YYYY-MM-DD attendue');
 
@@ -30,6 +33,11 @@ export const createTaskSchema = z.object({
   priority: z.enum(TASK_PRIORITIES).optional(),
   assignee_id: z.string().nullish(),
   dependencies: z.array(z.string()).optional(),
+  // Tâche décidée en réunion, confiée à un membre, une entreprise ou un cotraitant.
+  meeting_id: z.string().max(100).nullish(),
+  assignee_kind: z.enum(TASK_ASSIGNEE_KINDS).nullish(),
+  assignee_contact_id: z.string().max(100).nullish(),
+  assignee_label: z.string().max(200).nullish(),
 });
 
 // .passthrough() et non .strict() : Calendar.tsx et Gantt.tsx renvoient au

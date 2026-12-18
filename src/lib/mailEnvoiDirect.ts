@@ -30,9 +30,11 @@ export interface MessageDirect {
   subject: string;
   body: string;
   files: File[];
+  /** Ajoute sous le message le cartouche de l'agence (logo et coordonnées des réglages), posé par le serveur. */
+  cartouche?: boolean;
 }
 
-export async function envoyerMessageDirect({ account, to, cc, subject, body, files }: MessageDirect): Promise<void> {
+export async function envoyerMessageDirect({ account, to, cc, subject, body, files, cartouche }: MessageDirect): Promise<void> {
   const copie = cc?.trim() || undefined;
   if (account && (account.provider === 'google' || account.provider === 'microsoft')) {
     const fd = new FormData();
@@ -41,6 +43,7 @@ export async function envoyerMessageDirect({ account, to, cc, subject, body, fil
     fd.set('subject', subject);
     fd.set('text', body);
     fd.set('accountId', account.id);
+    if (cartouche) fd.set('cartouche', '1');
     files.forEach(f => fd.append('attachments', f));
     await postForm(account.provider === 'google' ? '/api/gmail/send' : '/api/outlook/send', fd);
     return;
@@ -48,6 +51,6 @@ export async function envoyerMessageDirect({ account, to, cc, subject, body, fil
   const attachments = files.length ? await Promise.all(files.map(fileToEmailAttachment)) : undefined;
   await apiFetch('/api/send-email', {
     method: 'POST',
-    body: JSON.stringify({ to, cc: copie, subject, text: body, html: enHtml(body), accountId: account?.id, attachments }),
+    body: JSON.stringify({ to, cc: copie, subject, text: body, html: enHtml(body), accountId: account?.id, attachments, cartouche: cartouche || undefined }),
   });
 }

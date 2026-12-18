@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { IconSend, IconAlertTriangle, IconCheck } from '@tabler/icons-react';
+import { CopieCcField } from '../mail/CopieCcField';
+import { adressesInvalides } from '../../lib/mailAdresses';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { DiffusionRecipient } from '../../lib/crDiffusion';
 
@@ -26,9 +28,9 @@ interface Props {
   /** Objet tel que le modèle du cabinet le produit (les variables propres à chaque destinataire y sont remplacées à l'envoi). */
   defaultSubject: string;
   /** Objet et remarque d'une diffusion qui n'a pas pu partir : repris à la réouverture au lieu d'être perdus. */
-  draft?: { subject: string; note: string } | null;
+  draft?: { subject: string; note: string; cc?: string } | null;
   /** `subject` vide = objet du modèle du cabinet ; `note` = remarque particulière ajoutée à chaque message. */
-  onSend: (contactIds: string[], custom: { subject: string; note: string }) => void;
+  onSend: (contactIds: string[], custom: { subject: string; note: string; cc: string }) => void;
   onClose: () => void;
 }
 
@@ -46,6 +48,8 @@ export function DiffusionDialog({ open, reportNumber, alreadyDiffused, recipient
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [subject, setSubject] = useState(defaultSubject);
   const [note, setNote] = useState('');
+  const [cc, setCc] = useState('');
+  const ccInvalide = adressesInvalides(cc).length > 0;
 
   // À l'ouverture : tous ceux qu'on peut joindre sont cochés (« tous les intervenants »).
   useEffect(() => {
@@ -54,7 +58,7 @@ export function DiffusionDialog({ open, reportNumber, alreadyDiffused, recipient
 
   // À l'ouverture : objet du modèle du cabinet, sans remarque. La personne peut les adapter pour CETTE diffusion.
   useEffect(() => {
-    if (open) { setSubject(draft?.subject || defaultSubject); setNote(draft?.note || ''); }
+    if (open) { setSubject(draft?.subject || defaultSubject); setNote(draft?.note || ''); setCc(draft?.cc || ''); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -165,6 +169,8 @@ export function DiffusionDialog({ open, reportNumber, alreadyDiffused, recipient
                   />
                   <span className="block text-xs text-[var(--tblr-muted)]">Modèle par défaut réglable dans Réglages, rubrique e-mail.</span>
                 </label>
+                <CopieCcField value={cc} onChange={setCc} disabled={busy} className="text-sm"
+                  aide="Facultatif. Contacts de l'agence ou adresses séparées par des virgules : chacune reçoit une copie de chaque message envoyé (un par destinataire)." />
                 <label className="block text-sm">
                   <span className="font-semibold text-[var(--tblr-text)]">Remarque particulière (facultative)</span>
                   <textarea
@@ -244,9 +250,9 @@ export function DiffusionDialog({ open, reportNumber, alreadyDiffused, recipient
               onClick={() => onSend(
                 recipients.filter(r => selected.has(r.contactId)).map(r => r.contactId),
                 // Objet inchangé : le modèle du cabinet reste appliqué côté serveur.
-                { subject: subject.trim() === defaultSubject.trim() ? '' : subject.trim(), note: note.trim() },
+                { subject: subject.trim() === defaultSubject.trim() ? '' : subject.trim(), note: note.trim(), cc: cc.trim() },
               )}
-              disabled={busy || count === 0}
+              disabled={busy || count === 0 || ccInvalide}
               className="min-h-11 flex items-center gap-1.5 px-4 py-2 bg-[var(--tblr-primary)] hover:brightness-90 disabled:opacity-50 text-white rounded-lg text-sm font-bold transition"
             >
               <IconSend size={16} />

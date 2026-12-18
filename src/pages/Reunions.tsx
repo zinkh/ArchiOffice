@@ -40,7 +40,9 @@ import { SignedImage } from '../components/SignedImage';
 import { PhotoSourcePicker } from '../components/PhotoSourcePicker';
 import CroquisPanel from '../components/croquis/CroquisPanel';
 import MeetingRecordingPanel from '../components/MeetingRecordingPanel';
-import { appendMeetingNotes } from '../lib/meetingRecordingDrafts';
+import type { JSONContent } from '@tiptap/core';
+import { appendTextToDoc, docEndsWithText, docToText, meetingNotesDoc, textToDoc } from '../lib/meetingNotesDoc';
+import { MeetingNotesEditor } from '../components/reunions/MeetingNotesEditor';
 import { useImageDrop } from '../hooks/useImageDrop';
 import type { Contact, Project, Meeting, MeetingPhoto, MeetingAttendee, Proposal, Tender } from '../types';
 import { isContactIncomplete } from './Contacts';
@@ -77,11 +79,25 @@ function formatDate(iso: string) {
 const NOTES_DRAFT_PREFIX = 'meeting-notes-draft:';
 const NOTES_AUTOSAVE_DELAY_MS = 1000;
 
-function readNotesDraft(meetingId: string): string | null {
+// Brouillon en blocs : `{"v":2,"doc":...}`. Un ancien brouillon (texte brut) est relu comme du texte.
+function readNotesDraft(meetingId: string): JSONContent | null {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(NOTES_DRAFT_PREFIX + meetingId); } catch { return null; }
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.v === 2 && parsed.doc?.type === 'doc') return parsed.doc as JSONContent;
+  } catch { /* ancien brouillon en texte */ }
+  return textToDoc(raw);
+}
+function rawNotesDraft(meetingId: string): string | null {
   try { return localStorage.getItem(NOTES_DRAFT_PREFIX + meetingId); } catch { return null; }
 }
-function writeNotesDraft(meetingId: string, value: string) {
-  try { localStorage.setItem(NOTES_DRAFT_PREFIX + meetingId, value); } catch { /* stockage indisponible */ }
+function serializeDraft(doc: JSONContent): string {
+  return JSON.stringify({ v: 2, doc });
+}
+function writeNotesDraft(meetingId: string, doc: JSONContent) {
+  try { localStorage.setItem(NOTES_DRAFT_PREFIX + meetingId, serializeDraft(doc)); } catch { /* stockage indisponible */ }
 }
 function clearNotesDraft(meetingId: string) {
   try { localStorage.removeItem(NOTES_DRAFT_PREFIX + meetingId); } catch { /* stockage indisponible */ }
@@ -89,18 +105,19 @@ function clearNotesDraft(meetingId: string) {
 const notesWriteId = (meetingId: string) => `notes:${meetingId}`;
 
 /** Dernières notes encore en file pour cette réunion (écriture pas encore partie). */
-async function pendingMeetingNotes(meetingId: string): Promise<string | undefined> {
+async function pendingMeetingNotes(meetingId: string): Promise<JSONContent | undefined> {
   const writes = (await listPendingWrites('meeting'))
-    .filter(w => w.method === 'PUT' && w.url === `/api/meetings/${meetingId}` && typeof w.jsonBody?.notes === 'string');
-  return writes.length ? writes[writes.length - 1].jsonBody.notes : undefined;
+    .filter(w => w.method === 'PUT' && w.url === `/api/meetings/${meetingId}` && (typeof w.jsonBody?.notes === 'string' || w.jsonBody?.notes_doc));
+  if (!writes.length) return undefined;
+  return meetingNotesDoc(writes[writes.length - 1].jsonBody);
 }
 
-/** Notes à afficher : brouillon non enregistré > écriture en file > valeur connue. */
-async function resolveMeetingNotes(meetingId: string, known: string | undefined): Promise<{ notes: string; fromDraft: boolean }> {
+/** Notes à afficher : brouillon non enregistré > écriture en file > valeur connue (blocs, sinon texte). */
+async function resolveMeetingNotes(meetingId: string, known: Pick<Meeting, 'notes' | 'notes_doc'>): Promise<{ doc: JSONContent; notes: string; fromDraft: boolean }> {
   const draft = readNotesDraft(meetingId);
-  if (draft !== null) return { notes: draft, fromDraft: true };
-  const pending = await pendingMeetingNotes(meetingId);
-  return { notes: pending ?? known ?? '', fromDraft: false };
+  if (draft !== null) return { doc: draft, notes: docToText(draft), fromDraft: true };
+  const doc = (await pendingMeetingNotes(meetingId)) ?? meetingNotesDoc(known);
+  return { doc, notes: docToText(doc), fromDraft: false };
 }
 
 /**
@@ -497,7 +514,11 @@ export default function Reunions() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
-  const [notesValue, setNotesValue] = useState('');
+  // Notes en blocs (src/lib/meetingNotesDoc.ts). `notesRevision` remonte l'éditeur quand le document
+  // change hors de lui (ouverture d'une réunion, transcription ajoutée).
+  const [notesDoc, setNotesDoc] = useState<JSONContent>(() => textToDoc(''));
+  const [notesRevision, setNotesRevision] = useState(0);
+  const loadNotesDoc = (doc: JSONContent) => { setNotesDoc(doc); setNotesRevision(r => r + 1); };
   const [searchQuery, setSearchQuery] = useState('');
 
   const [showNewMeeting, setShowNewMeeting] = useState(false);
@@ -617,8 +638,8 @@ export default function Reunions() {
       const pending = (await Promise.all((await listPendingWrites('meeting'))
         .filter(w => w.method === 'POST' && w.jsonBody)
         .map(async w => {
-          const { notes } = await resolveMeetingNotes(w.jsonBody.id, w.jsonBody.notes);
-          return { ...w.jsonBody, notes, created_at: new Date(w.createdAt).toISOString(), photos: [], pendingSync: true } as Meeting;
+          const { notes, doc } = await resolveMeetingNotes(w.jsonBody.id, w.jsonBody);
+          return { ...w.jsonBody, notes, notes_doc: doc, created_at: new Date(w.createdAt).toISOString(), photos: [], pendingSync: true } as Meeting;
         })))
         .filter(scopeFilter);
       const withPending = (list: Meeting[]) => [...pending.filter(p => !list.some(m => m.id === p.id)), ...list];
@@ -743,24 +764,24 @@ export default function Reunions() {
   const loadMeetingDetail = async (meeting: Meeting) => {
     setLoadingDetail(true);
     setSelectedMeeting(null);
-    let restoredDraft: string | null = null;
+    let restoredDraft: JSONContent | null = null;
     try {
       const data = await apiFetch<Meeting>(`/api/meetings/${meeting.id}`);
-      const { notes, fromDraft } = await resolveMeetingNotes(meeting.id, data.notes);
-      setSelectedMeeting({ ...data, notes });
-      setNotesValue(notes);
-      if (fromDraft) restoredDraft = notes;
+      const { notes, doc, fromDraft } = await resolveMeetingNotes(meeting.id, data);
+      setSelectedMeeting({ ...data, notes, notes_doc: doc });
+      loadNotesDoc(doc);
+      if (fromDraft) restoredDraft = doc;
     } catch {
       // Réunion pas encore sur le serveur (créée hors-ligne) : on remet
       // ses photos en file, avec un aperçu local, plutôt qu'une fiche vide.
       const queuedPhotos = (await listPendingWrites('meetingPhoto'))
         .filter(w => w.method === 'POST' && w.blob && w.url === `/api/meetings/${meeting.id}/photos`)
         .map(w => ({ id: w.id, meeting_id: meeting.id, file_url: '', uploaded_at: new Date(w.createdAt).toISOString(), pendingSync: true, localPreviewUrl: URL.createObjectURL(w.blob!) } as MeetingPhoto));
-      const { notes, fromDraft } = await resolveMeetingNotes(meeting.id, meeting.notes);
-      const restored = { ...meeting, notes, photos: [...(meeting.photos || []), ...queuedPhotos] };
+      const { notes, doc, fromDraft } = await resolveMeetingNotes(meeting.id, meeting);
+      const restored = { ...meeting, notes, notes_doc: doc, photos: [...(meeting.photos || []), ...queuedPhotos] };
       setSelectedMeeting(restored);
-      setNotesValue(notes);
-      if (fromDraft) restoredDraft = notes;
+      loadNotesDoc(doc);
+      if (fromDraft) restoredDraft = doc;
     } finally {
       setLoadingDetail(false);
     }
@@ -801,7 +822,7 @@ export default function Reunions() {
       setShowNewMeeting(false);
       if (queued) {
         setSelectedMeeting(meeting);
-        setNotesValue(meeting.notes || '');
+        loadNotesDoc(meetingNotesDoc(meeting));
         setMobileView('detail');
       } else {
         loadMeetingDetail(meeting);
@@ -851,17 +872,19 @@ export default function Reunions() {
   // Écrit les notes (ou les met en file hors ligne). Id stable par réunion :
   // les enregistrements successifs se remplacent dans la file, il n'en part
   // qu'un, avec le dernier texte.
-  const persistNotes = async (meetingId: string, value: string, base: Pick<Meeting, 'title' | 'date'>) => {
+  // Le texte brut (`notes`) part avec le document : agents, recherche et anciens écrans le lisent.
+  const persistNotes = async (meetingId: string, doc: JSONContent, base: Pick<Meeting, 'title' | 'date'>) => {
     setNotesStatus({ kind: 'saving' });
+    const value = docToText(doc);
     try {
       const { queued } = await queuedJsonRequest({
         entity: 'meeting', id: notesWriteId(meetingId), method: 'PUT', url: `/api/meetings/${meetingId}`,
-        body: { title: base.title, date: base.date, notes: value },
+        body: { title: base.title, date: base.date, notes: value, notes_doc: doc },
       });
       // Le brouillon n'est libéré que si rien n'a été tapé entre-temps.
-      if (readNotesDraft(meetingId) === value) clearNotesDraft(meetingId);
-      setSelectedMeeting(prev => prev && prev.id === meetingId ? { ...prev, notes: value } : prev);
-      setMeetings(prev => prev.map(m => m.id === meetingId ? { ...m, notes: value } : m));
+      if (rawNotesDraft(meetingId) === serializeDraft(doc)) clearNotesDraft(meetingId);
+      setSelectedMeeting(prev => prev && prev.id === meetingId ? { ...prev, notes: value, notes_doc: doc } : prev);
+      setMeetings(prev => prev.map(m => m.id === meetingId ? { ...m, notes: value, notes_doc: doc } : m));
       setNotesStatus(queued ? { kind: 'queued' } : { kind: 'saved', at: Date.now() });
     } catch (err) {
       // Le brouillon local reste : rien n'est perdu, mais la personne doit le savoir.
@@ -871,7 +894,7 @@ export default function Reunions() {
   };
 
   const notesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const unsavedNotesRef = useRef<{ meeting: Meeting; value: string } | null>(null);
+  const unsavedNotesRef = useRef<{ meeting: Meeting; value: JSONContent } | null>(null);
   const flushNotes = () => {
     if (notesTimerRef.current) { clearTimeout(notesTimerRef.current); notesTimerRef.current = null; }
     const unsaved = unsavedNotesRef.current;
@@ -885,14 +908,14 @@ export default function Reunions() {
     unsavedNotesRef.current = null;
     setSavingNotes(true);
     try {
-      await persistNotes(selectedMeeting.id, notesValue, selectedMeeting);
+      await persistNotes(selectedMeeting.id, notesDoc, selectedMeeting);
     } catch { /* l'échec est affiché par l'état d'enregistrement ; le brouillon local reste */ } finally {
       setSavingNotes(false);
     }
   };
 
-  const handleNotesChange = (value: string) => {
-    setNotesValue(value);
+  const handleNotesChange = (value: JSONContent) => {
+    setNotesDoc(value);
     if (!selectedMeeting) return;
     const meeting = selectedMeeting;
     setNotesStatus({ kind: 'saving' });
@@ -1538,16 +1561,18 @@ export default function Reunions() {
                 <IconNotes size={18} aria-hidden="true" />
                 Notes de réunion
               </h2>
-              <textarea
-                value={notesValue}
-                onChange={e => handleNotesChange(e.target.value)}
-                onBlur={saveNotes}
-                aria-label="Notes de la réunion"
-                aria-describedby="reunion-notes-etat"
-                placeholder="Saisissez vos notes de réunion ici…"
-                rows={12}
-                className={`w-full px-4 py-3 text-sm resize-y leading-relaxed ${INPUT}`}
-              />
+              <div aria-describedby="reunion-notes-etat">
+                <MeetingNotesEditor
+                  key={`${selectedMeeting.id}:${notesRevision}`}
+                  meetingId={selectedMeeting.id}
+                  projectId={selectedMeeting.project_id ?? null}
+                  pendingSync={selectedMeeting.pendingSync}
+                  online={online}
+                  value={notesDoc}
+                  onChange={handleNotesChange}
+                  onBlur={flushNotes}
+                />
+              </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 min-h-6">
                 <p
                   id="reunion-notes-etat"
@@ -1573,8 +1598,9 @@ export default function Reunions() {
                 <MeetingRecordingPanel kind="meeting" parentId={selectedMeeting.id} onInsert={async text => {
                   const meeting = selectedMeeting;
                   // A retry after a lost acknowledgement must not append the same draft twice.
-                  const value = notesValue.trimEnd().endsWith(text) ? notesValue : appendMeetingNotes(notesValue, text);
+                  const value = docEndsWithText(notesDoc, text) ? notesDoc : appendTextToDoc(notesDoc, text);
                   handleNotesChange(value);
+                  setNotesRevision(r => r + 1);
                   if (notesTimerRef.current) { clearTimeout(notesTimerRef.current); notesTimerRef.current = null; }
                   unsavedNotesRef.current = null;
                   await persistNotes(meeting.id, value, meeting);

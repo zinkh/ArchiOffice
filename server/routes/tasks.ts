@@ -43,13 +43,57 @@ function serializeTask(row: any) {
 const UPDATABLE_FIELDS = [
   'project_id', 'title', 'description', 'start_date', 'end_date', 'due_date',
   'progress', 'status', 'priority', 'assignee_id',
+  'meeting_id', 'assignee_kind', 'assignee_contact_id', 'assignee_label',
 ] as const;
+
+/**
+ * Attribution d'une tâche (supabase/migrate_meeting_notes_tasks.sql) : un membre du cabinet
+ * (`assignee_id`) OU une entreprise / un cotraitant (`assignee_contact_id`, fiche contact du cabinet).
+ * Rend le patch cohérent (l'autre champ remis à null) ou un message de refus.
+ */
+async function checkAssignment(supabaseAdmin: any, tenantId: string, input: Record<string, any>): Promise<{ patch: Record<string, any> } | { error: string }> {
+  const patch: Record<string, any> = {};
+  const kind = input.assignee_kind;
+  if (kind === 'entreprise' || kind === 'cotraitant') {
+    const contactId = input.assignee_contact_id;
+    if (!contactId) return { error: "Choisissez l'entreprise ou le cotraitant." };
+    if (!(await assertTenantEntity(supabaseAdmin, 'contacts', contactId, tenantId))) return { error: "Contact introuvable pour ce cabinet." };
+    Object.assign(patch, { assignee_kind: kind, assignee_contact_id: contactId, assignee_id: null });
+  } else if (kind === 'membre' || (kind === undefined && input.assignee_id)) {
+    if (input.assignee_id && !(await findMembership(supabaseAdmin, input.assignee_id, tenantId))) return { error: "Assigné introuvable pour ce cabinet." };
+    Object.assign(patch, { assignee_id: input.assignee_id || null, assignee_kind: input.assignee_id ? 'membre' : null, assignee_contact_id: null, assignee_label: null });
+  } else if (kind === null) {
+    Object.assign(patch, { assignee_kind: null, assignee_contact_id: null, assignee_id: null, assignee_label: null });
+  }
+  if (input.assignee_label !== undefined) patch.assignee_label = typeof input.assignee_label === 'string' ? input.assignee_label.trim().slice(0, 200) || null : null;
+  if (input.meeting_id !== undefined) {
+    if (input.meeting_id && !(await assertTenantEntity(supabaseAdmin, 'meetings', input.meeting_id, tenantId))) return { error: "Réunion introuvable pour ce cabinet." };
+    patch.meeting_id = input.meeting_id || null;
+  }
+  return { patch };
+}
+
+const ASSIGNMENT_FIELDS = ['assignee_kind', 'assignee_contact_id', 'assignee_label', 'meeting_id'];
+const ASSIGNMENT_MISSING = /assignee_kind|assignee_contact_id|assignee_label|meeting_id/i;
+
+/**
+ * Écrit la ligne ; sur une instance où supabase/migrate_meeting_notes_tasks.sql n'est pas encore
+ * passée, rejoue sans les colonnes d'attribution (le Kanban garde son attribution à un membre).
+ */
+async function writeWithAssignmentFallback(write: (row: Record<string, any>) => PromiseLike<{ data: any; error: any }>, row: Record<string, any>) {
+  const first = await write(row);
+  if (!first.error || !ASSIGNMENT_MISSING.test(String(first.error.message || ''))) return first;
+  const legacy = { ...row };
+  for (const f of ASSIGNMENT_FIELDS) delete legacy[f];
+  if (row.assignee_kind === 'entreprise' || row.assignee_kind === 'cotraitant' || row.meeting_id) return first;
+  return write(legacy);
+}
 
 export function registerTaskRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity }: RouteDeps) {
   app.get("/api/tasks", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const { project_id, status, assignee_id, exclude_auto } = req.query;
+      const { project_id, status, assignee_id, exclude_auto, meeting_id } = req.query;
       // Tâches automatiques (supabase/migrate_tasks_sources.sql) : une tâche masquée par
       // l'utilisateur n'est jamais rendue ; `exclude_auto=1` (Planning Gantt global) écarte
       // toutes les tâches nées du chantier. Instance non migrée : la requête est rejouée sans
@@ -62,6 +106,7 @@ export function registerTaskRoutes(app: Express, { supabaseAdmin, getTenantId, g
         else if (project_id) query.eq('project_id', project_id as string);
         if (status) query.eq('status', status as string);
         if (assignee_id) query.eq('assignee_id', assignee_id as string);
+        if (meeting_id) query.eq('meeting_id', meeting_id as string);
         if (withSourceFilters) {
           query.is('dismissed_at', null);
           if (exclude_auto === '1' || exclude_auto === 'true') query.is('source_key', null);
@@ -82,11 +127,10 @@ export function registerTaskRoutes(app: Express, { supabaseAdmin, getTenantId, g
       if (project_id && !(await assertTenantEntity(supabaseAdmin, 'projects', project_id, tenantId))) {
         return res.status(400).json({ error: "Projet introuvable pour ce cabinet." });
       }
-      if (assignee_id && !(await findMembership(supabaseAdmin, assignee_id, tenantId))) {
-        return res.status(400).json({ error: "Assigné introuvable pour ce cabinet." });
-      }
+      const assignment = await checkAssignment(supabaseAdmin, tenantId, req.body);
+      if ('error' in assignment) return res.status(400).json({ error: assignment.error });
       const id = bodyId || crypto.randomUUID();
-      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').insert({
+      const { data, error } = await writeWithAssignmentFallback(row => tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').insert(row).select().single(), {
         id,
         project_id: project_id || null,
         title,
@@ -102,7 +146,8 @@ export function registerTaskRoutes(app: Express, { supabaseAdmin, getTenantId, g
         priority: priority || 'normal',
         assignee_id: assignee_id || null,
         created_by: req.user.id,
-      }).select().single();
+        ...assignment.patch,
+      });
       if (error) throw error;
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
       logActivity(tenantId, req.user.id, userName, `Création de la tâche "${title}"`, title, id, 'task', 'Tâches');
@@ -121,19 +166,24 @@ export function registerTaskRoutes(app: Express, { supabaseAdmin, getTenantId, g
       // `{ progress: 60 }` est désormais réellement partiel.
       const patch: Record<string, any> = {};
       for (const field of UPDATABLE_FIELDS) {
+        if (ASSIGNMENT_FIELDS.includes(field) || field === 'assignee_id') continue;
         if (req.body[field] !== undefined) patch[field] = req.body[field] === '' ? null : req.body[field];
       }
       if (req.body.dependencies !== undefined) patch.dependencies = JSON.stringify(req.body.dependencies || []);
-      if (Object.keys(patch).length === 0) return res.status(400).json({ error: "Aucun champ à mettre à jour" });
       if (patch.project_id && !(await assertTenantEntity(supabaseAdmin, 'projects', patch.project_id, tenantId))) {
         return res.status(400).json({ error: "Projet introuvable pour ce cabinet." });
       }
-      if (patch.assignee_id && !(await findMembership(supabaseAdmin, patch.assignee_id, tenantId))) {
-        return res.status(400).json({ error: "Assigné introuvable pour ce cabinet." });
+      // Calendrier et Gantt renvoient la ligne entière : l'attribution n'est revue que si elle est fournie.
+      if ([...ASSIGNMENT_FIELDS, 'assignee_id'].some(f => req.body[f] !== undefined)) {
+        // Sans `assignee_kind`, un `assignee_id` vide (formulaire du Kanban) ne retire pas une entreprise.
+        const assignment = await checkAssignment(supabaseAdmin, tenantId, { ...req.body, assignee_id: req.body.assignee_id === '' ? null : req.body.assignee_id });
+        if ('error' in assignment) return res.status(400).json({ error: assignment.error });
+        Object.assign(patch, assignment.patch);
       }
+      if (Object.keys(patch).length === 0) return res.status(400).json({ error: "Aucun champ à mettre à jour" });
       patch.updated_at = new Date().toISOString();
 
-      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').update(patch).eq('id', id).select().maybeSingle();
+      const { data, error } = await writeWithAssignmentFallback(row => tenantScopedFrom(supabaseAdmin, tenantId, 'tasks').update(row).eq('id', id).select().maybeSingle(), patch);
       if (error) throw error;
       if (!data) return res.status(404).json({ error: "Tâche introuvable" });
       // Le POST et le DELETE journalisaient déjà ; sans cette ligne les
