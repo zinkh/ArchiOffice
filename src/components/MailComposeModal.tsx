@@ -25,6 +25,8 @@ import { fileToEmailAttachment, MAX_EMAIL_TOTAL_BYTES, type EmailAttachment } fr
 import { startBackgroundSend, type SendProgress } from '../lib/backgroundSend';
 import type { MailAccount, MailProvider } from '../hooks/useMailAccounts';
 import { useUser } from '../UserContext';
+import { RecipientField, useContactOptions } from './mail/RecipientField';
+import { sameAddress, splitAddresses } from '../lib/mailAdresses';
 
 export interface MailReplyContext {
   accountId: string;
@@ -101,8 +103,6 @@ interface MailComposeModalProps {
 /** Ce qui a été envoyé, transmis à `onSent`. */
 export interface MailSentInfo { to: string; cc: string; subject: string }
 
-interface ContactOption { id: string; label: string; email: string }
-
 const PROVIDER_ICON: Record<MailProvider, typeof IconBrandGoogle> = {
   google: IconBrandGoogle,
   microsoft: IconBrandWindows,
@@ -138,11 +138,6 @@ async function downloadAttachment(att: MailForwardAttachment): Promise<File> {
   return new File([blob], att.filename, { type: att.mimeType || blob.type });
 }
 
-const splitAddresses = (list: string): string[] => list.split(/[,;]/).map(s => s.trim()).filter(Boolean);
-const sameAddress = (a: string, b: string): boolean => {
-  const bare = (s: string) => (s.match(/<([^>]+)>/)?.[1] || s).trim().toLowerCase();
-  return bare(a) === bare(b);
-};
 /** Ajoute `address` à la liste Cc, sauf s'il y figure déjà ou s'il est déjà destinataire principal. */
 function addCcAddress(cc: string, address: string | null | undefined, to: string): string {
   const addr = address?.trim();
@@ -157,92 +152,6 @@ function removeCcAddress(cc: string, address: string | null | undefined): string
 
 const formatSize = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} Ko` : `${(bytes / (1024 * 1024)).toFixed(1)} Mo`);
 
-const MAX_SUGGESTIONS = 6;
-
-const normalise = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
-/** Dernier fragment saisi (après la dernière virgule ou point-virgule) : celui qu'on complète. */
-function currentToken(value: string): string {
-  return value.split(/[,;]/).pop()?.trim() ?? '';
-}
-
-/** Contacts de l'agence correspondant au fragment saisi (nom, société ou adresse), hors adresses déjà présentes. */
-function suggestContacts(contacts: ContactOption[], value: string): ContactOption[] {
-  const token = normalise(currentToken(value));
-  if (token.length < 1) return [];
-  const present = splitAddresses(value).slice(0, -1).map(a => (a.match(/<([^>]+)>/)?.[1] || a).trim().toLowerCase());
-  return contacts
-    .filter(c => !present.includes(c.email.toLowerCase()) && normalise(c.label).includes(token))
-    .slice(0, MAX_SUGGESTIONS);
-}
-
-/** Remplace le fragment en cours de saisie par l'adresse du contact choisi. */
-function applyContact(value: string, email: string): string {
-  const head = value.split(/[,;]/).slice(0, -1).map(s => s.trim()).filter(Boolean);
-  return [...head, email].join(', ');
-}
-
-function RecipientField({ label, value, onChange, disabled, required, contacts }: {
-  label: string; value: string; onChange: (v: string) => void; disabled?: boolean; required?: boolean; contacts: ContactOption[];
-}) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const suggestions = useMemo(() => (open && !disabled ? suggestContacts(contacts, value) : []), [open, disabled, contacts, value]);
-  const listId = `mail-suggest-${label.replace(/\W+/g, '-')}`;
-  const choose = (c: ContactOption) => { onChange(applyContact(value, c.email)); setOpen(false); setActive(0); };
-  return (
-    <div className="relative">
-      <input
-        required={required}
-        type="text"
-        role="combobox"
-        aria-label={label}
-        aria-expanded={suggestions.length > 0}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        autoComplete="off"
-        placeholder={label}
-        value={value}
-        onChange={e => { onChange(e.target.value); setOpen(true); setActive(0); }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={e => {
-          if (suggestions.length === 0) return;
-          if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => (i + 1) % suggestions.length); }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => (i - 1 + suggestions.length) % suggestions.length); }
-          else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(suggestions[active] ?? suggestions[0]); }
-          else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
-        }}
-        disabled={disabled}
-        className="w-full p-2 rounded-lg text-sm disabled:opacity-60"
-        style={{ background: 'var(--tblr-bg)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
-      />
-      {suggestions.length > 0 && (
-        <ul
-          id={listId}
-          role="listbox"
-          className="absolute left-0 right-0 z-10 mt-1 rounded-lg shadow-lg overflow-hidden"
-          style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
-        >
-          {suggestions.map((c, i) => (
-            <li
-              key={c.id}
-              role="option"
-              aria-selected={i === active}
-              // mousedown (et non click) : le champ perdrait le focus, donc la liste, avant le clic.
-              onMouseDown={e => { e.preventDefault(); choose(c); }}
-              onMouseEnter={() => setActive(i)}
-              className="px-3 py-1.5 text-sm cursor-pointer truncate"
-              style={i === active ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' } : { color: 'var(--tblr-text)' }}
-            >
-              {c.label}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 export default function MailComposeModal({ accounts, replyTo, initial, forwardAttachments, initialFiles, title, dossierPartage, resumeDraft, onClose, onSent, onDraftSaved }: MailComposeModalProps) {
   const { t } = useTranslation();
@@ -325,19 +234,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
   const [draftStatus, setDraftStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   // Contenu au dernier enregistrement : fermer sans rien changer depuis ne demande pas confirmation.
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
-  const [contacts, setContacts] = useState<ContactOption[]>([]);
-
-  useEffect(() => {
-    apiFetch<any[]>('/api/contacts')
-      .then(rows => setContacts((rows || []).flatMap((c): ContactOption[] => {
-        const email = c.email || c.email_work;
-        if (!email) return [];
-        const person = [c.first_name, c.last_name].filter(Boolean).join(' ');
-        const name = c.company_name ? `${c.company_name}${person ? ` (${person})` : ''}` : person;
-        return [{ id: c.id, email, label: `${name || email} <${email}>` }];
-      }).slice(0, 500)))
-      .catch(() => {});
-  }, []);
+  const contacts = useContactOptions();
 
   const isNativeReply = !!replyTo && replyTo.accountId === accountId;
   // À, Cc et l'objet restent modifiables, même pour une réponse : le fil est conservé

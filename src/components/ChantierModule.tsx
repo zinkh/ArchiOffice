@@ -517,7 +517,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
   }, [selectedReport, settings, project.name, project.project_code, project.address]);
 
   /** Objet et remarque de la dernière diffusion qui n'a pas pu partir : la fenêtre les reprend à sa réouverture. */
-  const [diffusionDraft, setDiffusionDraft] = useState<{ subject: string; note: string } | null>(null);
+  const [diffusionDraft, setDiffusionDraft] = useState<{ subject: string; note: string; cc?: string } | null>(null);
 
   /** Marque le compte-rendu « diffusé » à l'écran et dans le cache hors ligne. */
   const marquerDiffuse = (report: SiteReport) => {
@@ -551,7 +551,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
     return null;
   };
 
-  const sendDiffusion = async (contactIds: string[], custom: { subject: string; note: string } = { subject: '', note: '' }) => {
+  const sendDiffusion = async (contactIds: string[], custom: { subject: string; note: string; cc?: string } = { subject: '', note: '' }) => {
     if (!selectedReport || contactIds.length === 0) return;
     if (!settings) { setDiffusionError('Réglages du cabinet non chargés, réessayez dans un instant.'); return; }
     const report = selectedReport;
@@ -594,6 +594,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
       if (includePrevious) body.append('include_previous', '1');
       if (custom.subject) body.append('subject', custom.subject);
       if (custom.note) body.append('note', custom.note);
+      if (custom.cc) body.append('cc', custom.cc);
       // Pas d'apiFetch ici : il imposerait un Content-Type JSON, or un envoi multipart doit
       // laisser le navigateur poser sa propre limite.
       const headers = new Headers();

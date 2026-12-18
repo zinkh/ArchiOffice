@@ -21,6 +21,7 @@ import { sendViaAccount } from '../mailSend';
 import { sanitizeEmailAttachments } from '../emailAttachments';
 import { resolveEmailSender } from '../emailSender';
 import { applyMailSignature, resolveSenderSignature } from '../mailSignature';
+import { appliquerCartouche, cartoucheDemande, chargerCartouche } from '../mailCartouche';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -48,14 +49,17 @@ export function registerSendEmailRoutes(app: Express, { supabaseAdmin, getTenant
       // Signature personnelle de l'expéditeur, ajoutée à tout envoi (sauf si le corps la contient déjà).
       // Sans signature personnelle, celle du cabinet (nom, agence, adresse, contact tirés des réglages).
       const signature = await resolveSenderSignature(supabaseAdmin, tenantId, req.user.id);
-      const { text, html } = applyMailSignature({ text: req.body.text, html: req.body.html }, signature);
+      const signe = applyMailSignature({ text: req.body.text, html: req.body.html }, signature);
+      // Envois groupés (DCE, convocations) : logo et coordonnées de l'agence sous la signature.
+      const cartouche = cartoucheDemande(req.body.cartouche) ? await chargerCartouche(supabaseAdmin, tenantId) : null;
+      const { text, html, inline } = appliquerCartouche(signe, cartouche);
 
       if (!attachments.length) {
         const { data: defaultAccount } = await tenantScopedFrom(supabaseAdmin, tenantId, 'email_connections')
           .select('*').eq('user_id', req.user.id).eq('is_default', true).maybeSingle();
         if (defaultAccount) {
           try {
-            const result = await sendViaAccount(supabaseAdmin, defaultAccount, { to, cc: ccField || undefined, subject, text, html });
+            const result = await sendViaAccount(supabaseAdmin, defaultAccount, { to, cc: ccField || undefined, subject, text, html, attachments: inline.length ? inline : undefined });
             return res.json({ success: true, id: result.id, via: defaultAccount.provider });
           } catch (err: any) {
             // Le compte par défaut ne peut pas envoyer (IMAP sans SMTP
@@ -106,7 +110,7 @@ export function registerSendEmailRoutes(app: Express, { supabaseAdmin, getTenant
         subject,
         text,
         html,
-        attachments: attachments.length ? attachments : undefined,
+        attachments: attachments.length || inline.length ? [...attachments, ...inline] : undefined,
       });
 
       res.json({ success: true });
