@@ -99,6 +99,10 @@ export function SituationDialog({
   const [busy, setBusy] = useState<string | null>(null);
   const [erreur, setErreur] = useState('');
   const [lignes, setLignes] = useState<LigneSaisie[] | null>(null);
+  // Déclaré avec les autres états, avant tout retour anticipé : un hook placé
+  // après `return null` faisait planter la page entière à l'ouverture d'une
+  // situation (« Rendered more hooks than during the previous render »).
+  const [datePaiement, setDatePaiement] = useState(today);
 
   const anterieures = useMemo(
     () => (marche ? situationsDuMarche(situations, marche.id) : []),
@@ -127,6 +131,7 @@ export function SituationDialog({
     const l = situation && situation.mode_saisie === 'detaille' ? lignesInitiales(situation) : null;
     setForm(f);
     setLignes(l);
+    setDatePaiement(s(situation?.date_paiement).slice(0, 10) || today());
     enregistre.current = signature(f, l);
     setErreur('');
   }, [situation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -187,7 +192,6 @@ export function SituationDialog({
     enregistre.current = signature(form, lignes);
     await onDownload(saved);
   });
-  const [datePaiement, setDatePaiement] = useState(() => s(situation.date_paiement).slice(0, 10) || today());
   const changerEtat = (etat: 'Brouillon' | 'Payée') => action(etat, async () => {
     await onSave(situation.id, etat === 'Payée' ? { etat, date_paiement: datePaiement || today() } : { etat });
   });
