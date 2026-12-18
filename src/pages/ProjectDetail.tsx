@@ -2,6 +2,7 @@ import { centsHT, subcontractorAllowance, subcontractorBilling } from '../lib/su
 import { SubcontractorBilling, formatCentsHT } from '../components/SubcontractorBilling';
 import React, { Fragment, useState, useEffect, useMemo, ChangeEvent, useRef, useId, type Dispatch, type SetStateAction } from 'react';
 import { MISSION_PHASES, MISSION_ID_TO_PHASE } from '../lib/profitability';
+import { contratAvecNomsContacts } from '../lib/noteHonorairesNoms';
 import ProjectProfitability from '../components/projectDetail/ProjectProfitability';
 import { ProjectShareButton } from '../components/projectDetail/ProjectShareButton';
 import CreatableSelect from 'react-select/creatable';
@@ -2561,7 +2562,10 @@ export default function ProjectDetail() {
                     { id: 'aor', name: 'AOR — Assistance à la Réception' },
                   ];
                   const honRevises = (Number(project.remuneration) || 0) + cumulAvenantsApprouves;
-                  const contrat = linkedContratsMoe.find((c: any) => c.status === 'Signé') || linkedContratsMoe[0];
+                  // Noms des intervenants relus sur leur fiche contact : sans ça, un
+                  // cotraitant enregistré sous sa fonction s'affichait « ARCHITECTE
+                  // D'INTÉRIEUR » au lieu du nom de sa société.
+                  const contrat: any = contratAvecNomsContacts(linkedContratsMoe.find((c: any) => c.status === 'Signé') || linkedContratsMoe[0], contacts);
                   const cotraitants: any[] = contrat?.cotraitants || [];
                   const sousTraitants: any[] = contrat?.sous_traitants || [];
                   const phases = contrat?.missions_list?.filter((m: any) => m.incluse).map((m: any) => ({ id: m.id, name: m.name })) ?? DEFAULT_PHASES;
@@ -2992,7 +2996,7 @@ export default function ProjectDetail() {
                       avancement_precedent_pct: phase.avancement_precedent_pct ?? previousProgress(history, phase.phase_id),
                     }));
                     await exportNoteHonorairesToPDF(
-                      { ...note, phases }, note.contrat_id ? linkedContratsMoe.find(c => c.id === note.contrat_id) : contrat,
+                      { ...note, phases }, note.contrat_id ? contratAvecNomsContacts(linkedContratsMoe.find(c => c.id === note.contrat_id), contacts) : contrat,
                       { name: project.name, client: project.client },
                       settings ?? {}, history, ordresDeService,
                     );
