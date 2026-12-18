@@ -1,3 +1,4 @@
+import { deadlineParts } from '../lib/tenderDeadline';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { choices, classify, suggest, type Facets } from '../../shared/tenderFacets';
@@ -60,11 +61,12 @@ export function CommercialStats({ rows }: { rows: Tender[] }) {
   const [axis, setAxis] = useState('category');
   const groups = new Map<string, Tender[]>();
   for (const row of rows) {
-    const month = Number(row.submission_deadline?.slice(5, 7));
+    const { date } = deadlineParts(row.submission_deadline);
+    const month = Number(date.slice(5, 7));
     const quarter = month >= 1 && month <= 12
-      ? row.submission_deadline.slice(0, 4) + ' · ' + t('ta_q') + Math.ceil(month / 3) : '';
+      ? date.slice(0, 4) + ' · ' + t('ta_q') + Math.ceil(month / 3) : '';
     const key = axis === 'category' ? t('award_cat_' + (row.project_category || awardCategory(row.title)))
-      : axis === 'quarter' ? quarter : axis === 'client' ? row.client : axis === 'year' ? row.submission_deadline?.slice(0, 4)
+      : axis === 'quarter' ? quarter : axis === 'client' ? row.client : axis === 'year' ? date.slice(0, 4)
       : t('ta_' + classify(row)[axis]);
     const label = key || t('ta_unknown');
     if (!groups.has(label)) groups.set(label, []);

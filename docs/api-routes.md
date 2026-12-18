@@ -8,7 +8,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1594](../server.ts#L1594) |
+| GET | `*` | [server.ts:1598](../server.ts#L1598) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -284,7 +284,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1145](../server.ts#L1145) |
+| GET | `/api/health` | [server.ts:1149](../server.ts#L1149) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -878,13 +878,13 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:119](../server/routes/tenders.ts#L119) |
 | GET | `/api/tenders/:id` | [server/routes/tenders.ts:71](../server/routes/tenders.ts#L71) |
 | PUT | `/api/tenders/:id` | [server/routes/tenders.ts:155](../server/routes/tenders.ts#L155) |
-| POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:155](../server/routes/tenderAi.ts#L155) |
+| POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:156](../server/routes/tenderAi.ts#L156) |
 | GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:204](../server/routes/tenders.ts#L204) |
 | PUT | `/api/tenders/:id/category` | [server/routes/tenders.ts:137](../server/routes/tenders.ts#L137) |
-| POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:243](../server/routes/tenderAi.ts#L243) |
-| POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:312](../server/routes/tenderAi.ts#L312) |
-| POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:378](../server/routes/tenderAi.ts#L378) |
-| POST | `/api/tenders/:id/methodology/summary` | [server/routes/tenderAi.ts:119](../server/routes/tenderAi.ts#L119) |
+| POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:252](../server/routes/tenderAi.ts#L252) |
+| POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:321](../server/routes/tenderAi.ts#L321) |
+| POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:387](../server/routes/tenderAi.ts#L387) |
+| POST | `/api/tenders/:id/methodology/summary` | [server/routes/tenderAi.ts:120](../server/routes/tenderAi.ts#L120) |
 | POST | `/api/test-smtp` | [server/routes/settings.ts:311](../server/routes/settings.ts#L311) |
 | GET | `/api/time_entries` | [server/routes/timeTracking.ts:109](../server/routes/timeTracking.ts#L109) |
 | POST | `/api/time_entries` | [server/routes/timeTracking.ts:125](../server/routes/timeTracking.ts#L125) |
@@ -954,7 +954,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1571](../server.ts#L1571) |
+| GET | `/manifest.webmanifest` | [server.ts:1575](../server.ts#L1575) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |

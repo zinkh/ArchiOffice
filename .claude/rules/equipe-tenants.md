@@ -914,9 +914,16 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   e-mail. Écran : action « Réinitialiser la double authentification » de `/team`, avec `useConfirmDialog`. **Pas encore fait** :
   réinitialisation de son PROPRE compte (un administrateur unique qui perd son application doit passer par le support),
   codes de récupération.
-- **Obligatoire pour les administrateurs** (`server/adminMfaPolicy.ts`, `tests/adminMfaEnrollment.test.ts`) : une personne qui est
-  administrateur (`systemRole === 'admin'` dans AU MOINS UN de ses cabinets : la double authentification protège le COMPTE, pas un
-  cabinet) et qui n'a aucun facteur vérifié reçoit 403 `MFA_ENROLLMENT_REQUIRED` sur tout `/api`, sauf `/api/me` et `/api/health`.
+- **Obligatoire pour les administrateurs du cabinet servi** (`server/adminMfaPolicy.ts`, `tests/adminMfaEnrollment.test.ts`) : une
+  personne qui est administrateur (`systemRole === 'admin'`) du cabinet servi par la requête (en-tête `X-Tenant-Id` validé, à défaut
+  le cabinet par défaut) et qui n'a aucun facteur vérifié reçoit 403 `MFA_ENROLLMENT_REQUIRED` sur tout `/api`, sauf `/api/me` et
+  `/api/health`. Les autres rôles ne sont jamais bloqués (le second facteur reste une option dans `/settings`). Décision de Khaldoun
+  (déc. 2026) : avant, être administrateur d'UN cabinet (souvent le sien, créé à l'inscription par `agencySetup`) bloquait le compte
+  partout, y compris dans le cabinet où il n'est que collaborateur. **Exception qui garde la protection des administrateurs** : les
+  routes qui créent un jeton persistant capable de viser un autre cabinet (`POST /api/mcp/authorize`, `/api/desktop/v1/devices`,
+  `/api/automation/api-keys`, `/api/telegram/link-code`, liste `CREDENTIAL_ISSUING_ROUTES`) exigent le second facteur dès que la
+  personne administre AU MOINS UN cabinet. `MfaEnrollmentGate` propose de continuer dans un cabinet non administré
+  (`switchTenant`).
   Le middleware de `/api` (`server.ts`, après la résolution du cabinet actif) lit `noSecondFactor`, que `checkSessionAal` ne pose
   QUE si Supabase a confirmé l'absence de facteur : aucun appel de plus, et une personne non administratrice ne coûte rien (adhésions
   déjà en cache). `GET /api/me` répond `mfaEnrollmentRequired: true`, ce qui affiche `MfaEnrollmentGate.tsx` (plein écran, inscription
@@ -924,7 +931,8 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   aucune identité hors ligne n'est enregistrée tant que l'inscription n'est pas faite. Une lecture des adhésions impossible
   refuse (503 `MFA_CHECK_FAILED`), comme `aalGuard`. **Interrupteur de secours** : `MFA_REQUIRED_FOR_ADMINS=false`. À ne pas défaire :
   - **Un jeton qui n'est pas un JWT de session (mcp_at_, ds_at_, auto_at_, tg_at_, mail_at_) n'est pas jugé** : en créer un exige une
-    session, donc le second facteur, et chacun a sa propre révocation. Un jeton créé AVANT l'obligation continue de fonctionner.
+    session avec second facteur si la personne administre un cabinet (`CREDENTIAL_ISSUING_ROUTES`), et chacun a sa propre révocation.
+    Toute nouvelle route qui émet un jeton persistant s'ajoute à cette liste. Un jeton créé AVANT l'obligation continue de fonctionner.
   - **Pas de délai de grâce** : la règle s'applique dès le déploiement. Un administrateur qui se connecte sans facteur passe tout de
     suite par l'inscription.
   - **Un administrateur unique qui perd son application n'a pas de parcours de secours** (voir « À faire » 1) : `reset-mfa` refuse la

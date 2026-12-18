@@ -1,4 +1,6 @@
 import { FacetFields } from '../components/TenderAnalysis';
+import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
+import { formatDeadline } from '../lib/tenderDeadline';
 import { ActivityNotes } from '../components/ActivityNotes';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
@@ -65,6 +67,47 @@ function EnterpriseLockBanner({ label }: { label: string }) {
     <div className="flex items-center gap-3 p-3 rounded-lg text-sm" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>
       <IconLock size={16} />
       <span>{label}</span>
+    </div>
+  );
+}
+
+function DeadlineCard({ value, onSave }: { value: string; onSave: (value: string) => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="min-w-0 rounded-lg p-4" style={surfaceCardStyle()}>
+      <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_stat_date_limite')}</p>
+      {draft === null ? (
+        <button type="button" className="text-left mt-1" onClick={() => { setFailed(false); setDraft(value || ''); }}>
+          {value && <span className="block text-xl font-bold">{formatDeadline(value)}</span>}
+          <span className="text-sm font-medium" style={{ color: 'var(--tblr-primary)' }}>{t(value ? 'tender_deadline_edit' : 'tender_deadline_add')}</span>
+        </button>
+      ) : (
+        <form className="mt-2" onSubmit={async event => {
+          event.preventDefault();
+          setSaving(true);
+          setFailed(false);
+          try {
+            await onSave(draft);
+            setDraft(null);
+          } catch {
+            setFailed(true);
+          } finally {
+            setSaving(false);
+          }
+        }}>
+          <fieldset disabled={saving} className="min-w-0 space-y-2">
+            <TenderDeadlineFields value={draft} onChange={setDraft} requireTime />
+            {failed && <p role="alert" className="text-xs" style={{ color: 'var(--tblr-danger)' }}>{t('tender_deadline_error')}</p>}
+            <div className="flex flex-wrap gap-3 text-xs">
+              <button type="submit" className="font-bold" style={{ color: 'var(--tblr-primary)' }}>{t('save')}</button>
+              <button type="button" onClick={() => setDraft(null)}>{t('tender_deadline_cancel')}</button>
+            </div>
+          </fieldset>
+        </form>
+      )}
     </div>
   );
 }
@@ -362,7 +405,12 @@ export default function TenderDetail() {
     setIsAnalyzingDce(true);
     setAnalyzeError(null);
     try {
-      await apiFetch(`/api/tenders/${tender.id}/analyze-dce`, { method: 'POST' });
+      const { partner_analysis } = await apiFetch<Pick<Tender, 'partner_analysis'>>(
+        `/api/tenders/${tender.id}/analyze-dce`, { method: 'POST' },
+      );
+      if (partner_analysis) {
+        setTender(prev => prev?.id === tender.id ? { ...prev, partner_analysis } : prev);
+      }
       const refreshed = await fetchJson<TenderPieceRequise[]>(`/api/tender-pieces?tender_id=${tender.id}`);
       setPieces(refreshed);
     } catch (err: any) {
@@ -456,7 +504,7 @@ export default function TenderDetail() {
   const solicitationEmailBody = async (sol: TenderPartnerSolicitation, isRelance: boolean) => {
     if (!tender) return { subject: '', text: '' };
     const dateLimiteClause = tender.submission_deadline
-      ? `, dont la date limite de remise est fixée au ${new Date(tender.submission_deadline).toLocaleDateString('fr-FR')}`
+      ? `, dont la date limite de remise est fixée au ${formatDeadline(tender.submission_deadline)}`
       : '';
     // Fallback text if the tenant's "tender_solicitation"/"tender_relance"
     // email template can't be fetched — exactly what this used to send
@@ -704,9 +752,10 @@ export default function TenderDetail() {
         {[
           { icon: IconUsers, label: t('tender_detail_stat_candidats'), value: String(competitors.length), sub: `${pieces.length} ${t('tender_detail_stat_pieces_dce_sub')}` },
           { icon: IconCurrencyEuro, label: t('tender_detail_stat_montant_estime'), value: formatCurrency(tender.value), sub: t('tender_detail_stat_montant_sub') },
-          { icon: IconCalendar, label: t('tender_detail_stat_date_limite'), value: tender.submission_deadline ? new Date(tender.submission_deadline).toLocaleDateString('fr-FR') : '—', sub: '' },
+          <DeadlineCard key={tender.id} value={tender.submission_deadline}
+            onSave={submission_deadline => saveTenderPatch({ submission_deadline })} />,
           { icon: IconFileText, label: t('tender_detail_stat_pieces_a_fournir'), value: `${piecesFournies}/${pieces.length}`, sub: t('tender_detail_stat_pieces_completees') },
-        ].map((stat, i) => (
+        ].map((stat, i) => !('label' in stat) ? stat : (
           <div key={i} className="rounded-lg p-4" style={surfaceCardStyle()}>
             <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{stat.label}</p>
             <p className="text-xl font-bold mt-1" style={{ color: 'var(--tblr-text)' }}>{stat.value}</p>
@@ -1108,6 +1157,30 @@ export default function TenderDetail() {
       {activeTab === 'partenaires' && (
         <div className="space-y-6">
         <div className="rounded-lg p-5 space-y-4" style={surfaceCardStyle()}>
+          {tender.partner_analysis ? (
+            <section className="rounded-lg p-3 space-y-2 text-sm" style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)' }}>
+              <h3 className="flex items-center gap-1 font-bold">
+                <IconSparkles size={15} /> {t('tender_partner_analysis')}
+              </h3>
+              {tender.partner_analysis.specialties.length ? (
+                <ul className="flex flex-wrap gap-2">
+                  {tender.partner_analysis.specialties.map(name => (
+                    <li key={name} className="rounded px-2 py-1 text-xs break-words max-w-full" style={{ border: '1px solid var(--tblr-border)' }}>{name}</li>
+                  ))}
+                </ul>
+              ) : <p>{t('tender_partner_empty')}</p>}
+              <p>{t(`tender_partner_exclusivity_${tender.partner_analysis.exclusivity}`)}</p>
+              {tender.partner_analysis.excerpt && (
+                <blockquote className="border-l-2 pl-3 text-xs break-words" style={{ borderColor: 'var(--tblr-primary)' }}>
+                  « {tender.partner_analysis.excerpt} »
+                </blockquote>
+              )}
+            </section>
+          ) : isEnterprise && (
+            <button type="button" className="text-sm flex items-center gap-1 text-left" style={{ color: 'var(--tblr-primary)' }} onClick={() => setActiveTab('documents')}>
+              <IconSparkles size={15} /> {t('tender_partner_prompt')}
+            </button>
+          )}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('tenders_representative_label')}</label>
             <ContactAutocomplete
