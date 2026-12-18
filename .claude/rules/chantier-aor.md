@@ -266,6 +266,21 @@ vignettes de 42 mm). En-tête, pied et pagination « P1|2 » du cabinet via
 `loadPhotoDataUrl` (réduites à 900 px) : embarquer les originaux ferait un
 PDF de plusieurs dizaines de Mo pour rien.
 
+**Export rapide : images préparées à l'avance** (`src/lib/exportImageCache.ts`,
+`src/lib/reserveExportPrewarm.ts`, testés). Les photos réduites (900 px) et le
+rendu de la première page de chaque plan (1800 px) sont conservés sur
+l'appareil dans une base IndexedDB à part (`archioffice-export-images`, hors
+schéma de `src/db.ts`), clé = référence du fichier + taille (une référence de
+photo ou de plan ne désigne jamais un autre contenu). `ReserveTracker` les
+prépare une par une pendant l'inactivité (`requestIdleCallback`, rien hors
+ligne, en économie de données ou onglet masqué), quatre secondes après
+l'affichage de l'onglet. L'export prépare en parallèle les quatre fiches
+suivantes pendant qu'il imprime la courante. Le cache est vidé à la bascule de
+cabinet (`clearOfflineCache`), borné à 1 500 entrées et 60 jours sans usage.
+`loadPhotoDataUrl` n'utilise le cache que sur demande (`{ cache: true }`) : les
+autres exports (page de garde, CR, CCTP) gardent leur comportement. Aucune
+migration. Pas mesuré dans un navigateur réel.
+
 ### Onglet AOR : onglets et échelle de texte
 
 - **Une seule barre, pas de doublon** (`AorLayout.tsx`) : Réserves, DOE, Réception, Plans. Sous 1024 px c'est un jeu d'onglets (un seul bloc affiché, le dernier consulté mémorisé sous `aor:tab`) ; au bureau tous les blocs restent affichés et la barre mène au bloc voulu. Les anciens titres repliables par bloc (`aor:section:<id>`) n'existent plus.

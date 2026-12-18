@@ -9,6 +9,7 @@
 //   create_invoice_from_note  facture brouillon d'une note d'honoraires (scope invoices)
 //   manage_accord_cadre       accords-cadres, marchés subséquents et remises en concurrence (scope marches_entreprises)
 //   manage_calendar           agenda : réunions, jalons, tâches et événements Google (scope meetings)
+//   manage_stagiaires         suivi des stagiaires : fiches, tuteur, période, gratification (scope stagiaires)
 //
 // Même contrat que projectWorkTools.ts : API REST avec le jeton de la personne, rejouer est
 // sans risque, rien ne se supprime ni ne s'écrase sans needs_confirmation puis confirm: true.
@@ -25,6 +26,7 @@ import { manageOffresPostes } from './consultationPostes.js';
 import { DEFAULT_LOCAL_RADIUS_KM, adresseDuProjet, analyseGeographique, cleEntreprise, detailContact, type Geocoder } from './consultationGeo.js';
 import { VISA_SUIVI_TOOL, manageVisas } from './visaSuiviTool.js';
 import { AWARD_NOTICE_TOOL, manageAwardNotices } from './awardNoticeTool.js';
+import { STAGIAIRES_TOOL, manageStagiaires } from './stagiairesTool.js';
 
 type Result = { response: Json; summary?: string };
 
@@ -51,6 +53,7 @@ export const BUSINESS_TOOL_SCOPES: Record<string, string> = {
   manage_award_notices: 'tenders',
   create_invoice_from_note: 'invoices',
   manage_calendar: 'meetings',
+  manage_stagiaires: 'stagiaires',
 };
 export const BUSINESS_TOOL_NAMES = Object.keys(BUSINESS_TOOL_SCOPES);
 
@@ -63,6 +66,7 @@ const projectId = { type: 'string', description: "Identifiant de l'opération (s
 const BUSINESS_TOOLS: FunctionDeclarationLike[] = [
   VISA_SUIVI_TOOL as FunctionDeclarationLike,
   AWARD_NOTICE_TOOL as FunctionDeclarationLike,
+  STAGIAIRES_TOOL as FunctionDeclarationLike,
   {
     name: 'manage_situations',
     description:
@@ -1100,6 +1104,7 @@ export async function executeBusinessTool(baseUrl: string, auth: InternalAuth, n
     if (name === 'create_invoice_from_note') return await invoiceFromNote(request, args);
     if (name === 'manage_calendar') return await manageCalendar(request, args);
     if (name === 'manage_award_notices') return await manageAwardNotices(request, args);
+    if (name === 'manage_stagiaires') return await manageStagiaires(request, args);
     const pid = text(args.project_id);
     if (!pid) return failure('project_id est requis.');
     switch (name) {
