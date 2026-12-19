@@ -1,0 +1,119 @@
+import { test, expect } from '@playwright/test';
+
+// Full application routes, not component fixtures. Synthetic auth is intercepted
+// in the browser only; never contact an actual Supabase or application server.
+const userId='00000000-0000-4000-8000-000000000001';
+const tenantId='00000000-0000-4000-8000-000000000002';
+const projectId='00000000-0000-4000-8000-000000000003';
+const stamp='2026-12-01T10:00:00Z';
+const user={id:userId,aud:'authenticated',role:'authenticated',email:'audit@example.invalid',
+  created_at:stamp,updated_at:stamp,email_confirmed_at:stamp,app_metadata:{provider:'email',providers:['email'],system_role:'admin'},
+  user_metadata:{name:'Architecte de recette',role:'admin'},factors:[]};
+const project={id:projectId,name:'École de recette fictive',client:'Maître d’ouvrage fictif',status:'In Progress',
+  budget:240000,construction_cost:240000,remuneration:24000,start_date:'2026-11-01',end_date:'2027-06-30',
+  description:'Opération de test, aucune donnée réelle.',project_code:'AUDIT-001',is_chantier:true,is_complete_mission:true,
+  progression:30,project_manager:userId,cotraitants_list:[],stakeholders_list:[],lots_list:[],categories_list:[]};
+const invoice={id:'audit-invoice',invoice_number:'AUDIT-F001',project_id:projectId,project_name:project.name,amount:2400,tax_amount:480,
+  total_amount:2880,status:'Draft',issue_date:'2026-12-01',due_date:'2027-01-01',description:'Note fictive',created_at:stamp,vat_rate:20};
+const settings={id:'audit-settings',agencyName:'Cabinet de recette fictif',onboardingCompletedAt:stamp,address:'Adresse fictive',email:'audit@example.invalid'};
+const data: Record<string,unknown>={
+  '/api/health':{ok:true},
+  '/api/me':{system_role:'admin',role:'admin',tenantId,mfaEnrollmentRequired:false,tenants:[{tenantId,name:settings.agencyName,role:'Architecte',systemRole:'admin',isDefault:true,isActive:true}]},
+  '/api/billing/status':{plan:'pro',is_expired:false,trial_ends_at:null},
+  '/api/settings':settings,
+  '/api/projects':[project],
+  ['/api/projects/'+projectId+'/full']:{project,milestones:[],invoices:[invoice],ordres_de_service:[],avenants_moe:[],marches_entreprises:[],visas:[],receptions:[],reserves:[],plans:[]},
+  '/api/invoices':[invoice],
+  '/api/documents':[{id:'audit-document',project_id:projectId,name:'AUDIT-Plan.pdf',category:'Architectural Drawing',phase:'PRO',version:1,file_url:'',uploaded_by:userId,uploaded_at:stamp,indice:'A',doc_statut:'en_cours'}],
+  '/api/contrats_moe':[{id:'audit-contract',numero:'AUDIT-C001',type_contrat:'rehabilitation',type_moa:'prive',status:'Signé',project_id:projectId,project_name:project.name,intitule_projet:'Contrat de recette fictif',mode_honoraires:'forfait',montant_honoraires:24000,budget_previsionnel:240000,missions_list:[],cotraitants:[],sous_traitants:[]}],
+  '/api/team':[{id:userId,name:'Architecte de recette',email:'audit@example.invalid',role:'admin',system_role:'admin'}],
+  '/api/notifications/unread-count':{count:0},
+  '/api/messages/unread-count':{count:0},
+  '/api/desktop/v1/capabilities':{enabled:false},
+  '/api/settings/tenant-deletion':{deletion_requested_at:null},
+  '/api/external-storage/status':{connected:false,enabled:false},
+};
+const emptyLists=['milestones','tenders','proposals','contacts','copilot/suggestions','document-folders','project-templates','project_categories','contact-categories','notes_honoraires','visas','receptions','reserves','gpa-reserves','permits','rfis','plans','ordres_de_service','avenants_moe','notifications','messages','projects/'+projectId+'/members','projects/'+projectId+'/phase-history','projects/'+projectId+'/activity','marches-entreprises/'+projectId];
+for(const endpoint of emptyLists) data['/api/'+endpoint]=[];
+for(const provider of ['zoho','zoho-books','ragic','odoo','superpdp','chorus-pro']) data['/api/'+provider+'/status']={connected:false};
+for(const provider of ['zoho','zoho-books','external-storage']) data['/api/'+provider+'/callback-url']={url:''};
+const pages=[
+  {id:'dashboard',path:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
+  {id:'affaires',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text'},
+  {id:'fiche-affaire',path:'/projects/'+projectId,endpoint:'/api/projects/'+projectId+'/full',marker:project.name,kind:'heading'},
+  {id:'ged',path:'/documents',endpoint:'/api/documents',marker:'AUDIT-Plan.pdf',kind:'text'},
+  {id:'factures',path:'/invoices',endpoint:'/api/invoices',marker:'AUDIT-F001',kind:'text'},
+  {id:'contrats',path:'/contrats',endpoint:'/api/contrats_moe',marker:'AUDIT-C001',kind:'text'},
+  {id:'parametres',path:'/settings',endpoint:'/api/settings',marker:settings.agencyName,kind:'value'},
+];
+const sizes=[{id:'desktop',width:1440,height:900},{id:'tablet',width:1024,height:768},{id:'mobile',width:390,height:844}];
+const b64=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
+
+for(const scenario of pages) for(const size of sizes) for(const theme of ['light','dark'] as const) {
+  test(`route réelle ${scenario.id} ${size.id} ${theme}`,async({browser,baseURL},info)=>{
+    test.skip(info.project.name!=='desktop-chromium','Matrice dédiée');
+    test.setTimeout(60_000);
+    if(!baseURL)throw new Error('URL locale requise');
+    const base=new URL(baseURL);
+    if(base.protocol!=='http:'||!['localhost','127.0.0.1'].includes(base.hostname))throw new Error('URL externe interdite');
+    const authOrigin='https://placeholder.supabase.co';
+    const exp=Math.floor(Date.now()/1000)+3600;
+    const token=[b64({alg:'HS256',typ:'JWT'}),b64({sub:userId,aud:'authenticated',role:'authenticated',aal:'aal1',exp,iat:exp-3600,amr:[{method:'password',timestamp:exp-3600}]}),'fixture-not-a-valid-signature'].join('.');
+    const session={access_token:token,refresh_token:'fixture-refresh-not-a-secret',expires_in:3600,expires_at:exp,token_type:'bearer',user};
+    const context=await browser.newContext({baseURL,viewport:{width:size.width,height:size.height},deviceScaleFactor:1,
+      hasTouch:size.id!=='desktop',isMobile:size.id==='mobile',locale:'fr-FR',timezoneId:'Europe/Paris',
+      colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'});
+    const missing=new Set<string>(),blocked=new Set<string>(),errors:string[]=[];
+    try{
+      await context.routeWebSocket('**/*',ws=>ws.close());
+      await context.route('**/*',async route=>{
+        const req=route.request(),u=new URL(req.url());
+        if(u.origin===authOrigin&&u.pathname==='/auth/v1/user'&&req.method()==='GET')return route.fulfill({json:user,headers:{'access-control-allow-origin':base.origin}});
+        if(u.origin===authOrigin&&u.pathname==='/auth/v1/user'&&req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':base.origin,'access-control-allow-methods':'GET, OPTIONS','access-control-allow-headers':'*'}});
+        if(u.origin!==base.origin){blocked.add(u.origin);return route.abort();}
+        if(!['GET','HEAD'].includes(req.method())){blocked.add(req.method()+' '+u.pathname);return route.fulfill({status:403,json:{error:'Écriture interdite dans la recette'}});}
+        if(u.pathname.startsWith('/api/')){
+          if(Object.hasOwn(data,u.pathname))return route.fulfill({json:data[u.pathname]});
+          missing.add(u.pathname);
+          return route.fulfill({status:501,json:{error:'API sans fixture : '+u.pathname}});
+        }
+        return route.continue();
+      });
+      await context.addInitScript(({origin,session,theme})=>{
+        if(location.origin!==origin)return;
+        localStorage.setItem('sb-placeholder-auth-token',JSON.stringify(session));
+        localStorage.setItem('vite-ui-theme',theme);
+        localStorage.setItem('i18nextLng','fr');
+      },{origin:base.origin,session,theme});
+      const page=await context.newPage();
+      page.on('pageerror',err=>errors.push(err.message));
+      let ready=false;
+      try{
+        const response=page.waitForResponse(r=>new URL(r.url()).pathname===scenario.endpoint&&r.request().method()==='GET'&&r.ok(),{timeout:30000});
+        await Promise.all([response,page.goto(scenario.path,{waitUntil:'domcontentloaded'})]);
+        await expect(page).toHaveURL(new RegExp(scenario.path==='/'?'/$':scenario.path+'(?:[?#].*)?$'));
+        const main=page.getByRole('main');
+        await expect(main).toBeVisible({timeout:30000});
+        const marker=scenario.kind==='heading'?main.getByRole('heading',{name:scenario.marker}):scenario.kind==='value'?main.locator('input').filter({hasNot:page.locator('textarea')}):main.getByText(scenario.marker,{exact:false});
+        if(scenario.kind==='value')await expect(main.locator('input[value="Cabinet de recette fictif"]').first()).toBeVisible({timeout:15000});
+        else await expect(marker.first()).toBeVisible({timeout:15000});
+        await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+        ready=true;
+        await page.evaluate(()=>document.fonts.ready);
+        await info.attach('capture-route',{body:await page.screenshot({fullPage:true,animations:'disabled',caret:'hide'}),contentType:'image/png'});
+        if(process.env.ARCHIOFFICE_AXE_SCRIPT){
+          await page.addScriptTag({path:process.env.ARCHIOFFICE_AXE_SCRIPT});
+          const axe=await page.evaluate(async()=>{
+            const engine=(window as unknown as {axe:{run:(context:Document,options:object)=>Promise<unknown>}}).axe;
+            return engine.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22a','wcag22aa']}});
+          });
+          await info.attach('axe-route',{body:JSON.stringify(axe),contentType:'application/json'});
+        }
+        expect(errors).toEqual([]);
+      }finally{
+        const metrics=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth})).catch(()=>null);
+        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics},null,2),contentType:'application/json'});
+      }
+    }finally{await context.close();}
+  });
+}
