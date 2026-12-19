@@ -15,9 +15,28 @@ const project={id:projectId,name:'École de recette fictive',client:'Maître d�
   progression:30,project_manager:userId,cotraitants_list:[],stakeholders_list:[],lots_list:[],categories_list:[]};
 const invoice={id:'audit-invoice',invoice_number:'AUDIT-F001',project_id:projectId,project_name:project.name,amount:2400,tax_amount:480,
   total_amount:2880,status:'Draft',issue_date:'2026-12-01',due_date:'2027-01-01',description:'Note fictive',created_at:stamp,vat_rate:20};
+const tenderId='00000000-0000-4000-8000-000000000004';
+const tender={id:tenderId,title:'Consultation fictive — École de recette',client:'Maître d’ouvrage fictif',type:'MAPA',status:'Draft',submission_deadline:'2027-01-20',value:24000,construction_cost:240000,notes:'Dossier de recette sans données réelles',specialties_list:[],milestones_list:[],evaluation_criteria_list:[],archived:false};
 const settings={id:'audit-settings',agencyName:'Cabinet de recette fictif',onboardingCompletedAt:stamp,address:'Adresse fictive',email:'audit@example.invalid'};
 const data: Record<string,unknown>={
   '/api/health':{ok:true},
+  '/api/billing/storage':{plan:'pro',used_bytes:104857600,limit_bytes:10737418240,breakdown:null},
+  '/api/admin/is-admin':{isAdmin:false},
+  '/api/agent-missions/pending':{review_count:0,truncated:false,items:[]},
+  '/api/agent-changes/pending':{change_count:0,truncated:false,items:[]},
+  ['/api/projects/'+projectId+'/phase-notes']:[],
+  ['/api/projects/'+projectId+'/notices']:[],
+  ['/api/tenders/'+tenderId]:tender,
+  ['/api/tenders/'+tenderId+'/candidatures-similaires']:[],
+  '/api/tender-ai-criteria':{criteria:''},
+  '/api/tender-rss-sources':[],
+  '/api/tender-rss-matches':[],
+  '/api/tender-competitors':[],
+  '/api/tender-pieces':[{id:'audit-piece',tender_id:tenderId,section:'candidature',label:'Attestation fictive',obligatoire:true,status:'a_fournir'}],
+  '/api/tender-references':[],
+  '/api/tender-partner-solicitations':[],
+  '/api/tender-methodology-notes':[{id:'audit-method',tender_id:tenderId,title:'Organisation de la mission fictive',content:'Texte de recette',status:'redige',sort_order:0}],
+  '/api/award-notices':[],
   '/api/me':{system_role:'admin',role:'admin',tenantId,mfaEnrollmentRequired:false,tenants:[{tenantId,name:settings.agencyName,role:'Architecte',systemRole:'admin',isDefault:true,isActive:true}]},
   '/api/billing/status':{plan:'pro',is_expired:false,trial_ends_at:null},
   '/api/settings':settings,
@@ -36,6 +55,7 @@ const data: Record<string,unknown>={
 data['/api/projects/'+projectId+'/planning-chantier']={available:true,planning:{version:1,taches:[{id:'audit-installation',lotId:'',libelle:'Installation du chantier',debut:'2026-12-23',fin:'2026-12-29',avancement:40,source:'manuel'}],hypotheses:[],genereLe:null},entreprises:{}};
 const emptyLists=['tasks','meetings','phone-calls','agents','team/join-requests','projects/'+projectId+'/reports','projects/'+projectId+'/observations','projects/'+projectId+'/lots','projects/'+projectId+'/lot-intervenants','milestones','tenders','proposals','contacts','copilot/suggestions','document-folders','project-templates','project_categories','contact-categories','notes_honoraires','visas','receptions','reserves','gpa-reserves','permits','rfis','plans','ordres_de_service','avenants_moe','notifications','messages','projects/'+projectId+'/members','projects/'+projectId+'/phase-history','projects/'+projectId+'/activity','marches-entreprises/'+projectId];
 for(const endpoint of emptyLists) data['/api/'+endpoint]=[];
+data['/api/tenders']=[tender];
 for(const provider of ['zoho','zoho-books','ragic','odoo','superpdp','chorus-pro']) data['/api/'+provider+'/status']={connected:false};
 for(const provider of ['zoho','zoho-books','external-storage']) data['/api/'+provider+'/callback-url']={url:''};
 const projectTabs = [
@@ -47,7 +67,7 @@ const projectTabs = [
   ['RDT','Règlement des travaux'], ['AOR','Réception'], ['GPA','Garantie de parfait achèvement'],
   ['DOCS','Documents de l\'affaire'], ['CORRESPONDANCE','Correspondance de l\'affaire'],
 ] as const;
-type Action = {kind:'pro'|'det'|'aor'|'modal';label:string;section?:string;title?:string};
+type Action = {kind:'pro'|'det'|'aor'|'modal'|'settings'|'tender';label:string;section?:string;title?:string;content?:string};
 type PageScenario = {id:string;path:string;endpoint:string;marker:string|RegExp;kind:string;tab?:string;action?:Action};
 const withinProject=(id:string,tab:string,action:Action):PageScenario=>({
   id,path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',
@@ -61,6 +81,26 @@ const submodules:PageScenario[]=[
   withinProject('det-formulaire-cr','DET',{kind:'modal',label:'Nouveau compte-rendu',title:'Nouveau compte-rendu'}),
   {id:'facture-formulaire',path:'/invoices',endpoint:'/api/invoices',marker:/Factures/i,kind:'heading',action:{kind:'modal',label:'Créer une facture',title:'Nouvelle facture'}},
 ];
+const settingsTabs=[
+  ['agents','Agents IA','Agents IA'],['rh','RH','RH — Congés par défaut'],
+  ['communication','Communication','Configuration SMTP'],['notifications','Notifications','Archivage automatique des notifications'],
+  ['integrations','Intégrations','Marketplace de plugins'],['donnees','Données et RGPD','Archivage'],
+  ['stockage','Stockage','Stockage'],['profil','Mon profil','Informations utilisateur'],
+] as const;
+const tenderListTabs=[
+  ['list',"Appels d'offres",tender.title],['proposals','Propositions IA',"Propositions de l'IA"],
+  ['selected','Annonces sélectionnées','Annonces sélectionnées'],['watch','Veille RSS','Sources RSS surveillées'],
+  ['competition','Veille concurrentielle',"Avis de résultats et d'attribution"],
+] as const;
+const tenderDetailTabs=[
+  ['apercu','Aperçu'],['documents','Documents'],['partenaires','Partenaires'],['honoraires','Honoraires'],
+  ['organigramme','Organigramme'],['references','Références'],['reunions','Réunions'],['methodologie','Note méthodologique'],
+] as const;
+const administration:PageScenario[]=[
+  ...settingsTabs.map(([key,label,content]):PageScenario=>({id:'parametres-'+key,path:'/settings',endpoint:'/api/settings',marker:settings.agencyName,kind:'value',action:{kind:'settings',label,content}})),
+  ...tenderListTabs.map(([key,label,content]):PageScenario=>({id:'ao-'+key,path:'/tenders',endpoint:'/api/tenders',marker:/Appels d.offres/i,kind:'heading',action:{kind:'tender',label,content}})),
+  ...tenderDetailTabs.map(([key,label]):PageScenario=>({id:'ao-detail-'+key,path:'/tenders/'+tenderId,endpoint:'/api/tenders/'+tenderId,marker:tender.title,kind:'heading',action:{kind:'tender',label,content:key==='documents'?'Attestation fictive':key==='methodologie'?'Organisation de la mission fictive':undefined}})),
+];
 const pages:PageScenario[]=[
   {id:'dashboard',path:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
   {id:'affaires',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text'},
@@ -71,6 +111,7 @@ const pages:PageScenario[]=[
   {id:'parametres',path:'/settings',endpoint:'/api/settings',marker:settings.agencyName,kind:'value'},
   ...projectTabs.map(([tab,marker])=>({id:'affaire-'+tab.toLowerCase(),path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',marker,kind:'tabpanel',tab})),
   ...submodules,
+  ...administration,
 ];
 const sizes=[{id:'desktop',width:1440,height:900},{id:'tablet',width:1024,height:768},{id:'mobile',width:390,height:844}];
 const b64=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -99,6 +140,7 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
         if(u.origin!==base.origin){blocked.add(u.origin);return route.abort();}
         if(!['GET','HEAD'].includes(req.method())){blocked.add(req.method()+' '+u.pathname);return route.fulfill({status:403,json:{error:'Écriture interdite dans la recette'}});}
         if(u.pathname.startsWith('/api/')){
+          if(u.pathname==='/api/tender-rss-matches'&&u.searchParams.has('page'))return route.fulfill({json:{items:[],total:0}});
           if(Object.hasOwn(data,u.pathname))return route.fulfill({json:data[u.pathname]});
           // No invented data shape for unverified API contracts: record missing.
           if(u.pathname==='/api/projects/'+projectId+'/dpgf'||u.pathname==='/api/projects/'+projectId+'/bpu')return route.fulfill({status:404,json:{error:'Document non créé dans le cabinet fictif'}});
@@ -121,7 +163,8 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
         await Promise.all([response,page.goto(scenario.path,{waitUntil:'domcontentloaded'})]);
         await expect.poll(()=>new URL(page.url()).pathname).toBe(new URL(scenario.path,base.origin).pathname);
         if(scenario.tab) await expect.poll(()=>new URL(page.url()).searchParams.get('tab')).toBe(scenario.tab);
-        const main=page.getByRole('main');
+        // Select the application shell, not a nested workspace landmark (Notices).
+        const main=page.locator('main:not(main main)');
         await expect(main).toBeVisible({timeout:30000});
         if(scenario.id==='factures'){
           const row=main.getByText('AUDIT-F001',{exact:true}).filter({visible:true});
@@ -167,6 +210,59 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
           await nav.getByRole('button',{name:new RegExp('^'+action.label)}).click();
           await expect(main.locator('#aor-'+action.section)).toBeVisible();
         }
+        if(action?.kind==='settings'){
+          const control=main.locator('nav').getByRole('button',{name:action.label,exact:true});
+          await control.click();
+          await expect(control).toHaveClass(/bg-\[var\(--tblr-primary-lt\)\]/);
+          if(action.content)await expect(main.getByRole('heading',{name:action.content,exact:true}).filter({visible:true}).first()).toBeVisible({timeout:15000});
+        }
+        if(action?.kind==='tender'){
+          const control=main.getByRole('button',{name:new RegExp('^'+action.label+'(?:\\s+\\d+)?.getByRole('button',{name:action.label,exact:true}).filter({visible:true}).first().click();
+          await expect(page.getByRole('heading',{name:action.title,exact:true}).filter({visible:true}).first()).toBeVisible();
+        }
+        await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+        ready=true;
+        await page.evaluate(()=>document.fonts.ready);
+        await info.attach('capture-route',{body:await page.screenshot({fullPage:true,animations:'disabled',caret:'hide'}),contentType:'image/png'});
+        if(process.env.ARCHIOFFICE_AXE_SCRIPT){
+          await page.addScriptTag({path:process.env.ARCHIOFFICE_AXE_SCRIPT});
+          const axe=await page.evaluate(async()=>{
+            const engine=(window as unknown as {axe:{run:(context:Document,options:object)=>Promise<unknown>}}).axe;
+            return engine.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22a','wcag22aa']}});
+          });
+          await info.attach('axe-route',{body:JSON.stringify(axe),contentType:'application/json'});
+        }
+        if(scenario.action?.kind==='modal'){
+          const focus=await page.evaluate(()=>{
+            const el=document.activeElement;
+            const dialogs=Array.from(document.querySelectorAll('[role=dialog],[role=alertdialog]')).filter(e=>e.getClientRects().length>0);
+            return {semanticDialogs:dialogs.length,focusInside:dialogs.some(d=>d.contains(el)),activeTag:el?.tagName,activeName:el?.getAttribute('aria-label')||el?.textContent?.trim().slice(0,100)};
+          });
+          const tabSequence: {tag?:string;label?:string;insideDialog:boolean}[]=[];
+          for(let i=0;i<8;i++){
+            await page.keyboard.press('Tab');
+            tabSequence.push(await page.evaluate(()=>{
+              const el=document.activeElement;
+              return {tag:el?.tagName,label:el?.getAttribute('aria-label')||el?.textContent?.trim().slice(0,100),insideDialog:!!el?.closest('[role=dialog],[role=alertdialog]')};
+            }));
+          }
+          await page.keyboard.press('Escape');
+          const afterEscape=await page.getByRole('heading',{name:scenario.action.title,exact:true}).filter({visible:true}).count();
+          await info.attach('modal-focus-diagnostic',{body:JSON.stringify({initial:focus,tabSequence,headingVisibleAfterEscape:afterEscape},null,2),contentType:'application/json'});
+        }
+        expect(errors).toEqual([]);
+      }finally{
+        const metrics=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth})).catch(()=>null);
+        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,coverage:ready?(missing.size?'partial-api':'rendered'):'failed',url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics},null,2),contentType:'application/json'});
+      }
+    }finally{await context.close();}
+  });
+}
+,'i')}).filter({visible:true}).first();
+          await control.click();
+          await expect.poll(()=>control.evaluate(el=>(el as HTMLElement).style.borderColor)).toBe('var(--tblr-primary)');
+          if(action.content)await expect(main.getByText(action.content,{exact:false}).filter({visible:true}).first()).toBeVisible({timeout:15000});
+        }
         if(action?.kind==='modal'){
           await main.getByRole('button',{name:action.label,exact:true}).filter({visible:true}).first().click();
           await expect(page.getByRole('heading',{name:action.title,exact:true}).filter({visible:true}).first()).toBeVisible();
@@ -189,7 +285,7 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
             const dialogs=Array.from(document.querySelectorAll('[role=dialog],[role=alertdialog]')).filter(e=>e.getClientRects().length>0);
             return {semanticDialogs:dialogs.length,focusInside:dialogs.some(d=>d.contains(el)),activeTag:el?.tagName,activeName:el?.getAttribute('aria-label')||el?.textContent?.trim().slice(0,100)};
           });
-          const tabSequence=[];
+          const tabSequence: {tag?:string;label?:string;insideDialog:boolean}[]=[];
           for(let i=0;i<8;i++){
             await page.keyboard.press('Tab');
             tabSequence.push(await page.evaluate(()=>{
