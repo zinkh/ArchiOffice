@@ -1,0 +1,95 @@
+# Inventaire de couverture — recette graphique
+
+Généré à partir de `src/App.tsx` et `src/lib/projectTabs.ts`. État de la matrice **configurée**, pas résultat d'exécution. Aucun écran complet ne doit être considéré audité sur la seule base d'un composant.
+
+| Route | Élément | Couverture prévue |
+|---|---|---|
+| `/login` | Login | Page réelle, 6 configurations prévues |
+| `/cloud-import-progress` | CloudImportProgress | Non couverte |
+| `/register` | Register | Non couverte |
+| `/forgot-password` | ForgotPassword | Non couverte |
+| `/reset-password` | ResetPassword | Non couverte |
+| `/onboarding` | Onboarding | Non couverte |
+| `/agency-setup` | AgencySetup | Non couverte |
+| `/privacy` | PrivacyPolicy | Non couverte |
+| `/terms` | TermsOfUse | Non couverte |
+| `/auth/google/callback` | GoogleAuthCallback | Non couverte |
+| `/depot/:token` | DepotOffres | Non couverte |
+| `/doe/:token` | DepotDoe | Non couverte |
+| `/chantier/:token` | ChantierPublic | Non couverte |
+| `/` | Dashboard | Non couverte |
+| `/projects` | Projects | Non couverte |
+| `/projects/:id` | ProjectDetail | Partielle — Composants PRO, AOR, DET, HONOS et GED ; pas la fiche intégrée |
+| `/references` | References | Non couverte |
+| `/documents` | Documents | Partielle — Aperçu de fichier uniquement |
+| `/share-target` | ShareTarget | Non couverte |
+| `/proposals` | Proposals | Partielle — Grille et barre de répartition uniquement |
+| `/invoices` | Invoices | Partielle — Panneau annulation uniquement |
+| `/tenders` | Tenders | Partielle — Suivi et bilan uniquement |
+| `/tenders/:id` | TenderDetail | Partielle — Grille honoraires uniquement |
+| `/specifications` | Specifications | Non couverte |
+| `/specifications/:specId` | Specifications | Non couverte |
+| `/base-de-donnees` | BaseDeDonnees | Non couverte |
+| `/base-de-donnees/:pageId` | BaseDeDonnees | Non couverte |
+| `/team` | Team | Non couverte |
+| `/gantt` | Gantt | Non couverte |
+| `/previsionnel-honoraires` | HonorairesPrevisionnel | Non couverte |
+| `/plan-de-charge` | PlanDeCharge | Non couverte |
+| `/calendar` | CalendarPage | Non couverte |
+| `/kanban` | Kanban | Non couverte |
+| `/partages` | SharedProjects | Non couverte |
+| `/contacts` | Contacts | Non couverte |
+| `/mailbox` | Mailbox | Non couverte |
+| `/templates` | ProjectTemplates | Non couverte |
+| `/settings` | Settings | Non couverte |
+| `/billing` | Billing | Non couverte |
+| `/notifications` | Notifications | Non couverte |
+| `/mcp/authorize` | McpAuthorize | Non couverte |
+| `/profile` | Profile | Non couverte |
+| `/profile/:userId` | Profile | Non couverte |
+| `/messages` | Messages | Non couverte |
+| `/reunions` | Reunions | Partielle — Panneau enregistrement uniquement |
+| `/appels` | PhoneCalls | Non couverte |
+| `/ordres-de-service` | OrdresDeService | Non couverte |
+| `/contrats` | Contrats | Non couverte |
+| `/document_templates` | DocumentTemplates | Non couverte |
+| `/temps` | Navigate | Redirection, vérifier destination |
+| `/conges` | Navigate | Redirection, vérifier destination |
+| `/agents` | Agents | Non couverte |
+| `/agents/:id/chat` | AgentChatPage | Non couverte |
+| `/agents/:id/edit` | AgentConfig | Non couverte |
+| `/agents/alertes` | AgentAlerts | Non couverte |
+| `/agents/apprentissage` | AgentLearning | Non couverte |
+| `/agents/historique` | AgentHistory | Non couverte |
+| `/agents/missions` | AgentMissions | Non couverte |
+| `/admin` | RequireSuperAdmin | Non couverte |
+| `/admin/tenants/:id` | RequireSuperAdmin | Non couverte |
+| `/admin/support` | RequireSuperAdmin | Non couverte |
+| `/support` | Support | Non couverte |
+| `/maf-declaration` | MafDeclaration | Non couverte |
+| `/superpdp` | SuperPDPPortal | Non couverte |
+| `/chorus-pro` | ChorusProPortal | Non couverte |
+
+## Fiche affaire
+
+| Onglet | Couverture prévue |
+|---|---|
+| INFOS | Non couverte |
+| TACHES | Non couverte |
+| HONOS | Partielle — Grille de répartition partagée (pas note d'honoraires complète) |
+| INSPIRATION | Non couverte |
+| DIAG | Non couverte |
+| CT | Non couverte |
+| CSPS | Non couverte |
+| PRO | Partielle — Référence DPGF/CCTP/estimation en lecture seule et bandeaux |
+| NOTICES | Non couverte |
+| ACT | Partielle — Composant aperçu document (bilan AO distinct de l'ACT chantier) |
+| VISA | Non couverte |
+| DET | Partielle — Planning et panneau enregistrement |
+| RDT | Non couverte |
+| AOR | Partielle — Navigation et compteurs, contenus fictifs |
+| GPA | Non couverte |
+| DOCS | Partielle — Aperçu partagé uniquement |
+| CORRESPONDANCE | Non couverte |
+
+Les 24 scénarios × 6 configurations = 144 captures planifiées. Les résultats axe-core seront joints à chaque capture si le moteur est installé dans CI. Les violations restent des observations à qualifier avant adoption du seuil bloquant. Les 30 captures antérieures restent les seules attestées au début de cette étape.
