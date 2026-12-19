@@ -24,6 +24,7 @@ import type { Tender, Contact, Milestone, MiqcpAssessment } from '../types';
 import { useTranslation } from 'react-i18next';
 import MilestoneGantt from '../components/MilestoneGantt';
 import { MobileAccordionTable } from '../components/MobileAccordionTable';
+import { PillTabs } from '../components/ui/PillTabs';
 import { MiqcpComplexityWizardModal } from '../components/MiqcpComplexityWizardModal';
 import { Pagination } from '../components/ui/Pagination';
 import { usePagination } from '../hooks/usePagination';
@@ -347,63 +348,18 @@ export default function Tenders() {
         )}
       </div>
 
-      <div className="flex items-center gap-2 border-b" style={{ borderColor: 'var(--tblr-border)' }}>
-        <button
-          onClick={() => setActiveTab('list')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'list' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'list' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconList size={16} />
-          {t('tenders')}
-        </button>
-        <button
-          onClick={() => setActiveTab('proposals')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'proposals' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'proposals' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconSparkles size={16} />
-          {t('tender_ai_tab_label')}
-        </button>
-        <button
-          onClick={() => setActiveTab('selected')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'selected' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'selected' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconBookmark size={16} />
-          {t('tender_rss_selected_tab_label')}
-        </button>
-        <button
-          onClick={() => setActiveTab('watch')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'watch' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'watch' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconRss size={16} />
-          {t('tender_rss_tab_label')}
-        </button>
-        <button
-          onClick={() => setActiveTab('competition')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'competition' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'competition' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconChartBar size={16} />
-          {t('award_tab_label')}
-        </button>
-      </div>
+      <PillTabs
+        ariaLabel={t('tenders')}
+        activeId={activeTab}
+        onChange={id => setActiveTab(id as typeof activeTab)}
+        tabs={[
+          { id: 'list', label: t('tenders'), icon: IconList },
+          { id: 'proposals', label: t('tender_ai_tab_label'), icon: IconSparkles },
+          { id: 'selected', label: t('tender_rss_selected_tab_label'), icon: IconBookmark },
+          { id: 'watch', label: t('tender_rss_tab_label'), icon: IconRss },
+          { id: 'competition', label: t('award_tab_label'), icon: IconChartBar },
+        ]}
+      />
 
       {activeTab === 'proposals' && <TenderRssAiProposals />}
 
