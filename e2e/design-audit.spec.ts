@@ -11,7 +11,9 @@ const tasks = [
   { id: 'fondations', lotId: 'go', libelle: 'Fondations et dallage', debut: '2026-12-30', fin: '2027-01-08', avancement: 40, source: 'manuel' },
   { id: 'charpente', lotId: 'bois', libelle: 'Pose de la charpente', debut: '2027-01-07', fin: '2027-01-15', avancement: 0, source: 'manuel', dependencies: ['fondations'] },
 ];
+const businessCases = ['pro-dpgf','pro-cctp','pro-estimation','pro-draft','pro-save-error','pro-load-error','aor-nav','honoraires','facture-annulee'];
 const scenarios = [
+  ...businessCases.map(id=>({id,path:'/e2e/fixtures/design-business.html?case='+id,ready:'Recette métier isolée'})),
   { id: 'login', path: '/login', ready: '' },
   { id: 'catalogue', path: '/e2e/fixtures/design-components.html', ready: 'Catalogue de recette' },
   { id: 'catalogue-erreur', path: '/e2e/fixtures/design-components.html', ready: 'Catalogue de recette' },
@@ -35,6 +37,7 @@ async function isolate(context: BrowserContext, origin: string) {
     if (url.pathname === '/api/projects/fixture/planning-chantier' && req.method() === 'GET') {
       return route.fulfill({ json: { available: true, planning: { version: 1, taches: tasks, hypotheses: [], genereLe: null }, entreprises: {} } });
     }
+    if (url.pathname === '/api/invoices/audit-invoice/history' && req.method() === 'GET') return route.fulfill({ json: { chain: [], events: [] } });
     if (url.pathname === '/api/tender-activity-notes' && req.method() === 'GET') return route.fulfill({ json: [] });
     if (url.pathname.startsWith('/api/') || !['GET', 'HEAD'].includes(req.method())) {
       return route.fulfill({ status: 403, json: { error: 'API non autorisée dans la recette isolée' } });
@@ -94,6 +97,13 @@ for (const scenario of scenarios) for (const size of sizes) for (const theme of 
         await page.getByRole('button', { name: 'Supprimer', exact: true }).click();
         await expect(page.getByRole('alertdialog')).toBeVisible();
       }
+      if (scenario.id.startsWith('pro-') && ['pro-dpgf','pro-cctp','pro-estimation'].includes(scenario.id)) {
+        await expect(page.getByText('Béton de fondation', { exact: false }).first()).toBeVisible();
+      }
+      if (['pro-draft','pro-save-error','pro-load-error'].includes(scenario.id)) await expect(page.getByRole('alert')).toBeVisible();
+      if (scenario.id === 'aor-nav') await expect(page.getByRole('button',{name:/Réserves/})).toBeVisible();
+      if (scenario.id === 'honoraires') { await expect(page.getByRole('toolbar')).toBeVisible(); await expect(page.locator('table').first()).toBeVisible(); }
+      if (scenario.id === 'facture-annulee') { await expect(page.getByRole('status')).toContainText('TEST-001'); }
       await page.evaluate(() => document.fonts.ready);
       await expect(page.locator('html')).toHaveClass(new RegExp(theme));
       const screenshot = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
@@ -115,6 +125,17 @@ for (const scenario of scenarios) for (const size of sizes) for (const theme of 
         };
       });
       await info.attach('observations', { body: JSON.stringify({ scenario: scenario.id, size: size.id, theme, errors, ...findings }, null, 2), contentType: 'application/json' });
+      const axeScript = process.env.ARCHIOFFICE_AXE_SCRIPT;
+      if (axeScript) {
+        await page.addScriptTag({ path: axeScript });
+        const axeReport = await page.evaluate(async () => {
+          const axe = (window as unknown as { axe: { run: (context: Document, options: object)=>Promise<unknown> } }).axe;
+          return axe.run(document, { runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22a','wcag22aa']} });
+        });
+        await info.attach('axe-wcag', {body:JSON.stringify(axeReport,null,2),contentType:'application/json'});
+      } else {
+        await info.attach('axe-non-execute',{body:'ARCHIOFFICE_AXE_SCRIPT absent : accessibilité automatisée non évaluée.',contentType:'text/plain'});
+      }
       expect(errors).toEqual([]);
       // Initial capture only: approved snapshots and axe-core gate follow validation.
       // Small controls and overflow are observations, since WCAG has exceptions.
