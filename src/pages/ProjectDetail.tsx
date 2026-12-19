@@ -81,6 +81,7 @@ import { appliquerOrdre, idsTriesParNom, sensProchainTri, trierPlans } from '../
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useUser } from '../UserContext';
 import { canWriteInvoices } from '../lib/invoicePermissions';
+import { InvoiceCancellationPanel } from '../components/invoices/InvoiceCancellationPanel';
 import { isProjectDirty } from '../lib/projectDirty';
 import { CHANTIER_ONLY_TABS, DEFAULT_PROJECT_TAB, isProjectTab } from '../lib/projectTabs';
 import { ProjectTabBar } from '../components/projectDetail/ProjectTabBar';
@@ -3506,6 +3507,26 @@ export default function ProjectDetail() {
                                         </Link>
                                       )}
                                     </div>
+                                    {/* Facture de la note annulée (dans Zoho ou ici) : date, origine,
+                                        rectification proposée et historique des pièces de la note. */}
+                                    {note.invoice_id && (() => {
+                                      const noteInvoice = invoices.find(i => i.id === note.invoice_id);
+                                      if (!noteInvoice) return null;
+                                      return (
+                                        <InvoiceCancellationPanel
+                                          invoice={noteInvoice}
+                                          canWrite={canWriteInvoices(currentUser?.system_role)}
+                                          showHistoryToggle
+                                          onNotify={(message, tone) => showToast(message, tone === 'error' ? 'error' : 'success', { duration: 6000 })}
+                                          onOpenInvoice={(invoiceId) => { if (confirmDiscard()) navigate(`/invoices?open=${invoiceId}`); }}
+                                          onChanged={async () => {
+                                            await fetchInvoices();
+                                            const listRes = await fetch(`/api/notes_honoraires?project_id=${id}`);
+                                            if (listRes.ok) setNotesHonoraires((await listRes.json()) || []);
+                                          }}
+                                        />
+                                      );
+                                    })()}
                                   </div>
                                   <div className="flex items-center gap-1 flex-shrink-0">
                                     {canWriteInvoices(currentUser?.system_role) && !note.invoice_id && (

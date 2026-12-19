@@ -1395,8 +1395,17 @@ export interface Invoice {
   amount: number;
   tax_amount?: number;
   total_amount?: number;
-  status: 'Draft' | 'Sent' | 'Paid' | 'Overdue';
-  invoice_type?: 'standard' | 'acompte';
+  // 'Cancelled' : annulée dans ArchiOffice ou dans Zoho (jamais supprimée,
+  // son numéro reste dans la séquence). Voir migrate_invoice_cancellation.sql.
+  status: 'Draft' | 'Sent' | 'Paid' | 'Overdue' | 'Cancelled';
+  // 'avoir' : montants négatifs, corrects_invoice_id désigne la facture corrigée.
+  invoice_type?: 'standard' | 'acompte' | 'avoir';
+  cancelled_at?: string | null;
+  cancelled_source?: 'zoho_invoice' | 'zoho_books' | 'archioffice' | null;
+  cancellation_reason?: string | null;
+  // Facture corrigée par cet avoir ou remplacée par cette facture rectificative.
+  corrects_invoice_id?: string | null;
+  zoho_creditnote_id?: string | null;
   mission_id?: string;
   mission_name?: string;
   advancement_pct?: number;
