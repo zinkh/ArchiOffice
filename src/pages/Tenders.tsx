@@ -24,7 +24,7 @@ import type { Tender, Contact, Milestone, MiqcpAssessment } from '../types';
 import { useTranslation } from 'react-i18next';
 import MilestoneGantt from '../components/MilestoneGantt';
 import { MobileAccordionTable } from '../components/MobileAccordionTable';
-import { PillTabs } from '../components/ui/PillTabs';
+import { UnderlineTabs } from '../components/ui/UnderlineTabs';
 import { MiqcpComplexityWizardModal } from '../components/MiqcpComplexityWizardModal';
 import { Pagination } from '../components/ui/Pagination';
 import { usePagination } from '../hooks/usePagination';
@@ -348,7 +348,7 @@ export default function Tenders() {
         )}
       </div>
 
-      <PillTabs
+      <UnderlineTabs
         ariaLabel={t('tenders')}
         activeId={activeTab}
         onChange={id => setActiveTab(id as typeof activeTab)}
