@@ -141,6 +141,8 @@ import { registerOrdresDeServiceRoutes } from "./server/routes/ordresDeService";
 import { registerAvenantsMoeRoutes } from "./server/routes/avenantsMoe";
 import { registerVisaRoutes } from "./server/routes/visas";
 import { registerVisaSuiviRoutes } from "./server/routes/visaSuivi";
+import { registerValidationCircuitRoutes } from "./server/routes/validationCircuits";
+import { startValidationReminders } from "./server/validationCircuits";
 import { registerHonorairesEcheancesRoutes } from "./server/routes/honorairesEcheances";
 import { registerReceptionRoutes } from "./server/routes/receptions";
 import { registerDoeAtelierRoutes } from "./server/routes/doeAtelier";
@@ -1398,6 +1400,7 @@ export async function createApp() {
   registerAvenantsMoeRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerVisaRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile });
   registerVisaSuiviRoutes(app, { supabaseAdmin, getTenantId });
+  registerValidationCircuitRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, isAdmin });
   registerHonorairesEcheancesRoutes(app, { supabaseAdmin, getTenantId });
   registerReceptionRoutes(app, { supabaseAdmin, getTenantId });
   registerDoeAtelierRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
@@ -1688,6 +1691,9 @@ async function startServer() {
     // Relances automatiques des entreprises qui n'ont pas remis leur DOE
     // (atelier DOE de l'onglet AOR, server/doe/relances.ts).
     startDoeReminders(supabaseAdmin);
+    // Relances des circuits de validation dont une étape a dépassé son délai
+    // (server/validationCircuits.ts).
+    startValidationReminders(supabaseAdmin);
     startReserveReminders(supabaseAdmin);
     // Rappel téléphonique des propositions sans réponse après un mois : appel sortant + tâche
     // (server/proposalCallbacks.ts).

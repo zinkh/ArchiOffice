@@ -845,3 +845,30 @@ button, [role="button"], [role="tab"], .btn {
    des agents passent au-dessus de son voile, pour interroger les données de l'affaire
    pendant l'écriture sans fermer le message. */
 body.mail-compose-open .agent-chat-layer { z-index: 70; }
+
+/* Circuits de validation (React Flow, styles de base seulement) : commandes de zoom et
+   sélection aux couleurs Tabler, en clair comme en sombre. Le fond reste celui du cadre
+   (--tblr-bg), pas le noir par défaut du mode sombre de React Flow. */
+.circuit-flow .react-flow { --xy-background-color: transparent; }
+.circuit-flow .react-flow__controls {
+  border: 1px solid var(--tblr-border);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: var(--tblr-shadow);
+}
+.circuit-flow .react-flow__controls-button {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tblr-surface);
+  color: var(--tblr-text);
+  border: none;
+  border-bottom: 1px solid var(--tblr-border);
+}
+.circuit-flow .react-flow__controls-button:last-child { border-bottom: none; }
+.circuit-flow .react-flow__controls-button:hover { background: var(--tblr-surface-2); }
+.circuit-flow .react-flow__controls-button svg { width: 12px; height: 12px; fill: currentColor; }
+.circuit-flow .react-flow__edge.selected .react-flow__edge-path { stroke-width: 3; }
+.circuit-flow .react-flow__handle { cursor: crosshair; }
