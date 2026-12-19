@@ -526,7 +526,7 @@ export function TenderRssWatch() {
       </div>
 
       {/* Matches — master/detail */}
-      <div className="flex flex-col lg:flex-row items-start gap-6">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-start gap-6">
         {/* Master list */}
         <div
           className="min-w-0 flex-1 rounded-lg overflow-hidden"
