@@ -819,6 +819,7 @@ export interface Tender {
   } | null;
   project_category?: string | null;
   project_facets?: Record<string, string> | null;
+  bid_assessment?: import('../shared/tenderDecision').Assessment | null;
   consultation_summary?: string | null;
   id: string;
   title: string;
