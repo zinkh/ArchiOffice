@@ -10,6 +10,8 @@ import { selectAllPages } from '../selectAllPages';
 import axios from 'axios';
 import { assertPublicHttpUrl } from '../ssrfGuard';
 import { resolveInvoiceClientId } from '../invoiceClientContact';
+import { applyRemoteStatusToLocal } from '../invoiceStatusEvents';
+import crypto from 'crypto';
 
 /**
  * res.partner values from a local `contacts` row — the exact shape the
@@ -93,6 +95,108 @@ async function odooRpc(url: string, db: string, username: string, apiKey: string
 }
 
 /**
+ * Statut ArchiOffice d'une pièce Odoo (account.move, facture ou avoir).
+ * `state` passe d'abord : `cancel` = annulée, `draft` = brouillon. Une
+ * facture entièrement extournée par un avoir (`payment_state = reversed`)
+ * est annulée elle aussi : elle n'est plus due, comme une facture annulée.
+ * Avant décembre 2026, `cancel` n'était pas lu et `reversed` donnait
+ * « Brouillon » : une facture annulée dans Odoo restait due dans ArchiOffice.
+ */
+export function mapOdooMoveStatus(move: any): 'Draft' | 'Sent' | 'Paid' | 'Cancelled' {
+  if (move?.state === 'cancel' || move?.payment_state === 'reversed') return 'Cancelled';
+  if (move?.state === 'draft') return 'Draft';
+  if (move?.payment_state === 'paid') return 'Paid';
+  return 'Sent';
+}
+
+/** Motif d'annulation lu chez Odoo, pour l'historique. */
+export function odooCancelDetail(move: any): string {
+  return move?.payment_state === 'reversed' && move?.state !== 'cancel'
+    ? 'Facture extournée par un avoir dans Odoo'
+    : 'Facture annulée dans Odoo';
+}
+
+/** Date ISO d'un horodatage Odoo (« 2026-12-18 10:12:03 », en UTC) ; null si illisible. */
+export function odooTimestamp(value: unknown): string | null {
+  if (typeof value !== 'string' || !value) return null;
+  const time = Date.parse(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
+type OdooRpc = (model: string, method: string, args: any[], kwargs?: any) => Promise<any>;
+
+/** Client RPC Odoo du cabinet ; null quand Odoo n'est pas configuré. */
+export async function openOdooRpc(supabaseAdmin: any, tenantId: string): Promise<OdooRpc | null> {
+  const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).maybeSingle();
+  const s = settings as any;
+  if (!s?.odoo_url || !s?.odoo_api_key || !s?.odoo_username || !s?.odoo_db) return null;
+  await assertPublicHttpUrl(s.odoo_url);
+  return (model, method, args, kwargs) => odooRpc(s.odoo_url, s.odoo_db, s.odoo_username, s.odoo_api_key, model, method, args, kwargs);
+}
+
+/**
+ * Annule une pièce dans Odoo : une pièce comptabilisée repasse en brouillon
+ * puis est annulée (`button_draft`, `button_cancel`). Si l'annulation échoue
+ * après le retour en brouillon, la pièce est recomptabilisée pour ne pas
+ * rester en brouillon chez Odoo. Renvoie 'missing' si la pièce n'existe plus
+ * dans Odoo (supprimée là-bas) : l'annulation se fait alors seulement ici.
+ */
+export async function cancelOdooInvoice(rpc: OdooRpc, odooId: number): Promise<'cancelled' | 'already' | 'missing'> {
+  const read = async () => ((await rpc('account.move', 'search_read', [[['id', '=', odooId]]],
+    { fields: ['id', 'state', 'payment_state'], limit: 1 })) ?? [])[0];
+  const move = await read();
+  if (!move) return 'missing';
+  if (move.state === 'cancel') return 'already';
+  const wasPosted = move.state === 'posted';
+  if (wasPosted) await rpc('account.move', 'button_draft', [[odooId]]);
+  try {
+    await rpc('account.move', 'button_cancel', [[odooId]]);
+    const after = await read();
+    if (after?.state !== 'cancel') throw new Error("Odoo n'a pas annulé la pièce");
+  } catch (err) {
+    if (wasPosted) {
+      await rpc('account.move', 'action_post', [[odooId]]).catch((e: any) =>
+        console.error('[odoo] pièce restée en brouillon après un échec d\'annulation', odooId, e?.message));
+    }
+    throw err;
+  }
+  return 'cancelled';
+}
+
+/**
+ * Pousse un avoir ArchiOffice dans Odoo comme `out_refund` lié à la facture
+ * d'origine (`reversed_entry_id`), puis le comptabilise pour qu'Odoo le
+ * numérote. Idempotent par `ref = archioffice:<id>`.
+ */
+export async function pushAvoirToOdoo(rpc: OdooRpc, avoir: any, originalOdooId: number): Promise<{ id: number; name: string | null }> {
+  const ref = `archioffice:${avoir.id}`;
+  const found = ((await rpc('account.move', 'search_read', [[['ref', '=', ref], ['move_type', '=', 'out_refund']]],
+    { fields: ['id', 'name', 'state'], limit: 1 })) ?? [])[0];
+  let id: number | null = found?.id ?? null;
+  if (!id) {
+    const original = ((await rpc('account.move', 'search_read', [[['id', '=', originalOdooId]]],
+      { fields: ['id', 'partner_id'], limit: 1 })) ?? [])[0];
+    if (!original) throw new Error("facture d'origine introuvable dans Odoo");
+    const abs = (v: unknown) => Math.abs(Number(v) || 0);
+    const items = avoir.items || avoir.invoice_items || [];
+    id = await rpc('account.move', 'create', [{
+      move_type: 'out_refund',
+      ref,
+      reversed_entry_id: originalOdooId,
+      partner_id: Array.isArray(original.partner_id) ? original.partner_id[0] : undefined,
+      invoice_date: avoir.issue_date ? String(avoir.issue_date).split('T')[0] : false,
+      invoice_line_ids: items.length
+        ? items.map((it: any) => ([0, 0, { name: it.description ?? 'Avoir', quantity: it.quantity ?? 1, price_unit: abs(it.unit_price ?? it.amount), tax_ids: [] }]))
+        : [[0, 0, { name: avoir.description ?? 'Avoir', quantity: 1, price_unit: abs(avoir.amount), tax_ids: [] }]],
+    }]);
+    if (!id) throw new Error("création de l'avoir Odoo échouée");
+  }
+  if (!found || found.state === 'draft') await rpc('account.move', 'action_post', [[id]]);
+  const posted = ((await rpc('account.move', 'search_read', [[['id', '=', id]]], { fields: ['id', 'name'], limit: 1 })) ?? [])[0];
+  return { id: id as number, name: posted?.name && posted.name !== '/' ? posted.name : null };
+}
+
+/**
  * Pushes ONE invoice to Odoo (account.move) at creation time, for
  * server/invoiceAccountingSync.ts. Odoo has no `reference_number`-style
  * field built for this, so idempotency piggybacks on `ref` (Customer
@@ -114,11 +218,10 @@ export async function pushInvoiceToOdoo(
     odooRpc(s.odoo_url, s.odoo_db, s.odoo_username, s.odoo_api_key, model, method, args, kwargs);
 
   const ref = `archioffice:${idempotencyKey}`;
-  const existing = await rpc('account.move', 'search_read', [[['ref', '=', ref]]], { fields: ['id', 'name', 'payment_state'], limit: 1 });
+  const existing = await rpc('account.move', 'search_read', [[['ref', '=', ref]]], { fields: ['id', 'name', 'state', 'payment_state'], limit: 1 });
   const already = (existing ?? [])[0];
-  const stateMap: Record<string, string> = { paid: 'Paid', not_paid: 'Sent', in_payment: 'Sent', partial: 'Sent', reversed: 'Draft' };
   if (already) {
-    return { external_id: String(already.id), invoice_number: already.name, status: stateMap[already.payment_state] || 'Draft' };
+    return { external_id: String(already.id), invoice_number: already.name, status: mapOdooMoveStatus(already) };
   }
 
   const partnerId = await resolveOdooPartnerIdForInvoice(supabaseAdmin, tenantId, rpc, inv);
@@ -137,8 +240,8 @@ export async function pushInvoiceToOdoo(
   };
   const newId = await rpc('account.move', 'create', [vals]);
   if (!newId) throw new Error('Création Odoo échouée');
-  const [created] = await rpc('account.move', 'search_read', [[['id', '=', newId]]], { fields: ['id', 'name', 'payment_state'], limit: 1 });
-  return { external_id: String(newId), invoice_number: created?.name || '/', status: stateMap[created?.payment_state] || 'Draft' };
+  const [created] = await rpc('account.move', 'search_read', [[['id', '=', newId]]], { fields: ['id', 'name', 'state', 'payment_state'], limit: 1 });
+  return { external_id: String(newId), invoice_number: created?.name || '/', status: mapOdooMoveStatus(created) };
 }
 
 export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin }: RouteDeps) {
@@ -319,7 +422,10 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
         const out = { pushed: 0, pulled: 0, errors: [] as string[] };
 
         const { data: invoices } = await supabaseAdmin.from('invoices').select('*').eq('tenant_id', tenantId);
-        for (const inv of (invoices ?? [])) {
+        // Une facture annulée ne se réécrit pas dans Odoo (l'annulation y est
+        // faite par POST /api/invoices/:id/cancel), et un avoir part comme
+        // `out_refund` à l'étape suivante, jamais comme facture.
+        for (const inv of (invoices ?? []).filter((i: any) => i.status !== 'Cancelled' && i.invoice_type !== 'avoir')) {
           try {
             const partnerId = await resolveOdooPartnerIdForInvoice(supabaseAdmin, tenantId, rpc, inv);
             const vals = {
@@ -349,14 +455,38 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
             console.error("[POST /api/odoo/sync]", err); out.errors.push(`Push invoice ${inv.id}: ${err.message}`); }
         }
 
-        // Pull
+        // Avoirs émis dans ArchiOffice : poussés comme `out_refund` liés à la
+        // facture d'origine, une seule fois (odoo_id renseigné ensuite).
+        const byId = new Map<string, any>((invoices ?? []).map((i: any) => [i.id, i]));
+        for (const avoir of (invoices ?? []).filter((i: any) => i.invoice_type === 'avoir' && i.status !== 'Draft' && !i.odoo_id)) {
+          try {
+            const original = avoir.corrects_invoice_id ? byId.get(avoir.corrects_invoice_id) : null;
+            if (!original?.odoo_id) continue;
+            const { data: items } = await supabaseAdmin.from('invoice_items').select('*').eq('invoice_id', avoir.id).eq('tenant_id', tenantId);
+            const created = await pushAvoirToOdoo(rpc, { ...avoir, items: items || [] }, original.odoo_id);
+            const patch: Record<string, unknown> = { odoo_id: created.id };
+            if (!avoir.invoice_number && created.name) patch.invoice_number = created.name;
+            await supabaseAdmin.from('invoices').update(patch).eq('id', avoir.id).eq('tenant_id', tenantId);
+            out.pushed++;
+          } catch (err: any) {
+            console.error("[POST /api/odoo/sync]", err); out.errors.push(`Push avoir ${avoir.id}: ${err.message}`); }
+        }
+
+        // Pull : factures et avoirs. Le statut suit Odoo, annulation comprise
+        // (`state = cancel` ou facture extournée), avec sa trace dans
+        // l'historique ; la facture annulée garde son numéro.
         try {
           const odooInvoices = await rpc('account.move', 'search_read',
-            [[['move_type', '=', 'out_invoice']]],
-            { fields: ['id', 'name', 'amount_untaxed', 'amount_tax', 'amount_total', 'payment_state', 'invoice_date', 'invoice_date_due', 'ref', 'partner_id'], limit: 500 }
+            [[['move_type', 'in', ['out_invoice', 'out_refund']]]],
+            { fields: ['id', 'name', 'move_type', 'state', 'amount_untaxed', 'amount_tax', 'amount_total', 'payment_state', 'invoice_date', 'invoice_date_due', 'ref', 'partner_id', 'reversed_entry_id', 'write_date'], limit: 500 }
           );
-          const stateMap: Record<string, string> = { paid: 'Paid', not_paid: 'Sent', in_payment: 'Sent', partial: 'Sent', reversed: 'Draft' };
-          for (const oi of (odooInvoices ?? [])) {
+          const { data: localLinked } = await supabaseAdmin.from('invoices').select('id, odoo_id, status').eq('tenant_id', tenantId);
+          const localByOdooId = new Map<number, any>((localLinked ?? []).filter((r: any) => r.odoo_id).map((r: any) => [Number(r.odoo_id), r]));
+          // Factures d'abord : l'avoir retrouve ainsi sa facture d'origine
+          // même quand les deux arrivent dans la même synchro.
+          const ordered = [...(odooInvoices ?? [])].sort((a: any, b: any) =>
+            (a.move_type === 'out_refund' ? 1 : 0) - (b.move_type === 'out_refund' ? 1 : 0));
+          for (const oi of ordered) {
             try {
               // Odoo returns a many2one as [id, display_name], or false when
               // unset — the contacts sync above already pulls every
@@ -368,27 +498,42 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
                   .select('id').eq('odoo_id', oi.partner_id[0]).eq('tenant_id', tenantId).maybeSingle();
                 clientId = (partnerContact as any)?.id || null;
               }
-              const mapped = {
-                invoice_number: oi.name ?? '',
-                amount: oi.amount_untaxed ?? 0,
-                tax_amount: oi.amount_tax ?? 0,
-                total_amount: oi.amount_total ?? 0,
-                status: stateMap[oi.payment_state] ?? 'Draft',
-                issue_date: oi.invoice_date ?? null,
-                due_date: oi.invoice_date_due ?? null,
-                description: oi.ref ?? '',
-                project_id: '',
-                created_at: new Date().toISOString(),
+              const isRefund = oi.move_type === 'out_refund';
+              const sign = isRefund ? -1 : 1;
+              const amount = (v: unknown) => sign * Math.abs(Number(v) || 0);
+              const status = mapOdooMoveStatus(oi);
+              const changedAt = odooTimestamp(oi.write_date);
+              const correctedOdooId = Array.isArray(oi.reversed_entry_id) ? oi.reversed_entry_id[0] : null;
+              const corrected = correctedOdooId ? localByOdooId.get(Number(correctedOdooId)) : null;
+              const fields: Record<string, unknown> = {
+                ...(oi.name && oi.name !== '/' ? { invoice_number: oi.name } : {}),
+                amount: amount(oi.amount_untaxed),
+                tax_amount: amount(oi.amount_tax),
+                total_amount: amount(oi.amount_total),
+                issue_date: oi.invoice_date || null,
+                due_date: oi.invoice_date_due || null,
+                ...(isRefund ? { invoice_type: 'avoir' } : {}),
+                ...(corrected ? { corrects_invoice_id: corrected.id } : {}),
               };
-              const { data: existing } = await supabaseAdmin.from('invoices').select('id').eq('odoo_id', oi.id).eq('tenant_id', tenantId).maybeSingle();
+              const existing = localByOdooId.get(Number(oi.id));
               if (existing) {
-                // clientId only overwrites an already-linked invoice when
-                // Odoo actually has a partner on it — a transient lookup miss
-                // (or the invoice's partner not yet in `contacts`) must not
-                // clobber a client_id set locally in the meantime.
-                await supabaseAdmin.from('invoices').update({ ...mapped, ...(clientId ? { client_id: clientId } : {}) }).eq('id', (existing as any).id).eq('tenant_id', tenantId);
+                // Ni project_id ni created_at : la synchro ne défait pas le
+                // rattachement de la facture à son affaire. clientId only
+                // overwrites when Odoo actually has a partner on it.
+                await supabaseAdmin.from('invoices').update({ ...fields, ...(clientId ? { client_id: clientId } : {}) })
+                  .eq('id', existing.id).eq('tenant_id', tenantId);
+                await applyRemoteStatusToLocal(supabaseAdmin, tenantId, existing, {
+                  status, changedAt, source: 'odoo', cancelDetail: status === 'Cancelled' ? odooCancelDetail(oi) : null,
+                });
               } else {
-                await supabaseAdmin.from('invoices').insert({ ...mapped, client_id: clientId, odoo_id: oi.id, tenant_id: tenantId });
+                const id = crypto.randomUUID();
+                await supabaseAdmin.from('invoices').insert({
+                  id, ...fields, status, description: isRefund && !oi.ref ? 'Avoir importé d\'Odoo' : (oi.ref ?? ''),
+                  project_id: '', created_at: new Date().toISOString(),
+                  client_id: clientId, odoo_id: oi.id, tenant_id: tenantId,
+                  ...(status === 'Cancelled' ? { cancelled_at: changedAt, cancelled_source: 'odoo', cancellation_reason: odooCancelDetail(oi) } : {}),
+                });
+                localByOdooId.set(Number(oi.id), { id, odoo_id: oi.id, status });
               }
               out.pulled++;
             } catch (err: any) {

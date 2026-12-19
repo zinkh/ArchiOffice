@@ -2351,7 +2351,7 @@ CREATE TABLE IF NOT EXISTS invoice_status_events (
   invoice_id   TEXT NOT NULL,
   from_status  TEXT,
   to_status    TEXT NOT NULL,
-  source       TEXT NOT NULL CHECK (source IN ('zoho_invoice', 'zoho_books', 'archioffice')),
+  source       TEXT NOT NULL CHECK (source IN ('zoho_invoice', 'zoho_books', 'odoo', 'archioffice')),
   kind         TEXT NOT NULL DEFAULT 'status' CHECK (kind IN ('status', 'cancelled', 'restored', 'avoir', 'rectificative')),
   related_invoice_id TEXT,
   detail       TEXT,
