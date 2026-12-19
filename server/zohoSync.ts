@@ -6,7 +6,7 @@
 // them to the capitalized values the app actually uses, so whichever
 // integration synced last decided whether `invoices.status` was readable.
 
-import { recordInvoiceStatusEvent, type InvoiceEventSource } from './invoiceStatusEvents';
+import { applyRemoteStatusToLocal, type InvoiceEventSource } from './invoiceStatusEvents';
 
 /** The only values `invoices.status` is allowed to hold — see Invoice in src/types.ts. */
 export type InvoiceStatus = 'Draft' | 'Sent' | 'Paid' | 'Overdue' | 'Cancelled';
@@ -339,38 +339,11 @@ export async function applyZohoStatusToLocal(
   zohoInv: any,
   source: InvoiceEventSource,
 ): Promise<boolean> {
-  const newStatus = mapZohoStatus(zohoInv?.status);
-  if (!newStatus || newStatus === local.status) return false;
-  const zohoChangedAt = zohoTimestamp(zohoInv?.last_modified_time) || new Date().toISOString();
-
-  const patch: Record<string, unknown> = { status: newStatus };
-  let kind: 'status' | 'cancelled' | 'restored' = 'status';
-  if (newStatus === 'Cancelled') {
-    kind = 'cancelled';
-    patch.cancelled_at = zohoChangedAt;
-    patch.cancelled_source = source;
-  } else if (local.status === 'Cancelled') {
-    kind = 'restored';
-    patch.cancelled_at = null;
-    patch.cancelled_source = null;
-    patch.cancellation_reason = null;
-  }
-
-  let { error } = await supabaseAdmin.from('invoices').update(patch).eq('id', local.id).eq('tenant_id', tenantId);
-  if (error && kind !== 'status') {
-    // Instance sans la migration (colonnes cancelled_* absentes) : le statut
-    // passe quand même, c'est lui que la synchro doit garder fidèle à Zoho.
-    console.warn('[zoho sync] colonnes d\'annulation absentes, statut seul :', error.message);
-    ({ error } = await supabaseAdmin.from('invoices').update({ status: newStatus }).eq('id', local.id).eq('tenant_id', tenantId));
-  }
-  if (error) throw new Error(`Mise à jour du statut de la facture ${local.id} échouée: ${error.message}`);
-
-  await recordInvoiceStatusEvent(supabaseAdmin, tenantId, {
-    invoiceId: local.id, fromStatus: local.status, toStatus: newStatus, source, kind,
-    occurredAt: zohoChangedAt,
-    detail: kind === 'cancelled' ? 'Facture annulée dans Zoho' : kind === 'restored' ? 'Annulation levée dans Zoho' : null,
+  return applyRemoteStatusToLocal(supabaseAdmin, tenantId, local, {
+    status: mapZohoStatus(zohoInv?.status),
+    changedAt: zohoTimestamp(zohoInv?.last_modified_time),
+    source,
   });
-  return true;
 }
 
 /** Date ISO depuis un horodatage Zoho (« 2026-12-18T10:12:03+0100 ») ; null si illisible. */
