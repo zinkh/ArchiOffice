@@ -51,7 +51,9 @@ for (const scenario of scenarios) for (const size of sizes) for (const theme of 
       await isolate(context, base.origin);
       await context.addInitScript(({ theme }) => {
         localStorage.setItem('vite-ui-theme', theme);
-        document.documentElement.classList.add(theme);
+        const applyTheme = () => document.documentElement?.classList.add(theme);
+        applyTheme();
+        document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
       }, { theme });
       const page = await context.newPage();
       const errors: string[] = [];
