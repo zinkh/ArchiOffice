@@ -33,6 +33,7 @@ const data: Record<string,unknown>={
   '/api/settings/tenant-deletion':{deletion_requested_at:null},
   '/api/external-storage/status':{connected:false,enabled:false},
 };
+data['/api/projects/'+projectId+'/planning-chantier']={available:true,planning:{version:1,taches:[{id:'audit-installation',lotId:'',libelle:'Installation du chantier',debut:'2026-12-23',fin:'2026-12-29',avancement:40,source:'manuel'}],hypotheses:[],genereLe:null},entreprises:{}};
 const emptyLists=['tasks','meetings','phone-calls','agents','team/join-requests','projects/'+projectId+'/reports','projects/'+projectId+'/observations','projects/'+projectId+'/lots','projects/'+projectId+'/lot-intervenants','milestones','tenders','proposals','contacts','copilot/suggestions','document-folders','project-templates','project_categories','contact-categories','notes_honoraires','visas','receptions','reserves','gpa-reserves','permits','rfis','plans','ordres_de_service','avenants_moe','notifications','messages','projects/'+projectId+'/members','projects/'+projectId+'/phase-history','projects/'+projectId+'/activity','marches-entreprises/'+projectId];
 for(const endpoint of emptyLists) data['/api/'+endpoint]=[];
 for(const provider of ['zoho','zoho-books','ragic','odoo','superpdp','chorus-pro']) data['/api/'+provider+'/status']={connected:false};
@@ -46,7 +47,20 @@ const projectTabs = [
   ['RDT','Règlement des travaux'], ['AOR','Réception'], ['GPA','Garantie de parfait achèvement'],
   ['DOCS','Documents de l\'affaire'], ['CORRESPONDANCE','Correspondance de l\'affaire'],
 ] as const;
-type PageScenario = {id:string;path:string;endpoint:string;marker:string|RegExp;kind:string;tab?:string};
+type Action = {kind:'pro'|'det'|'aor'|'modal';label:string;section?:string;title?:string};
+type PageScenario = {id:string;path:string;endpoint:string;marker:string|RegExp;kind:string;tab?:string;action?:Action};
+const withinProject=(id:string,tab:string,action:Action):PageScenario=>({
+  id,path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',
+  marker:projectTabs.find(([key])=>key===tab)![1],kind:'tabpanel',tab,action
+});
+const submodules:PageScenario[]=[
+  ...['Lots','DPGF','Estimation','BPU','DQE'].map(label=>withinProject('pro-'+label.toLowerCase(),'PRO',{kind:'pro',label})),
+  ...['Observations','Entreprises','OS & situations','Travaux modificatifs','Planning','Photos'].map((label,i)=>withinProject('det-'+['observations','entreprises','os','modifications','planning','photos'][i],'DET',{kind:'det',label})),
+  ...[['DOE','doe'],['Réception','pv'],['Plans','plans']].map(([label,section])=>withinProject('aor-'+section,'AOR',{kind:'aor',label,section})),
+  withinProject('visa-formulaire','VISA',{kind:'modal',label:'Ajouter un visa',title:'Nouveau visa'}),
+  withinProject('det-formulaire-cr','DET',{kind:'modal',label:'Nouveau compte-rendu',title:'Nouveau compte-rendu'}),
+  {id:'facture-formulaire',path:'/invoices',endpoint:'/api/invoices',marker:/Factures/i,kind:'heading',action:{kind:'modal',label:'Créer une facture',title:'Nouvelle facture'}},
+];
 const pages:PageScenario[]=[
   {id:'dashboard',path:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
   {id:'affaires',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text'},
@@ -56,6 +70,7 @@ const pages:PageScenario[]=[
   {id:'contrats',path:'/contrats',endpoint:'/api/contrats_moe',marker:'AUDIT-C001',kind:'text'},
   {id:'parametres',path:'/settings',endpoint:'/api/settings',marker:settings.agencyName,kind:'value'},
   ...projectTabs.map(([tab,marker])=>({id:'affaire-'+tab.toLowerCase(),path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',marker,kind:'tabpanel',tab})),
+  ...submodules,
 ];
 const sizes=[{id:'desktop',width:1440,height:900},{id:'tablet',width:1024,height:768},{id:'mobile',width:390,height:844}];
 const b64=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -128,6 +143,34 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
           const marker=scenario.kind==='heading'?main.getByRole('heading',{name:scenario.marker}):main.getByText(scenario.marker,{exact:false});
           await expect(marker.filter({visible:true}).first()).toBeVisible({timeout:15000});
         }
+        const action=scenario.action;
+        if(action?.kind==='pro'){
+          const tab=main.getByRole('tablist',{name:'Documents PRO'}).getByRole('tab',{name:action.label,exact:true});
+          await tab.click();
+          await expect(tab).toHaveAttribute('aria-selected','true');
+        }
+        if(action?.kind==='det'){
+          const bar=main.getByRole('tablist',{name:'Sections du chantier'});
+          const tab=bar.getByRole('tab',{name:action.label,exact:true});
+          if(!await tab.count()){
+            await bar.getByRole('tab',{name:/Plus|Autres sections du chantier/}).click();
+            const sheet=page.getByRole('dialog',{name:'Autres sections du chantier'});
+            await expect(sheet).toBeVisible();
+            await sheet.getByRole('button',{name:action.label,exact:true}).click();
+          }else await tab.click();
+          await expect(bar.getByRole('tab',{name:action.label,exact:true})).toHaveAttribute('aria-selected','true');
+          if(action.label==='Planning')await expect(main.getByText('Installation du chantier',{exact:false}).filter({visible:true}).first()).toBeVisible();
+          if(action.label==='Photos')await expect(main.getByText('Aucune photo pour ce projet.')).toBeVisible();
+        }
+        if(action?.kind==='aor'){
+          const nav=main.getByRole('navigation',{name:'Sections de la réception'});
+          await nav.getByRole('button',{name:new RegExp('^'+action.label)}).click();
+          await expect(main.locator('#aor-'+action.section)).toBeVisible();
+        }
+        if(action?.kind==='modal'){
+          await main.getByRole('button',{name:action.label,exact:true}).filter({visible:true}).first().click();
+          await expect(page.getByRole('heading',{name:action.title,exact:true}).filter({visible:true}).first()).toBeVisible();
+        }
         await expect(page.locator('html')).toHaveClass(new RegExp(theme));
         ready=true;
         await page.evaluate(()=>document.fonts.ready);
@@ -139,6 +182,24 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
             return engine.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22a','wcag22aa']}});
           });
           await info.attach('axe-route',{body:JSON.stringify(axe),contentType:'application/json'});
+        }
+        if(scenario.action?.kind==='modal'){
+          const focus=await page.evaluate(()=>{
+            const el=document.activeElement;
+            const dialogs=Array.from(document.querySelectorAll('[role=dialog],[role=alertdialog]')).filter(e=>e.getClientRects().length>0);
+            return {semanticDialogs:dialogs.length,focusInside:dialogs.some(d=>d.contains(el)),activeTag:el?.tagName,activeName:el?.getAttribute('aria-label')||el?.textContent?.trim().slice(0,100)};
+          });
+          const tabSequence=[];
+          for(let i=0;i<8;i++){
+            await page.keyboard.press('Tab');
+            tabSequence.push(await page.evaluate(()=>{
+              const el=document.activeElement;
+              return {tag:el?.tagName,label:el?.getAttribute('aria-label')||el?.textContent?.trim().slice(0,100),insideDialog:!!el?.closest('[role=dialog],[role=alertdialog]')};
+            }));
+          }
+          await page.keyboard.press('Escape');
+          const afterEscape=await page.getByRole('heading',{name:scenario.action.title,exact:true}).filter({visible:true}).count();
+          await info.attach('modal-focus-diagnostic',{body:JSON.stringify({initial:focus,tabSequence,headingVisibleAfterEscape:afterEscape},null,2),contentType:'application/json'});
         }
         expect(errors).toEqual([]);
       }finally{
