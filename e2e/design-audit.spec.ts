@@ -76,7 +76,7 @@ for (const scenario of scenarios) for (const size of sizes) for (const theme of 
           smallTargets: metrics.filter(el => el.width < 24 || el.height < 24),
           touchComfort: metrics.filter(el => el.width < 44 || el.height < 44),
           fontFamily: getComputedStyle(document.body).fontFamily,
-          theme: document.documentElement.className,
+          appliedTheme: document.documentElement.className,
           status: 'observations automatiques, pas une certification WCAG',
         };
       });
