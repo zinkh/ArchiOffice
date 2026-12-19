@@ -40,7 +40,12 @@ jobs:
       - name: Install Chromium and system libraries
         run: npx playwright install --with-deps chromium
 
+      - name: Install isolated accessibility audit tool
+        run: npm install --prefix "$RUNNER_TEMP/archioffice-axe" --ignore-scripts --no-save --package-lock=false --no-audit --no-fund axe-core@4.10.3
+
       - name: Run browser tests
+        env:
+          ARCHIOFFICE_AXE_SCRIPT: ${{ runner.temp }}/archioffice-axe/node_modules/axe-core/axe.min.js
         run: npm run test:e2e
 
       - name: Upload Playwright report
