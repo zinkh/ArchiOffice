@@ -93,3 +93,6 @@ Généré à partir de `src/App.tsx` et `src/lib/projectTabs.ts`. État de la ma
 | CORRESPONDANCE | Non couverte |
 
 Les 24 scénarios × 6 configurations = 144 captures planifiées. Les résultats axe-core seront joints à chaque capture si le moteur est installé dans CI. Les violations restent des observations à qualifier avant adoption du seuil bloquant. Les 30 captures antérieures restent les seules attestées au début de cette étape.
+
+## Mise à jour campagne 04
+Les 144 captures configurées ci-dessus ont été exécutées avec succès sur d8682dd7 (24 scénarios × 6). Axe-core a détecté au moins une violation dans 66 configurations. Les 42 configurations supplémentaires de pages intégrées (dashboard, affaires, fiche affaire, GED, factures, contrats, paramètres) sont désormais configurées dans design-full-pages.spec.ts ; elles restent à exécuter. Ne pas modifier le statut des pages en « validées » avant vérification du rendu, des marqueurs et des API manquantes. Les autres routes et les 17 onglets de fiche affaire ne sont toujours pas exhaustivement audités.
