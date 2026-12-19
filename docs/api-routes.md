@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-985 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+986 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -863,6 +863,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tender-activity-notes/:id` | [server/routes/tenderActivityNotes.ts:43](../server/routes/tenderActivityNotes.ts#L43) |
 | GET | `/api/tender-ai-criteria` | [server/routes/tenderRssAi.ts:55](../server/routes/tenderRssAi.ts#L55) |
 | PUT | `/api/tender-ai-criteria` | [server/routes/tenderRssAi.ts:65](../server/routes/tenderRssAi.ts#L65) |
+| PUT | `/api/tender-assessments/:id` | [server/routes/tenders.ts:262](../server/routes/tenders.ts#L262) |
 | GET | `/api/tender-competitors` | [server/routes/tenderCompetitors.ts:16](../server/routes/tenderCompetitors.ts#L16) |
 | POST | `/api/tender-competitors` | [server/routes/tenderCompetitors.ts:27](../server/routes/tenderCompetitors.ts#L27) |
 | DELETE | `/api/tender-competitors/:id` | [server/routes/tenderCompetitors.ts:59](../server/routes/tenderCompetitors.ts#L59) |
