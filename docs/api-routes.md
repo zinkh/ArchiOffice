@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-981 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+985 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1610](../server.ts#L1610) |
+| GET | `*` | [server.ts:1612](../server.ts#L1612) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -292,7 +292,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1155](../server.ts#L1155) |
+| GET | `/api/health` | [server.ts:1156](../server.ts#L1156) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -308,10 +308,14 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:318](../server/routes/inspirations.ts#L318) |
 | GET | `/api/invoices` | [server/routes/invoices.ts:49](../server/routes/invoices.ts#L49) |
 | POST | `/api/invoices` | [server/routes/invoices.ts:112](../server/routes/invoices.ts#L112) |
-| DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:433](../server/routes/invoices.ts#L433) |
+| DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:453](../server/routes/invoices.ts#L453) |
 | GET | `/api/invoices/:id` | [server/routes/invoices.ts:88](../server/routes/invoices.ts#L88) |
-| PUT | `/api/invoices/:id` | [server/routes/invoices.ts:265](../server/routes/invoices.ts#L265) |
-| POST | `/api/invoices/:id/sync-retry` | [server/routes/invoices.ts:482](../server/routes/invoices.ts#L482) |
+| PUT | `/api/invoices/:id` | [server/routes/invoices.ts:269](../server/routes/invoices.ts#L269) |
+| POST | `/api/invoices/:id/avoir` | [server/routes/invoiceCancellation.ts:151](../server/routes/invoiceCancellation.ts#L151) |
+| POST | `/api/invoices/:id/cancel` | [server/routes/invoiceCancellation.ts:86](../server/routes/invoiceCancellation.ts#L86) |
+| GET | `/api/invoices/:id/history` | [server/routes/invoiceCancellation.ts:273](../server/routes/invoiceCancellation.ts#L273) |
+| POST | `/api/invoices/:id/rectificative` | [server/routes/invoiceCancellation.ts:210](../server/routes/invoiceCancellation.ts#L210) |
+| POST | `/api/invoices/:id/sync-retry` | [server/routes/invoices.ts:502](../server/routes/invoices.ts#L502) |
 | POST | `/api/kb/databases/:id/import` | [server/routes/knowledgeBase.ts:366](../server/routes/knowledgeBase.ts#L366) |
 | GET | `/api/kb/databases/:id/properties` | [server/routes/knowledgeBase.ts:338](../server/routes/knowledgeBase.ts#L338) |
 | POST | `/api/kb/databases/:id/properties` | [server/routes/knowledgeBase.ts:426](../server/routes/knowledgeBase.ts#L426) |
@@ -943,22 +947,22 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/whatsapp/groups/:id` | [server/routes/whatsapp.ts:138](../server/routes/whatsapp.ts#L138) |
 | PATCH | `/api/whatsapp/groups/:id` | [server/routes/whatsapp.ts:127](../server/routes/whatsapp.ts#L127) |
 | POST | `/api/whatsapp/webhook/:token` | [server/routes/whatsapp.ts:46](../server/routes/whatsapp.ts#L46) |
-| GET | `/api/zoho-books/auth` | [server/routes/zohoBooks.ts:302](../server/routes/zohoBooks.ts#L302) |
-| GET | `/api/zoho-books/callback` | [server/routes/zohoBooks.ts:330](../server/routes/zohoBooks.ts#L330) |
-| GET | `/api/zoho-books/callback-url` | [server/routes/zohoBooks.ts:295](../server/routes/zohoBooks.ts#L295) |
-| DELETE | `/api/zoho-books/disconnect` | [server/routes/zohoBooks.ts:374](../server/routes/zohoBooks.ts#L374) |
-| GET | `/api/zoho-books/status` | [server/routes/zohoBooks.ts:275](../server/routes/zohoBooks.ts#L275) |
-| POST | `/api/zoho-books/sync` | [server/routes/zohoBooks.ts:391](../server/routes/zohoBooks.ts#L391) |
+| GET | `/api/zoho-books/auth` | [server/routes/zohoBooks.ts:336](../server/routes/zohoBooks.ts#L336) |
+| GET | `/api/zoho-books/callback` | [server/routes/zohoBooks.ts:364](../server/routes/zohoBooks.ts#L364) |
+| GET | `/api/zoho-books/callback-url` | [server/routes/zohoBooks.ts:329](../server/routes/zohoBooks.ts#L329) |
+| DELETE | `/api/zoho-books/disconnect` | [server/routes/zohoBooks.ts:408](../server/routes/zohoBooks.ts#L408) |
+| GET | `/api/zoho-books/status` | [server/routes/zohoBooks.ts:309](../server/routes/zohoBooks.ts#L309) |
+| POST | `/api/zoho-books/sync` | [server/routes/zohoBooks.ts:425](../server/routes/zohoBooks.ts#L425) |
 | GET | `/api/zoho-sign/auth` | [server/routes/zohoSign.ts:22](../server/routes/zohoSign.ts#L22) |
 | GET | `/api/zoho-sign/callback` | [server/routes/zohoSign.ts:33](../server/routes/zohoSign.ts#L33) |
 | DELETE | `/api/zoho-sign/disconnect` | [server/routes/zohoSign.ts:51](../server/routes/zohoSign.ts#L51) |
 | GET | `/api/zoho-sign/status` | [server/routes/zohoSign.ts:16](../server/routes/zohoSign.ts#L16) |
-| GET | `/api/zoho/auth` | [server/routes/zohoInvoice.ts:350](../server/routes/zohoInvoice.ts#L350) |
-| GET | `/api/zoho/callback` | [server/routes/zohoInvoice.ts:379](../server/routes/zohoInvoice.ts#L379) |
-| GET | `/api/zoho/callback-url` | [server/routes/zohoInvoice.ts:342](../server/routes/zohoInvoice.ts#L342) |
-| DELETE | `/api/zoho/disconnect` | [server/routes/zohoInvoice.ts:432](../server/routes/zohoInvoice.ts#L432) |
-| GET | `/api/zoho/status` | [server/routes/zohoInvoice.ts:319](../server/routes/zohoInvoice.ts#L319) |
-| POST | `/api/zoho/sync` | [server/routes/zohoInvoice.ts:447](../server/routes/zohoInvoice.ts#L447) |
+| GET | `/api/zoho/auth` | [server/routes/zohoInvoice.ts:411](../server/routes/zohoInvoice.ts#L411) |
+| GET | `/api/zoho/callback` | [server/routes/zohoInvoice.ts:440](../server/routes/zohoInvoice.ts#L440) |
+| GET | `/api/zoho/callback-url` | [server/routes/zohoInvoice.ts:403](../server/routes/zohoInvoice.ts#L403) |
+| DELETE | `/api/zoho/disconnect` | [server/routes/zohoInvoice.ts:493](../server/routes/zohoInvoice.ts#L493) |
+| GET | `/api/zoho/status` | [server/routes/zohoInvoice.ts:380](../server/routes/zohoInvoice.ts#L380) |
+| POST | `/api/zoho/sync` | [server/routes/zohoInvoice.ts:508](../server/routes/zohoInvoice.ts#L508) |
 | POST | `/bucket` | [server/offlineGateway.ts:164](../server/offlineGateway.ts#L164) |
 | GET | `/bucket/:id` | [server/offlineGateway.ts:171](../server/offlineGateway.ts#L171) |
 | PUT | `/bucket/:id` | [server/offlineGateway.ts:188](../server/offlineGateway.ts#L188) |
@@ -972,7 +976,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1587](../server.ts#L1587) |
+| GET | `/manifest.webmanifest` | [server.ts:1589](../server.ts#L1589) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |
