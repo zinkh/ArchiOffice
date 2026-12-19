@@ -58,3 +58,27 @@ l'écriture (`server/routes/visaSuiviImport.ts`, `POST .../import/preview` ne cr
 | Exports | `src/lib/visaExport.ts` |
 | Agents et MCP | `manage_visas` (`packages/archioffice-agents/src/server/visaSuiviTool.ts`) |
 | Tests | `tests/visaSuivi.test.ts`, `tests/visaSuiviImport.test.ts`, `tests/agentVisaTool.test.ts`, `src/lib/__tests__/visaSuivi.test.ts`, `src/lib/__tests__/visaImportParser.test.ts` |
+
+## Circuit de validation (React Flow)
+
+Le cabinet dessine ses circuits dans Paramètres > Circuits de validation (administrateurs) et les lance depuis une
+fiche VISA. Même moteur prévu pour les factures et situations (`domaine` : `visa` | `facture` | `situation`, seul
+`visa` a un adaptateur dans `server/validationCircuits.ts`).
+
+- **Données** (`supabase/migrate_validation_circuits.sql`) : `validation_circuits` (graphe jsonb, `par_defaut` unique
+  par cabinet et domaine, `revision` pour 409 `DOC_STALE`), `validation_instances` (graphe et valideurs FIGÉS au
+  lancement, un seul `en_cours` par objet), `validation_actions` (journal des décisions). RLS `tenant_isolation`.
+- **Moteur pur** (`src/lib/validationCircuit.ts`) : l'état se recalcule en rejouant les décisions (`calculerEtat`),
+  `statut`, `etapes_actives` et `attendus` ne sont qu'une copie. Plusieurs liens « approuve » = parallèle ;
+  `jonction` attend toutes les branches entrantes ; règle `un` ou `tous` ; un rejet annule les étapes en cours et
+  suit la sortie « rejete » (sinon fin rejetée) ; boucle sans rejet refusée par `validerGraphe`.
+- **Valideurs** par personne ou par rôle tenu dans le cabinet (`tenant_memberships.role`), résolus au lancement ;
+  une étape sans personne bloque le lancement (`ETAPE_SANS_VALIDEUR`). Un rejet doit être motivé.
+- **Notifications** : `notifyUsers` (catégorie `validation`) et e-mail plateforme à l'ouverture d'une étape et à la
+  fin ; relances des étapes en retard (`delai_jours`) toutes les `VALIDATION_REMINDERS_INTERVAL_HOURS` (défaut 6),
+  au plus une par étape et par 24 h, plus le bouton « Relancer ».
+- **Effet** : un circuit approuvé renseigne `visas.date_visa` s'il est vide ; les états des documents ne changent pas.
+- **Écrans** : `src/components/validation/` (`CircuitEditor`, `CircuitNodes`, `CircuitSuivi`,
+  `CircuitsValidationSettings`). React Flow : `@xyflow/react/dist/base.css` seul, `forceColorMode` (v13) suit la
+  classe `dark`, couleurs en `var(--tblr-*)`, styles des commandes sous `.circuit-flow` dans `src/index.css`.
+- **Tests** : `src/lib/__tests__/validationCircuit.test.ts`, `tests/validationCircuits.test.ts`.
