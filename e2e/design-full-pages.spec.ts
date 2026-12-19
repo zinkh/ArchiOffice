@@ -13,6 +13,9 @@ const project={id:projectId,name:'École de recette fictive',client:'Maître d�
   budget:240000,construction_cost:240000,remuneration:24000,start_date:'2026-11-01',end_date:'2027-06-30',
   description:'Opération de test, aucune donnée réelle.',project_code:'AUDIT-001',is_chantier:true,is_complete_mission:true,
   progression:30,project_manager:userId,cotraitants_list:[],stakeholders_list:[],lots_list:[],categories_list:[]};
+const historicalVisa={id:'audit-visa-history',project_id:projectId,title:'Visa historique fictif',date:'2026-12-01',status:'pending'};
+const auditContact={id:'audit-contact',first_name:'Camille',last_name:'Recette',company_name:'Entreprise fictive',email:'camille@example.invalid',phone:'',category:'entreprise'};
+const auditTask={id:'audit-task',project_id:projectId,title:'Contrôler le dossier fictif',description:'Tâche de recette',start_date:'2026-12-19',end_date:'2026-12-23',due_date:'2026-12-23',progress:30,dependencies:[],status:'in_progress',priority:'normal',assignee_id:userId};
 const invoice={id:'audit-invoice',invoice_number:'AUDIT-F001',project_id:projectId,project_name:project.name,amount:2400,tax_amount:480,
   total_amount:2880,status:'Draft',issue_date:'2026-12-01',due_date:'2027-01-01',description:'Note fictive',created_at:stamp,vat_rate:20};
 const tenderId='00000000-0000-4000-8000-000000000004';
@@ -41,7 +44,7 @@ const data: Record<string,unknown>={
   '/api/billing/status':{plan:'pro',is_expired:false,trial_ends_at:null},
   '/api/settings':settings,
   '/api/projects':[project],
-  ['/api/projects/'+projectId+'/full']:{project,milestones:[],invoices:[invoice],ordres_de_service:[],avenants_moe:[],marches_entreprises:[],visas:[],receptions:[],reserves:[],plans:[]},
+  ['/api/projects/'+projectId+'/full']:{project,milestones:[],invoices:[invoice],ordres_de_service:[],avenants_moe:[],marches_entreprises:[],visas:[historicalVisa],receptions:[],reserves:[],plans:[]},
   '/api/invoices':[invoice],
   '/api/documents':[{id:'audit-document',project_id:projectId,name:'AUDIT-Plan.pdf',category:'Architectural Drawing',phase:'PRO',version:1,file_url:'',uploaded_by:userId,uploaded_at:stamp,indice:'A',doc_statut:'en_cours'}],
   '/api/contrats_moe':[{id:'audit-contract',numero:'AUDIT-C001',type_contrat:'rehabilitation',type_moa:'prive',status:'Signé',project_id:projectId,project_name:project.name,intitule_projet:'Contrat de recette fictif',mode_honoraires:'forfait',montant_honoraires:24000,budget_previsionnel:240000,missions_list:[],cotraitants:[],sous_traitants:[]}],
@@ -56,6 +59,14 @@ data['/api/projects/'+projectId+'/planning-chantier']={available:true,planning:{
 const emptyLists=['tasks','meetings','phone-calls','agents','team/join-requests','projects/'+projectId+'/reports','projects/'+projectId+'/observations','projects/'+projectId+'/lots','projects/'+projectId+'/lot-intervenants','milestones','tenders','proposals','contacts','copilot/suggestions','document-folders','project-templates','project_categories','contact-categories','notes_honoraires','visas','receptions','reserves','gpa-reserves','permits','rfis','plans','ordres_de_service','avenants_moe','notifications','messages','projects/'+projectId+'/members','projects/'+projectId+'/phase-history','projects/'+projectId+'/activity','marches-entreprises/'+projectId];
 for(const endpoint of emptyLists) data['/api/'+endpoint]=[];
 data['/api/tenders']=[tender];
+data['/api/tasks']=[auditTask];
+data['/api/contacts']=[auditContact];
+data['/api/visas']=[historicalVisa];
+data['/api/projects/'+projectId+'/visa-suivi']={fiches:[],a_fournir:[]};
+data['/api/google-calendar/status']={connected:false,email:null,last_synced_at:null};
+data['/api/honoraires-echeances']={echeances:[],projets:[{id:projectId,name:project.name,project_code:project.project_code,reference:null}]};
+for(const endpoint of ['stagiaires/presence','mail/accounts','references/custom','feed','conversations','shared/projects','agent-templates','leave_requests'])data['/api/'+endpoint]=[];
+data['/api/agents/token-balance']={balance_eur_cents:0};
 for(const provider of ['zoho','zoho-books','ragic','odoo','superpdp','chorus-pro']) data['/api/'+provider+'/status']={connected:false};
 for(const provider of ['zoho','zoho-books','external-storage']) data['/api/'+provider+'/callback-url']={url:''};
 const projectTabs = [
@@ -77,7 +88,8 @@ const submodules:PageScenario[]=[
   ...['Lots','DPGF','Estimation','BPU','DQE'].map(label=>withinProject('pro-'+label.toLowerCase(),'PRO',{kind:'pro',label})),
   ...['Observations','Entreprises','OS & situations','Travaux modificatifs','Planning','Photos'].map((label,i)=>withinProject('det-'+['observations','entreprises','os','modifications','planning','photos'][i],'DET',{kind:'det',label})),
   ...[['DOE','doe'],['Réception','pv'],['Plans','plans']].map(([label,section])=>withinProject('aor-'+section,'AOR',{kind:'aor',label,section})),
-  withinProject('visa-formulaire','VISA',{kind:'modal',label:'Ajouter un visa',title:'Nouveau visa'}),
+  withinProject('visa-formulaire-historique','VISA',{kind:'modal',label:'Ajouter un visa',title:'Nouveau visa'}),
+  withinProject('visa-nouvelle-fiche','VISA',{kind:'modal',label:'Nouvelle fiche',title:'Nouvelle fiche'}),
   withinProject('det-formulaire-cr','DET',{kind:'modal',label:'Nouveau compte-rendu',title:'Nouveau compte-rendu'}),
   {id:'facture-formulaire',path:'/invoices',endpoint:'/api/invoices',marker:/Factures/i,kind:'heading',action:{kind:'modal',label:'Créer une facture',title:'Nouvelle facture'}},
 ];
@@ -101,6 +113,27 @@ const administration:PageScenario[]=[
   ...tenderListTabs.map(([key,label,content]):PageScenario=>({id:'ao-'+key,path:'/tenders',endpoint:'/api/tenders',marker:/Appels d.offres/i,kind:'heading',action:{kind:'tender',label,content}})),
   ...tenderDetailTabs.map(([key,label]):PageScenario=>({id:'ao-detail-'+key,path:'/tenders/'+tenderId,endpoint:'/api/tenders/'+tenderId,marker:tender.title,kind:'heading',action:{kind:'tender',label,content:key==='documents'?'Attestation fictive':key==='methodologie'?'Organisation de la mission fictive':undefined}})),
 ];
+// The labels below are from the French locale or the page's actual heading.
+const transversal:PageScenario[]=[
+  {id:'gantt',path:'/gantt',endpoint:'/api/tasks',marker:/Analyse temporelle/i,kind:'heading'},
+  {id:'calendrier',path:'/calendar',endpoint:'/api/tasks',marker:'Calendrier',kind:'heading'},
+  {id:'kanban',path:'/kanban',endpoint:'/api/tasks',marker:auditTask.title,kind:'text'},
+  {id:'plan-charge',path:'/plan-de-charge',endpoint:'/api/tasks',marker:'Plan de charge',kind:'heading'},
+  {id:'previsionnel-honoraires',path:'/previsionnel-honoraires',endpoint:'/api/honoraires-echeances',marker:"Prévisionnel d'honoraires",kind:'heading'},
+  {id:'contacts',path:'/contacts',endpoint:'/api/contacts',marker:/Entreprise fictive|Camille Recette/,kind:'text'},
+  {id:'equipe',path:'/team',endpoint:'/api/team',marker:'Équipe et RH',kind:'heading'},
+  {id:'equipe-conges',path:'/team?tab=conges',endpoint:'/api/team',marker:'Équipe et RH',kind:'heading'},
+  {id:'equipe-temps',path:'/team?tab=temps',endpoint:'/api/team',marker:'Équipe et RH',kind:'heading'},
+  {id:'equipe-stagiaires',path:'/team?tab=stagiaires',endpoint:'/api/team',marker:'Équipe et RH',kind:'heading'},
+  {id:'messagerie-mail',path:'/mailbox',endpoint:'/api/mail/accounts',marker:'Boîte de réception',kind:'heading'},
+  {id:'references',path:'/references',endpoint:'/api/references/custom',marker:'Références',kind:'heading'},
+  {id:'propositions',path:'/proposals',endpoint:'/api/proposals',marker:'Propositions',kind:'heading'},
+  {id:'notifications',path:'/notifications',endpoint:'/api/feed',marker:"Notifications & Flux d'activité",kind:'heading'},
+  {id:'messages',path:'/messages',endpoint:'/api/conversations',marker:'Aucune conversation.',kind:'text'},
+  {id:'reunions',path:'/reunions',endpoint:'/api/projects',marker:project.name,kind:'text'},
+  {id:'partages',path:'/partages',endpoint:'/api/shared/projects',marker:'Affaires partagées avec moi',kind:'heading'},
+  {id:'agents',path:'/agents',endpoint:'/api/agents',marker:'Équipe virtuelle',kind:'heading'},
+];
 const pages:PageScenario[]=[
   {id:'dashboard',path:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
   {id:'affaires',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text'},
@@ -112,6 +145,7 @@ const pages:PageScenario[]=[
   ...projectTabs.map(([tab,marker])=>({id:'affaire-'+tab.toLowerCase(),path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',marker,kind:'tabpanel',tab})),
   ...submodules,
   ...administration,
+  ...transversal,
 ];
 const sizes=[{id:'desktop',width:1440,height:900},{id:'tablet',width:1024,height:768},{id:'mobile',width:390,height:844}];
 const b64=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -163,6 +197,7 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
         await Promise.all([response,page.goto(scenario.path,{waitUntil:'domcontentloaded'})]);
         await expect.poll(()=>new URL(page.url()).pathname).toBe(new URL(scenario.path,base.origin).pathname);
         if(scenario.tab) await expect.poll(()=>new URL(page.url()).searchParams.get('tab')).toBe(scenario.tab);
+        if(scenario.id.startsWith('equipe-'))await expect.poll(()=>new URL(page.url()).searchParams.get('tab')).toBe(new URL(scenario.path,base.origin).searchParams.get('tab'));
         // Select the application shell, not a nested workspace landmark (Notices).
         const main=page.locator('main:not(main main)');
         await expect(main).toBeVisible({timeout:30000});
