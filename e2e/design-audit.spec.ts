@@ -12,6 +12,14 @@ const tasks = [
   { id: 'charpente', lotId: 'bois', libelle: 'Pose de la charpente', debut: '2027-01-07', fin: '2027-01-15', avancement: 0, source: 'manuel', dependencies: ['fondations'] },
 ];
 const scenarios = [
+  { id: 'login', path: '/login', ready: '' },
+  { id: 'catalogue', path: '/e2e/fixtures/design-components.html', ready: 'Catalogue de recette' },
+  { id: 'catalogue-erreur', path: '/e2e/fixtures/design-components.html', ready: 'Catalogue de recette' },
+  { id: 'catalogue-lecture', path: '/e2e/fixtures/design-components.html', ready: 'Catalogue de recette' },
+  { id: 'catalogue-modal', path: '/e2e/fixtures/design-components.html', ready: 'Catalogue de recette' },
+  { id: 'catalogue-confirmation', path: '/e2e/fixtures/design-components.html', ready: 'Catalogue de recette' },
+  { id: 'act-bilan-ouvert', path: '/e2e/fixtures/tender-follow-up.html?analysis', ready: 'Bilan commercial du cabinet' },
+  { id: 'det-planning-reglages', path: '/e2e/fixtures/chantier-planning.html', ready: '2026-S53' },
   { id: 'act-suivi', path: '/e2e/fixtures/tender-follow-up.html', ready: 'Ajouter la note' },
   { id: 'act-bilan', path: '/e2e/fixtures/tender-follow-up.html?analysis', ready: 'Bilan commercial du cabinet' },
   { id: 'det-planning', path: '/e2e/fixtures/chantier-planning.html', ready: '2026-S53' },
@@ -59,7 +67,33 @@ for (const scenario of scenarios) for (const size of sizes) for (const theme of 
       const errors: string[] = [];
       page.on('pageerror', e => errors.push(e.message));
       await page.goto(scenario.path, { waitUntil: 'domcontentloaded' });
-      await expect(page.getByText(scenario.ready, { exact: false }).first()).toBeVisible({ timeout: 30_000 });
+      if (scenario.id === 'login') {
+        await expect(page.locator('input[type=email]').first()).toBeVisible({ timeout: 30_000 });
+      } else {
+        await expect(page.getByText(scenario.ready, { exact: false }).first()).toBeVisible({ timeout: 30_000 });
+      }
+      if (scenario.id === 'act-bilan-ouvert') {
+        await page.getByText('Bilan commercial du cabinet', { exact: false }).click();
+        await page.getByText('Filtres complémentaires', { exact: false }).click();
+        await expect(page.locator('tfoot')).toBeVisible();
+      }
+      if (scenario.id === 'det-planning-reglages') {
+        const settings = page.getByText('Affichage et exports', { exact: true });
+        if (!(await page.getByLabel('Calendrier relatif').isVisible())) await settings.click();
+        await expect(page.getByLabel('Calendrier relatif')).toBeVisible();
+      }
+      if (scenario.id === 'catalogue-erreur' || scenario.id === 'catalogue-lecture') {
+        await page.getByLabel('État du formulaire').selectOption(scenario.id === 'catalogue-erreur' ? 'error' : 'readonly');
+      }
+      if (scenario.id === 'catalogue-modal') {
+        await page.getByRole('button', { name: 'Ouvrir la fiche' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.getByLabel('Observation').fill('Observation de recette fictive');
+      }
+      if (scenario.id === 'catalogue-confirmation') {
+        await page.getByRole('button', { name: 'Supprimer', exact: true }).click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+      }
       await page.evaluate(() => document.fonts.ready);
       await expect(page.locator('html')).toHaveClass(new RegExp(theme));
       const screenshot = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
