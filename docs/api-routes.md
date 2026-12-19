@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-985 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+986 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -895,14 +895,15 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tender-rss-sources/:id` | [server/routes/tenderRss.ts:169](../server/routes/tenderRss.ts#L169) |
 | PUT | `/api/tender-rss-sources/:id` | [server/routes/tenderRss.ts:143](../server/routes/tenderRss.ts#L143) |
 | POST | `/api/tender-rss-sources/poll-now` | [server/routes/tenderRss.ts:183](../server/routes/tenderRss.ts#L183) |
-| GET | `/api/tenders` | [server/routes/tenders.ts:62](../server/routes/tenders.ts#L62) |
-| POST | `/api/tenders` | [server/routes/tenders.ts:83](../server/routes/tenders.ts#L83) |
-| DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:119](../server/routes/tenders.ts#L119) |
-| GET | `/api/tenders/:id` | [server/routes/tenders.ts:71](../server/routes/tenders.ts#L71) |
-| PUT | `/api/tenders/:id` | [server/routes/tenders.ts:155](../server/routes/tenders.ts#L155) |
+| GET | `/api/tenders` | [server/routes/tenders.ts:63](../server/routes/tenders.ts#L63) |
+| POST | `/api/tenders` | [server/routes/tenders.ts:84](../server/routes/tenders.ts#L84) |
+| DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:120](../server/routes/tenders.ts#L120) |
+| GET | `/api/tenders/:id` | [server/routes/tenders.ts:72](../server/routes/tenders.ts#L72) |
+| PUT | `/api/tenders/:id` | [server/routes/tenders.ts:171](../server/routes/tenders.ts#L171) |
 | POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:156](../server/routes/tenderAi.ts#L156) |
-| GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:204](../server/routes/tenders.ts#L204) |
-| PUT | `/api/tenders/:id/category` | [server/routes/tenders.ts:137](../server/routes/tenders.ts#L137) |
+| PUT | `/api/tenders/:id/bid-costs` | [server/routes/tenders.ts:138](../server/routes/tenders.ts#L138) |
+| GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:220](../server/routes/tenders.ts#L220) |
+| PUT | `/api/tenders/:id/category` | [server/routes/tenders.ts:153](../server/routes/tenders.ts#L153) |
 | POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:252](../server/routes/tenderAi.ts#L252) |
 | POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:321](../server/routes/tenderAi.ts#L321) |
 | POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:387](../server/routes/tenderAi.ts#L387) |
