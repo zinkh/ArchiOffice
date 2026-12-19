@@ -33,11 +33,21 @@ const data: Record<string,unknown>={
   '/api/settings/tenant-deletion':{deletion_requested_at:null},
   '/api/external-storage/status':{connected:false,enabled:false},
 };
-const emptyLists=['milestones','tenders','proposals','contacts','copilot/suggestions','document-folders','project-templates','project_categories','contact-categories','notes_honoraires','visas','receptions','reserves','gpa-reserves','permits','rfis','plans','ordres_de_service','avenants_moe','notifications','messages','projects/'+projectId+'/members','projects/'+projectId+'/phase-history','projects/'+projectId+'/activity','marches-entreprises/'+projectId];
+const emptyLists=['tasks','meetings','phone-calls','agents','team/join-requests','projects/'+projectId+'/reports','projects/'+projectId+'/observations','projects/'+projectId+'/lots','projects/'+projectId+'/lot-intervenants','milestones','tenders','proposals','contacts','copilot/suggestions','document-folders','project-templates','project_categories','contact-categories','notes_honoraires','visas','receptions','reserves','gpa-reserves','permits','rfis','plans','ordres_de_service','avenants_moe','notifications','messages','projects/'+projectId+'/members','projects/'+projectId+'/phase-history','projects/'+projectId+'/activity','marches-entreprises/'+projectId];
 for(const endpoint of emptyLists) data['/api/'+endpoint]=[];
 for(const provider of ['zoho','zoho-books','ragic','odoo','superpdp','chorus-pro']) data['/api/'+provider+'/status']={connected:false};
 for(const provider of ['zoho','zoho-books','external-storage']) data['/api/'+provider+'/callback-url']={url:''};
-const pages=[
+const projectTabs = [
+  ['TACHES','Tâches de l\'affaire'], ['HONOS','Contrat, honoraires et notes d\'honoraires'],
+  ['INSPIRATION','Inspirations et planches d’ambiance'], ['DIAG','Diagnostics : rapports de diagnostic et étude de sol'],
+  ['CT','Contrôle technique : consultation du bureau de contrôle'], ['CSPS','CSPS : consultation du coordinateur sécurité et protection de la santé'],
+  ['PRO','Études de projet : CCTP, DPGF et lots'], ['NOTICES','Notices de l’opération'],
+  ['ACT','Assistance pour la passation des contrats de travaux'], ['VISA','Visas'], ['DET','Direction des travaux'],
+  ['RDT','Règlement des travaux'], ['AOR','Réception'], ['GPA','Garantie de parfait achèvement'],
+  ['DOCS','Documents de l\'affaire'], ['CORRESPONDANCE','Correspondance de l\'affaire'],
+] as const;
+type PageScenario = {id:string;path:string;endpoint:string;marker:string|RegExp;kind:string;tab?:string};
+const pages:PageScenario[]=[
   {id:'dashboard',path:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
   {id:'affaires',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text'},
   {id:'fiche-affaire',path:'/projects/'+projectId,endpoint:'/api/projects/'+projectId+'/full',marker:project.name,kind:'heading'},
@@ -45,6 +55,7 @@ const pages=[
   {id:'factures',path:'/invoices',endpoint:'/api/invoices',marker:'AUDIT-F001',kind:'text'},
   {id:'contrats',path:'/contrats',endpoint:'/api/contrats_moe',marker:'AUDIT-C001',kind:'text'},
   {id:'parametres',path:'/settings',endpoint:'/api/settings',marker:settings.agencyName,kind:'value'},
+  ...projectTabs.map(([tab,marker])=>({id:'affaire-'+tab.toLowerCase(),path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',marker,kind:'tabpanel',tab})),
 ];
 const sizes=[{id:'desktop',width:1440,height:900},{id:'tablet',width:1024,height:768},{id:'mobile',width:390,height:844}];
 const b64=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -74,6 +85,8 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
         if(!['GET','HEAD'].includes(req.method())){blocked.add(req.method()+' '+u.pathname);return route.fulfill({status:403,json:{error:'Écriture interdite dans la recette'}});}
         if(u.pathname.startsWith('/api/')){
           if(Object.hasOwn(data,u.pathname))return route.fulfill({json:data[u.pathname]});
+          // No invented data shape for unverified API contracts: record missing.
+          if(u.pathname==='/api/projects/'+projectId+'/dpgf'||u.pathname==='/api/projects/'+projectId+'/bpu')return route.fulfill({status:404,json:{error:'Document non créé dans le cabinet fictif'}});
           missing.add(u.pathname);
           return route.fulfill({status:501,json:{error:'API sans fixture : '+u.pathname}});
         }
@@ -91,12 +104,30 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
       try{
         const response=page.waitForResponse(r=>new URL(r.url()).pathname===scenario.endpoint&&r.request().method()==='GET'&&r.ok(),{timeout:30000});
         await Promise.all([response,page.goto(scenario.path,{waitUntil:'domcontentloaded'})]);
-        await expect(page).toHaveURL(new RegExp(scenario.path==='/'?'/$':scenario.path+'(?:[?#].*)?$'));
+        await expect.poll(()=>new URL(page.url()).pathname).toBe(new URL(scenario.path,base.origin).pathname);
+        if(scenario.tab) await expect.poll(()=>new URL(page.url()).searchParams.get('tab')).toBe(scenario.tab);
         const main=page.getByRole('main');
         await expect(main).toBeVisible({timeout:30000});
-        const marker=scenario.kind==='heading'?main.getByRole('heading',{name:scenario.marker}):scenario.kind==='value'?main.locator('input').filter({hasNot:page.locator('textarea')}):main.getByText(scenario.marker,{exact:false});
-        if(scenario.kind==='value')await expect(main.locator('input[value="Cabinet de recette fictif"]').first()).toBeVisible({timeout:15000});
-        else await expect(marker.first()).toBeVisible({timeout:15000});
+        if(scenario.id==='factures'){
+          const row=main.getByText('AUDIT-F001',{exact:true}).filter({visible:true});
+          if(!await row.count()) {
+            await main.getByRole('row').filter({hasText:project.name}).filter({visible:true}).first().click();
+          }
+          await expect(row.first()).toBeVisible({timeout:15000});
+        }else if(scenario.id==='dashboard'&&size.id==='mobile'){
+          await expect(main.getByText(/Bonjour Architecte/i).filter({visible:true}).first()).toBeVisible({timeout:15000});
+        }else if(scenario.id==='fiche-affaire'){
+          await expect(main.getByRole('tabpanel').getByText(project.name,{exact:true}).filter({visible:true}).first()).toBeVisible({timeout:15000});
+        }else if(scenario.kind==='tabpanel'){
+          const panel=main.getByRole('tabpanel',{name:scenario.marker,exact:true});
+          await expect(panel).toBeVisible({timeout:15000});
+          await expect(panel).not.toBeEmpty();
+        }else if(scenario.kind==='value'){
+          await expect(main.locator('input[value="Cabinet de recette fictif"]').filter({visible:true}).first()).toBeVisible({timeout:15000});
+        }else{
+          const marker=scenario.kind==='heading'?main.getByRole('heading',{name:scenario.marker}):main.getByText(scenario.marker,{exact:false});
+          await expect(marker.filter({visible:true}).first()).toBeVisible({timeout:15000});
+        }
         await expect(page.locator('html')).toHaveClass(new RegExp(theme));
         ready=true;
         await page.evaluate(()=>document.fonts.ready);
@@ -112,7 +143,7 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
         expect(errors).toEqual([]);
       }finally{
         const metrics=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth})).catch(()=>null);
-        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics},null,2),contentType:'application/json'});
+        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,coverage:ready?(missing.size?'partial-api':'rendered'):'failed',url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics},null,2),contentType:'application/json'});
       }
     }finally{await context.close();}
   });
