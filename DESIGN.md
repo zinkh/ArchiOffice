@@ -302,6 +302,12 @@ Sobres et précis : chaque composant se reconnaît à son trait, pas à sa coule
 ### Underline Tabs
 - Barre posée sur un trait inférieur (`--tblr-border`), sans piste ni fond ; onglets de 8 × 16 px, texte 14 px en 500, icône de 16 px ; onglet actif en bleu Tabler (`--tblr-primary`) avec un soulignement de 2 px de la même couleur, icône comprise ; onglets inactifs atténués, encre au survol.
 - Composant `UnderlineTabs` (`src/components/ui/UnderlineTabs.tsx`), mêmes entrées que `PillTabs`.
+- **Mouvement** (inspiré de `react-native-underline-tabbar`, adapté au web) :
+  - **Indicateur** : un seul soulignement de 2 px en `--tblr-primary`, posé en absolu sous la barre ; au changement d'onglet il glisse (`transform: translateX`) et prend la largeur du nouvel onglet (`width`), 200 ms, `ease-out`. Position relue quand la barre ou un onglet change de taille.
+  - **Libellé et icône** : la couleur passe d'atténué à bleu Tabler en fondu, 200 ms (`transition-colors`).
+  - **Défilement** : sur écran étroit, la barre défile en douceur (`scroll-behavior: smooth`) pour centrer l'onglet choisi.
+  - **Premier affichage** : l'indicateur est posé directement sous l'onglet actif, sans glisser depuis le bord.
+  - **Réduction des animations** (`prefers-reduced-motion: reduce`) : plus aucune transition, l'indicateur et la couleur changent d'un coup, le défilement est instantané.
 
 ### Choisir entre Underline Tabs et Pill Tabs
 - **Underline Tabs** : navigation de premier niveau d'une page, juste sous son titre, quand chaque onglet ouvre une vue à part entière (ex. page Appels d'offres : appels d'offres, propositions IA, annonces sélectionnées, veille, attributions). Un seul niveau par page.

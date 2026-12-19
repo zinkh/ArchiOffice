@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { navigateTabList } from '../../lib/tabListNavigation';
 import { cn } from '../../lib/utils';
 import { useHorizontalScrollHints } from '../../hooks/useHorizontalScrollHints';
@@ -17,10 +17,16 @@ interface UnderlineTabsProps {
  * Onglets à soulignement (DESIGN.md, « Underline Tabs ») : navigation de
  * premier niveau d'une page, posée sur un trait inférieur. Sur un écran étroit
  * la barre défile au doigt, estompe le bord qui cache encore des onglets et
- * ramène l'onglet actif dans la partie visible.
+ * centre l'onglet actif.
+ *
+ * Mouvement (inspiré de react-native-underline-tabbar, adapté au web) : un seul
+ * soulignement glisse d'un onglet à l'autre en prenant sa largeur, la couleur du
+ * libellé passe en fondu et la barre défile en douceur jusqu'à l'onglet choisi.
+ * Tout est neutralisé quand l'utilisateur réduit les animations.
  */
 export function UnderlineTabs({ tabs, activeId, onChange, className, ariaLabel }: UnderlineTabsProps) {
-  const scrollRef = useHorizontalScrollHints<HTMLDivElement>('[aria-selected="true"]', activeId);
+  const scrollRef = useHorizontalScrollHints<HTMLDivElement>('[aria-selected="true"]', activeId, { center: true });
+  const indicator = useIndicator(scrollRef, activeId);
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) =>
     navigateTabList(e, tabs.map(t => t.id), activeId, onChange);
 
@@ -30,7 +36,7 @@ export function UnderlineTabs({ tabs, activeId, onChange, className, ariaLabel }
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      className={cn('scroll-fade-x flex items-center gap-2 border-b overflow-x-auto max-w-full', className)}
+      className={cn('scroll-fade-x relative flex items-center gap-2 border-b overflow-x-auto max-w-full', className)}
       style={{ borderColor: 'var(--tblr-border)' }}
     >
       {tabs.map(tab => {
@@ -46,13 +52,10 @@ export function UnderlineTabs({ tabs, activeId, onChange, className, ariaLabel }
             title={tab.title}
             onClick={() => onChange(tab.id)}
             className={cn(
-              'flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 whitespace-nowrap shrink-0 transition-colors',
+              'flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 border-transparent whitespace-nowrap shrink-0 transition-colors duration-200 motion-reduce:transition-none',
               !isActive && 'hover:text-[var(--tblr-text)]'
             )}
-            style={{
-              borderColor: isActive ? 'var(--tblr-primary)' : 'transparent',
-              color: isActive ? 'var(--tblr-primary)' : 'var(--tblr-muted)',
-            }}
+            style={{ color: isActive ? 'var(--tblr-primary)' : 'var(--tblr-muted)' }}
           >
             {Icon && <Icon size={16} aria-hidden />}
             {tab.label}
@@ -67,6 +70,52 @@ export function UnderlineTabs({ tabs, activeId, onChange, className, ariaLabel }
           </button>
         );
       })}
+      {indicator && (
+        <span
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-sm motion-reduce:transition-none',
+            indicator.animate && 'transition-[transform,width] duration-200 ease-out'
+          )}
+          style={{
+            background: 'var(--tblr-primary)',
+            width: indicator.width,
+            transform: `translateX(${indicator.left}px)`,
+          }}
+        />
+      )}
     </div>
   );
+}
+
+interface IndicatorBox { left: number; width: number; animate: boolean }
+
+/**
+ * Position du soulignement sous l'onglet actif, relue quand l'onglet change ou
+ * que la barre change de taille (police chargée, fenêtre redimensionnée). La
+ * première position est posée sans transition, pour ne pas glisser depuis 0.
+ */
+function useIndicator(ref: React.RefObject<HTMLDivElement | null>, activeId: string): IndicatorBox | null {
+  const [box, setBox] = useState<IndicatorBox | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const active = el.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!active) { setBox(null); return; }
+      const next = { left: active.offsetLeft, width: active.offsetWidth };
+      setBox(prev =>
+        prev && prev.left === next.left && prev.width === next.width
+          ? prev
+          : { ...next, animate: prev !== null });
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    el.querySelectorAll('[role="tab"]').forEach(tab => ro?.observe(tab));
+    return () => ro?.disconnect();
+  }, [ref, activeId]);
+
+  return box;
 }

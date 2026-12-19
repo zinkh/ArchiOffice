@@ -8,7 +8,12 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
  *   du contenu caché de ce côté, pour que la classe `.scroll-fade-x` estompe le
  *   bord et dise qu'il y a autre chose plus loin.
  */
-export function useHorizontalScrollHints<T extends HTMLElement>(activeSelector: string, activeKey: unknown) {
+export function useHorizontalScrollHints<T extends HTMLElement>(
+  activeSelector: string,
+  activeKey: unknown,
+  options: { center?: boolean } = {},
+) {
+  const { center = false } = options;
   const ref = useRef<T>(null);
 
   useEffect(() => {
@@ -33,10 +38,20 @@ export function useHorizontalScrollHints<T extends HTMLElement>(activeSelector: 
     if (!active) return;
     const box = el.getBoundingClientRect();
     const a = active.getBoundingClientRect();
+    if (center) {
+      // Onglet actif centré dans la barre, en douceur sauf si l'utilisateur
+      // réduit les animations.
+      const reduce = typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const left = el.scrollLeft + (a.left - box.left) - (box.width - a.width) / 2;
+      if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: reduce ? 'auto' : 'smooth' });
+      else el.scrollLeft = left;
+      return;
+    }
     const marge = 24;
     if (a.left < box.left + marge) el.scrollLeft += a.left - box.left - marge;
     else if (a.right > box.right - marge) el.scrollLeft += a.right - box.right + marge;
-  }, [activeSelector, activeKey]);
+  }, [activeSelector, activeKey, center]);
 
   return ref;
 }
