@@ -812,6 +812,7 @@ export interface TenderGroupementMembre {
 }
 
 export interface Tender {
+  bid_costs?: import("../shared/bidCosts").Costs | null;
   partner_analysis?: {
     specialties: string[];
     exclusivity: 'totale' | 'partielle' | 'aucune' | 'indeterminee';
