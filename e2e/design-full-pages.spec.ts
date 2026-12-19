@@ -217,48 +217,7 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
           if(action.content)await expect(main.getByRole('heading',{name:action.content,exact:true}).filter({visible:true}).first()).toBeVisible({timeout:15000});
         }
         if(action?.kind==='tender'){
-          const control=main.getByRole('button',{name:new RegExp('^'+action.label+'(?:\\s+\\d+)?.getByRole('button',{name:action.label,exact:true}).filter({visible:true}).first().click();
-          await expect(page.getByRole('heading',{name:action.title,exact:true}).filter({visible:true}).first()).toBeVisible();
-        }
-        await expect(page.locator('html')).toHaveClass(new RegExp(theme));
-        ready=true;
-        await page.evaluate(()=>document.fonts.ready);
-        await info.attach('capture-route',{body:await page.screenshot({fullPage:true,animations:'disabled',caret:'hide'}),contentType:'image/png'});
-        if(process.env.ARCHIOFFICE_AXE_SCRIPT){
-          await page.addScriptTag({path:process.env.ARCHIOFFICE_AXE_SCRIPT});
-          const axe=await page.evaluate(async()=>{
-            const engine=(window as unknown as {axe:{run:(context:Document,options:object)=>Promise<unknown>}}).axe;
-            return engine.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22a','wcag22aa']}});
-          });
-          await info.attach('axe-route',{body:JSON.stringify(axe),contentType:'application/json'});
-        }
-        if(scenario.action?.kind==='modal'){
-          const focus=await page.evaluate(()=>{
-            const el=document.activeElement;
-            const dialogs=Array.from(document.querySelectorAll('[role=dialog],[role=alertdialog]')).filter(e=>e.getClientRects().length>0);
-            return {semanticDialogs:dialogs.length,focusInside:dialogs.some(d=>d.contains(el)),activeTag:el?.tagName,activeName:el?.getAttribute('aria-label')||el?.textContent?.trim().slice(0,100)};
-          });
-          const tabSequence: {tag?:string;label?:string;insideDialog:boolean}[]=[];
-          for(let i=0;i<8;i++){
-            await page.keyboard.press('Tab');
-            tabSequence.push(await page.evaluate(()=>{
-              const el=document.activeElement;
-              return {tag:el?.tagName,label:el?.getAttribute('aria-label')||el?.textContent?.trim().slice(0,100),insideDialog:!!el?.closest('[role=dialog],[role=alertdialog]')};
-            }));
-          }
-          await page.keyboard.press('Escape');
-          const afterEscape=await page.getByRole('heading',{name:scenario.action.title,exact:true}).filter({visible:true}).count();
-          await info.attach('modal-focus-diagnostic',{body:JSON.stringify({initial:focus,tabSequence,headingVisibleAfterEscape:afterEscape},null,2),contentType:'application/json'});
-        }
-        expect(errors).toEqual([]);
-      }finally{
-        const metrics=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth})).catch(()=>null);
-        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,coverage:ready?(missing.size?'partial-api':'rendered'):'failed',url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics},null,2),contentType:'application/json'});
-      }
-    }finally{await context.close();}
-  });
-}
-,'i')}).filter({visible:true}).first();
+          const control=main.getByRole('button',{name:new RegExp('^'+action.label+'(?:\\s+\\d+)?$','i')}).filter({visible:true}).first();
           await control.click();
           await expect.poll(()=>control.evaluate(el=>(el as HTMLElement).style.borderColor)).toBe('var(--tblr-primary)');
           if(action.content)await expect(main.getByText(action.content,{exact:false}).filter({visible:true}).first()).toBeVisible({timeout:15000});
