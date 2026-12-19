@@ -11,7 +11,7 @@ const tasks = [
   { id: 'fondations', lotId: 'go', libelle: 'Fondations et dallage', debut: '2026-12-30', fin: '2027-01-08', avancement: 40, source: 'manuel' },
   { id: 'charpente', lotId: 'bois', libelle: 'Pose de la charpente', debut: '2027-01-07', fin: '2027-01-15', avancement: 0, source: 'manuel', dependencies: ['fondations'] },
 ];
-const businessCases = ['pro-dpgf','pro-cctp','pro-estimation','pro-draft','pro-save-error','pro-load-error','aor-nav','honoraires','facture-annulee'];
+const businessCases = ['pro-dpgf','pro-cctp','pro-estimation','pro-draft','pro-save-error','pro-load-error','aor-nav','honoraires','facture-annulee','ged-format','ged-error'];
 const scenarios = [
   ...businessCases.map(id=>({id,path:'/e2e/fixtures/design-business.html?case='+id,ready:'Recette métier isolée'})),
   { id: 'login', path: '/login', ready: '' },
@@ -104,6 +104,8 @@ for (const scenario of scenarios) for (const size of sizes) for (const theme of 
       if (scenario.id === 'aor-nav') await expect(page.getByRole('button',{name:/Réserves/})).toBeVisible();
       if (scenario.id === 'honoraires') { await expect(page.getByRole('toolbar')).toBeVisible(); await expect(page.locator('table').first()).toBeVisible(); }
       if (scenario.id === 'facture-annulee') { await expect(page.getByRole('status')).toContainText('TEST-001'); }
+      if (scenario.id === 'ged-format') await expect(page.getByText('Ce format ne peut pas être affiché ici.', {exact:false})).toBeVisible();
+      if (scenario.id === 'ged-error') await expect(page.getByText('Fichier fictif indisponible', {exact:false})).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await expect(page.locator('html')).toHaveClass(new RegExp(theme));
       const screenshot = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
