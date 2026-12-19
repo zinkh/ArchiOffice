@@ -23,3 +23,11 @@ Le routeur, les 17 onglets affaire, les 6 sous-onglets PRO, les 7 sous-onglets D
 
 ## Criticité et notation
 P0 perte de données ou parcours essentiel bloqué ; P1 accessibilité ou obstacle majeur ; P2 incohérence ou friction ; P3 détail. Note /100 : cohérence 25, accessibilité 25, ergonomie 20, responsive 15, états 15. Ne pas noter une surface sans preuves. Constats statiques prioritaires : contraste du bouton primaire sombre et des badges de synchronisation ; menu hamburger sans nom accessible explicite ; risque de fermeture involontaire VISA ; focus des modales à tester. Références : src/index.css, src/App.tsx, src/pages/ProjectDetail.tsx, src/components/ui/ModalShell.tsx.
+
+## Campagne 02 — résultats vérifiés le 19 décembre 2026
+- Workflow [Playwright E2E](https://github.com/zinkh/ArchiOffice/actions/runs/50516705426) : 65 réussis, 37 ignorés. Sur design-audit.spec.ts : 30/30 scénarios réussis, 24 images distinctes (déduplication des deux panneaux d'enregistrement), aucun débordement horizontal global, aucune erreur JavaScript capturée.
+- Planning DET : 23 contrôles sous 24 px sur ordinateur, 12 sur tablette et mobile ; respectivement 54, 27, 27 sous 44 px. Ces relevés sont des indices, non des violations WCAG confirmées. Examiner les labels, espacements, zones actives et exceptions.
+- ACT suivi : 2 contrôles sous 44 px, aucun sous 24 px. Bilan ACT initial replié : étendre aux états ouverts. Le bouton Quitter l'écran des fixtures d'enregistrement ne relève pas de la production.
+- CI TypeScript : échec TS2783 (propriété theme déclarée deux fois dans le rapport), corrigé par 6778b010. Nouvelle validation CI requise.
+- Extension ajoutée : login public, catalogue de composants (Card, PillTabs, boutons, champs et tableau), état erreur et lecture seule, ModalShell et ConfirmDialog, bilan ACT ouvert, réglages planning DET. Total attendu : 13 scénarios × 6 configurations = 78 captures. Pas encore exécutées à la date de rédaction.
+- Pas de scores globaux ni de baselines approuvées, pas de certification WCAG. Pas de changement de production. La PR reste en brouillon.
