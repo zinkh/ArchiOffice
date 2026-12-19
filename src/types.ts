@@ -880,6 +880,7 @@ export interface Tender {
 // retenir une. Voir GET/POST /api/tender-partner-solicitations
 // (server/routes/tenderPartnerSolicitations.ts).
 export interface TenderPartnerSolicitation {
+  other_team?: import('../shared/partnerMatch').Declaration;
   id: string;
   tender_id: string;
   specialty_name: string;
