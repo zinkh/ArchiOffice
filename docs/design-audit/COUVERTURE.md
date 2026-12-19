@@ -96,3 +96,6 @@ Les 24 scénarios × 6 configurations = 144 captures planifiées. Les résultats
 
 ## Mise à jour campagne 04
 Les 144 captures configurées ci-dessus ont été exécutées avec succès sur d8682dd7 (24 scénarios × 6). Axe-core a détecté au moins une violation dans 66 configurations. Les 42 configurations supplémentaires de pages intégrées (dashboard, affaires, fiche affaire, GED, factures, contrats, paramètres) sont désormais configurées dans design-full-pages.spec.ts ; elles restent à exécuter. Ne pas modifier le statut des pages en « validées » avant vérification du rendu, des marqueurs et des API manquantes. Les autres routes et les 17 onglets de fiche affaire ne sont toujours pas exhaustivement audités.
+
+## Campagne 05
+Campagne 04 exécutée : 34/42 rendus validés par marqueur, 8 marqueurs en échec avec captures de diagnostic. API secondaires manquantes dans tous les cas, donc couverture partielle. Les 16 autres onglets affaire sont désormais configurés (96 configurations supplémentaires) en plus de la synthèse INFOS. Le total de la recette passe à 282 configurations prévues. Ne pas considérer les 17 onglets comme audités avant exécution, analyse des API manquantes, états et sous-modules.
