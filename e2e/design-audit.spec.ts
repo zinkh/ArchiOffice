@@ -1,0 +1,87 @@
+import { test, expect, type BrowserContext } from '@playwright/test';
+
+// Audit only. No live tenant, no remote server, no credential, no persistent API.
+const sizes = [
+  { id: 'desktop', width: 1440, height: 900, touch: false },
+  { id: 'tablet', width: 1024, height: 768, touch: true },
+  { id: 'mobile', width: 390, height: 844, touch: true },
+];
+const tasks = [
+  { id: 'installation', lotId: '', libelle: 'Installation du chantier', debut: '2026-12-23', fin: '2026-12-29', avancement: 100, source: 'manuel' },
+  { id: 'fondations', lotId: 'go', libelle: 'Fondations et dallage', debut: '2026-12-30', fin: '2027-01-08', avancement: 40, source: 'manuel' },
+  { id: 'charpente', lotId: 'bois', libelle: 'Pose de la charpente', debut: '2027-01-07', fin: '2027-01-15', avancement: 0, source: 'manuel', dependencies: ['fondations'] },
+];
+const scenarios = [
+  { id: 'act-suivi', path: '/e2e/fixtures/tender-follow-up.html', ready: 'Ajouter la note' },
+  { id: 'act-bilan', path: '/e2e/fixtures/tender-follow-up.html?analysis', ready: 'Bilan commercial du cabinet' },
+  { id: 'det-planning', path: '/e2e/fixtures/chantier-planning.html', ready: '2026-S53' },
+  { id: 'reunion-enregistrement', path: '/e2e/fixtures/meeting-recording.html?kind=meeting', ready: 'Démarrer l’enregistrement' },
+  { id: 'det-enregistrement', path: '/e2e/fixtures/meeting-recording.html?kind=siteReport', ready: 'Démarrer l’enregistrement' },
+];
+
+async function isolate(context: BrowserContext, origin: string) {
+  await context.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/api/projects/fixture/planning-chantier' && req.method() === 'GET') {
+      return route.fulfill({ json: { available: true, planning: { version: 1, taches: tasks, hypotheses: [], genereLe: null }, entreprises: {} } });
+    }
+    if (url.pathname === '/api/tender-activity-notes' && req.method() === 'GET') return route.fulfill({ json: [] });
+    if (url.pathname.startsWith('/api/') || !['GET', 'HEAD'].includes(req.method())) {
+      return route.fulfill({ status: 403, json: { error: 'API non autorisée dans la recette isolée' } });
+    }
+    return route.continue();
+  });
+}
+
+for (const scenario of scenarios) for (const size of sizes) for (const theme of ['light', 'dark'] as const) {
+  test(`audit ${scenario.id} ${size.id} ${theme}`, async ({ browser, baseURL }, info) => {
+    test.skip(info.project.name !== 'desktop-chromium', 'Matrice dédiée, pas de doublon avec les projets existants');
+    test.setTimeout(60_000);
+    if (!baseURL) throw new Error('URL locale requise');
+    const base = new URL(baseURL);
+    if (base.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(base.hostname)) throw new Error('Audit interdit hors boucle locale');
+    const context = await browser.newContext({
+      baseURL, viewport: { width: size.width, height: size.height }, hasTouch: size.touch,
+      isMobile: size.id === 'mobile', deviceScaleFactor: 1, locale: 'fr-FR', timezoneId: 'Europe/Paris',
+      colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block',
+    });
+    try {
+      await isolate(context, base.origin);
+      await context.addInitScript(({ theme }) => {
+        localStorage.setItem('vite-ui-theme', theme);
+        document.documentElement.classList.add(theme);
+      }, { theme });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', e => errors.push(e.message));
+      await page.goto(scenario.path, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByText(scenario.ready, { exact: false }).first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+      const screenshot = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
+      await info.attach('capture-initiale', { body: screenshot, contentType: 'image/png' });
+      const findings = await page.evaluate(() => {
+        const controls = Array.from(document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button]'))
+          .filter(el => el.getClientRects().length > 0);
+        const metrics = controls.map(el => {
+          const box = el.getBoundingClientRect();
+          return { tag: el.tagName, text: (el.textContent || '').trim().slice(0, 100), label: el.getAttribute('aria-label'), width: Math.round(box.width), height: Math.round(box.height) };
+        });
+        return { width: innerWidth, height: innerHeight, documentWidth: document.documentElement.scrollWidth,
+          possibleOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+          smallTargets: metrics.filter(el => el.width < 24 || el.height < 24),
+          touchComfort: metrics.filter(el => el.width < 44 || el.height < 44),
+          fontFamily: getComputedStyle(document.body).fontFamily,
+          theme: document.documentElement.className,
+          status: 'observations automatiques, pas une certification WCAG',
+        };
+      });
+      await info.attach('observations', { body: JSON.stringify({ scenario: scenario.id, size: size.id, theme, errors, ...findings }, null, 2), contentType: 'application/json' });
+      expect(errors).toEqual([]);
+      // Initial capture only: approved snapshots and axe-core gate follow validation.
+      // Small controls and overflow are observations, since WCAG has exceptions.
+    } finally { await context.close(); }
+  });
+}
