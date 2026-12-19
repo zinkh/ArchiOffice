@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ProReadOnlyPanel } from '../../src/components/pro/ProReadOnlyPanel';
 import { ProDraftBanner, ProLoadErrorPanel, ProSaveFailingBanner } from '../../src/components/pro/ProSaveBanners';
+import ApercuDocumentDialog from '../../src/components/ApercuDocumentDialog';
 import { AorLayout } from '../../src/components/aor/AorLayout';
 import { FeeDistributionGrid, type FeeDistributionDoc } from '../../src/components/FeeDistributionGrid';
 import { FeeDistributionToolbar } from '../../src/components/FeeDistributionToolbar';
@@ -44,6 +45,8 @@ function Fixture() {
       {id:'pv',label:'Réception',count:1,children:<p>Contenu fictif — réception</p>},
       {id:'plans',label:'Plans',count:4,children:<p>Contenu fictif — plans</p>},
     ]}/>}
+    {scenario==='ged-format' && <ApercuDocumentDialog nom="Plan-test.dwg" charger={async()=>new ArrayBuffer(0)} onClose={noop} onOuvrir={noop}/>}
+    {scenario==='ged-error' && <ApercuDocumentDialog nom="Notice-test.pdf" charger={async()=>{throw new Error('Fichier fictif indisponible');}} onClose={noop} onOuvrir={noop}/>}
     {scenario==='honoraires' && <Fees/>}
     {scenario==='facture-annulee' && <InvoiceCancellationPanel invoice={{id:'audit-invoice',invoice_number:'TEST-001',status:'Cancelled',invoice_type:'invoice',cancelled_at:'2026-12-01',cancelled_source:'archioffice',cancellation_reason:'Motif de recette'}} canWrite/>}
   </main>;
