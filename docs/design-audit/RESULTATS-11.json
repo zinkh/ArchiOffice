@@ -1,0 +1,970 @@
+{
+  "campaign09": {
+    "stats": {
+      "total": 1662,
+      "expected": 837,
+      "unexpected": 8,
+      "flaky": 0,
+      "skipped": 817,
+      "ok": false
+    },
+    "audit": {
+      "expected": 802,
+      "unexpected": 8
+    },
+    "axe_reports": 802,
+    "axe_clean": 115,
+    "fails": [
+      "route réelle ao-competition desktop light",
+      "route réelle ao-competition desktop dark",
+      "route réelle ao-competition tablet light",
+      "route réelle ao-competition tablet dark",
+      "route réelle ao-competition mobile light",
+      "route réelle ao-competition mobile dark",
+      "route réelle bibliotheque-article tablet light",
+      "route réelle bibliotheque-article tablet dark"
+    ]
+  },
+  "campaign10": {
+    "stats": {
+      "total": 2166,
+      "expected": 1089,
+      "unexpected": 8,
+      "flaky": 0,
+      "skipped": 1069,
+      "ok": false
+    },
+    "audit": {
+      "expected": 1054,
+      "unexpected": 8
+    },
+    "axe_reports": 1054,
+    "axe_clean": 156,
+    "rules": [
+      {
+        "rule": "color-contrast",
+        "tests": 700,
+        "nodes": 2045,
+        "scenarios": [
+          "abonnement",
+          "act-bilan",
+          "act-bilan-ouvert",
+          "admin-acces-refuse",
+          "admin-cabinet",
+          "admin-dashboard",
+          "admin-support",
+          "affaire-act",
+          "affaire-aor",
+          "affaire-correspondance",
+          "affaire-csps",
+          "affaire-ct",
+          "affaire-det",
+          "affaire-diag",
+          "affaire-docs",
+          "affaire-gpa",
+          "affaire-honos",
+          "affaire-inspiration",
+          "affaire-notices",
+          "affaire-pro",
+          "affaire-rdt",
+          "affaire-taches",
+          "affaire-visa",
+          "affaires",
+          "affaires-chargement",
+          "affaires-erreur-api",
+          "affaires-vide",
+          "agent-configuration",
+          "agent-conversation",
+          "agents",
+          "agents-alertes",
+          "agents-apprentissage",
+          "agents-historique",
+          "agents-missions",
+          "anonyme-redirection",
+          "ao-detail-apercu",
+          "ao-detail-documents",
+          "ao-detail-honoraires",
+          "ao-detail-methodologie",
+          "ao-detail-organigramme",
+          "ao-detail-partenaires",
+          "ao-detail-references",
+          "ao-detail-reunions",
+          "ao-list",
+          "ao-proposals",
+          "ao-selected",
+          "ao-watch",
+          "aor-doe",
+          "aor-plans",
+          "aor-pv",
+          "appels",
+          "base-donnees",
+          "base-donnees-page",
+          "bibliotheque-article",
+          "bibliotheque-ouvrages",
+          "cabinet-creation",
+          "cabinet-rejoindre",
+          "calendrier",
+          "catalogue",
+          "catalogue-confirmation",
+          "catalogue-erreur",
+          "catalogue-lecture",
+          "catalogue-modal",
+          "chantier-public",
+          "chorus-connecte-vide",
+          "chorus-deconnecte",
+          "conditions-utilisation",
+          "confidentialite",
+          "contacts",
+          "contrats",
+          "dashboard",
+          "det-entreprises",
+          "det-formulaire-cr",
+          "det-modifications",
+          "det-observations",
+          "det-os",
+          "det-photos",
+          "det-planning",
+          "det-planning-reglages",
+          "equipe",
+          "equipe-conges",
+          "equipe-stagiaires",
+          "equipe-temps",
+          "facture-annulee",
+          "facture-formulaire",
+          "factures",
+          "fiche-affaire",
+          "gantt",
+          "ged",
+          "google-callback-erreur",
+          "inscription",
+          "invite-redirection",
+          "kanban",
+          "login",
+          "maf-active",
+          "maf-inactive",
+          "mcp-consentement",
+          "mcp-demande-invalide",
+          "messagerie-mail",
+          "messages",
+          "modal-affaire",
+          "modal-ao",
+          "modal-appel",
+          "modal-contact",
+          "modal-domaines",
+          "modal-modele-depuis-affaire",
+          "modal-modele-document",
+          "modal-modele-projet",
+          "modal-modeles-demarrage",
+          "modal-os",
+          "modal-proposition",
+          "modeles-documents",
+          "modeles-projets",
+          "mot-de-passe-oublie",
+          "notifications",
+          "onboarding-etape-1",
+          "onboarding-etape-2",
+          "onboarding-etape-3",
+          "onboarding-etape-4",
+          "onboarding-etape-5",
+          "onboarding-etape-6",
+          "ordres-service",
+          "parametres",
+          "parametres-agents",
+          "parametres-communication",
+          "parametres-donnees",
+          "parametres-integrations",
+          "parametres-notifications",
+          "parametres-profil",
+          "parametres-rh",
+          "parametres-stockage",
+          "partage-android-erreur",
+          "partage-android-manquant",
+          "partage-android-vide",
+          "partages",
+          "plan-charge",
+          "previsionnel-honoraires",
+          "pro-bpu",
+          "pro-cctp",
+          "pro-dpgf",
+          "pro-dqe",
+          "pro-estimation",
+          "pro-lots",
+          "profil",
+          "profil-collaborateur",
+          "propositions",
+          "references",
+          "reunions",
+          "superpdp-connecte-vide",
+          "superpdp-deconnecte",
+          "support",
+          "support-nouveau-ticket",
+          "visa-formulaire-historique",
+          "visa-nouvelle-fiche"
+        ],
+        "impact": [
+          "serious"
+        ],
+        "examples": [
+          [
+            "['.gap-1\\\\.5']",
+            256
+          ],
+          [
+            "['.sm\\\\:inline']",
+            233
+          ],
+          [
+            "['.py-1']",
+            110
+          ],
+          [
+            "['.tracking-wider']",
+            44
+          ],
+          [
+            "['.btn-primary']",
+            30
+          ],
+          [
+            "['p']",
+            24
+          ],
+          [
+            "['summary']",
+            24
+          ],
+          [
+            "['.agent-chat-layer > .sm\\\\:inline.hidden']",
+            20
+          ]
+        ]
+      },
+      {
+        "rule": "button-name",
+        "tests": 336,
+        "nodes": 536,
+        "scenarios": [
+          "abonnement",
+          "admin-acces-refuse",
+          "admin-cabinet",
+          "admin-dashboard",
+          "admin-support",
+          "affaire-act",
+          "affaire-aor",
+          "affaire-correspondance",
+          "affaire-csps",
+          "affaire-ct",
+          "affaire-det",
+          "affaire-diag",
+          "affaire-docs",
+          "affaire-gpa",
+          "affaire-honos",
+          "affaire-inspiration",
+          "affaire-notices",
+          "affaire-pro",
+          "affaire-rdt",
+          "affaire-taches",
+          "affaire-visa",
+          "affaires",
+          "affaires-chargement",
+          "affaires-erreur-api",
+          "affaires-vide",
+          "agent-configuration",
+          "agent-conversation",
+          "agents",
+          "agents-alertes",
+          "agents-apprentissage",
+          "agents-historique",
+          "agents-missions",
+          "ao-detail-apercu",
+          "ao-detail-documents",
+          "ao-detail-honoraires",
+          "ao-detail-methodologie",
+          "ao-detail-organigramme",
+          "ao-detail-partenaires",
+          "ao-detail-references",
+          "ao-detail-reunions",
+          "ao-list",
+          "ao-proposals",
+          "ao-selected",
+          "ao-watch",
+          "aor-doe",
+          "aor-plans",
+          "aor-pv",
+          "appels",
+          "base-donnees",
+          "base-donnees-page",
+          "bibliotheque-article",
+          "bibliotheque-ouvrages",
+          "calendrier",
+          "chorus-connecte-vide",
+          "chorus-deconnecte",
+          "contacts",
+          "contrats",
+          "dashboard",
+          "det-entreprises",
+          "det-formulaire-cr",
+          "det-modifications",
+          "det-observations",
+          "det-os",
+          "det-photos",
+          "det-planning",
+          "equipe",
+          "equipe-conges",
+          "equipe-stagiaires",
+          "equipe-temps",
+          "facture-formulaire",
+          "factures",
+          "fiche-affaire",
+          "gantt",
+          "ged",
+          "invite-redirection",
+          "kanban",
+          "maf-active",
+          "maf-inactive",
+          "mcp-consentement",
+          "mcp-demande-invalide",
+          "messagerie-mail",
+          "messages",
+          "modal-affaire",
+          "modal-ao",
+          "modal-appel",
+          "modal-contact",
+          "modal-domaines",
+          "modal-modele-depuis-affaire",
+          "modal-modele-document",
+          "modal-modele-projet",
+          "modal-modeles-demarrage",
+          "modal-os",
+          "modal-proposition",
+          "modeles-documents",
+          "modeles-projets",
+          "notifications",
+          "ordres-service",
+          "parametres",
+          "parametres-agents",
+          "parametres-communication",
+          "parametres-donnees",
+          "parametres-integrations",
+          "parametres-notifications",
+          "parametres-profil",
+          "parametres-rh",
+          "parametres-stockage",
+          "partage-android-erreur",
+          "partage-android-manquant",
+          "partage-android-vide",
+          "partages",
+          "plan-charge",
+          "previsionnel-honoraires",
+          "pro-bpu",
+          "pro-dpgf",
+          "pro-dqe",
+          "pro-estimation",
+          "pro-lots",
+          "profil",
+          "profil-collaborateur",
+          "propositions",
+          "references",
+          "reunions",
+          "superpdp-connecte-vide",
+          "superpdp-deconnecte",
+          "support",
+          "support-nouveau-ticket",
+          "visa-formulaire-historique",
+          "visa-nouvelle-fiche"
+        ],
+        "impact": [
+          "critical"
+        ],
+        "examples": [
+          [
+            "['.p-1.md\\\\:hidden']",
+            190
+          ],
+          [
+            "['.md\\\\:hidden.p-1']",
+            60
+          ],
+          [
+            "['.text-zinc-500']",
+            36
+          ],
+          [
+            "['.dark\\\\:bg-zinc-700']",
+            30
+          ],
+          [
+            "['.p-1\\\\.5.rounded-lg']",
+            18
+          ],
+          [
+            "['.p-1\\\\.5.rounded-lg:nth-child(1)']",
+            10
+          ],
+          [
+            "['.p-2.rounded-lg:nth-child(4)']",
+            8
+          ],
+          [
+            "['.p-1\\\\.5.rounded-lg:nth-child(2)']",
+            6
+          ]
+        ]
+      },
+      {
+        "rule": "select-name",
+        "tests": 160,
+        "nodes": 314,
+        "scenarios": [
+          "admin-cabinet",
+          "admin-dashboard",
+          "ao-detail-documents",
+          "ao-list",
+          "bibliotheque-article",
+          "bibliotheque-ouvrages",
+          "calendrier",
+          "contacts",
+          "contrats",
+          "det-observations",
+          "equipe-conges",
+          "equipe-temps",
+          "facture-formulaire",
+          "kanban",
+          "maf-active",
+          "modal-affaire",
+          "modal-ao",
+          "modal-contact",
+          "modal-modele-depuis-affaire",
+          "modal-modele-document",
+          "modal-modele-projet",
+          "modal-os",
+          "onboarding-etape-3",
+          "onboarding-etape-6",
+          "ordres-service",
+          "parametres",
+          "references"
+        ],
+        "impact": [
+          "critical"
+        ],
+        "examples": [
+          [
+            "['select']",
+            54
+          ],
+          [
+            "['select:nth-child(2)']",
+            30
+          ],
+          [
+            "['div:nth-child(3) > select']",
+            18
+          ],
+          [
+            "['select:nth-child(1)']",
+            14
+          ],
+          [
+            "['select:nth-child(3)']",
+            12
+          ],
+          [
+            "['select:nth-child(4)']",
+            12
+          ],
+          [
+            "['div:nth-child(1) > select']",
+            12
+          ],
+          [
+            "['div:nth-child(2) > select']",
+            12
+          ]
+        ]
+      },
+      {
+        "rule": "label",
+        "tests": 124,
+        "nodes": 964,
+        "scenarios": [
+          "agent-configuration",
+          "anonyme-redirection",
+          "ao-detail-apercu",
+          "ao-detail-honoraires",
+          "ao-detail-methodologie",
+          "cabinet-creation",
+          "det-formulaire-cr",
+          "facture-formulaire",
+          "honoraires",
+          "login",
+          "modal-affaire",
+          "modal-ao",
+          "modal-contact",
+          "modal-modele-projet",
+          "modal-os",
+          "modal-proposition",
+          "mot-de-passe-oublie",
+          "parametres",
+          "parametres-rh",
+          "pro-dqe",
+          "references"
+        ],
+        "impact": [
+          "critical"
+        ],
+        "examples": [
+          [
+            "['input[value=\"Esquisse\"]']",
+            18
+          ],
+          [
+            "['tr:nth-child(2) > td:nth-child(2) > input[value=\"0\"][step=\"any\"][type=\"number\"]']",
+            18
+          ],
+          [
+            "['tr:nth-child(2) > td:nth-child(3) > input[value=\"0\"][step=\"any\"][type=\"number\"]']",
+            18
+          ],
+          [
+            "['tr:nth-child(2) > td:nth-child(5) > input[value=\"100\"][step=\"any\"][type=\"number\"]']",
+            18
+          ],
+          [
+            "['input[value=\"A.P.S.\"]']",
+            18
+          ],
+          [
+            "['tr:nth-child(3) > td:nth-child(2) > input[value=\"0\"][step=\"any\"][type=\"number\"]']",
+            18
+          ],
+          [
+            "['tr:nth-child(3) > td:nth-child(3) > input[value=\"0\"][step=\"any\"][type=\"number\"]']",
+            18
+          ],
+          [
+            "['tr:nth-child(3) > td:nth-child(5) > input[value=\"100\"][step=\"any\"][type=\"number\"]']",
+            18
+          ]
+        ]
+      },
+      {
+        "rule": "target-size",
+        "tests": 48,
+        "nodes": 64,
+        "scenarios": [
+          "admin-cabinet",
+          "ao-detail-partenaires",
+          "det-planning",
+          "det-planning-reglages",
+          "modal-affaire",
+          "modal-ao",
+          "modal-appel",
+          "modal-proposition",
+          "visa-nouvelle-fiche"
+        ],
+        "impact": [
+          "serious"
+        ],
+        "examples": [
+          [
+            "['.right-2']",
+            30
+          ],
+          [
+            "['.undefined > .relative > .right-2.hover\\\\:text-blue-700.dark\\\\:text-blue-400']",
+            6
+          ],
+          [
+            "['.min-w-\\\\[12rem\\\\] > .relative > .right-2.hover\\\\:text-blue-700.dark\\\\:text-blue-400']",
+            6
+          ],
+          [
+            "['.p-1:nth-child(2)']",
+            6
+          ],
+          [
+            "['button[aria-label=\"Ajouter une tâche au chantier\"]']",
+            4
+          ],
+          [
+            "['.pl-2.whitespace-nowrap.text-right > .p-1:nth-child(1)']",
+            4
+          ],
+          [
+            "['.text-2xl']",
+            4
+          ],
+          [
+            "['.pointer-coarse\\\\:px-2']",
+            2
+          ]
+        ]
+      },
+      {
+        "rule": "scrollable-region-focusable",
+        "tests": 24,
+        "nodes": 26,
+        "scenarios": [
+          "act-bilan-ouvert",
+          "affaire-act",
+          "affaire-honos",
+          "bibliotheque-ouvrages",
+          "det-entreprises",
+          "det-modifications",
+          "det-os",
+          "plan-charge",
+          "previsionnel-honoraires",
+          "pro-estimation"
+        ],
+        "impact": [
+          "serious"
+        ],
+        "examples": [
+          [
+            "['.overflow-auto']",
+            4
+          ],
+          [
+            "['.overflow-hidden.rounded-lg:nth-child(1) > .overflow-x-auto']",
+            4
+          ],
+          [
+            "['.overflow-x-auto']",
+            2
+          ],
+          [
+            "['.overflow-hidden.rounded-lg:nth-child(3) > .overflow-x-auto']",
+            2
+          ],
+          [
+            "['.max-w-full']",
+            2
+          ],
+          [
+            "['.overflow-hidden.rounded-xl > .overflow-x-auto']",
+            2
+          ],
+          [
+            "['section[aria-labelledby=\"tm-devis-titre\"] > .overflow-x-auto']",
+            2
+          ],
+          [
+            "['section[aria-labelledby=\"tm-ftm-titre\"] > .overflow-x-auto']",
+            2
+          ]
+        ]
+      },
+      {
+        "rule": "link-name",
+        "tests": 22,
+        "nodes": 22,
+        "scenarios": [
+          "affaires",
+          "ao-list",
+          "modal-affaire",
+          "modal-ao",
+          "modal-domaines"
+        ],
+        "impact": [
+          "serious"
+        ],
+        "examples": [
+          [
+            "['.transition.p-1\\\\.5.rounded-lg']",
+            18
+          ],
+          [
+            "['.p-1\\\\.5.rounded-lg:nth-child(1)']",
+            4
+          ]
+        ]
+      },
+      {
+        "rule": "nested-interactive",
+        "tests": 18,
+        "nodes": 154,
+        "scenarios": [
+          "ao-list",
+          "calendrier",
+          "contacts",
+          "facture-formulaire",
+          "factures",
+          "modal-ao",
+          "modal-contact",
+          "references"
+        ],
+        "impact": [
+          "serious"
+        ],
+        "examples": [
+          [
+            "['.gap-3.text-left.py-3']",
+            6
+          ],
+          [
+            "['.text-left.gap-3.py-3']",
+            4
+          ],
+          [
+            "['.grid:nth-child(2) > .p-0\\\\.5.sm\\\\:p-1\\\\.5.text-left:nth-child(2)']",
+            4
+          ],
+          [
+            "['.grid:nth-child(2) > .p-0\\\\.5.sm\\\\:p-1\\\\.5.text-left:nth-child(3)']",
+            4
+          ],
+          [
+            "['.grid:nth-child(2) > .p-0\\\\.5.sm\\\\:p-1\\\\.5.text-left:nth-child(4)']",
+            4
+          ],
+          [
+            "['.grid:nth-child(2) > .p-0\\\\.5.sm\\\\:p-1\\\\.5.text-left:nth-child(5)']",
+            4
+          ],
+          [
+            "['.grid:nth-child(2) > .p-0\\\\.5.sm\\\\:p-1\\\\.5.text-left:nth-child(6)']",
+            4
+          ],
+          [
+            "['.grid:nth-child(2) > .p-0\\\\.5.sm\\\\:p-1\\\\.5.text-left:nth-child(7)']",
+            4
+          ]
+        ]
+      },
+      {
+        "rule": "link-in-text-block",
+        "tests": 12,
+        "nodes": 12,
+        "scenarios": [
+          "abonnement",
+          "admin-cabinet",
+          "inscription"
+        ],
+        "impact": [
+          "serious"
+        ],
+        "examples": [
+          [
+            "['a[href=\"mailto:audit@example.invalid\"]']",
+            6
+          ],
+          [
+            "['.text-blue-500']",
+            3
+          ],
+          [
+            "['a[href$=\"login\"]']",
+            3
+          ]
+        ]
+      },
+      {
+        "rule": "definition-list",
+        "tests": 4,
+        "nodes": 4,
+        "scenarios": [
+          "equipe"
+        ],
+        "impact": [
+          "serious"
+        ],
+        "examples": [
+          [
+            "['dl']",
+            4
+          ]
+        ]
+      },
+      {
+        "rule": "aria-prohibited-attr",
+        "tests": 2,
+        "nodes": 2,
+        "scenarios": [
+          "pro-dpgf"
+        ],
+        "impact": [
+          "serious"
+        ],
+        "examples": [
+          [
+            "['.overflow-auto']",
+            2
+          ]
+        ]
+      }
+    ],
+    "fails": [
+      "route réelle ao-competition desktop light",
+      "route réelle ao-competition desktop dark",
+      "route réelle ao-competition tablet light",
+      "route réelle ao-competition tablet dark",
+      "route réelle ao-competition mobile light",
+      "route réelle ao-competition mobile dark",
+      "route réelle bibliotheque-article tablet light",
+      "route réelle bibliotheque-article tablet dark"
+    ],
+    "overflows": []
+  },
+  "issues": [
+    {
+      "id": "R-01",
+      "priority": "P1",
+      "component": "Bibliothèque d’ouvrages",
+      "family": "Responsive",
+      "evidence": "Capture + DOM + source",
+      "extent": "2 échecs tablette (clair/sombre)",
+      "finding": "Specifications.tsx : colonnes lg:w-72 + lg:w-96 et volet flex ; titre visible dans l’arbre mais rogné par le conteneur.",
+      "proposal": "Passer à deux volets selon la largeur disponible, navigation repliable ; détail ≥ 320 px ou page dédiée."
+    },
+    {
+      "id": "R-02",
+      "priority": "Recette",
+      "component": "Veille concurrentielle AO",
+      "family": "Fixture",
+      "evidence": "Capture + DOM + source",
+      "extent": "6 échecs / campagne",
+      "finding": "Plan Pro synthétique, fonctionnalité Enterprise ; onglet sélectionné, restriction explicite.",
+      "proposal": "Séparer les cas Pro et Enterprise ; ne pas corriger le produit."
+    },
+    {
+      "id": "A-01",
+      "priority": "P1",
+      "component": "Contraste",
+      "family": "Tokens",
+      "evidence": "axe 4.10.3",
+      "extent": "700 configurations · 2 045 nœuds",
+      "finding": "Contraste normal insuffisant : 416/527 sombre, 284/527 clair.",
+      "proposal": "Auditer paires texte/surface ; 4,5:1 texte courant, 3:1 grand texte / contrôle significatif."
+    },
+    {
+      "id": "A-02",
+      "priority": "P1",
+      "component": "Boutons sans nom",
+      "family": "Commandes",
+      "evidence": "axe + capture",
+      "extent": "336 configurations · 536 nœuds",
+      "finding": "Commandes mobiles invisibles aux lecteurs d’écran ; 2 ouvertures Contact nécessitent un repli par texte.",
+      "proposal": "aria-label stable indépendamment de la classe responsive ; nom visible quand possible."
+    },
+    {
+      "id": "A-03",
+      "priority": "P1",
+      "component": "Champs et sélecteurs",
+      "family": "Formulaires",
+      "evidence": "axe",
+      "extent": "160 select-name ; 124 label",
+      "finding": "Sélecteurs sans nom, champs sans label notamment tableaux numériques.",
+      "proposal": "htmlFor/id ou aria-labelledby, contexte ligne/colonne pour les cellules éditables."
+    },
+    {
+      "id": "A-04",
+      "priority": "P1",
+      "component": "Fenêtres modales",
+      "family": "Dialogues",
+      "evidence": "90 diagnostics de focus",
+      "extent": "54 sans sémantique ; 66 sans focus initial ; 72 séquences non confinées",
+      "finding": "9 types de modales sans role=dialog ; visa historique/nouveau focus extérieur ; Domaines sortie du dialogue.",
+      "proposal": "Migrer vers ModalShell ; piéger Tab/Maj+Tab, restituer focus, gérer Échap ; tester après animation."
+    },
+    {
+      "id": "A-05",
+      "priority": "P2",
+      "component": "Cibles tactiles",
+      "family": "Commandes",
+      "evidence": "axe",
+      "extent": "48 configurations · 64 nœuds",
+      "finding": "Cibles trop petites ou insuffisamment espacées.",
+      "proposal": "Minimum WCAG AA 24×24 CSS px avec exceptions ; objectif tactile 44×44."
+    },
+    {
+      "id": "A-06",
+      "priority": "P2",
+      "component": "Régions défilantes",
+      "family": "Tableaux",
+      "evidence": "axe",
+      "extent": "24 configurations · 26 nœuds",
+      "finding": "Régions scrollables non accessibles au clavier, notamment PRO/DET/ACT.",
+      "proposal": "Zone nommée tabindex=0 lorsque nécessaire ; focus visible et défilement natif."
+    },
+    {
+      "id": "A-07",
+      "priority": "P1",
+      "component": "Liens sans nom",
+      "family": "Navigation",
+      "evidence": "axe",
+      "extent": "22 configurations · 22 nœuds",
+      "finding": "Liens iconographiques sans texte alternatif.",
+      "proposal": "Nom accessible explicite, contexte destination."
+    },
+    {
+      "id": "A-08",
+      "priority": "P1",
+      "component": "Contrôles imbriqués",
+      "family": "Listes et cartes",
+      "evidence": "axe",
+      "extent": "18 configurations · 154 nœuds",
+      "finding": "Actions interactives imbriquées dans un bouton/lien.",
+      "proposal": "Séparer lien principal et actions secondaires, ordre clavier cohérent."
+    },
+    {
+      "id": "A-09",
+      "priority": "P2",
+      "component": "Liens dans le texte",
+      "family": "Tokens",
+      "evidence": "axe",
+      "extent": "12 configurations · 12 nœuds",
+      "finding": "Lien distingué uniquement par couleur insuffisante.",
+      "proposal": "Soulignement dans texte courant, contraste approprié."
+    },
+    {
+      "id": "A-10",
+      "priority": "P2",
+      "component": "Sémantique listes / ARIA",
+      "family": "Composants",
+      "evidence": "axe",
+      "extent": "4 definition-list ; 2 aria-prohibited-attr",
+      "finding": "Équipe et PRO DPGF.",
+      "proposal": "Structurer dl/dt/dd ; retirer attribut ARIA non autorisé ou ajuster rôle."
+    },
+    {
+      "id": "V-01",
+      "priority": "P2",
+      "component": "Atelier PRO sur mobile",
+      "family": "Responsive",
+      "evidence": "Inspection visuelle",
+      "extent": "Échantillon mobile sombre",
+      "finding": "Arborescence et détail restent côte à côte, le détail est très étroit.",
+      "proposal": "Navigation structure → détail, retour explicite, sélection conservée."
+    },
+    {
+      "id": "V-02",
+      "priority": "P2",
+      "component": "Dialogues sur mobile",
+      "family": "Responsive",
+      "evidence": "Inspection visuelle",
+      "extent": "Contact, OS, projets",
+      "finding": "Formulaires très longs, comportement de hauteur et pied de page disparate.",
+      "proposal": "Coquille commune, sections lisibles, barre d’actions fixe hors contenu défilant."
+    },
+    {
+      "id": "V-03",
+      "priority": "P2",
+      "component": "Tableau de bord",
+      "family": "Hiérarchie",
+      "evidence": "Inspection visuelle",
+      "extent": "Échantillon desktop/mobile",
+      "finding": "Long empilement de cartes et états vides ; densité sans ordre de priorité sur mobile.",
+      "proposal": "Prioriser urgences et actions, sections secondaires repliables sans perdre d’accès."
+    },
+    {
+      "id": "T-01",
+      "priority": "Recette",
+      "component": "API secondaires et preuves",
+      "family": "Couverture",
+      "evidence": "route-diagnostic",
+      "extent": "234 rendus partiels · 46 routes API inconnues",
+      "finding": "Les réponses 501 sont explicites ; aucun défaut réseau produit ne peut en être déduit.",
+      "proposal": "Compléter fixtures sur contrats vérifiés, segmenter rendus complets et partiels."
+    }
+  ]
+}

@@ -107,7 +107,7 @@ const projectTabs = [
   ['RDT','Règlement des travaux'], ['AOR','Réception'], ['GPA','Garantie de parfait achèvement'],
   ['DOCS','Documents de l\'affaire'], ['CORRESPONDANCE','Correspondance de l\'affaire'],
 ] as const;
-type Action = {kind:'pro'|'det'|'aor'|'modal'|'settings'|'tender'|'step';label:string;section?:string;title?:string;content?:string;count?:number;exact?:boolean;allowTextFallback?:boolean};
+type Action = {kind:'pro'|'det'|'aor'|'modal'|'settings'|'tender'|'step';label:string;section?:string;title?:string;content?:string;count?:number;exact?:boolean;allowTextFallback?:boolean;keyboard?:boolean;postEndpoint?:string};
 type PageScenario = {id:string;path:string;endpoint?:string;marker:string|RegExp;kind:string;tab?:string;action?:Action;public?:boolean;superAdmin?:boolean;mafEnabled?:boolean;expectedPath?:string;expectedStatus?:number;secondaryMarker?:string;standalone?:boolean;overrides?:Record<string,unknown>;errorEndpoint?:string;loadingEndpoint?:string;absentText?:string};
 const withinProject=(id:string,tab:string,action:Action):PageScenario=>({
   id,path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',
@@ -131,7 +131,7 @@ const settingsTabs=[
 const tenderListTabs=[
   ['list',"Appels d'offres",tender.title],['proposals','Propositions IA',"Propositions de l'IA"],
   ['selected','Annonces sélectionnées','Annonces sélectionnées'],['watch','Veille RSS','Sources RSS surveillées'],
-  ['competition','Veille concurrentielle',"Avis de résultats et d'attribution"],
+  ['competition','Veille concurrentielle','La veille concurrentielle par les avis de résultats est réservée au plan Enterprise.'],
 ] as const;
 const tenderDetailTabs=[
   ['apercu','Aperçu'],['documents','Documents'],['partenaires','Partenaires'],['honoraires','Honoraires'],
@@ -245,6 +245,19 @@ const formStates:PageScenario[]=[
   {id:'affaires-vide',path:'/projects',endpoint:'/api/projects',marker:/Projets|Affaires/i,kind:'heading',overrides:{'/api/projects':[]},absentText:project.name},
 ];
 
+
+const denseProjects=Array.from({length:36},(_,index)=>({...project,
+  id:'audit-dense-'+index,project_code:'AUDIT-D'+String(index+1).padStart(3,'0'),
+  name:index===0?'Réhabilitation fictive du groupe scolaire — mise en accessibilité, désamiantage et rénovation énergétique en site occupé':'Affaire fictive '+(index+1)}));
+const campaign11:PageScenario[]=[
+  {id:'ao-competition-enterprise',path:'/tenders',endpoint:'/api/tenders',marker:/Appels d.offres/i,kind:'heading',
+    action:{kind:'tender',label:'Veille concurrentielle',content:'Aucun avis pour le moment.',postEndpoint:'/api/award-notices/stats'},
+    overrides:{'/api/billing/status':{...(data['/api/billing/status'] as object),plan:'enterprise'},'/api/award-notices/stats':{totals:{notices:0,withGroup:0,averageOffers:null,smeShare:null,averageTechnicalWeight:null},coverage:null,byYear:[],topWinners:[],topBuyers:[],byCategory:[],byDepartment:[],byCity:[],betByRole:{},links:[]}}},
+  {id:'ao-clavier-veille',path:'/tenders',endpoint:'/api/tenders',marker:/Appels d.offres/i,kind:'heading',
+    action:{kind:'tender',label:'Veille concurrentielle',content:'La veille concurrentielle par les avis de résultats est réservée au plan Enterprise.',keyboard:true}},
+  {id:'affaires-denses',path:'/projects',endpoint:'/api/projects',marker:denseProjects[0].name,kind:'text',overrides:{'/api/projects':denseProjects}},
+];
+
 const pages:PageScenario[]=[
   {id:'dashboard',path:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
   {id:'affaires',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text'},
@@ -259,6 +272,7 @@ const pages:PageScenario[]=[
   ...transversal,
   ...specialized,
   ...formStates,
+  ...campaign11,
 ];
 const sizes=[{id:'desktop',width:1440,height:900},{id:'tablet',width:1024,height:768},{id:'mobile',width:390,height:844}];
 const b64=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -402,7 +416,15 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
             ?bar.getByRole('tab',{name:label}).filter({visible:true}).first()
             :main.getByRole('button',{name:label}).filter({visible:true}).first();
           await expect(control).toBeVisible({timeout:15000});
-          await control.click({timeout:15000});
+          const response=action.postEndpoint?page.waitForResponse(r=>new URL(r.url()).pathname===action.postEndpoint&&r.request().method()==='GET'&&r.ok(),{timeout:15000}):null;
+          if(action.keyboard){
+            await expect(bar).toBeVisible();
+            const active=bar.getByRole('tab',{selected:true});
+            await active.focus();
+            await active.press('End');
+            await expect(control).toBeFocused();
+          }else await control.click({timeout:15000});
+          if(response)await response;
           if(modern)await expect(control).toHaveAttribute('aria-selected','true');
           else await expect.poll(()=>control.evaluate(el=>(el as HTMLElement).style.borderColor)).toBe('var(--tblr-primary)');
           if(action.content)await expect(main.getByText(action.content,{exact:false}).filter({visible:true}).first()).toBeVisible({timeout:15000});
@@ -451,12 +473,28 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
             }));
           }
           await page.keyboard.press('Escape');
-          const afterEscape=await page.getByRole('heading',{name:scenario.action.title,exact:true}).filter({visible:true}).count();
-          await info.attach('modal-focus-diagnostic',{body:JSON.stringify({initial:focus,tabSequence,headingVisibleAfterEscape:afterEscape},null,2),contentType:'application/json'});
+          const heading=page.getByRole('heading',{name:scenario.action.title,exact:true}).filter({visible:true});
+          // Allow the closing transition to settle. This is diagnostic, not a
+          // blanket failure for modals with a legitimate dirty confirmation.
+          await heading.first().waitFor({state:'hidden',timeout:1200}).catch(()=>{});
+          const afterEscape=await heading.count();
+          const focusAfterEscape=await page.evaluate(()=>({tag:document.activeElement?.tagName,name:document.activeElement?.getAttribute('aria-label')||document.activeElement?.textContent?.trim().slice(0,100)}));
+          await info.attach('modal-focus-diagnostic',{body:JSON.stringify({initial:focus,tabSequence,headingVisibleAfterEscape:afterEscape,focusAfterEscape},null,2),contentType:'application/json'});
         }
         expect(errors).toEqual([]);
       }finally{
-        const metrics=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth})).catch(()=>null);
+        const metrics=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth,
+          clippedHeadings:Array.from(document.querySelectorAll('main h1,main h2,main h3')).flatMap(el=>{
+            const r=el.getBoundingClientRect();if(!r.width||!r.height)return [];
+            let left=Math.max(0,r.left),right=Math.min(innerWidth,r.right);
+            for(let p=el.parentElement;p;p=p.parentElement){
+              if(['hidden','clip','auto','scroll'].includes(getComputedStyle(p).overflowX)){
+                const box=p.getBoundingClientRect();left=Math.max(left,box.left);right=Math.min(right,box.right);
+              }
+            }
+            const visible=Math.max(0,right-left);
+            return visible+2<r.width?[{text:el.textContent?.trim().slice(0,100),width:Math.round(r.width),visible:Math.round(visible)}]:[];
+          })})).catch(()=>null);
         const visibleControls=ready?undefined:await page.locator('button:visible').evaluateAll(nodes=>nodes.slice(0,100).map(e=>({text:e.textContent?.trim().slice(0,160),name:e.getAttribute('aria-label'),role:e.getAttribute('role')}))).catch(()=>[]);
         await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,coverage:ready?(missing.size?'partial-api':'rendered'):'failed',url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics,visibleControls,usedTextFallback,loadingRequested},null,2),contentType:'application/json'});
       }

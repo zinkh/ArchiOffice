@@ -52,3 +52,8 @@ Ne pas remplacer globalement les couleurs de graphiques, lots ou exports par ces
 4. Recette manuelle focus, navigation clavier, zoom, lecteur d'écran, et tactile. La réussite de la capture seule ne vaut pas conformité WCAG.
 5. Contrôles métiers inchangés, tests unitaires et E2E verts ; aucun accès ou écriture de production pendant la recette.
 6. Baselines de captures approuvées et CI bloquante introduite seulement après validation des références. Les API fictives manquantes doivent rester explicites.
+
+
+## Campagne 11 — familles de remédiation
+
+Les familles prioritaires sont : tokens contraste (700 configurations axe), boutons/liens nommés (336/22), champs/selects (124/160), ModalShell (54 scènes sans sémantique, 72 séquences Tab non confinées), contrôles imbriqués (18), bibliothèque responsive (2 échecs confirmés), PRO mobile (inspection). Ordre conseillé : contrat des primitives communes → workspace/tableaux → hiérarchie. Les sélecteurs axe et décomptes sont dans [RESULTATS-11.json](RESULTATS-11.json), les maquettes avant/après dans [RAPPORT-11.html](RAPPORT-11.html). Ces comptes se recouvrent, ne sont pas des nombres de bugs distincts.

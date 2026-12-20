@@ -151,3 +151,8 @@ Restent notamment : configuration/chat agent avec données, import cloud et part
 Les états réseau sont simulés par interception locale. Le chargement est maintenu jusqu'à la prise de preuve ; dans la liste vide, l'absence de la fiche fictive est vérifiée sans présumer l'existence d'un message d'état vide. Les formulaires sont ouverts, jamais soumis. Les six étapes d'onboarding sont atteintes par saut non persistant ; les boutons de finalisation et d'autorisation ne sont pas actionnés. Les deux redirections testent l'interface, pas les ACL serveur. L'ouverture de modale inclut la preuve axe et le diagnostic de focus (8 Tab, Échap) ; le repli par texte sur une commande mobile est signalé, non considéré comme un nom accessible. 
 
 Suite : consolider les résultats 09/10, distinguer défauts de fixture et défauts produit, couvrir cas denses/permissions plus fines et navigation clavier, établir les baselines visuelles validées et prioriser les corrections du design system.
+
+
+## Campagne 11 — consolidation et compléments
+
+09 : 802/810 réussis. 10 : 1 054/1 062 réussis, mêmes 8 échecs. Les 6 AO sont des assertions de plan incohérentes, la bibliothèque tablette constitue une anomalie visuelle corroborée. 3 scénarios nouveaux : plan Enterprise (6), parcours clavier onglet veille (6), données denses projets (6), total **1 080 configurations prévues**. Les corrections de recette ne sont pas déclarées validées avant exécution. Le rapport consolidé inclut une matrice filtrable, 16 familles dédupliquées, extraction des résultats axe et maquettes avant/après. La couverture fine des ACL serveur, lecteur d'écran, performance et baselines reste à établir.
