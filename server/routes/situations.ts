@@ -9,6 +9,7 @@ import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { montantDepuisLignes, validerAvancementLignes } from '../../src/lib/situationDetaillee';
+import { totalRegularisation, validerIndicesAppliques, validerRegularisation } from '../../src/lib/revisionPrix';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -94,6 +95,20 @@ export function registerSituationRoutes(app: Express, { supabaseAdmin, getTenant
       const { lignes, error } = validerAvancementLignes(body.avancement_lignes);
       if (error) return { row, error };
       row.avancement_lignes = lignes ?? null;
+    }
+    // Révision des prix : index appliqués (figés, avec leur statut provisoire ou
+    // définitif) et régularisation des coefficients provisoires antérieurs. Le
+    // montant de la régularisation se DÉDUIT de ses lignes, jamais envoyé à part.
+    if (body && 'revision_indices' in body) {
+      const { indices, error } = validerIndicesAppliques(body.revision_indices);
+      if (error) return { row, error };
+      row.revision_indices = indices ?? [];
+    }
+    if (body && 'revision_regularisation' in body) {
+      const { lignes, error } = validerRegularisation(body.revision_regularisation);
+      if (error) return { row, error };
+      row.revision_regularisation = lignes ?? [];
+      row.revision_regularisation_ht = totalRegularisation(lignes ?? []);
     }
     return { row };
   }
