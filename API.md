@@ -135,6 +135,7 @@ Endpoints are grouped by resource. Most resources follow a standard `GET (list) 
 
 ### Tenders
 - `GET/POST/PUT/DELETE /api/tenders(/:id)`.
+- `PUT /api/tender-assessments/:id` replaces only the active firm's bid assessment. Send `{"decision":"pending","ratings":{"margin":4},"reason":""}`. Allowed decisions are `pending`, `bid`, `pass`. Ratings are integers 0–5 keyed by [factor](shared/tenderDecision.ts). Omit a factor to restore its live suggestion. Reasons are limited to 1,000 characters. Returns the saved assessment, 400 on invalid input or 404 for an inaccessible tender. Requires [the assessment migration](supabase/migrate_tender_bid_assessment.sql).
 - `GET/POST/PUT/DELETE /api/tender-rss-sources(/:id)`, `POST /api/tender-rss-sources/poll-now`.
 - `GET/PUT /api/tender-rss-matches(/:id)`, `POST /api/tender-rss-matches/:id/convert` — promote an RSS match to a real tender.
 
