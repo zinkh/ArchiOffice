@@ -81,3 +81,21 @@ describe('forme du prix de la consultation', () => {
     expect(variationPrixMarche({ forme_prix: 'ferme' })).toEqual({ revision_active: false, revision_formule: null });
   });
 });
+
+describe('index par lot', () => {
+  const p = { forme_prix: 'revisable' as const, prix_index: 'BT01', prix_mois_zero: '2026-11',
+    prix_index_lots: [{ lot_id: 'L2', lot_numero: '02', lot_titre: 'Maçonnerie', index: 'bt03' }, { lot_id: 'L5', lot_numero: '05', index: 'BT01' }] };
+
+  it('le marché d’un lot prend son index, les autres l’index de référence', () => {
+    expect(formuleDepuisMarche(p, 'L2')!.indices[0].code).toBe('BT03');
+    expect(formuleDepuisMarche(p, 'L3')!.indices[0].code).toBe('BT01');
+    expect(variationPrixMarche(p, 'L2').revision_formule!.indices[0].code).toBe('BT03');
+  });
+
+  it('le CCAP liste les lots à index propre, sans répéter l’index général', () => {
+    const t = texte(construireCCAP({ ...ctx, params: { ...ctx.params, ...p } }));
+    expect(t).toContain('Index retenu : BT01 pour tous les lots, sauf le lot 02 (Maçonnerie) : BT03.');
+    expect(t).toContain("l'index retenu pour le lot");
+    expect(t).not.toContain('lot 05');
+  });
+});

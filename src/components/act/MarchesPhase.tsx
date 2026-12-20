@@ -131,7 +131,7 @@ export default function MarchesPhase({ projectId, projectName, projectImageUrl, 
     const payload = cibles.map(l => {
       const offre = trouverOffre(offres, l.entreprise);
       const lotDoc = trouverLotDocument(dpgf, l.lot);
-      return { ...marcheACreer(l, snapshotOffre(offre, lotDoc, l.entreprise, l.montant), tvaPct), ...variationPrixMarche(consultation.marche) };
+      return { ...marcheACreer(l, snapshotOffre(offre, lotDoc, l.entreprise, l.montant), tvaPct), ...variationPrixMarche(consultation.marche, l.lot.id) };
     });
     const res = await apiFetch<{ marches: MarcheActLu[]; crees: number; misAJour: number; ignores: number }>(
       `/api/projects/${encodeURIComponent(projectId)}/marches-act`,

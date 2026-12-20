@@ -253,8 +253,8 @@ export interface MarcheACreer {
 }
 
 /** Variation des prix à reporter sur les marchés constitués, d'après la forme du prix de la consultation. */
-export function variationPrixMarche(marche: ParametresMarche | undefined): Pick<MarcheACreer, 'revision_active' | 'revision_formule'> {
-  const formule = formuleDepuisMarche(marche);
+export function variationPrixMarche(marche: ParametresMarche | undefined, lotId?: string): Pick<MarcheACreer, 'revision_active' | 'revision_formule'> {
+  const formule = formuleDepuisMarche(marche, lotId);
   return formule ? { revision_active: true, revision_formule: formule } : { revision_active: false, revision_formule: null };
 }
 

@@ -69,6 +69,16 @@ export interface ParametresMarche {
   prix_mois_zero?: string;
   /** Partie fixe de la formule de révision (0,15 par défaut). */
   prix_partie_fixe?: number;
+  /** Index propre à un lot (BT03 pour la maçonnerie...) ; un lot absent suit `prix_index`. */
+  prix_index_lots?: IndexLot[];
+}
+
+export interface IndexLot {
+  lot_id: string;
+  /** Numéro et intitulé figés au choix : le CCAP les cite sans relire les lots. */
+  lot_numero: string;
+  lot_titre?: string;
+  index: string;
 }
 
 export type FormePrix = 'ferme' | 'actualisable' | 'revisable';
@@ -117,7 +127,29 @@ export function moisZeroDe(p: ParametresMarche): string {
   return PERIODE.test(m) ? m : '';
 }
 
+const CODE_INDEX = /^[A-Z0-9]{2,8}$/;
 const indexDe = (p: ParametresMarche) => (p.prix_index ?? '').trim().toUpperCase() || 'BT01';
+
+/** Index propres à des lots, valides et différents de l'index général. */
+export function indexParLot(p: ParametresMarche): IndexLot[] {
+  const general = indexDe(p);
+  return (p.prix_index_lots ?? [])
+    .map(l => ({ ...l, index: (l.index ?? '').trim().toUpperCase() }))
+    .filter(l => l.lot_id && CODE_INDEX.test(l.index) && l.index !== general);
+}
+
+/** Index d'un lot : le sien s'il en a un, sinon l'index général de la consultation. */
+export function indexDuLot(p: ParametresMarche, lotId?: string): string {
+  const propre = lotId ? indexParLot(p).find(l => l.lot_id === lotId) : undefined;
+  return propre?.index ?? indexDe(p);
+}
+
+/** « l'index BT01 (lot 02 : BT03 ; lot 05 : BT16B) » pour le RC et le CCAP. */
+const libelleIndex = (p: ParametresMarche) => {
+  const lots = indexParLot(p);
+  if (!lots.length) return `l'index ${indexDe(p)}`;
+  return `l'index ${indexDe(p)}, sauf pour ${lots.map(l => `le lot ${l.lot_numero} (index ${l.index})`).join(', ')}`;
+};
 const fixeDe = (p: ParametresMarche) => {
   const f = Number(p.prix_partie_fixe ?? PARAMETRES_MARCHE_DEFAUT.prix_partie_fixe);
   return Number.isFinite(f) && f >= 0 && f < 1 ? f : PARAMETRES_MARCHE_DEFAUT.prix_partie_fixe;
@@ -128,7 +160,7 @@ const fixeDe = (p: ParametresMarche) => {
  * `null` pour un prix ferme. Actualisation : Cn = I(d - 3) / I0, sans partie
  * fixe ; révision : Cn = fixe + (1 - fixe) × I / I0, index du mois des travaux.
  */
-export function formuleDepuisMarche(marche: ParametresMarche | undefined): FormuleRevision | null {
+export function formuleDepuisMarche(marche: ParametresMarche | undefined, lotId?: string): FormuleRevision | null {
   const p = { ...PARAMETRES_MARCHE_DEFAUT, ...(marche ?? {}) };
   if (p.forme_prix === 'ferme') return null;
   const revisable = p.forme_prix === 'revisable';
@@ -137,7 +169,7 @@ export function formuleDepuisMarche(marche: ParametresMarche | undefined): Formu
     type: revisable ? 'revision' : 'actualisation',
     mois_zero: moisZeroDe(p),
     fixe,
-    indices: [{ code: indexDe(p), poids: Math.round((1 - fixe) * 10000) / 10000, valeur_base: null }],
+    indices: [{ code: indexDuLot(p, lotId), poids: Math.round((1 - fixe) * 10000) / 10000, valeur_base: null }],
     decalage_mois: 0,
     date_debut: null,
     decimales: 4,
@@ -156,14 +188,18 @@ const decimal = (n: number) => String(n).replace('.', ',');
 export function phrasePrixRC(p: ParametresMarche): string {
   const q = { ...PARAMETRES_MARCHE_DEFAUT, ...p };
   if (q.forme_prix === 'ferme') return 'Les prix sont globaux, forfaitaires et fermes : ils ne sont ni actualisés ni révisés.';
-  if (q.forme_prix === 'revisable') return `Les prix sont globaux, forfaitaires et révisables mensuellement par application de l'index ${indexDe(q)} de l'INSEE (mois zéro : ${moisLettres(moisZeroDe(q))}).`;
-  return `Les prix sont globaux, forfaitaires, fermes et actualisables par application de l'index ${indexDe(q)} de l'INSEE (mois zéro : ${moisLettres(moisZeroDe(q))}).`;
+  if (q.forme_prix === 'revisable') return `Les prix sont globaux, forfaitaires et révisables mensuellement par application de ${libelleIndex(q)}, publié par l'INSEE (mois zéro : ${moisLettres(moisZeroDe(q))}).`;
+  return `Les prix sont globaux, forfaitaires, fermes et actualisables par application de ${libelleIndex(q)}, publié par l'INSEE (mois zéro : ${moisLettres(moisZeroDe(q))}).`;
 }
 
 /** Clauses de prix du CCAP (article 3.1) : forme du prix puis, s'il y a lieu, sa formule. */
 export function clausesPrixCCAP(p: ParametresMarche): string[] {
   const q = { ...PARAMETRES_MARCHE_DEFAUT, ...p };
-  const index = indexDe(q);
+  const parLot = indexParLot(q);
+  const index = parLot.length ? 'retenu pour le lot' : indexDe(q);
+  const liste = parLot.length
+    ? [`Index retenu : ${indexDe(q)} pour tous les lots, sauf ${parLot.map(l => `le lot ${l.lot_numero}${l.lot_titre ? ` (${l.lot_titre})` : ''} : ${l.index}`).join(' ; ')}.`]
+    : [];
   const zero = moisLettres(moisZeroDe(q));
   if (q.forme_prix === 'ferme') {
     return ['Le marché est passé à prix GLOBAL, FORFAITAIRE et FERME. Les prix ne sont ni actualisés ni révisés, quelle que soit la date de commencement des travaux.'];
@@ -173,12 +209,14 @@ export function clausesPrixCCAP(p: ParametresMarche): string[] {
     return [
       'Le marché est passé à prix GLOBAL, FORFAITAIRE et RÉVISABLE.',
       `Les prix sont réputés établis sur la base des conditions économiques du mois zéro, ${zero}. Ils sont révisés à chaque situation par application du coefficient Cn = ${decimal(fixe)} + ${decimal(Math.round((1 - fixe) * 10000) / 10000)} × I(n) / I(0), où I(n) est la valeur de l'index ${index} publiée par l'INSEE pour le mois d'exécution des travaux et I(0) sa valeur pour le mois zéro. Le coefficient est arrondi au dix-millième.`,
+      ...liste,
       'Lorsque l\'index du mois n\'est pas encore publié, la révision est calculée provisoirement avec le dernier index connu, puis régularisée sur une situation ultérieure dès la publication des valeurs définitives.',
     ];
   }
   return [
     'Le marché est passé à prix GLOBAL, FORFAITAIRE, FERME et actualisable.',
     `Les prix sont réputés établis sur la base des conditions économiques du mois zéro, ${zero}. Si le commencement des travaux intervient plus de trois mois après le mois zéro, les prix sont actualisés par application du coefficient Cn = I(d - 3) / I(0), où I(d - 3) est la valeur de l'index ${index} publiée par l'INSEE pour le mois précédant de trois mois le commencement des travaux et I(0) sa valeur pour le mois zéro. Le coefficient est arrondi au dix-millième.`,
+    ...liste,
   ];
 }
 

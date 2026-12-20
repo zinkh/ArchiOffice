@@ -167,6 +167,27 @@ export default function MarcheDocumentsPanel({ consultation, lots, contacts, ope
               </span>
             )}
           </Champ>
+          {lots.length > 0 && (
+            <Champ label="Index par lot (vide : index de référence)" large>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+                {lots.map(l => {
+                  const valeur = consultation.marche?.prix_index_lots?.find(x => x.lot_id === l.id)?.index ?? '';
+                  return (
+                    <label key={l.id} className="flex items-center gap-2 text-sm">
+                      <span className="flex-1 min-w-0 truncate" title={`Lot ${l.lot_number} ${l.lot_title}`}>Lot {l.lot_number} {l.lot_title}</span>
+                      <input className={cn(CHAMP, 'w-28 flex-none')} aria-label={`Index du lot ${l.lot_number}`}
+                        placeholder={(p.prix_index || PARAMETRES_MARCHE_DEFAUT.prix_index).toUpperCase()} value={valeur}
+                        onChange={e => {
+                          const index = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+                          const autres = (consultation.marche?.prix_index_lots ?? []).filter(x => x.lot_id !== l.id);
+                          maj({ prix_index_lots: index ? [...autres, { lot_id: l.id, lot_numero: l.lot_number, lot_titre: l.lot_title, index }] : autres });
+                        }} />
+                    </label>
+                  );
+                })}
+              </div>
+            </Champ>
+          )}
           {p.forme_prix === 'revisable' && (
             <Champ label="Partie fixe de la formule">
               <input type="number" min={0} max={0.99} step={0.01} className={CHAMP} placeholder={String(PARAMETRES_MARCHE_DEFAUT.prix_partie_fixe)}
