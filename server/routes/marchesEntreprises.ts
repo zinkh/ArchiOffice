@@ -9,6 +9,7 @@ import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { buildCertificatPdfBuffer } from '../etatAcompte';
+import { lireFormule, validerFormule } from '../../src/lib/revisionPrix';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -29,6 +30,23 @@ const COLONNES_ACT = [
   'montant_mini_ht', 'montant_maxi_ht', 'date_fin_accord_cadre',
   'objet', 'lignes_commande', 'date_notification',
 ] as const;
+
+/**
+ * Formule de révision ou d'actualisation (src/lib/revisionPrix.ts), normalisée.
+ * Sans index, elle n'est pas contrôlée : le coefficient se saisit alors à la
+ * main sur chaque situation, comme avant.
+ */
+function formuleRevision(body: any): { formule?: unknown; error?: string } {
+  if (!body || !('revision_formule' in body)) return {};
+  if (body.revision_formule === null) return { formule: null };
+  const f = lireFormule(body.revision_formule);
+  if (!f) return { error: 'Formule de révision illisible.' };
+  if (f.indices.length) {
+    const erreurs = validerFormule(f);
+    if (erreurs.length) return { error: erreurs[0] };
+  }
+  return { formule: f };
+}
 
 function sansColonnesAct(body: any): Record<string, unknown> {
   const copie = { ...(body ?? {}) };
@@ -63,8 +81,12 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
       if (req.body?.project_id && !(await assertTenantEntity(supabaseAdmin, 'projects', req.body.project_id, tenantId))) {
         return res.status(400).json({ error: "Projet introuvable pour ce cabinet." });
       }
+      const { formule, error: formuleInvalide } = formuleRevision(req.body);
+      if (formuleInvalide) return res.status(400).json({ error: formuleInvalide });
+      const nouveau = sansColonnesAct(req.body);
+      if (formule !== undefined) nouveau.revision_formule = formule;
       const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-        .insert(sansColonnesAct(req.body))
+        .insert(nouveau)
         .select()
         .single();
       if (error) throw error;
@@ -79,7 +101,10 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
       if (req.body?.project_id && !(await assertTenantEntity(supabaseAdmin, 'projects', req.body.project_id, tenantId))) {
         return res.status(400).json({ error: "Projet introuvable pour ce cabinet." });
       }
+      const { formule, error: formuleInvalide } = formuleRevision(req.body);
+      if (formuleInvalide) return res.status(400).json({ error: formuleInvalide });
       const contenu = sansColonnesAct(req.body);
+      if (formule !== undefined) contenu.revision_formule = formule;
       // Le montant d'un subséquent se déduit de ses lignes et se contrôle contre le
       // plafond : il ne se modifie que par PUT .../subsequents/:subId.
       const { data: existant } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')

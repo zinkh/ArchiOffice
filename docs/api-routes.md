@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-991 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+995 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1615](../server.ts#L1615) |
+| GET | `*` | [server.ts:1618](../server.ts#L1618) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -209,9 +209,9 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/depots/:id/integrer` | [server/routes/consultationDepots.ts:433](../server/routes/consultationDepots.ts#L433) |
 | POST | `/api/depots/:id/rejeter` | [server/routes/consultationDepots.ts:434](../server/routes/consultationDepots.ts#L434) |
 | GET | `/api/depots/:id/url` | [server/routes/consultationDepots.ts:396](../server/routes/consultationDepots.ts#L396) |
-| POST | `/api/detail-situations` | [server/routes/situations.ts:199](../server/routes/situations.ts#L199) |
-| DELETE | `/api/detail-situations/:id` | [server/routes/situations.ts:236](../server/routes/situations.ts#L236) |
-| PUT | `/api/detail-situations/:id` | [server/routes/situations.ts:221](../server/routes/situations.ts#L221) |
+| POST | `/api/detail-situations` | [server/routes/situations.ts:214](../server/routes/situations.ts#L214) |
+| DELETE | `/api/detail-situations/:id` | [server/routes/situations.ts:251](../server/routes/situations.ts#L251) |
+| PUT | `/api/detail-situations/:id` | [server/routes/situations.ts:236](../server/routes/situations.ts#L236) |
 | DELETE | `/api/devis-travaux-modificatifs/:id` | [server/routes/travauxModificatifs.ts:344](../server/routes/travauxModificatifs.ts#L344) |
 | PUT | `/api/devis-travaux-modificatifs/:id` | [server/routes/travauxModificatifs.ts:327](../server/routes/travauxModificatifs.ts#L327) |
 | GET | `/api/document_templates` | [server/routes/documentTemplates.ts:16](../server/routes/documentTemplates.ts#L16) |
@@ -292,10 +292,14 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1158](../server.ts#L1158) |
+| GET | `/api/health` | [server.ts:1160](../server.ts#L1160) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
+| GET | `/api/index-btp/series` | [server/routes/indexBtp.ts:27](../server/routes/indexBtp.ts#L27) |
+| POST | `/api/index-btp/sync` | [server/routes/indexBtp.ts:75](../server/routes/indexBtp.ts#L75) |
+| GET | `/api/index-btp/valeurs` | [server/routes/indexBtp.ts:46](../server/routes/indexBtp.ts#L46) |
+| PUT | `/api/index-btp/valeurs` | [server/routes/indexBtp.ts:94](../server/routes/indexBtp.ts#L94) |
 | GET | `/api/inspiration-boards` | [server/routes/inspirations.ts:105](../server/routes/inspirations.ts#L105) |
 | POST | `/api/inspiration-boards` | [server/routes/inspirations.ts:139](../server/routes/inspirations.ts#L139) |
 | DELETE | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:206](../server/routes/inspirations.ts#L206) |
@@ -395,21 +399,21 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/mail/links` | [server/mailLinks.ts:21](../server/mailLinks.ts#L21) |
 | DELETE | `/api/mail/links/:id` | [server/mailLinks.ts:145](../server/mailLinks.ts#L145) |
 | GET | `/api/mail/links/message` | [server/mailLinks.ts:124](../server/mailLinks.ts#L124) |
-| POST | `/api/marches-entreprises` | [server/routes/marchesEntreprises.ts:60](../server/routes/marchesEntreprises.ts#L60) |
-| DELETE | `/api/marches-entreprises/:id` | [server/routes/marchesEntreprises.ts:238](../server/routes/marchesEntreprises.ts#L238) |
-| PUT | `/api/marches-entreprises/:id` | [server/routes/marchesEntreprises.ts:76](../server/routes/marchesEntreprises.ts#L76) |
+| POST | `/api/marches-entreprises` | [server/routes/marchesEntreprises.ts:78](../server/routes/marchesEntreprises.ts#L78) |
+| DELETE | `/api/marches-entreprises/:id` | [server/routes/marchesEntreprises.ts:263](../server/routes/marchesEntreprises.ts#L263) |
+| PUT | `/api/marches-entreprises/:id` | [server/routes/marchesEntreprises.ts:98](../server/routes/marchesEntreprises.ts#L98) |
 | DELETE | `/api/marches-entreprises/:id/accord-cadre` | [server/routes/marchesSubsequents.ts:215](../server/routes/marchesSubsequents.ts#L215) |
 | POST | `/api/marches-entreprises/:id/accord-cadre` | [server/routes/marchesSubsequents.ts:133](../server/routes/marchesSubsequents.ts#L133) |
 | GET | `/api/marches-entreprises/:id/consultations` | [server/routes/accordCadreConsultations.ts:100](../server/routes/accordCadreConsultations.ts#L100) |
 | POST | `/api/marches-entreprises/:id/consultations` | [server/routes/accordCadreConsultations.ts:113](../server/routes/accordCadreConsultations.ts#L113) |
-| POST | `/api/marches-entreprises/:id/signature` | [server/routes/marchesEntreprises.ts:186](../server/routes/marchesEntreprises.ts#L186) |
-| POST | `/api/marches-entreprises/:id/signature/rouvrir` | [server/routes/marchesEntreprises.ts:219](../server/routes/marchesEntreprises.ts#L219) |
+| POST | `/api/marches-entreprises/:id/signature` | [server/routes/marchesEntreprises.ts:211](../server/routes/marchesEntreprises.ts#L211) |
+| POST | `/api/marches-entreprises/:id/signature/rouvrir` | [server/routes/marchesEntreprises.ts:244](../server/routes/marchesEntreprises.ts#L244) |
 | GET | `/api/marches-entreprises/:id/subsequents` | [server/routes/marchesSubsequents.ts:245](../server/routes/marchesSubsequents.ts#L245) |
 | POST | `/api/marches-entreprises/:id/subsequents` | [server/routes/marchesSubsequents.ts:267](../server/routes/marchesSubsequents.ts#L267) |
 | DELETE | `/api/marches-entreprises/:id/subsequents/:subId` | [server/routes/marchesSubsequents.ts:278](../server/routes/marchesSubsequents.ts#L278) |
 | PUT | `/api/marches-entreprises/:id/subsequents/:subId` | [server/routes/marchesSubsequents.ts:272](../server/routes/marchesSubsequents.ts#L272) |
 | POST | `/api/marches-entreprises/:marcheId/sous-traitants` | [server/routes/marcheSousTraitants.ts:37](../server/routes/marcheSousTraitants.ts#L37) |
-| GET | `/api/marches-entreprises/:projectId` | [server/routes/marchesEntreprises.ts:47](../server/routes/marchesEntreprises.ts#L47) |
+| GET | `/api/marches-entreprises/:projectId` | [server/routes/marchesEntreprises.ts:65](../server/routes/marchesEntreprises.ts#L65) |
 | POST | `/api/mcp/authorize` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:96](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L96) |
 | GET | `/api/mcp/connections` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:148](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L148) |
 | DELETE | `/api/mcp/connections/:id` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:155](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L155) |
@@ -635,7 +639,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/projects/:projectId/lots` | [server/routes/lots.ts:14](../server/routes/lots.ts#L14) |
 | POST | `/api/projects/:projectId/lots` | [server/routes/lots.ts:28](../server/routes/lots.ts#L28) |
 | PUT | `/api/projects/:projectId/lots/order` | [server/routes/lots.ts:125](../server/routes/lots.ts#L125) |
-| POST | `/api/projects/:projectId/marches-act` | [server/routes/marchesEntreprises.ts:102](../server/routes/marchesEntreprises.ts#L102) |
+| POST | `/api/projects/:projectId/marches-act` | [server/routes/marchesEntreprises.ts:127](../server/routes/marchesEntreprises.ts#L127) |
 | GET | `/api/projects/:projectId/observations` | [server/routes/observations.ts:114](../server/routes/observations.ts#L114) |
 | POST | `/api/projects/:projectId/observations` | [server/routes/observations.ts:148](../server/routes/observations.ts#L148) |
 | POST | `/api/projects/:projectId/observations/to-reserves` | [server/routes/observations.ts:293](../server/routes/observations.ts#L293) |
@@ -792,16 +796,16 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/shared/projects/:id/tasks/:taskId` | [server/routes/projectShares.ts:478](../server/routes/projectShares.ts#L478) |
 | PUT | `/api/signatures/config` | [server/routes/signatures.ts:52](../server/routes/signatures.ts#L52) |
 | GET | `/api/signatures/status` | [server/routes/signatures.ts:45](../server/routes/signatures.ts#L45) |
-| POST | `/api/situations` | [server/routes/situations.ts:112](../server/routes/situations.ts#L112) |
-| DELETE | `/api/situations/:id` | [server/routes/situations.ts:183](../server/routes/situations.ts#L183) |
-| PUT | `/api/situations/:id` | [server/routes/situations.ts:153](../server/routes/situations.ts#L153) |
-| PUT | `/api/situations/:id/etat-acompte` | [server/routes/marchesEntreprises.ts:379](../server/routes/marchesEntreprises.ts#L379) |
-| GET | `/api/situations/:projectId` | [server/routes/situations.ts:28](../server/routes/situations.ts#L28) |
-| GET | `/api/situations/:projectId/avec-marche` | [server/routes/marchesEntreprises.ts:261](../server/routes/marchesEntreprises.ts#L261) |
-| POST | `/api/situations/:situationId/detail-bulk` | [server/routes/marchesEntreprises.ts:342](../server/routes/marchesEntreprises.ts#L342) |
-| GET | `/api/situations/:situationId/details` | [server/routes/situations.ts:37](../server/routes/situations.ts#L37) |
-| GET | `/api/situations/:situationId/details-enhanced` | [server/routes/marchesEntreprises.ts:275](../server/routes/marchesEntreprises.ts#L275) |
-| GET | `/api/situations/:situationId/etat-acompte-pdf` | [server/routes/marchesEntreprises.ts:404](../server/routes/marchesEntreprises.ts#L404) |
+| POST | `/api/situations` | [server/routes/situations.ts:127](../server/routes/situations.ts#L127) |
+| DELETE | `/api/situations/:id` | [server/routes/situations.ts:198](../server/routes/situations.ts#L198) |
+| PUT | `/api/situations/:id` | [server/routes/situations.ts:168](../server/routes/situations.ts#L168) |
+| PUT | `/api/situations/:id/etat-acompte` | [server/routes/marchesEntreprises.ts:404](../server/routes/marchesEntreprises.ts#L404) |
+| GET | `/api/situations/:projectId` | [server/routes/situations.ts:29](../server/routes/situations.ts#L29) |
+| GET | `/api/situations/:projectId/avec-marche` | [server/routes/marchesEntreprises.ts:286](../server/routes/marchesEntreprises.ts#L286) |
+| POST | `/api/situations/:situationId/detail-bulk` | [server/routes/marchesEntreprises.ts:367](../server/routes/marchesEntreprises.ts#L367) |
+| GET | `/api/situations/:situationId/details` | [server/routes/situations.ts:38](../server/routes/situations.ts#L38) |
+| GET | `/api/situations/:situationId/details-enhanced` | [server/routes/marchesEntreprises.ts:300](../server/routes/marchesEntreprises.ts#L300) |
+| GET | `/api/situations/:situationId/etat-acompte-pdf` | [server/routes/marchesEntreprises.ts:429](../server/routes/marchesEntreprises.ts#L429) |
 | DELETE | `/api/sous-traitants/:id` | [server/routes/marcheSousTraitants.ts:81](../server/routes/marcheSousTraitants.ts#L81) |
 | PUT | `/api/sous-traitants/:id` | [server/routes/marcheSousTraitants.ts:64](../server/routes/marcheSousTraitants.ts#L64) |
 | GET | `/api/stagiaires` | [server/routes/stagiaires.ts:213](../server/routes/stagiaires.ts#L213) |
@@ -982,7 +986,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1592](../server.ts#L1592) |
+| GET | `/manifest.webmanifest` | [server.ts:1595](../server.ts#L1595) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |
