@@ -128,3 +128,26 @@ Campagne 06 exécutée : 372/384 scénarios réussis, 12 échecs (Notices et bou
 Matrice cumulée : 24 scénarios de composants + 111 scénarios intégrés = 135 scénarios × 6 (desktop/tablette/mobile, clair/sombre) = **810 configurations**. Les intitulés de la première table du présent inventaire correspondent au périmètre historique initial, pas à l'état validé actuel. Les scénarios ci-dessus ne sont pas des validations complètes des routes ; les appels secondaires inconnus restent explicites dans les preuves.
 
 Restent notamment : configuration/chat agent avec données, import cloud et partage PWA, onboarding et configuration agence, privacy/terms/auth callback, MCP authorize, profil d'un autre utilisateur, plugins Chorus/Super PDP connectés via fixtures, états denses et erreurs/loading, autres modales, permission fine par rôle, navigation clavier et validation des baselines.
+
+
+## Campagne 10 — formulaires, parcours et états transitoires (20/12/2026)
+
+| Groupe de scénarios ajoutés | Scénarios | Configurations |
+|---|---:|---:|
+| Ouverture de modales : affaires/domaines, proposition, AO, contact, OS, appel, modèles document/projet (3 variantes) | 11 | 66 |
+| Support : formulaire de nouveau ticket | 1 | 6 |
+| Onboarding : les six étapes sans sauver ni terminer | 6 | 36 |
+| Ajout de cabinet : choix, création, rattachement, demande en attente | 4 | 24 |
+| Import cloud : en cours, erreur ; partage Android : vide, transfert échoué, partage manquant | 5 | 30 |
+| MCP : demande invalide et consentement non soumis | 2 | 12 |
+| Profil collaborateur, configuration d'agent, conversation fictive | 3 | 18 |
+| Chorus Pro / Super PDP configurés mais listes vides | 2 | 12 |
+| Redirections invité/anonyme, confidentialité, conditions d'utilisation, retour Google en erreur | 5 | 30 |
+| Affaires : chargement volontairement suspendu, erreur HTTP 503, liste vide | 3 | 18 |
+| **Total ajouts** | **42** | **252** |
+
+**Matrice cumulée :** 153 scénarios de pages + 24 scénarios de composants = 177 × 6 (desktop/tablette/mobile, clair/sombre) = **1 062 configurations prévues**. Les nouvelles scènes ne sont pas déclarées réussies avant Playwright. 
+
+Les états réseau sont simulés par interception locale. Le chargement est maintenu jusqu'à la prise de preuve ; dans la liste vide, l'absence de la fiche fictive est vérifiée sans présumer l'existence d'un message d'état vide. Les formulaires sont ouverts, jamais soumis. Les six étapes d'onboarding sont atteintes par saut non persistant ; les boutons de finalisation et d'autorisation ne sont pas actionnés. Les deux redirections testent l'interface, pas les ACL serveur. L'ouverture de modale inclut la preuve axe et le diagnostic de focus (8 Tab, Échap) ; le repli par texte sur une commande mobile est signalé, non considéré comme un nom accessible. 
+
+Suite : consolider les résultats 09/10, distinguer défauts de fixture et défauts produit, couvrir cas denses/permissions plus fines et navigation clavier, établir les baselines visuelles validées et prioriser les corrections du design system.

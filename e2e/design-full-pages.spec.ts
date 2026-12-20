@@ -107,8 +107,8 @@ const projectTabs = [
   ['RDT','Règlement des travaux'], ['AOR','Réception'], ['GPA','Garantie de parfait achèvement'],
   ['DOCS','Documents de l\'affaire'], ['CORRESPONDANCE','Correspondance de l\'affaire'],
 ] as const;
-type Action = {kind:'pro'|'det'|'aor'|'modal'|'settings'|'tender';label:string;section?:string;title?:string;content?:string};
-type PageScenario = {id:string;path:string;endpoint?:string;marker:string|RegExp;kind:string;tab?:string;action?:Action;public?:boolean;superAdmin?:boolean;mafEnabled?:boolean;expectedPath?:string;expectedStatus?:number;secondaryMarker?:string};
+type Action = {kind:'pro'|'det'|'aor'|'modal'|'settings'|'tender'|'step';label:string;section?:string;title?:string;content?:string;count?:number;exact?:boolean;allowTextFallback?:boolean};
+type PageScenario = {id:string;path:string;endpoint?:string;marker:string|RegExp;kind:string;tab?:string;action?:Action;public?:boolean;superAdmin?:boolean;mafEnabled?:boolean;expectedPath?:string;expectedStatus?:number;secondaryMarker?:string;standalone?:boolean;overrides?:Record<string,unknown>;errorEndpoint?:string;loadingEndpoint?:string;absentText?:string};
 const withinProject=(id:string,tab:string,action:Action):PageScenario=>({
   id,path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',
   marker:projectTabs.find(([key])=>key===tab)![1],kind:'tabpanel',tab,action
@@ -197,6 +197,54 @@ const specialized:PageScenario[]=[
   {id:'depot-offres-invalide',path:'/depot/audit-expired',endpoint:'/api/public/depot/audit-expired',expectedStatus:404,marker:'Espace de dépôt indisponible',kind:'heading',public:true,secondaryMarker:'Lien fictif expiré'},
   {id:'depot-doe-invalide',path:'/doe/audit-expired',endpoint:'/api/public/doe/audit-expired',expectedStatus:404,marker:'Espace de dépôt indisponible',kind:'heading',public:true,secondaryMarker:'Lien fictif expiré'},
 ];
+
+ // Campaign 10 — transient UI states, read-only first-run flows, and form opening.
+ // All scenario overrides are isolated by a new browser context per test.
+const peerId='00000000-0000-4000-8000-000000000005';
+const agentId='00000000-0000-4000-8000-000000000006';
+const auditAgent={id:agentId,tenant_id:tenantId,slug:'audit-agent',name:'Agent de recette fictif',role_title:'Assistant fictif',avatar_initials:'AR',avatar_color:'blue',tone:'professional',directives:'Consignes fictives',context_scopes:[],action_scopes:[],web_fetch_enabled:false,mail_enabled:false,mail_send_enabled:false,mail_attachments_enabled:false,geo_enabled:false,docs_read_enabled:false,docs_write_enabled:false,delegate_enabled:false,notify_users_enabled:false,web_search_enabled:false,knowledge_enabled:false,learning_enabled:false,is_active:true,is_system_template:false,created_at:stamp};
+const agencyStatus={hasTenant:true,pendingRequest:null};
+const importStatus={status:'running',tablesDone:2,tablesTotal:5,currentTable:'projects',rowsDone:5,filesDone:0,error:null,warnings:[]};
+const formStates:PageScenario[]=[
+  {id:'modal-affaire',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text',action:{kind:'modal',label:'Ajouter un projet',title:'Nom du projet'}},
+  {id:'modal-domaines',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text',action:{kind:'modal',label:'Domaines',title:'Gérer les Domaines de Projet'}},
+  {id:'modal-proposition',path:'/proposals',endpoint:'/api/proposals',marker:'Propositions',kind:'heading',action:{kind:'modal',label:'Créer une proposition',title:'Nouvelle proposition'}},
+  {id:'modal-ao',path:'/tenders',endpoint:'/api/tenders',marker:/Appels d.offres/i,kind:'heading',action:{kind:'modal',label:'Créer une offre',title:'Créer une offre'}},
+  {id:'modal-contact',path:'/contacts',endpoint:'/api/contacts',marker:/Entreprise fictive|Camille Recette|Recette Camille/,kind:'text',action:{kind:'modal',label:'Ajouter un contact',title:'Ajouter un contact',allowTextFallback:true}},
+  {id:'modal-os',path:'/ordres-de-service',endpoint:'/api/ordres_de_service',marker:'Ordres de Service',kind:'heading',action:{kind:'modal',label:'Nouvel OS',title:'Nouvel Ordre de Service'},overrides:{'/api/ordres_de_service/next-number':{next:'001'}}},
+  {id:'modal-appel',path:'/appels',endpoint:'/api/phone-calls',marker:'Appels téléphoniques',kind:'heading',action:{kind:'modal',label:'Nouvel appel',title:'Nouvel appel'}},
+  {id:'modal-modele-document',path:'/document_templates',endpoint:'/api/document_templates',marker:'Modèles de documents',kind:'heading',action:{kind:'modal',label:'Nouveau modèle',title:'Nouveau modèle'}},
+  {id:'modal-modele-projet',path:'/templates',endpoint:'/api/project-templates',marker:'Modèles de projet',kind:'heading',action:{kind:'modal',label:'Ajouter un modèle',title:'Nouveau modèle'}},
+  {id:'modal-modele-depuis-affaire',path:'/templates',endpoint:'/api/project-templates',marker:'Modèles de projet',kind:'heading',action:{kind:'modal',label:'Depuis une affaire',title:'Créer un modèle depuis une affaire'}},
+  {id:'modal-modeles-demarrage',path:'/templates',endpoint:'/api/project-templates',marker:'Modèles de projet',kind:'heading',action:{kind:'modal',label:'Modèles de démarrage',title:'Modèles de démarrage'},overrides:{'/api/project-templates/catalog':[]}},
+  {id:'support-nouveau-ticket',path:'/support',endpoint:'/api/me',marker:"Besoin d'aide ?",kind:'heading',action:{kind:'step',label:'Créer un ticket',title:'Nouveau ticket'}},
+  ...['Votre cabinet','Numérotation des documents','Modèles par défaut','Logo de votre cabinet','Votre photo de profil','Inviter votre équipe'].map((title,i):PageScenario=>({id:'onboarding-etape-'+(i+1),path:'/onboarding',endpoint:'/api/settings',marker:'Bienvenue sur ArchiOffice',kind:'heading',standalone:true, ...(i===0?{secondaryMarker:title}:{action:{kind:'step',label:'Passer cette étape',count:i,title}})})),
+  {id:'cabinet-choix',path:'/agency-setup?add=1',endpoint:'/api/agency-setup/status',marker:'Ajouter un cabinet',kind:'heading',standalone:true,secondaryMarker:'Créer mon agence',overrides:{'/api/agency-setup/status':agencyStatus}},
+  {id:'cabinet-creation',path:'/agency-setup?add=1',endpoint:'/api/agency-setup/status',marker:'Ajouter un cabinet',kind:'heading',standalone:true,action:{kind:'step',label:'Créer mon agence',exact:false,content:'Nom du cabinet *'},overrides:{'/api/agency-setup/status':agencyStatus}},
+  {id:'cabinet-rejoindre',path:'/agency-setup?add=1',endpoint:'/api/agency-setup/status',marker:'Ajouter un cabinet',kind:'heading',standalone:true,action:{kind:'step',label:'Rejoindre une agence existante',exact:false,content:'Rechercher votre agence'},overrides:{'/api/agency-setup/status':agencyStatus}},
+  {id:'cabinet-demande-en-attente',path:'/agency-setup?add=1',endpoint:'/api/agency-setup/status',marker:'Demande envoyée',kind:'heading',standalone:true,overrides:{'/api/agency-setup/status':{...agencyStatus,pendingRequest:{id:'audit-request',tenantName:'Cabinet fictif',createdAt:stamp}}}},
+  {id:'import-cloud-en-cours',path:'/cloud-import-progress?jobId=audit-running',endpoint:'/api/auth/cloud-link-import/audit-running',marker:/Import de vos données/i,kind:'heading',standalone:true,secondaryMarker:'projects',overrides:{'/api/auth/cloud-link-import/audit-running':importStatus}},
+  {id:'import-cloud-erreur',path:'/cloud-import-progress?jobId=audit-error',endpoint:'/api/auth/cloud-link-import/audit-error',marker:/Import de vos données/i,kind:'heading',standalone:true,secondaryMarker:'Échec d’import fictif',overrides:{'/api/auth/cloud-link-import/audit-error':{...importStatus,status:'error',error:'Échec d’import fictif'}}},
+  {id:'partage-android-vide',path:'/share-target',marker:'Ajouter à ArchiOffice',kind:'heading',secondaryMarker:'Aucun partage Android en attente.'},
+  {id:'partage-android-erreur',path:'/share-target?shareError=1',marker:'Ajouter à ArchiOffice',kind:'heading',secondaryMarker:'Android n’a pas pu transmettre ce partage à ArchiOffice.'},
+  {id:'partage-android-manquant',path:'/share-target?shareId=audit-missing',marker:'Ajouter à ArchiOffice',kind:'heading',secondaryMarker:'Ce partage n’est plus disponible.'},
+  {id:'mcp-demande-invalide',path:'/mcp/authorize',marker:'Connecter ArchiOffice à Gemini',kind:'heading',secondaryMarker:'Demande de connexion invalide'},
+  {id:'mcp-consentement',path:'/mcp/authorize?client_id=audit-client&redirect_uri=https%3A%2F%2Fexample.invalid%2Fcallback&code_challenge=audit-non-secret&code_challenge_method=S256',marker:'Connecter ArchiOffice à Gemini',kind:'heading',secondaryMarker:'Jamais : suppression, envoi de mail, validation de facture'},
+  {id:'profil-collaborateur',path:'/profile/'+peerId,endpoint:'/api/profile/'+peerId,marker:'Collaborateur de recette',kind:'heading',overrides:{['/api/profile/'+peerId]:{id:peerId,name:'Collaborateur de recette',email:'collaborateur@example.invalid',role:'Architecte',education:[],experience:[],current_projects:[],is_self:false}}},
+  {id:'agent-configuration',path:'/agents/'+agentId+'/edit',endpoint:'/api/agents',marker:"Configurer l'agent",kind:'heading',overrides:{'/api/agents':[auditAgent]}},
+  {id:'agent-conversation',path:'/agents/'+agentId+'/chat',endpoint:'/api/agents/'+agentId+'/conversation',marker:'Réponse fictive de recette',kind:'text',overrides:{'/api/agents':[auditAgent],['/api/agents/'+agentId+'/conversation']:{messages:[{id:'audit-message',conversation_id:'audit-conversation',tenant_id:tenantId,role:'assistant',content:'Réponse fictive de recette',created_at:stamp}]}}},
+  {id:'chorus-connecte-vide',path:'/chorus-pro',endpoint:'/api/chorus-pro/invoices',marker:'Portail Chorus Pro',kind:'heading',secondaryMarker:'Aucune facture envoyée via Chorus Pro',overrides:{'/api/chorus-pro/status':{connected:true},'/api/chorus-pro/invoices':[],'/api/chorus-pro/situations':[]}},
+  {id:'superpdp-connecte-vide',path:'/superpdp',endpoint:'/api/superpdp/invoices',marker:'Portail Super PDP',kind:'heading',secondaryMarker:'Aucune facture envoyée via Super PDP',overrides:{'/api/superpdp/status':{connected:true},'/api/superpdp/invoices':{data:[]},'/api/superpdp/situations':[]}},
+  {id:'invite-redirection',path:'/projects',expectedPath:'/partages',endpoint:'/api/shared/projects',marker:'Affaires partagées avec moi',kind:'heading',overrides:{'/api/me':{...(data['/api/me'] as object),system_role:'guest',role:'guest',tenants:[{tenantId,name:settings.agencyName,role:'Invité',systemRole:'guest',isDefault:true,isActive:true}]}}},
+  {id:'anonyme-redirection',path:'/projects',expectedPath:'/login',marker:/Bienvenue|Connexion|Welcome/i,kind:'heading',public:true},
+  {id:'confidentialite',path:'/privacy',marker:/Politique de Confidentialité|Privacy Policy/i,kind:'heading',public:true},
+  {id:'conditions-utilisation',path:'/terms',marker:/Conditions d.Utilisation|Terms of Use/i,kind:'heading',public:true},
+  {id:'google-callback-erreur',path:'/auth/google/callback?error=access_denied',marker:'Google a renvoyé une erreur',kind:'text',public:true},
+  {id:'affaires-chargement',path:'/projects',loadingEndpoint:'/api/projects',marker:'Projets',kind:'skeleton',absentText:project.name},
+  {id:'affaires-erreur-api',path:'/projects',endpoint:'/api/projects',expectedStatus:503,errorEndpoint:'/api/projects',marker:'Impossible de charger les données',kind:'text',secondaryMarker:'Réessayer'},
+  {id:'affaires-vide',path:'/projects',endpoint:'/api/projects',marker:/Projets|Affaires/i,kind:'heading',overrides:{'/api/projects':[]},absentText:project.name},
+];
+
 const pages:PageScenario[]=[
   {id:'dashboard',path:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
   {id:'affaires',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text'},
@@ -210,6 +258,7 @@ const pages:PageScenario[]=[
   ...administration,
   ...transversal,
   ...specialized,
+  ...formStates,
 ];
 const sizes=[{id:'desktop',width:1440,height:900},{id:'tablet',width:1024,height:768},{id:'mobile',width:390,height:844}];
 const b64=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -229,6 +278,10 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
       hasTouch:size.id!=='desktop',isMobile:size.id==='mobile',locale:'fr-FR',timezoneId:'Europe/Paris',
       colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'});
     const missing=new Set<string>(),blocked=new Set<string>(),errors:string[]=[];
+    let releaseLoading:()=>void=()=>{};
+    const loadingGate=new Promise<void>(resolve=>{releaseLoading=resolve;});
+    let usedTextFallback=false;
+    let loadingRequested=false;
     try{
       await context.routeWebSocket('**/*',ws=>ws.close());
       await context.route('**/*',async route=>{
@@ -251,6 +304,9 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
           if(u.pathname==='/api/settings'&&scenario.mafEnabled)return route.fulfill({json:{...settings,maf_enabled:true,maf_taux_contrat_permil:0}});
           if(u.pathname==='/api/public/depot/audit-expired'||u.pathname==='/api/public/doe/audit-expired')return route.fulfill({status:404,json:{error:'Lien fictif expiré'}});
 
+          if(u.pathname===scenario.errorEndpoint)return route.fulfill({status:503,json:{error:'Erreur fictive de chargement'}});
+          if(u.pathname===scenario.loadingEndpoint){loadingRequested=true;await loadingGate;}
+          if(scenario.overrides&&Object.hasOwn(scenario.overrides,u.pathname))return route.fulfill({json:scenario.overrides[u.pathname]});
           if(u.pathname==='/api/tender-rss-matches'&&u.searchParams.has('page'))return route.fulfill({json:{items:[],total:0}});
           if(Object.hasOwn(data,u.pathname))return route.fulfill({json:data[u.pathname]});
           // No invented data shape for unverified API contracts: record missing.
@@ -278,7 +334,7 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
         if(scenario.tab) await expect.poll(()=>new URL(page.url()).searchParams.get('tab')).toBe(scenario.tab);
         if(scenario.id.startsWith('equipe-'))await expect.poll(()=>new URL(page.url()).searchParams.get('tab')).toBe(new URL(scenario.path,base.origin).searchParams.get('tab'));
         // Select the application shell, not a nested workspace landmark (Notices).
-        const main=scenario.public?page.locator('body'):page.locator('main:not(main main)');
+        const main=scenario.public||scenario.standalone?page.locator('body'):page.locator('main:not(main main)');
         await expect(main).toBeVisible({timeout:30000});
         if(scenario.id==='factures'){
           const row=main.getByText('AUDIT-F001',{exact:true}).filter({visible:true});
@@ -290,6 +346,9 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
           await expect(main.getByText(/Bonjour Architecte/i).filter({visible:true}).first()).toBeVisible({timeout:15000});
         }else if(scenario.id==='fiche-affaire'){
           await expect(main.getByRole('tabpanel').getByText(project.name,{exact:true}).filter({visible:true}).first()).toBeVisible({timeout:15000});
+        }else if(scenario.kind==='skeleton'){
+          await expect.poll(()=>loadingRequested).toBe(true);
+          await expect(main.locator('.animate-pulse.h-44').filter({visible:true}).first()).toBeVisible({timeout:15000});
         }else if(scenario.kind==='tabpanel'){
           const panel=main.getByRole('tabpanel',{name:scenario.marker,exact:true});
           await expect(panel).toBeVisible({timeout:15000});
@@ -348,9 +407,21 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
           else await expect.poll(()=>control.evaluate(el=>(el as HTMLElement).style.borderColor)).toBe('var(--tblr-primary)');
           if(action.content)await expect(main.getByText(action.content,{exact:false}).filter({visible:true}).first()).toBeVisible({timeout:15000});
         }
-        if(action?.kind==='modal'){
-          await main.getByRole('button',{name:action.label,exact:true}).filter({visible:true}).first().click();
-          await expect(page.getByRole('heading',{name:action.title,exact:true}).filter({visible:true}).first()).toBeVisible();
+        if(scenario.absentText)await expect(main.getByText(scenario.absentText,{exact:true}).filter({visible:true})).toHaveCount(0);
+        if(action?.kind==='modal'||action?.kind==='step'){
+          for(let index=0;index<(action.count??1);index++){
+            const byRole=main.getByRole('button',{name:action.label,exact:action.exact??true}).filter({visible:true}).first();
+            let control=byRole;
+            // Keep the inaccessible icon-only mobile action observable rather
+            // than silently treating a fallback selector as accessible.
+            if(action.allowTextFallback&&await byRole.count()===0){
+              control=main.locator('button').filter({hasText:action.label}).filter({visible:true}).first();
+              usedTextFallback=true;
+            }
+            await control.click({timeout:15000});
+          }
+          if(action.title)await expect(page.getByRole('heading',{name:action.title,exact:true}).filter({visible:true}).first()).toBeVisible({timeout:15000});
+          if(action.content)await expect(page.getByText(action.content,{exact:false}).filter({visible:true}).first()).toBeVisible({timeout:15000});
         }
         if(scenario.id==='admin-acces-refuse')expect([...blocked].filter(x=>x.startsWith('Unauthorized admin GET'))).toEqual([]);
         await expect(page.locator('html')).toHaveClass(new RegExp(theme));
@@ -387,8 +458,8 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
       }finally{
         const metrics=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth})).catch(()=>null);
         const visibleControls=ready?undefined:await page.locator('button:visible').evaluateAll(nodes=>nodes.slice(0,100).map(e=>({text:e.textContent?.trim().slice(0,160),name:e.getAttribute('aria-label'),role:e.getAttribute('role')}))).catch(()=>[]);
-        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,coverage:ready?(missing.size?'partial-api':'rendered'):'failed',url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics,visibleControls},null,2),contentType:'application/json'});
+        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,coverage:ready?(missing.size?'partial-api':'rendered'):'failed',url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics,visibleControls,usedTextFallback,loadingRequested},null,2),contentType:'application/json'});
       }
-    }finally{await context.close();}
+    }finally{releaseLoading();await context.close();}
   });
 }
