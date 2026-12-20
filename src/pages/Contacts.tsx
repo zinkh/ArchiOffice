@@ -677,6 +677,7 @@ export default function Contacts() {
         </div>
         <div className="flex flex-wrap gap-2 xl:justify-end">
           <button
+            aria-label={t('contacts_import_label')}
             onClick={() => document.getElementById('file-upload')?.click()}
             className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
@@ -686,6 +687,7 @@ export default function Contacts() {
           </button>
           <input id="file-upload" type="file" className="hidden" accept=".vcf,.xlsx,.xls,.csv,.xml" onChange={handleImport} />
           <button
+            aria-label={t('contacts_export_label')}
             onClick={handleExport}
             className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
@@ -694,6 +696,7 @@ export default function Contacts() {
             <span className="hidden md:inline">{t('contacts_export_label')}</span>
           </button>
           <button
+            aria-label={t('contacts_categories_label')}
             onClick={() => setIsCategoryModalOpen(true)}
             className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
@@ -722,7 +725,7 @@ export default function Contacts() {
           </button>
           <div role="group" aria-label={t('contacts_view_label')} className="inline-flex rounded-md overflow-hidden shadow-sm" style={{ border: '1px solid var(--tblr-border)' }}>
             {([['table', IconTable, 'contacts_view_table'], ['detail', IconLayoutSidebar, 'contacts_view_detail']] as const).map(([k, Icon, label]) => (
-              <button key={k} type="button" aria-pressed={view === k} onClick={() => chooseView(k)}
+              <button key={k} type="button" aria-label={t(label)} aria-pressed={view === k} onClick={() => chooseView(k)}
                 className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-3 md:py-2 text-xs md:text-sm font-medium pointer-coarse:min-h-11"
                 style={{ background: view === k ? 'var(--tblr-primary-lt)' : 'var(--tblr-surface-2)', color: view === k ? 'var(--tblr-primary)' : 'var(--tblr-text)' }}>
                 <Icon size={14} className="md:size-[18px]" />
@@ -732,6 +735,7 @@ export default function Contacts() {
           </div>
           {canMerge && (
             <button
+              aria-label={t('contacts_merge_button', { count: selectedIds.length })}
               onClick={() => setMergeIds(selectedIds)}
               disabled={selectedIds.length < 2 || selectedIds.length > MERGE_MAX_CONTACTS}
               className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm disabled:opacity-50"
@@ -743,6 +747,7 @@ export default function Contacts() {
             </button>
           )}
           <button
+            aria-label={t('add_contact')}
             onClick={() => {
               setIsEditing(false);
               setEditingId(null);
