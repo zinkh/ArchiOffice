@@ -108,3 +108,23 @@ Résultat campagne 05 : 276/282 captures réussies, 6 diagnostics Notices (doubl
 
 ## Campagne 08 — modules transversaux et VISA
 Campagne 06 exécutée : 372/384 scénarios réussis, 12 échecs (Notices et bouton du VISA historique). Ajouts : Gantt, Calendrier, Kanban, Plan de charge, Prévisionnel honoraires, Contacts, Équipe/RH (Équipe, Congés, Suivi du temps, Stagiaires), Boîte de réception, Références, Propositions, Notifications, Messages, Réunions, Affaires partagées, Équipe virtuelle (Agents IA). 15 routes distinctes dont 3 rubriques RH supplémentaires, 18 scénarios. VISA : nouvelle fiche moderne, formulaire historique conservé avec visa fictif. 114 nouvelles configurations, 624 prévues. Les tests de la campagne 07 sont encore en cours au relevé ; les nouvelles configurations ne sont pas déclarées réussies. Prochaine couverture : administration, agents spécialisés, base de données, spécifications, modèles, support, appels, ordres de service, facturation réglementaire, parcours publics et authentification, rôles et états.
+
+
+## Campagne 09 — écrans spécialisés et accès publics (20/12/2026)
+
+**Résultats corrigés des campagnes précédentes :** campagne 07 : 474/510 configurations d'audit réussies (509 tests réussis, 36 échecs, 517 ignorés avec les tests non-audit) ; campagne 08 : 592/624 (627 tests réussis, 32 échecs, 631 ignorés). Les 30 échecs AO de la campagne 08 sont concentrés sur la liste et ses cinq onglets ; deux échecs portent sur Contacts mobile. La CI type check/tests/build de la campagne 08 est verte. Les 32 diagnostics ne sont pas assimilés à 32 défauts produit.
+
+| Groupe de scénarios ajoutés | Scénarios | Configurations | État au lancement |
+|---|---:|---:|---|
+| Super Admin : dashboard, détail cabinet, support, refus d'accès d'un admin cabinet | 4 | 24 | Configuré |
+| Agents : alertes, apprentissage, historique, propositions de missions | 4 | 24 | Configuré |
+| Bibliothèque d'ouvrages : liste, fiche article ; base de données : accueil, fiche page | 4 | 24 | Configuré |
+| Modèles de projet et de documents, support, appels, ordres de service | 5 | 30 | Configuré |
+| MAF inactive/active, Super PDP et Chorus Pro déconnectés, abonnement, profil | 6 | 36 | Configuré |
+| Inscription, mot de passe oublié, réinitialisation avec lien invalide | 3 | 18 | Configuré |
+| Dépôt d'offres, DOE, chantier public — accès fictif valide ; deux liens de dépôt invalides | 5 | 30 | Configuré |
+| **Total ajouts** | **31** | **186** | **À exécuter** |
+
+Matrice cumulée : 24 scénarios de composants + 111 scénarios intégrés = 135 scénarios × 6 (desktop/tablette/mobile, clair/sombre) = **810 configurations**. Les intitulés de la première table du présent inventaire correspondent au périmètre historique initial, pas à l'état validé actuel. Les scénarios ci-dessus ne sont pas des validations complètes des routes ; les appels secondaires inconnus restent explicites dans les preuves.
+
+Restent notamment : configuration/chat agent avec données, import cloud et partage PWA, onboarding et configuration agence, privacy/terms/auth callback, MCP authorize, profil d'un autre utilisateur, plugins Chorus/Super PDP connectés via fixtures, états denses et erreurs/loading, autres modales, permission fine par rôle, navigation clavier et validation des baselines.

@@ -69,6 +69,35 @@ for(const endpoint of ['stagiaires/presence','mail/accounts','references/custom'
 data['/api/agents/token-balance']={balance_eur_cents:0};
 for(const provider of ['zoho','zoho-books','ragic','odoo','superpdp','chorus-pro']) data['/api/'+provider+'/status']={connected:false};
 for(const provider of ['zoho','zoho-books','external-storage']) data['/api/'+provider+'/callback-url']={url:''};
+// Campaign 09: fixtures based on the corresponding page types. No secrets,
+// actual tenant records, provider calls, uploads or submission of forms.
+const auditTenant={id:tenantId,slug:'cabinet-recette',name:settings.agencyName,plan:'pro',trial_ends_at:null,created_at:stamp,user_count:1,project_count:1,owner_email:user.email,owner_name:'Architecte de recette'};
+const kbPage={id:'audit-kb-page',parent_id:null,kind:'page',title:'Procédure fictive de recette',icon:null,content:null,position:0,is_favorite:false};
+const libraryArticle={id:'audit-article',designation:'Ouvrage fictif de recette',unite:'m²',prix_unitaire:42,code:'AUDIT-01',categorie:null,lot_type:null,description:'Description fictive',notes:null,source:null,date_prix:null,usage_count:0,last_used_at:null,favori:false,origine:'saisie',created_by:userId,created_at:stamp,sfb_code:null,dtu_code:null,corps_etat_code:null,naf_code:null};
+const publicCabinet={nom:settings.agencyName,logo:null,adresse:null,email:null,telephone:null};
+const publicCommon={operation:project.name,entreprise:'Entreprise fictive',cabinet:publicCabinet,deadline_at:'2027-01-20T12:00:00Z',en_retard:false,instructions:'Documents fictifs — ne pas déposer de pièce.'};
+Object.assign(data,{
+  '/api/admin/stats':{stats:{total:1,trial:0,starter:0,pro:1,enterprise:0,expired:0,totalRevenue:0}},
+  '/api/admin/tenants':[auditTenant],
+  ['/api/admin/tenants/'+tenantId]:{...auditTenant,internal_notes:null,members:[{id:userId,name:'Architecte de recette',email:user.email,role:'Architecte',system_role:'admin',created_at:stamp}],recent_projects:[{id:projectId,name:project.name,status:project.status,created_at:stamp}],billing_events:[],audit_log:[]},
+  '/api/admin/support/tickets':[],
+  ['/api/admin/tenants/'+tenantId+'/backups']:[],
+  '/api/agent-alerts':[], '/api/agent-alert-rules':[], '/api/agent-schedules':[],
+  '/api/agent-learning-suggestions':[], '/api/agent-conversations':[],
+  '/api/kb/tree':[kbPage], ['/api/kb/pages/'+kbPage.id]:kbPage,
+  '/api/referentiels':{sfb:[],corpsEtat:[],dtu:[],naf:[],dtuParCorpsEtat:{},corpsEtatParDtu:{}},
+  '/api/price-library':[libraryArticle],
+  '/api/price-library/repartition':{total:1,clauses:0,parCorpsEtat:{},parDtu:{},parOrigine:{saisie:1}},
+  ['/api/price-library/'+libraryArticle.id+'/prix']:{observations:[],stats:{nombre:0,min:null,max:null,mediane:null}},
+  '/api/document_templates':[], '/api/support/tickets':[],
+  ['/api/profile/'+userId]:{id:userId,name:'Architecte de recette',email:user.email,role:'Architecte',education:[],experience:[],current_projects:[],is_self:true},
+  '/api/billing/status':{plan:'pro',is_expired:false,trial_ends_at:null,tenant_name:settings.agencyName,usage:{projects:{used:1,limit:100},users:{used:1,limit:10},documents:{used:1,limit:100},storage:{used:100,limit:10000}},ai_credits:{balance_eur_cents:0,included_monthly_cents:0}},
+  '/api/billing/history':[], '/api/billing/credits/packs':[],
+  '/api/maf/v1/entries':[], '/api/maf/v1/summary':{intercalaires:{},cotisationTotaleEstimee:0},
+  '/api/public/depot/audit-fictif':{...publicCommon,lots:[{id:'audit-lot',lot_number:'01',lot_title:'Gros œuvre'}],pieces:[],depots:[],dce:[],additifs:[]},
+  '/api/public/doe/audit-fictif':{...publicCommon,lots:[{id:'audit-lot',libelle:'01 — Gros œuvre'}],statut:'ouvert',pieces:[{key:'plans_execution',label:'Plans conformes à l’exécution',description:'Plans de recette',requise:true,etat:'manquante'}],documents:[],visa:null,limites:{fichier_octets:5000000,depot_octets:10000000,fichiers_max:5,accept:'.pdf',formats:'PDF'}},
+  '/api/public/chantier/audit-fictif':{operation:project.name,adresse:'Adresse fictive',permis:null,architecte:settings.agencyName,entreprises:[{lot:'01',intitule:'Gros œuvre',nom:'Entreprise fictive',adresse:[]}],sousTraitants:[]},
+});
 const projectTabs = [
   ['TACHES','Tâches de l\'affaire'], ['HONOS','Contrat, honoraires et notes d\'honoraires'],
   ['INSPIRATION','Inspirations et planches d’ambiance'], ['DIAG','Diagnostics : rapports de diagnostic et étude de sol'],
@@ -79,7 +108,7 @@ const projectTabs = [
   ['DOCS','Documents de l\'affaire'], ['CORRESPONDANCE','Correspondance de l\'affaire'],
 ] as const;
 type Action = {kind:'pro'|'det'|'aor'|'modal'|'settings'|'tender';label:string;section?:string;title?:string;content?:string};
-type PageScenario = {id:string;path:string;endpoint:string;marker:string|RegExp;kind:string;tab?:string;action?:Action};
+type PageScenario = {id:string;path:string;endpoint?:string;marker:string|RegExp;kind:string;tab?:string;action?:Action;public?:boolean;superAdmin?:boolean;mafEnabled?:boolean;expectedPath?:string;expectedStatus?:number;secondaryMarker?:string};
 const withinProject=(id:string,tab:string,action:Action):PageScenario=>({
   id,path:'/projects/'+projectId+'?tab='+tab,endpoint:'/api/projects/'+projectId+'/full',
   marker:projectTabs.find(([key])=>key===tab)![1],kind:'tabpanel',tab,action
@@ -120,7 +149,7 @@ const transversal:PageScenario[]=[
   {id:'kanban',path:'/kanban',endpoint:'/api/tasks',marker:auditTask.title,kind:'text'},
   {id:'plan-charge',path:'/plan-de-charge',endpoint:'/api/tasks',marker:'Plan de charge',kind:'heading'},
   {id:'previsionnel-honoraires',path:'/previsionnel-honoraires',endpoint:'/api/honoraires-echeances',marker:"Prévisionnel d'honoraires",kind:'heading'},
-  {id:'contacts',path:'/contacts',endpoint:'/api/contacts',marker:/Entreprise fictive|Camille Recette/,kind:'text'},
+  {id:'contacts',path:'/contacts',endpoint:'/api/contacts',marker:/Entreprise fictive|Camille Recette|Recette Camille/,kind:'text'},
   {id:'equipe',path:'/team',endpoint:'/api/team',marker:'Équipe et RH',kind:'heading'},
   {id:'equipe-conges',path:'/team?tab=conges',endpoint:'/api/team',marker:'Équipe et RH',kind:'heading'},
   {id:'equipe-temps',path:'/team?tab=temps',endpoint:'/api/team',marker:'Équipe et RH',kind:'heading'},
@@ -134,6 +163,40 @@ const transversal:PageScenario[]=[
   {id:'partages',path:'/partages',endpoint:'/api/shared/projects',marker:'Affaires partagées avec moi',kind:'heading'},
   {id:'agents',path:'/agents',endpoint:'/api/agents',marker:'Équipe virtuelle',kind:'heading'},
 ];
+// Campaign 09 — specialized screens, admin role, regulatory and anonymous portals.
+const specialized:PageScenario[]=[
+  {id:'admin-dashboard',path:'/admin',endpoint:'/api/admin/stats',marker:'Super Admin',kind:'heading',superAdmin:true,secondaryMarker:settings.agencyName},
+  {id:'admin-cabinet',path:'/admin/tenants/'+tenantId,endpoint:'/api/admin/tenants/'+tenantId,marker:settings.agencyName,kind:'heading',superAdmin:true},
+  {id:'admin-support',path:'/admin/support',endpoint:'/api/admin/support/tickets',marker:'Support',kind:'heading',superAdmin:true},
+  {id:'admin-acces-refuse',path:'/admin',expectedPath:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
+  {id:'agents-alertes',path:'/agents/alertes',endpoint:'/api/agent-alerts',marker:'Alertes et tâches planifiées',kind:'heading'},
+  {id:'agents-apprentissage',path:'/agents/apprentissage',endpoint:'/api/agent-learning-suggestions',marker:'Apprentissage des agents',kind:'heading'},
+  {id:'agents-historique',path:'/agents/historique',endpoint:'/api/agent-conversations',marker:'Historique des échanges',kind:'heading'},
+  {id:'agents-missions',path:'/agents/missions',endpoint:'/api/agent-missions/pending',marker:'Propositions des agents',kind:'heading'},
+  {id:'bibliotheque-ouvrages',path:'/specifications',endpoint:'/api/price-library',marker:"Bibliothèque d'ouvrages",kind:'heading',secondaryMarker:libraryArticle.designation},
+  {id:'bibliotheque-article',path:'/specifications/'+libraryArticle.id,endpoint:'/api/price-library/'+libraryArticle.id+'/prix',marker:libraryArticle.designation,kind:'heading'},
+  {id:'base-donnees',path:'/base-de-donnees',endpoint:'/api/kb/tree',marker:'Base de données du cabinet',kind:'heading',secondaryMarker:kbPage.title},
+  {id:'base-donnees-page',path:'/base-de-donnees/'+kbPage.id,endpoint:'/api/kb/pages/'+kbPage.id,marker:kbPage.title,kind:'value'},
+  {id:'modeles-projets',path:'/templates',endpoint:'/api/project-templates',marker:'Modèles de projet',kind:'heading'},
+  {id:'modeles-documents',path:'/document_templates',endpoint:'/api/document_templates',marker:'Modèles de documents',kind:'heading'},
+  {id:'support',path:'/support',endpoint:'/api/me',marker:"Besoin d'aide ?",kind:'heading'},
+  {id:'appels',path:'/appels',endpoint:'/api/phone-calls',marker:'Appels téléphoniques',kind:'heading'},
+  {id:'ordres-service',path:'/ordres-de-service',endpoint:'/api/ordres_de_service',marker:'Ordres de Service',kind:'heading'},
+  {id:'maf-inactive',path:'/maf-declaration',endpoint:'/api/settings',marker:'Plugin MAF non activé',kind:'heading'},
+  {id:'maf-active',path:'/maf-declaration',endpoint:'/api/maf/v1/summary',marker:'Déclaration MAF',kind:'heading',mafEnabled:true},
+  {id:'superpdp-deconnecte',path:'/superpdp',endpoint:'/api/superpdp/status',marker:'Super PDP non configuré',kind:'heading'},
+  {id:'chorus-deconnecte',path:'/chorus-pro',endpoint:'/api/chorus-pro/status',marker:'Chorus Pro non configuré',kind:'heading'},
+  {id:'abonnement',path:'/billing',endpoint:'/api/billing/history',marker:'Plan actuel',kind:'heading'},
+  {id:'profil',path:'/profile',endpoint:'/api/profile/'+userId,marker:'Architecte de recette',kind:'heading'},
+  {id:'inscription',path:'/register',marker:'Créer votre cabinet',kind:'heading',public:true},
+  {id:'mot-de-passe-oublie',path:'/forgot-password',marker:'Mot de passe oublié',kind:'heading',public:true},
+  {id:'reinitialisation-invalide',path:'/reset-password',marker:'Réinitialiser le mot de passe',kind:'heading',public:true,secondaryMarker:'Ce lien de réinitialisation est invalide ou a expiré.'},
+  {id:'depot-offres-public',path:'/depot/audit-fictif',endpoint:'/api/public/depot/audit-fictif',marker:project.name,kind:'heading',public:true,secondaryMarker:'Entreprise fictive'},
+  {id:'depot-doe-public',path:'/doe/audit-fictif',endpoint:'/api/public/doe/audit-fictif',marker:project.name,kind:'heading',public:true,secondaryMarker:'Plans conformes à l’exécution'},
+  {id:'chantier-public',path:'/chantier/audit-fictif',endpoint:'/api/public/chantier/audit-fictif',marker:project.name,kind:'heading',public:true,secondaryMarker:'Entreprise fictive'},
+  {id:'depot-offres-invalide',path:'/depot/audit-expired',endpoint:'/api/public/depot/audit-expired',expectedStatus:404,marker:'Espace de dépôt indisponible',kind:'heading',public:true,secondaryMarker:'Lien fictif expiré'},
+  {id:'depot-doe-invalide',path:'/doe/audit-expired',endpoint:'/api/public/doe/audit-expired',expectedStatus:404,marker:'Espace de dépôt indisponible',kind:'heading',public:true,secondaryMarker:'Lien fictif expiré'},
+];
 const pages:PageScenario[]=[
   {id:'dashboard',path:'/',endpoint:'/api/projects',marker:/Tableau de bord|Dashboard/i,kind:'heading'},
   {id:'affaires',path:'/projects',endpoint:'/api/projects',marker:project.name,kind:'text'},
@@ -146,6 +209,7 @@ const pages:PageScenario[]=[
   ...submodules,
   ...administration,
   ...transversal,
+  ...specialized,
 ];
 const sizes=[{id:'desktop',width:1440,height:900},{id:'tablet',width:1024,height:768},{id:'mobile',width:390,height:844}];
 const b64=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -169,11 +233,24 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
       await context.routeWebSocket('**/*',ws=>ws.close());
       await context.route('**/*',async route=>{
         const req=route.request(),u=new URL(req.url());
-        if(u.origin===authOrigin&&u.pathname==='/auth/v1/user'&&req.method()==='GET')return route.fulfill({json:user,headers:{'access-control-allow-origin':base.origin}});
-        if(u.origin===authOrigin&&u.pathname==='/auth/v1/user'&&req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':base.origin,'access-control-allow-methods':'GET, OPTIONS','access-control-allow-headers':'*'}});
+        if(!scenario.public&&u.origin===authOrigin&&u.pathname==='/auth/v1/user'&&req.method()==='GET')return route.fulfill({json:user,headers:{'access-control-allow-origin':base.origin}});
+        if(!scenario.public&&u.origin===authOrigin&&u.pathname==='/auth/v1/user'&&req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':base.origin,'access-control-allow-methods':'GET, OPTIONS','access-control-allow-headers':'*'}});
         if(u.origin!==base.origin){blocked.add(u.origin);return route.abort();}
         if(!['GET','HEAD'].includes(req.method())){blocked.add(req.method()+' '+u.pathname);return route.fulfill({status:403,json:{error:'Écriture interdite dans la recette'}});}
         if(u.pathname.startsWith('/api/')){
+          if(scenario.public&&!u.pathname.startsWith('/api/public/')&&u.pathname!=='/api/health'){
+            blocked.add('Anonymous GET '+u.pathname);
+            return route.fulfill({status:401,json:{error:'Authentification requise'}});
+          }
+          if(u.pathname==='/api/me'&&scenario.superAdmin)return route.fulfill({json:{...(data['/api/me'] as object),isSuperAdmin:true}});
+          if(u.pathname==='/api/admin/is-admin'&&scenario.superAdmin)return route.fulfill({json:{isAdmin:true}});
+          if(u.pathname.startsWith('/api/admin/')&&!scenario.superAdmin&&u.pathname!=='/api/admin/is-admin'){
+            blocked.add('Unauthorized admin GET '+u.pathname);
+            return route.fulfill({status:403,json:{error:'Accès administrateur interdit dans la recette'}});
+          }
+          if(u.pathname==='/api/settings'&&scenario.mafEnabled)return route.fulfill({json:{...settings,maf_enabled:true,maf_taux_contrat_permil:0}});
+          if(u.pathname==='/api/public/depot/audit-expired'||u.pathname==='/api/public/doe/audit-expired')return route.fulfill({status:404,json:{error:'Lien fictif expiré'}});
+
           if(u.pathname==='/api/tender-rss-matches'&&u.searchParams.has('page'))return route.fulfill({json:{items:[],total:0}});
           if(Object.hasOwn(data,u.pathname))return route.fulfill({json:data[u.pathname]});
           // No invented data shape for unverified API contracts: record missing.
@@ -183,23 +260,25 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
         }
         return route.continue();
       });
-      await context.addInitScript(({origin,session,theme})=>{
+      await context.addInitScript(({origin,session,theme,anonymous})=>{
         if(location.origin!==origin)return;
-        localStorage.setItem('sb-placeholder-auth-token',JSON.stringify(session));
+        if(!anonymous)localStorage.setItem('sb-placeholder-auth-token',JSON.stringify(session));
         localStorage.setItem('vite-ui-theme',theme);
         localStorage.setItem('i18nextLng','fr');
-      },{origin:base.origin,session,theme});
+      },{origin:base.origin,session,theme,anonymous:!!scenario.public});
       const page=await context.newPage();
       page.on('pageerror',err=>errors.push(err.message));
       let ready=false;
       try{
-        const response=page.waitForResponse(r=>new URL(r.url()).pathname===scenario.endpoint&&r.request().method()==='GET'&&r.ok(),{timeout:30000});
-        await Promise.all([response,page.goto(scenario.path,{waitUntil:'domcontentloaded'})]);
-        await expect.poll(()=>new URL(page.url()).pathname).toBe(new URL(scenario.path,base.origin).pathname);
+        if(scenario.endpoint){
+          const response=page.waitForResponse(r=>new URL(r.url()).pathname===scenario.endpoint&&r.request().method()==='GET'&&(scenario.expectedStatus?r.status()===scenario.expectedStatus:r.ok()),{timeout:30000});
+          await Promise.all([response,page.goto(scenario.path,{waitUntil:'domcontentloaded'})]);
+        }else await page.goto(scenario.path,{waitUntil:'domcontentloaded'});
+        await expect.poll(()=>new URL(page.url()).pathname).toBe(new URL(scenario.expectedPath??scenario.path,base.origin).pathname);
         if(scenario.tab) await expect.poll(()=>new URL(page.url()).searchParams.get('tab')).toBe(scenario.tab);
         if(scenario.id.startsWith('equipe-'))await expect.poll(()=>new URL(page.url()).searchParams.get('tab')).toBe(new URL(scenario.path,base.origin).searchParams.get('tab'));
         // Select the application shell, not a nested workspace landmark (Notices).
-        const main=page.locator('main:not(main main)');
+        const main=scenario.public?page.locator('body'):page.locator('main:not(main main)');
         await expect(main).toBeVisible({timeout:30000});
         if(scenario.id==='factures'){
           const row=main.getByText('AUDIT-F001',{exact:true}).filter({visible:true});
@@ -207,7 +286,7 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
             await main.getByRole('row').filter({hasText:project.name}).filter({visible:true}).first().click();
           }
           await expect(row.first()).toBeVisible({timeout:15000});
-        }else if(scenario.id==='dashboard'&&size.id==='mobile'){
+        }else if((scenario.id==='dashboard'||scenario.id==='admin-acces-refuse')&&size.id==='mobile'){
           await expect(main.getByText(/Bonjour Architecte/i).filter({visible:true}).first()).toBeVisible({timeout:15000});
         }else if(scenario.id==='fiche-affaire'){
           await expect(main.getByRole('tabpanel').getByText(project.name,{exact:true}).filter({visible:true}).first()).toBeVisible({timeout:15000});
@@ -216,11 +295,12 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
           await expect(panel).toBeVisible({timeout:15000});
           await expect(panel).not.toBeEmpty();
         }else if(scenario.kind==='value'){
-          await expect(main.locator('input[value="Cabinet de recette fictif"]').filter({visible:true}).first()).toBeVisible({timeout:15000});
+          await expect(main.locator('input[value='+JSON.stringify(scenario.marker)+']').filter({visible:true}).first()).toBeVisible({timeout:15000});
         }else{
           const marker=scenario.kind==='heading'?main.getByRole('heading',{name:scenario.marker}):main.getByText(scenario.marker,{exact:false});
           await expect(marker.filter({visible:true}).first()).toBeVisible({timeout:15000});
         }
+        if(scenario.secondaryMarker)await expect(main.getByText(scenario.secondaryMarker,{exact:false}).filter({visible:true}).first()).toBeVisible({timeout:15000});
         const action=scenario.action;
         if(action?.kind==='pro'){
           const tab=main.getByRole('tablist',{name:'Documents PRO'}).getByRole('tab',{name:action.label,exact:true});
@@ -252,15 +332,27 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
           if(action.content)await expect(main.getByRole('heading',{name:action.content,exact:true}).filter({visible:true}).first()).toBeVisible({timeout:15000});
         }
         if(action?.kind==='tender'){
-          const control=main.getByRole('button',{name:new RegExp('^'+action.label+'(?:\\s+\\d+)?$','i')}).filter({visible:true}).first();
-          await control.click();
-          await expect.poll(()=>control.evaluate(el=>(el as HTMLElement).style.borderColor)).toBe('var(--tblr-primary)');
+          const label=new RegExp('^'+action.label+'(?:\\s+\\d+)?$','i');
+          // CI checks the PR merge commit. Main migrated the AO list to
+          // UnderlineTabs, with role=tab and aria-selected, while the audit
+          // branch still has the old buttons. Assert the real selected state
+          // of either implementation without changing production.
+          const bar=main.getByRole('tablist',{name:"Appels d'offres"});
+          const modern=scenario.id.startsWith('ao-')&&!scenario.id.startsWith('ao-detail-')&&await bar.count()>0;
+          const control=modern
+            ?bar.getByRole('tab',{name:label}).filter({visible:true}).first()
+            :main.getByRole('button',{name:label}).filter({visible:true}).first();
+          await expect(control).toBeVisible({timeout:15000});
+          await control.click({timeout:15000});
+          if(modern)await expect(control).toHaveAttribute('aria-selected','true');
+          else await expect.poll(()=>control.evaluate(el=>(el as HTMLElement).style.borderColor)).toBe('var(--tblr-primary)');
           if(action.content)await expect(main.getByText(action.content,{exact:false}).filter({visible:true}).first()).toBeVisible({timeout:15000});
         }
         if(action?.kind==='modal'){
           await main.getByRole('button',{name:action.label,exact:true}).filter({visible:true}).first().click();
           await expect(page.getByRole('heading',{name:action.title,exact:true}).filter({visible:true}).first()).toBeVisible();
         }
+        if(scenario.id==='admin-acces-refuse')expect([...blocked].filter(x=>x.startsWith('Unauthorized admin GET'))).toEqual([]);
         await expect(page.locator('html')).toHaveClass(new RegExp(theme));
         ready=true;
         await page.evaluate(()=>document.fonts.ready);
@@ -294,7 +386,8 @@ for(const scenario of pages) for(const size of sizes) for(const theme of ['light
         expect(errors).toEqual([]);
       }finally{
         const metrics=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth})).catch(()=>null);
-        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,coverage:ready?(missing.size?'partial-api':'rendered'):'failed',url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics},null,2),contentType:'application/json'});
+        const visibleControls=ready?undefined:await page.locator('button:visible').evaluateAll(nodes=>nodes.slice(0,100).map(e=>({text:e.textContent?.trim().slice(0,160),name:e.getAttribute('aria-label'),role:e.getAttribute('role')}))).catch(()=>[]);
+        await info.attach('route-diagnostic',{body:JSON.stringify({scenario:scenario.id,theme,size:size.id,ready,coverage:ready?(missing.size?'partial-api':'rendered'):'failed',url:page.url(),missingApi:[...missing],blocked:[...blocked],errors,metrics,visibleControls},null,2),contentType:'application/json'});
       }
     }finally{await context.close();}
   });
