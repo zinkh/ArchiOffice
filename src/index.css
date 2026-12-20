@@ -18,6 +18,10 @@
   --tblr-danger-action: #b91c1c;
   --tblr-on-danger:     #ffffff;
   --tblr-success-ink:   #176534;
+  --tblr-success-bg:    #d3f9d8;
+  --tblr-success-border: #b2f2bb;
+  --tblr-warning-bg:    #fff4e6;
+  --tblr-warning-border: #ffd8a8;
   --tblr-warning-ink:   #9a3412;
   --tblr-danger-ink:    #b91c1c;
   --tblr-text:          #1d273b;
@@ -73,6 +77,10 @@ select:-webkit-autofill {
   --tblr-primary-lt:    #1a3050;
   --tblr-on-primary:    #1d273b;
   --tblr-success-ink:   #a7f3b8;
+  --tblr-success-bg:    #163c28;
+  --tblr-success-border: #326647;
+  --tblr-warning-bg:    #482b16;
+  --tblr-warning-border: #80512c;
   --tblr-warning-ink:   #fed7aa;
   --tblr-danger-ink:    #fca5a5;
   --tblr-text:          #c8d3e1;
