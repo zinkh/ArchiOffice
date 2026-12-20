@@ -14,6 +14,16 @@
   --tblr-border:        #dce1e7;
   --tblr-primary:       #206bc4;
   --tblr-primary-lt:    #e8f0fb;
+  --tblr-on-primary:    #ffffff;
+  --tblr-danger-action: #b91c1c;
+  --tblr-on-danger:     #ffffff;
+  --tblr-success-ink:   #176534;
+  --tblr-success-bg:    #d3f9d8;
+  --tblr-success-border: #b2f2bb;
+  --tblr-warning-bg:    #fff4e6;
+  --tblr-warning-border: #ffd8a8;
+  --tblr-warning-ink:   #9a3412;
+  --tblr-danger-ink:    #b91c1c;
   --tblr-text:          #1d273b;
   --tblr-muted:         #5f6d84;
   --tblr-shadow:        0 1px 3px rgba(29,39,59,.06), 0 1px 2px rgba(29,39,59,.04);
@@ -65,6 +75,14 @@ select:-webkit-autofill {
   --tblr-border:        #2d3f55;
   --tblr-primary:       #4d9de0;
   --tblr-primary-lt:    #1a3050;
+  --tblr-on-primary:    #1d273b;
+  --tblr-success-ink:   #a7f3b8;
+  --tblr-success-bg:    #163c28;
+  --tblr-success-border: #326647;
+  --tblr-warning-bg:    #482b16;
+  --tblr-warning-border: #80512c;
+  --tblr-warning-ink:   #fed7aa;
+  --tblr-danger-ink:    #fca5a5;
   --tblr-text:          #c8d3e1;
   --tblr-muted:         #98a7bd;
   --tblr-shadow:        0 1px 4px rgba(0,0,0,.3), 0 1px 2px rgba(0,0,0,.2);
@@ -222,15 +240,15 @@ select:-webkit-autofill {
     outline: none;
     box-shadow: 0 0 0 1px var(--tblr-primary), 0 0 0 4px var(--tblr-primary-lt);
   }
-  .btn-primary  { background: var(--tblr-primary); color: #fff; border-color: var(--tblr-primary); }
+  .btn-primary  { background: var(--tblr-primary); color: var(--tblr-on-primary); border-color: var(--tblr-primary); }
   .btn-secondary { background: var(--tblr-surface); color: var(--tblr-text); border-color: var(--tblr-border); }
   .btn-ghost { background: transparent; color: var(--tblr-muted); border-color: transparent; }
-  .btn-danger { background: var(--tblr-danger); color: #fff; border-color: var(--tblr-danger); }
+  .btn-danger { background: var(--tblr-danger-action); color: var(--tblr-on-danger); border-color: var(--tblr-danger-action); }
   /* Survol réservé aux appareils qui ont un vrai pointeur : sur tablette, un
      :hover resterait affiché après l'appui (même règle que la variante
      `hover:` de Tailwind 4). */
   @media (hover: hover) {
-    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-primary:hover { background: color-mix(in srgb, var(--tblr-primary) 94%, var(--tblr-on-primary)); }
     .btn-secondary:hover { background: var(--tblr-surface-2); }
     .btn-ghost:hover { background: var(--tblr-surface-2); color: var(--tblr-text); }
     .btn-danger:hover { filter: brightness(1.08); }
@@ -301,7 +319,7 @@ select:-webkit-autofill {
 }
 .react-select__option { color: var(--tblr-text) !important; font-size: 0.875rem; }
 .react-select__option--is-focused { background: var(--tblr-surface-2) !important; }
-.react-select__option--is-selected { background: var(--tblr-primary) !important; color: #fff !important; }
+.react-select__option--is-selected { background: var(--tblr-primary) !important; color: var(--tblr-on-primary) !important; }
 .react-select__multi-value { background-color: var(--tblr-primary-lt) !important; border-radius: 2px !important; }
 .react-select__multi-value__label { color: var(--tblr-primary) !important; font-size: 0.8125rem !important; }
 .react-select__placeholder { color: var(--tblr-muted) !important; }
