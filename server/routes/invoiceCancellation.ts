@@ -2,11 +2,13 @@
 //
 // Une facture émise ne se supprime pas (numérotation continue, Factur-X /
 // EN 16931) : elle s'annule. L'annulation se fait dans ArchiOffice OU dans
-// Zoho, et chaque côté reflète l'autre :
-//   - Zoho -> ArchiOffice : la synchro traduit « void » en 'Cancelled'
-//     (applyZohoStatusToLocal, server/zohoSync.ts) ;
-//   - ArchiOffice -> Zoho : POST /api/invoices/:id/cancel annule d'abord la
-//     facture chez Zoho, et ne touche à rien localement si Zoho refuse.
+// le connecteur comptable (Zoho, Odoo), et chaque côté reflète l'autre :
+//   - Zoho / Odoo -> ArchiOffice : la synchro traduit « void » (Zoho),
+//     `state = cancel` ou une extourne complète (Odoo) en 'Cancelled'
+//     (applyRemoteStatusToLocal, server/invoiceStatusEvents.ts) ;
+//   - ArchiOffice -> Zoho / Odoo : POST /api/invoices/:id/cancel annule
+//     d'abord la facture chez le connecteur, et ne touche à rien localement
+//     s'il refuse.
 // Une facture annulée se rectifie par un avoir (montants négatifs, mention de
 // la facture d'origine) et, si besoin, par une facture rectificative (copie en
 // brouillon, « annule et remplace la facture N° … »). Voir
@@ -17,6 +19,7 @@ import { getActiveAccountingProvider } from '../invoiceAccountingSync';
 import { loadInvoiceChain, recordInvoiceStatusEvent } from '../invoiceStatusEvents';
 import { voidZohoInvoice } from './zohoInvoice';
 import { voidZohoBooksInvoice } from './zohoBooks';
+import { cancelOdooInvoice, openOdooRpc } from './odoo';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -95,9 +98,6 @@ export function registerInvoiceCancellationRoutes(app: Express, deps: RouteDeps)
       if (!inv.status || inv.status === 'Draft') {
         return res.status(409).json({ error: "Un brouillon n'a pas été émis : supprimez-le plutôt que de l'annuler.", code: 'DRAFT_NOT_CANCELLABLE' });
       }
-      if (inv.odoo_id) {
-        return res.status(409).json({ error: "Facture liée à Odoo : annulez-la dans Odoo, l'annulation n'y est pas encore transmise depuis ArchiOffice." });
-      }
       const reason = cleanReason(req.body?.reason);
 
       // Zoho d'abord : si Zoho refuse, rien ne change ici, et les deux côtés
@@ -125,6 +125,28 @@ export function registerInvoiceCancellationRoutes(app: Express, deps: RouteDeps)
         }
       }
 
+      // Odoo, même règle : annulée là-bas d'abord (retour en brouillon puis
+      // annulation), sinon rien ne change ici.
+      let odooDone = false;
+      if (inv.odoo_id) {
+        const rpc = await openOdooRpc(supabaseAdmin, tenantId).catch(() => null);
+        if (!rpc) {
+          return res.status(409).json({
+            error: "Cette facture est liée à Odoo, qui n'est plus connecté. Reconnectez Odoo dans les Paramètres pour que l'annulation y soit aussi faite.",
+            code: 'ODOO_NOT_CONNECTED',
+          });
+        }
+        try {
+          odooDone = (await cancelOdooInvoice(rpc, Number(inv.odoo_id))) !== 'missing';
+        } catch (err: any) {
+          return res.status(502).json({
+            error: `Odoo a refusé l'annulation : ${err.message}. La facture n'a pas été modifiée. Une facture déjà réglée doit d'abord être délettrée dans Odoo.`,
+            code: 'ODOO_CANCEL_FAILED',
+          });
+        }
+      }
+      const remote = zohoDone ? 'Zoho' : odooDone ? 'Odoo' : null;
+
       const now = new Date().toISOString();
       const { error } = await supabaseAdmin.from('invoices').update({
         status: 'Cancelled', cancelled_at: now, cancelled_source: source, cancellation_reason: reason,
@@ -134,12 +156,12 @@ export function registerInvoiceCancellationRoutes(app: Express, deps: RouteDeps)
       await recordInvoiceStatusEvent(supabaseAdmin, tenantId, {
         invoiceId: inv.id, fromStatus: inv.status, toStatus: 'Cancelled', source, kind: 'cancelled',
         userId: req.user.id, occurredAt: now,
-        detail: [zohoDone ? 'Annulée dans ArchiOffice et dans Zoho' : 'Annulée dans ArchiOffice', reason].filter(Boolean).join(' : '),
+        detail: [remote ? `Annulée dans ArchiOffice et dans ${remote}` : 'Annulée dans ArchiOffice', reason].filter(Boolean).join(' : '),
       });
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
-      logActivity(tenantId, req.user.id, userName, `Annulation de la facture N° ${inv.invoice_number || inv.id.slice(0, 8)}${zohoDone ? ' (aussi dans Zoho)' : ''}`, reason || '', inv.id, 'invoice', 'Factures');
+      logActivity(tenantId, req.user.id, userName, `Annulation de la facture N° ${inv.invoice_number || inv.id.slice(0, 8)}${remote ? ` (aussi dans ${remote})` : ''}`, reason || '', inv.id, 'invoice', 'Factures');
 
-      res.json({ ...(await loadInvoice(tenantId, inv.id)), zoho_voided: !!zohoDone });
+      res.json({ ...(await loadInvoice(tenantId, inv.id)), zoho_voided: !!zohoDone, odoo_cancelled: odooDone, remote_cancelled: remote });
     } catch (error: any) {
       captureWithContext(error, { route: 'POST /api/invoices/:id/cancel', tenantId, userId: req.user?.id });
       res.status(500).json({ error: "Annulation de la facture impossible : " + error.message });

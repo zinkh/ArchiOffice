@@ -13,6 +13,8 @@ import { EtatBadge, EtatSelect, Fenetre, libelleLot } from './visaUi';
 import { VisaFicheEditor } from './VisaFicheEditor';
 import { VisaRecap } from './VisaRecap';
 import { VisaImportDialog } from './VisaImportDialog';
+import { StatutCircuitBadge } from '../validation/CircuitSuivi';
+import { circuitsApi, type ResumeCircuit } from '../../lib/validationCircuitApi';
 import { visaSuiviApi, type AFournir, type FicheVisa } from '../../lib/visaSuiviApi';
 import { STATUT_LIBELLES, dateFr, indicateursParEtat, type VisaEtat } from '../../lib/visaSuivi';
 import { exportFicheVisaToExcel, exportFicheVisaToPDF } from '../../lib/visaExport';
@@ -59,6 +61,18 @@ export function VisaSuivi({ projectId, projectName, lots, contacts, settings, no
   }, [projectId, notifier, onFichesChargees, t]);
 
   useEffect(() => { void charger(); }, [charger]);
+
+  // Circuits de validation de chaque fiche (badge de la colonne Statut), relus à la fermeture d'une fiche.
+  // Lecture seule : un échec laisse simplement la colonne sans badge.
+  const [circuits, setCircuits] = useState<Map<string, ResumeCircuit>>(new Map());
+  useEffect(() => {
+    if (ouverte) return;
+    let annule = false;
+    circuitsApi.resumes(projectId, 'visa')
+      .then(r => { if (!annule) setCircuits(new Map(r.map(x => [x.objet_id, x]))); })
+      .catch(() => { /* badge facultatif */ });
+    return () => { annule = true; };
+  }, [projectId, ouverte, version]);
 
   const parLot = useMemo(() => new Map(lots.map(l => [l.id, l])), [lots]);
   const entreprises = useMemo(() => {
@@ -140,7 +154,13 @@ export function VisaSuivi({ projectId, projectName, lots, contacts, settings, no
                               {i.total} {(['V', 'VO', 'R', 'SO', 'en_attente'] as VisaEtat[]).filter(e => i[e] > 0).map(e => <span key={e} className="inline-flex items-center gap-1"><EtatBadge etat={e} />{i[e]}</span>)}
                             </span>
                           </td>
-                          <td>{STATUT_LIBELLES[f.status]}</td>
+                          <td>
+                            <span className="inline-flex flex-wrap items-center gap-1">
+                              {STATUT_LIBELLES[f.status]}
+                              {circuits.get(f.id) && <StatutCircuitBadge statut={circuits.get(f.id)!.statut} />}
+                              {circuits.get(f.id)?.a_moi && <span className="text-[0.6875rem] font-bold" style={{ color: 'var(--tblr-primary)' }}>{t('circuit_a_vous')}</span>}
+                            </span>
+                          </td>
                           <td className="whitespace-nowrap text-right">
                             <button type="button" className="btn btn-ghost" title={t('visasuivi_ouvrir')} aria-label={t('visasuivi_ouvrir')} onClick={() => setOuverte(f.id)}><IconEdit size={14} /></button>
                             <button type="button" className="btn btn-ghost" title={t('visasuivi_pdf')} aria-label={t('visasuivi_pdf')} disabled={!settings} onClick={() => exporter(f, 'pdf')}><IconFileTypePdf size={14} /></button>

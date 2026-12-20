@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-986 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+992 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1612](../server.ts#L1612) |
+| GET | `*` | [server.ts:1615](../server.ts#L1615) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -292,7 +292,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1156](../server.ts#L1156) |
+| GET | `/api/health` | [server.ts:1158](../server.ts#L1158) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
 | PUT | `/api/hourly-costs/:userId` | [server/routes/timeTracking.ts:199](../server/routes/timeTracking.ts#L199) |
@@ -311,10 +311,10 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:453](../server/routes/invoices.ts#L453) |
 | GET | `/api/invoices/:id` | [server/routes/invoices.ts:88](../server/routes/invoices.ts#L88) |
 | PUT | `/api/invoices/:id` | [server/routes/invoices.ts:269](../server/routes/invoices.ts#L269) |
-| POST | `/api/invoices/:id/avoir` | [server/routes/invoiceCancellation.ts:151](../server/routes/invoiceCancellation.ts#L151) |
-| POST | `/api/invoices/:id/cancel` | [server/routes/invoiceCancellation.ts:86](../server/routes/invoiceCancellation.ts#L86) |
-| GET | `/api/invoices/:id/history` | [server/routes/invoiceCancellation.ts:273](../server/routes/invoiceCancellation.ts#L273) |
-| POST | `/api/invoices/:id/rectificative` | [server/routes/invoiceCancellation.ts:210](../server/routes/invoiceCancellation.ts#L210) |
+| POST | `/api/invoices/:id/avoir` | [server/routes/invoiceCancellation.ts:173](../server/routes/invoiceCancellation.ts#L173) |
+| POST | `/api/invoices/:id/cancel` | [server/routes/invoiceCancellation.ts:89](../server/routes/invoiceCancellation.ts#L89) |
+| GET | `/api/invoices/:id/history` | [server/routes/invoiceCancellation.ts:295](../server/routes/invoiceCancellation.ts#L295) |
+| POST | `/api/invoices/:id/rectificative` | [server/routes/invoiceCancellation.ts:232](../server/routes/invoiceCancellation.ts#L232) |
 | POST | `/api/invoices/:id/sync-retry` | [server/routes/invoices.ts:502](../server/routes/invoices.ts#L502) |
 | POST | `/api/kb/databases/:id/import` | [server/routes/knowledgeBase.ts:366](../server/routes/knowledgeBase.ts#L366) |
 | GET | `/api/kb/databases/:id/properties` | [server/routes/knowledgeBase.ts:338](../server/routes/knowledgeBase.ts#L338) |
@@ -451,10 +451,10 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/observations/:id/link/:reportId` | [server/routes/observations.ts:394](../server/routes/observations.ts#L394) |
 | POST | `/api/observations/:id/photos` | [server/routes/observations.ts:317](../server/routes/observations.ts#L317) |
 | POST | `/api/observations/:id/to-reserve` | [server/routes/observations.ts:274](../server/routes/observations.ts#L274) |
-| DELETE | `/api/odoo/disconnect` | [server/routes/odoo.ts:159](../server/routes/odoo.ts#L159) |
-| GET | `/api/odoo/status` | [server/routes/odoo.ts:146](../server/routes/odoo.ts#L146) |
-| POST | `/api/odoo/sync` | [server/routes/odoo.ts:175](../server/routes/odoo.ts#L175) |
-| POST | `/api/odoo/test` | [server/routes/odoo.ts:474](../server/routes/odoo.ts#L474) |
+| DELETE | `/api/odoo/disconnect` | [server/routes/odoo.ts:262](../server/routes/odoo.ts#L262) |
+| GET | `/api/odoo/status` | [server/routes/odoo.ts:249](../server/routes/odoo.ts#L249) |
+| POST | `/api/odoo/sync` | [server/routes/odoo.ts:278](../server/routes/odoo.ts#L278) |
+| POST | `/api/odoo/test` | [server/routes/odoo.ts:619](../server/routes/odoo.ts#L619) |
 | GET | `/api/ordres_de_service` | [server/routes/ordresDeService.ts:142](../server/routes/ordresDeService.ts#L142) |
 | POST | `/api/ordres_de_service` | [server/routes/ordresDeService.ts:157](../server/routes/ordresDeService.ts#L157) |
 | DELETE | `/api/ordres_de_service/:id` | [server/routes/ordresDeService.ts:212](../server/routes/ordresDeService.ts#L212) |
@@ -927,6 +927,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/urban-planning/documents` | [server/routes/geoProxy.ts:617](../server/routes/geoProxy.ts#L617) |
 | POST | `/api/urban-planning/parcel` | [server/routes/geoProxy.ts:657](../server/routes/geoProxy.ts#L657) |
 | GET | `/api/urbanisme` | [server/routes/geoProxy.ts:998](../server/routes/geoProxy.ts#L998) |
+| GET | `/api/validation-circuits` | [server/routes/validationCircuits.ts:47](../server/routes/validationCircuits.ts#L47) |
+| POST | `/api/validation-circuits` | [server/routes/validationCircuits.ts:94](../server/routes/validationCircuits.ts#L94) |
+| DELETE | `/api/validation-circuits/:id` | [server/routes/validationCircuits.ts:132](../server/routes/validationCircuits.ts#L132) |
+| PUT | `/api/validation-circuits/:id` | [server/routes/validationCircuits.ts:110](../server/routes/validationCircuits.ts#L110) |
+| GET | `/api/validation-circuits/roles` | [server/routes/validationCircuits.ts:59](../server/routes/validationCircuits.ts#L59) |
+| GET | `/api/validations/a-traiter` | [server/routes/validationCircuits.ts:145](../server/routes/validationCircuits.ts#L145) |
 | GET | `/api/visas` | [server/routes/visas.ts:30](../server/routes/visas.ts#L30) |
 | POST | `/api/visas` | [server/routes/visas.ts:40](../server/routes/visas.ts#L40) |
 | DELETE | `/api/visas/:id` | [server/routes/visas.ts:100](../server/routes/visas.ts#L100) |
@@ -977,7 +983,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1589](../server.ts#L1589) |
+| GET | `/manifest.webmanifest` | [server.ts:1592](../server.ts#L1592) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |
@@ -1049,6 +1055,11 @@ Ces expressions ne sont pas transformées en endpoints supposés.
 | GET | \`/api/shared/projects/:id/${set.path}/plans/:planId/file\` | [server/routes/projectShareChantier.ts:555](../server/routes/projectShareChantier.ts#L555) |
 | GET | \`/api/shared/projects/:id/${mode}\` | [server/routes/projectShareDocuments.ts:97](../server/routes/projectShareDocuments.ts#L97) |
 | POST | \`/api/tender-rss-sources/${connector}/preview\` | [server/routes/tenderRss.ts:158](../server/routes/tenderRss.ts#L158) |
+| GET | base | [server/routes/validationCircuits.ts:165](../server/routes/validationCircuits.ts#L165) |
+| POST | base | [server/routes/validationCircuits.ts:193](../server/routes/validationCircuits.ts#L193) |
+| POST | \`${base}/:id/decision\` | [server/routes/validationCircuits.ts:208](../server/routes/validationCircuits.ts#L208) |
+| POST | \`${base}/:id/annuler\` | [server/routes/validationCircuits.ts:222](../server/routes/validationCircuits.ts#L222) |
+| POST | \`${base}/:id/relancer\` | [server/routes/validationCircuits.ts:235](../server/routes/validationCircuits.ts#L235) |
 | GET | base | [server/routes/visaSuivi.ts:194](../server/routes/visaSuivi.ts#L194) |
 | POST | \`${base}/fiches\` | [server/routes/visaSuivi.ts:215](../server/routes/visaSuivi.ts#L215) |
 | GET | \`${base}/fiches/:id\` | [server/routes/visaSuivi.ts:236](../server/routes/visaSuivi.ts#L236) |

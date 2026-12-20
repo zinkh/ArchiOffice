@@ -1,6 +1,6 @@
 // Historique des statuts d'une facture (supabase/migrate_invoice_cancellation.sql).
 //
-// Écrit par la synchro Zoho (Invoice et Books), par l'annulation depuis
+// Écrit par la synchro Zoho (Invoice et Books) et Odoo, par l'annulation depuis
 // ArchiOffice et par la création d'un avoir ou d'une facture rectificative ;
 // lu par GET /api/invoices/:id/history (notes d'honoraires, page Factures).
 //
@@ -9,7 +9,7 @@
 // garde un changement de statut correct, simplement sans trace ; l'échec est
 // journalisé, jamais avalé en silence.
 
-export type InvoiceEventSource = 'zoho_invoice' | 'zoho_books' | 'archioffice';
+export type InvoiceEventSource = 'zoho_invoice' | 'zoho_books' | 'odoo' | 'archioffice';
 export type InvoiceEventKind = 'status' | 'cancelled' | 'restored' | 'avoir' | 'rectificative';
 
 export interface InvoiceStatusEventInput {
@@ -62,4 +62,57 @@ export async function loadInvoiceChain(supabaseAdmin: any, tenantId: string, inv
     for (const c of (children || [])) if (!byId.has(c.id)) queue.push(c.id);
   }
   return [...byId.values()].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+}
+
+const SOURCE_NAMES: Record<InvoiceEventSource, string> = {
+  zoho_invoice: 'Zoho', zoho_books: 'Zoho', odoo: 'Odoo', archioffice: 'ArchiOffice',
+};
+
+/**
+ * Reporte sur la facture locale le statut lu chez le connecteur comptable
+ * (Zoho, Odoo) : annulation (`cancelled_at`, `cancelled_source`), levée d'une
+ * annulation, ou simple changement de statut, avec sa trace dans l'historique.
+ * Renvoie false quand rien ne change.
+ */
+export async function applyRemoteStatusToLocal(
+  supabaseAdmin: any,
+  tenantId: string,
+  local: { id: string; status: string },
+  remote: { status: string | null; changedAt: string | null; source: InvoiceEventSource; cancelDetail?: string | null },
+): Promise<boolean> {
+  const newStatus = remote.status;
+  if (!newStatus || newStatus === local.status) return false;
+  const changedAt = remote.changedAt || new Date().toISOString();
+  const name = SOURCE_NAMES[remote.source];
+
+  const patch: Record<string, unknown> = { status: newStatus };
+  let kind: 'status' | 'cancelled' | 'restored' = 'status';
+  if (newStatus === 'Cancelled') {
+    kind = 'cancelled';
+    patch.cancelled_at = changedAt;
+    patch.cancelled_source = remote.source;
+    if (remote.cancelDetail) patch.cancellation_reason = remote.cancelDetail;
+  } else if (local.status === 'Cancelled') {
+    kind = 'restored';
+    patch.cancelled_at = null;
+    patch.cancelled_source = null;
+    patch.cancellation_reason = null;
+  }
+
+  let { error } = await supabaseAdmin.from('invoices').update(patch).eq('id', local.id).eq('tenant_id', tenantId);
+  if (error && kind !== 'status') {
+    // Instance sans la migration (colonnes cancelled_* absentes) : le statut
+    // passe quand même, c'est lui que la synchro doit garder fidèle.
+    console.warn(`[${remote.source} sync] colonnes d'annulation absentes, statut seul :`, error.message);
+    ({ error } = await supabaseAdmin.from('invoices').update({ status: newStatus }).eq('id', local.id).eq('tenant_id', tenantId));
+  }
+  if (error) throw new Error(`Mise à jour du statut de la facture ${local.id} échouée: ${error.message}`);
+
+  await recordInvoiceStatusEvent(supabaseAdmin, tenantId, {
+    invoiceId: local.id, fromStatus: local.status, toStatus: newStatus, source: remote.source, kind,
+    occurredAt: changedAt,
+    detail: kind === 'cancelled' ? (remote.cancelDetail || `Facture annulée dans ${name}`)
+      : kind === 'restored' ? `Annulation levée dans ${name}` : null,
+  });
+  return true;
 }

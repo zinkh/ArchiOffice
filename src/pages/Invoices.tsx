@@ -633,7 +633,7 @@ export default function Invoices() {
         setEditingInvoice(prev => prev ? { ...prev, ...updated } : prev);
         setEditForm(prev => ({ ...prev, ...updated }));
       }
-      alert(updated?.zoho_voided ? t('invoice_cancel_done_zoho') : t('invoice_cancel_done'));
+      alert(updated?.remote_cancelled ? t('invoice_cancel_done_remote', { remote: updated.remote_cancelled }) : t('invoice_cancel_done'));
     } catch (err: any) {
       alert(t('invoice_action_failed', { error: err?.message || '' }));
     }

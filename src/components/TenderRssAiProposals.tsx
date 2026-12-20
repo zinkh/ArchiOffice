@@ -208,7 +208,7 @@ export function TenderRssAiProposals() {
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row items-start gap-6">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-start gap-6">
         <div
           className="min-w-0 flex-1 w-full rounded-lg overflow-hidden"
           style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
