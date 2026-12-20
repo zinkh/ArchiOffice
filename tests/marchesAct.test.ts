@@ -96,4 +96,22 @@ describe('Marchés constitués depuis l’ACT', () => {
     const r = await request(app).post('/api/marches-entreprises/ma-autre/signature').set(authHeader(token)).send({ mode: 'papier', date_signature: '2026-10-14' });
     expect(r.status).toBe(404);
   });
+
+  it('reprend la forme du prix de la consultation sans écraser une formule réglée à la main', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    seed(tenantId, 'ma-prix');
+    const formule = { type: 'actualisation', mois_zero: '2027-02', fixe: 0, indices: [{ code: 'BT01', poids: 1 }] };
+    const post = (extra: object) => request(app).post('/api/projects/ma-prix/marches-act').set(authHeader(token)).send({ marches: [marche(extra)] });
+
+    const a = await post({ revision_active: true, revision_formule: formule });
+    expect(a.status).toBe(200);
+    expect(a.body.marches[0]).toMatchObject({ revision_active: true, revision_formule: { type: 'actualisation', mois_zero: '2027-02' } });
+
+    const b = await post({ revision_active: false, revision_formule: null });
+    expect(b.body.marches[0].revision_active).toBe(true);
+
+    const bad = await post({ revision_active: true, revision_formule: { ...formule, indices: [{ code: 'BT01', poids: 0.5 }] } });
+    expect(bad.status).toBe(400);
+  });
 });
