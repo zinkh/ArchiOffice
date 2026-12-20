@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { POINTILLES, construireCCAP, construireRC, objetDuMarche, type ContexteMarche, type DocModele } from '../actMarche';
+import { POINTILLES, construireCCAP, construireRC, formuleDepuisMarche, moisZeroDe, objetDuMarche, type ContexteMarche, type DocModele } from '../actMarche';
+import { variationPrixMarche } from '../marcheAct';
 
 const ctx: ContexteMarche = {
   operation: { nom: 'Villa Martin', code: '26014', adresse: '1 rue des Lilas, Nancy' },
@@ -51,5 +52,32 @@ describe("objet du marché", () => {
     expect(objetDuMarche({ objet: '  Construction d\'une école  ' }, 'Ecole')).toBe("Construction d'une école");
     expect(objetDuMarche({ nature_travaux: 'la réhabilitation d\'une mairie', lieu_construction: '2 rue A' }, 'Mairie')).toBe("Consultation des entreprises pour la réhabilitation d'une mairie, situés 2 rue A.");
     expect(objetDuMarche(undefined, 'Ecole')).toBe("Consultation des entreprises pour l'opération « Ecole ».");
+  });
+});
+
+describe('forme du prix de la consultation', () => {
+  const avec = (params: object): ContexteMarche => ({ ...ctx, params: { ...ctx.params, ...params } });
+
+  it('prix ferme : ni actualisé ni révisé, sans formule', () => {
+    const p = { forme_prix: 'ferme' as const };
+    expect(texte(construireCCAP(avec(p)))).toContain('prix GLOBAL, FORFAITAIRE et FERME');
+    expect(texte(construireRC(avec(p), { dce: [], piecesAdmin: [], piecesOffre: [], criteres: [], lots: [] }))).toContain('ni actualisés ni révisés');
+    expect(formuleDepuisMarche(p)).toBeNull();
+  });
+
+  it('actualisable par défaut, mois zéro = mois de remise des offres', () => {
+    const p = { rc_date_limite: '2027-02-12' };
+    expect(moisZeroDe(p)).toBe('2027-02');
+    expect(texte(construireCCAP(avec(p)))).toContain('mois zéro, février 2027');
+    expect(formuleDepuisMarche(p)).toMatchObject({ type: 'actualisation', mois_zero: '2027-02', fixe: 0, indices: [{ code: 'BT01', poids: 1 }] });
+  });
+
+  it('révisable : partie fixe et index choisis', () => {
+    const p = { forme_prix: 'revisable' as const, prix_index: 'bt16b', prix_mois_zero: '2026-11', prix_partie_fixe: 0.125 };
+    const f = formuleDepuisMarche(p)!;
+    expect(f).toMatchObject({ type: 'revision', mois_zero: '2026-11', fixe: 0.125, indices: [{ code: 'BT16B', poids: 0.875 }] });
+    expect(texte(construireCCAP(avec(p)))).toContain('Cn = 0,125 + 0,875 × I(n) / I(0)');
+    expect(variationPrixMarche(p)).toMatchObject({ revision_active: true });
+    expect(variationPrixMarche({ forme_prix: 'ferme' })).toEqual({ revision_active: false, revision_formule: null });
   });
 });

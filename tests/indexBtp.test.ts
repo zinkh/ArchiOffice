@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
-import { enregistrerSeries, parserSdmxIndexBtp, synchroniserIndexBtp } from '../server/indexBtpInsee';
+import { enregistrerSeries, parserSdmxIndexBtp, periodeAttendue, synchronisationDue, syncJour, synchroniserIndexBtp } from '../server/indexBtpInsee';
 
 // Extrait au format StructureSpecificData du flux INDEX-BT-TP-DIV-IM-2010.
 const sdmx = (bt01Oct: string, qualOct = 'DEF') => `<?xml version="1.0" encoding="UTF-8"?>
@@ -116,5 +116,39 @@ describe('Situation : index appliqués et régularisation', () => {
     const ok = await post({ type: 'revision', mois_zero: '2025-06', fixe: 0.15, indices: [{ code: 'bt01', poids: 0.85 }] });
     expect(ok.status).toBe(201);
     expect(ok.body.revision_formule.indices[0].code).toBe('BT01');
+  });
+});
+
+describe('Index BTP : synchronisation mensuelle', () => {
+  const parution = new Date(Date.UTC(2027, 0, 15, 12, 30)); // 15 janvier 2027, après 12 h
+  const veille = new Date(Date.UTC(2027, 0, 14, 18));
+
+  it('attend la période M - 2 après la parution, M - 3 avant', () => {
+    expect(periodeAttendue(parution)).toBe('2026-11');
+    expect(periodeAttendue(veille)).toBe('2026-10');
+  });
+
+  it('synchronise une table vide tout de suite', () => {
+    expect(synchronisationDue({ derniere_periode: null, dernier_essai: null }, veille)).toBe(true);
+  });
+
+  it('ne relit pas avant la parution, relit après', () => {
+    const etat = { derniere_periode: '2026-10', dernier_essai: '2026-12-15T12:05:00Z' };
+    expect(synchronisationDue(etat, veille)).toBe(false);
+    expect(synchronisationDue(etat, parution)).toBe(true);
+  });
+
+  it("retente une parution en retard une fois par jour au plus", () => {
+    const etat = { derniere_periode: '2026-10', dernier_essai: '2027-01-15T12:05:00Z' };
+    expect(synchronisationDue(etat, new Date(Date.UTC(2027, 0, 15, 20)))).toBe(false);
+    expect(synchronisationDue(etat, new Date(Date.UTC(2027, 0, 16, 12, 10)))).toBe(true);
+    expect(synchronisationDue({ ...etat, derniere_periode: '2026-11' }, new Date(Date.UTC(2027, 0, 16, 12, 10)))).toBe(false);
+  });
+
+  it('lit le jour de parution et le coupe à 0', () => {
+    expect(syncJour({} as any)).toBe(15);
+    expect(syncJour({ INDEX_BTP_SYNC_JOUR: '0' } as any)).toBe(0);
+    expect(syncJour({ INDEX_BTP_SYNC_JOUR: '40' } as any)).toBe(15);
+    expect(synchronisationDue({ derniere_periode: null, dernier_essai: null }, parution, 0)).toBe(false);
   });
 });

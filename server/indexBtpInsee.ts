@@ -10,8 +10,9 @@
 // valeur définitive, autre chose pour une valeur provisoire).
 //
 // Les tables sont globales (`ref_index_btp_*`, supabase/migrate_index_btp.sql) :
-// une synchronisation sert tous les cabinets. Elle tourne toutes les
-// INDEX_BTP_SYNC_INTERVAL_HOURS heures (12 par défaut, 0 la coupe) et sur
+// une synchronisation sert tous les cabinets. Elle tourne une fois par mois,
+// après la parution INSEE (le INDEX_BTP_SYNC_JOUR du mois à 12 h, 15 par
+// défaut, 0 la coupe ; retentée chaque jour si la parution tarde), et sur
 // demande (POST /api/index-btp/sync). Les deux dernières années sont relues à
 // chaque passage : une valeur provisoire devenue définitive, ou corrigée, est
 // mise à jour et sa valeur précédente gardée.
@@ -20,7 +21,6 @@ import { fetchWithTimeout } from './fetchWithTimeout';
 
 export const INSEE_BDM_URL = process.env.INSEE_BDM_URL || 'https://bdm.insee.fr/series/sdmx';
 export const FLUX_INDEX_BTP = 'INDEX-BT-TP-DIV-IM-2010';
-export const DEFAULT_SYNC_INTERVAL_HOURS = 12;
 /** Première période relue quand la table est vide : le début de la base 2010. */
 export const PERIODE_HISTORIQUE = '2010-01';
 const MOIS_RELUS = 24;
@@ -207,17 +207,76 @@ export function synchroniserIndexBtp(supabaseAdmin: any, fetcher?: typeof fetchW
   return enCours;
 }
 
-export const syncIntervalHours = (env: NodeJS.ProcessEnv = process.env): number => {
-  if (env.INDEX_BTP_SYNC_INTERVAL_HOURS === undefined || env.INDEX_BTP_SYNC_INTERVAL_HOURS === '') return DEFAULT_SYNC_INTERVAL_HOURS;
-  const n = Number(env.INDEX_BTP_SYNC_INTERVAL_HOURS);
-  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_SYNC_INTERVAL_HOURS;
+/** Jour de parution mensuelle des index BTP par l'INSEE (vers le 15, à 12 h, heure de Paris). */
+export const DEFAULT_SYNC_JOUR = 15;
+/** Heure UTC à partir de laquelle la parution du jour est tenue pour publiée (12 h à Paris, été comme hiver). */
+const HEURE_PARUTION_UTC = 12;
+/** Entre deux essais automatiques, au moins 20 h : un essai par jour au plus. */
+const ECART_ESSAIS_MS = 20 * 3600 * 1000;
+/** Contrôle de l'échéance (une seule lecture du journal), toutes les heures. */
+const CONTROLE_MS = 3600 * 1000;
+
+/** Jour du mois de la synchronisation (INDEX_BTP_SYNC_JOUR, 1 à 28, 15 par défaut ; 0 la coupe). */
+export const syncJour = (env: NodeJS.ProcessEnv = process.env): number => {
+  const brut = env.INDEX_BTP_SYNC_JOUR;
+  if (brut === undefined || brut === '') return DEFAULT_SYNC_JOUR;
+  const n = Number(brut);
+  return Number.isInteger(n) && n >= 0 && n <= 28 ? n : DEFAULT_SYNC_JOUR;
 };
 
-/** Planifie la synchronisation périodique (pas en mode hors ligne : le poste n'a pas la table). */
+/**
+ * Dernière période que l'INSEE doit avoir publiée à `maintenant` : la parution
+ * du mois M (jour `jour`, 12 h) porte sur le mois M - 2 (celle du 15 décembre
+ * donne octobre). Avant la parution du mois, c'est encore M - 3.
+ */
+export function periodeAttendue(maintenant: Date, jour = DEFAULT_SYNC_JOUR): string {
+  const parution = Date.UTC(maintenant.getUTCFullYear(), maintenant.getUTCMonth(), jour, HEURE_PARUTION_UTC);
+  return moisAvant(maintenant.getTime() >= parution ? 2 : 3, maintenant);
+}
+
+export interface EtatSync {
+  /** Plus grande période obtenue par une synchronisation réussie (null : jamais). */
+  derniere_periode: string | null;
+  /** Début du dernier essai, réussi ou non (null : jamais). */
+  dernier_essai: string | null;
+}
+
+/**
+ * Synchronisation mensuelle : due si la table n'a jamais été remplie, ou si la
+ * parution du mois est passée et que sa période n'est pas encore en base. Une
+ * parution en retard est retentée chaque jour jusqu'à ce qu'elle arrive, sans
+ * plus d'un essai par 20 h.
+ */
+export function synchronisationDue(etat: EtatSync, maintenant: Date, jour = DEFAULT_SYNC_JOUR): boolean {
+  if (jour === 0) return false;
+  if (etat.dernier_essai && maintenant.getTime() - new Date(etat.dernier_essai).getTime() < ECART_ESSAIS_MS) return false;
+  if (!etat.derniere_periode) return true;
+  return etat.derniere_periode < periodeAttendue(maintenant, jour);
+}
+
+async function lireEtatSync(supabaseAdmin: any): Promise<EtatSync> {
+  const [{ data: essai }, { data: reussie }] = await Promise.all([
+    supabaseAdmin.from('ref_index_btp_sync').select('started_at').order('started_at', { ascending: false }).limit(1).maybeSingle(),
+    supabaseAdmin.from('ref_index_btp_series').select('derniere_periode').order('derniere_periode', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  return { derniere_periode: reussie?.derniere_periode ?? null, dernier_essai: essai?.started_at ?? null };
+}
+
+/** Un contrôle : synchronise si l'échéance mensuelle est passée. Exporté pour les tests. */
+export async function controlerSyncMensuelle(supabaseAdmin: any, maintenant = new Date(), jour = syncJour()): Promise<boolean> {
+  const etat = await lireEtatSync(supabaseAdmin);
+  if (!synchronisationDue(etat, maintenant, jour)) return false;
+  await synchroniserIndexBtp(supabaseAdmin);
+  return true;
+}
+
+/** Planifie la synchronisation mensuelle (pas en mode hors ligne : le poste n'a pas la table). */
 export function startIndexBtpSync(supabaseAdmin: any): void {
-  const heures = syncIntervalHours();
-  if (heures === 0 || process.env.OFFLINE_MODE === 'true' || process.env.NODE_ENV === 'test' || process.env.VITEST) return;
-  const lancer = () => { void synchroniserIndexBtp(supabaseAdmin); };
-  setTimeout(lancer, 2 * 60 * 1000).unref();
-  setInterval(lancer, heures * 3600 * 1000).unref();
+  const jour = syncJour();
+  if (jour === 0 || process.env.OFFLINE_MODE === 'true' || process.env.NODE_ENV === 'test' || process.env.VITEST) return;
+  const controler = () => {
+    controlerSyncMensuelle(supabaseAdmin, new Date(), jour).catch((e) => console.error('[index-btp] contrôle de la synchronisation en échec', e?.message ?? e));
+  };
+  setTimeout(controler, 2 * 60 * 1000).unref();
+  setInterval(controler, CONTROLE_MS).unref();
 }

@@ -1679,8 +1679,8 @@ async function startServer() {
     // Rétention de sync_log (30 jours par défaut, server/syncLogRetention.ts) : le déclencheur y recopie la
     // ligne entière à chaque écriture. Cloud ET Postgres local d'Electron (même remède, voir le module).
     startSyncLogRetention(supabaseAdmin);
-    // Index BTP de l'INSEE (révision et actualisation des prix) : relus toutes les 12 h par défaut
-    // (server/indexBtpInsee.ts, INDEX_BTP_SYNC_INTERVAL_HOURS, 0 la coupe).
+    // Index BTP de l'INSEE (révision et actualisation des prix) : relus une fois par mois après la
+    // parution (server/indexBtpInsee.ts, INDEX_BTP_SYNC_JOUR, 15 par défaut, 0 la coupe).
     startIndexBtpSync(supabaseAdmin);
     // Durée de conservation de l'historique des échanges avec les agents (réglage du cabinet, sans limite par
     // défaut ; server/agentHistoryRetention.ts).

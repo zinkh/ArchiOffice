@@ -8,6 +8,7 @@
 // PDF et Word est dans `actMarcheExport.ts`. Une information absente est
 // rendue par des points de suspension, jamais inventée.
 import type { PieceAttendue } from './actNegociation';
+import type { FormuleRevision } from './revisionPrix';
 
 export const POINTILLES = '……';
 
@@ -59,13 +60,30 @@ export interface ParametresMarche {
   rc_negociation?: boolean;
   rc_visite_site?: string;
   rc_contact?: string;
+  // Forme du prix (variation des prix), reprise dans le RC, le CCAP et les marchés constitués
+  /** `ferme` : ni actualisé ni révisé ; `actualisable` : prix ferme actualisable ; `revisable` : prix révisable. */
+  forme_prix?: FormePrix;
+  /** Index BTP de référence de l'INSEE (BT01 par défaut). */
+  prix_index?: string;
+  /** Mois zéro, AAAA-MM : à défaut le mois de la date limite de remise des offres. */
+  prix_mois_zero?: string;
+  /** Partie fixe de la formule de révision (0,15 par défaut). */
+  prix_partie_fixe?: number;
 }
+
+export type FormePrix = 'ferme' | 'actualisable' | 'revisable';
+
+export const FORMES_PRIX: { id: FormePrix; libelle: string }[] = [
+  { id: 'ferme', libelle: 'Prix ferme (ni actualisé, ni révisé)' },
+  { id: 'actualisable', libelle: 'Prix ferme actualisable' },
+  { id: 'revisable', libelle: 'Prix révisable' },
+];
 
 export const PARAMETRES_MARCHE_DEFAUT: Required<Pick<ParametresMarche,
   'habitation_neuve' | 'opc_par_moe' | 'controle_technique' | 'penalite_retard' | 'penalite_plafond_pct' | 'jours_intemperies' |
   'retenue_garantie_pct' | 'caution_delai_mois' | 'acompte_delai_jours' | 'solde_delai_jours' |
   'financement_pret' | 'seuil_pret_ttc' | 'seuil_garantie_paiement_ht' | 'rc_validite_offres_jours' |
-  'rc_variantes' | 'rc_negociation' | 'rc_procedure'>> = {
+  'rc_variantes' | 'rc_negociation' | 'rc_procedure' | 'forme_prix' | 'prix_index' | 'prix_partie_fixe'>> = {
   habitation_neuve: false,
   opc_par_moe: true,
   controle_technique: '',
@@ -84,7 +102,85 @@ export const PARAMETRES_MARCHE_DEFAUT: Required<Pick<ParametresMarche,
   rc_variantes: false,
   rc_negociation: true,
   rc_procedure: 'Consultation d\'entreprises sur marché privé, en lots séparés',
+  // Forme retenue jusqu'ici par les modèles du cabinet : prix ferme et actualisable.
+  forme_prix: 'actualisable',
+  prix_index: 'BT01',
+  prix_partie_fixe: 0.15,
 };
+
+const PERIODE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Mois zéro du marché : saisi, à défaut le mois de la date limite de remise des offres, sinon vide. */
+export function moisZeroDe(p: ParametresMarche): string {
+  if (p.prix_mois_zero && PERIODE.test(p.prix_mois_zero)) return p.prix_mois_zero;
+  const m = (p.rc_date_limite ?? '').slice(0, 7);
+  return PERIODE.test(m) ? m : '';
+}
+
+const indexDe = (p: ParametresMarche) => (p.prix_index ?? '').trim().toUpperCase() || 'BT01';
+const fixeDe = (p: ParametresMarche) => {
+  const f = Number(p.prix_partie_fixe ?? PARAMETRES_MARCHE_DEFAUT.prix_partie_fixe);
+  return Number.isFinite(f) && f >= 0 && f < 1 ? f : PARAMETRES_MARCHE_DEFAUT.prix_partie_fixe;
+};
+
+/**
+ * Formule de variation des prix d'un marché constitué depuis la consultation :
+ * `null` pour un prix ferme. Actualisation : Cn = I(d - 3) / I0, sans partie
+ * fixe ; révision : Cn = fixe + (1 - fixe) × I / I0, index du mois des travaux.
+ */
+export function formuleDepuisMarche(marche: ParametresMarche | undefined): FormuleRevision | null {
+  const p = { ...PARAMETRES_MARCHE_DEFAUT, ...(marche ?? {}) };
+  if (p.forme_prix === 'ferme') return null;
+  const revisable = p.forme_prix === 'revisable';
+  const fixe = revisable ? fixeDe(p) : 0;
+  return {
+    type: revisable ? 'revision' : 'actualisation',
+    mois_zero: moisZeroDe(p),
+    fixe,
+    indices: [{ code: indexDe(p), poids: Math.round((1 - fixe) * 10000) / 10000, valeur_base: null }],
+    decalage_mois: 0,
+    date_debut: null,
+    decimales: 4,
+    arrondi: 'proche',
+  };
+}
+
+const moisLettres = (periode: string) => {
+  if (!PERIODE.test(periode)) return POINTILLES;
+  const [a, m] = periode.split('-').map(Number);
+  return `${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][m - 1]} ${a}`;
+};
+const decimal = (n: number) => String(n).replace('.', ',');
+
+/** Phrase courte de la forme du prix (règlement de consultation). */
+export function phrasePrixRC(p: ParametresMarche): string {
+  const q = { ...PARAMETRES_MARCHE_DEFAUT, ...p };
+  if (q.forme_prix === 'ferme') return 'Les prix sont globaux, forfaitaires et fermes : ils ne sont ni actualisés ni révisés.';
+  if (q.forme_prix === 'revisable') return `Les prix sont globaux, forfaitaires et révisables mensuellement par application de l'index ${indexDe(q)} de l'INSEE (mois zéro : ${moisLettres(moisZeroDe(q))}).`;
+  return `Les prix sont globaux, forfaitaires, fermes et actualisables par application de l'index ${indexDe(q)} de l'INSEE (mois zéro : ${moisLettres(moisZeroDe(q))}).`;
+}
+
+/** Clauses de prix du CCAP (article 3.1) : forme du prix puis, s'il y a lieu, sa formule. */
+export function clausesPrixCCAP(p: ParametresMarche): string[] {
+  const q = { ...PARAMETRES_MARCHE_DEFAUT, ...p };
+  const index = indexDe(q);
+  const zero = moisLettres(moisZeroDe(q));
+  if (q.forme_prix === 'ferme') {
+    return ['Le marché est passé à prix GLOBAL, FORFAITAIRE et FERME. Les prix ne sont ni actualisés ni révisés, quelle que soit la date de commencement des travaux.'];
+  }
+  if (q.forme_prix === 'revisable') {
+    const fixe = fixeDe(q);
+    return [
+      'Le marché est passé à prix GLOBAL, FORFAITAIRE et RÉVISABLE.',
+      `Les prix sont réputés établis sur la base des conditions économiques du mois zéro, ${zero}. Ils sont révisés à chaque situation par application du coefficient Cn = ${decimal(fixe)} + ${decimal(Math.round((1 - fixe) * 10000) / 10000)} × I(n) / I(0), où I(n) est la valeur de l'index ${index} publiée par l'INSEE pour le mois d'exécution des travaux et I(0) sa valeur pour le mois zéro. Le coefficient est arrondi au dix-millième.`,
+      'Lorsque l\'index du mois n\'est pas encore publié, la révision est calculée provisoirement avec le dernier index connu, puis régularisée sur une situation ultérieure dès la publication des valeurs définitives.',
+    ];
+  }
+  return [
+    'Le marché est passé à prix GLOBAL, FORFAITAIRE, FERME et actualisable.',
+    `Les prix sont réputés établis sur la base des conditions économiques du mois zéro, ${zero}. Si le commencement des travaux intervient plus de trois mois après le mois zéro, les prix sont actualisés par application du coefficient Cn = I(d - 3) / I(0), où I(d - 3) est la valeur de l'index ${index} publiée par l'INSEE pour le mois précédant de trois mois le commencement des travaux et I(0) sa valeur pour le mois zéro. Le coefficient est arrondi au dix-millième.`,
+  ];
+}
 
 export function parametresMarcheDe(c: { marche?: ParametresMarche }): ParametresMarche {
   return { ...PARAMETRES_MARCHE_DEFAUT, ...(c.marche ?? {}) };
@@ -169,7 +265,7 @@ export function construireRC(ctx: ContexteMarche, e: EntreesRC): DocModele {
   }
 
   blocs.push({ t: 'h', text: '2. Conditions de la consultation' });
-  blocs.push({ t: 'p', text: `Les prix sont globaux, forfaitaires, fermes et actualisables. Le marché est conclu par lot et par entreprise, ou par un groupement d'entreprises solidaires ayant un mandataire commun.` });
+  blocs.push({ t: 'p', text: `${phrasePrixRC(p)} Le marché est conclu par lot et par entreprise, ou par un groupement d'entreprises solidaires ayant un mandataire commun.` });
   blocs.push({ t: 'p', text: p.rc_variantes
     ? 'Les variantes sont autorisées. Elles doivent être présentées sur un document distinct, en complément de l\'offre de base conforme au dossier de consultation.'
     : 'Les variantes ne sont pas autorisées. Les options éventuelles sont chiffrées séparément de l\'offre de base.' });
@@ -266,7 +362,7 @@ export function construireCCAP(ctx: ContexteMarche): DocModele {
 
   art('3. Rémunération');
   sub('3.1 Prix du marché');
-  para('Le marché est passé à prix GLOBAL, FORFAITAIRE, FERME et actualisable.');
+  clausesPrixCCAP(p).forEach(para);
   para('L\'entrepreneur reconnaît formellement que les prix figurant au présent marché, qu\'il s\'agisse de prix forfaitaires globaux ou de prix unitaires des bordereaux, tiennent compte :');
   li('de toutes les prescriptions, garanties, sujétions et obligations résultant de ce marché, y compris les impôts, taxes et redevances de toute nature existant à la date de signature de l\'acte d\'engagement ;');
   li('de toutes les charges et de tous les aléas pouvant résulter de l\'exécution des travaux, notamment des circonstances locales, de la situation géographique du chantier (frais de transport du personnel, du matériel et des matériaux, indemnité de déplacement et de panier, surveillance du chantier, etc.) ;');

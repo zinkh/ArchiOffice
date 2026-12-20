@@ -15,6 +15,8 @@ import { totauxDocument } from '../components/pro/selectionOps';
 import { filtrerPourExport } from './exportPerimetre';
 import { montantPoste } from './postesAjoutes';
 import { nomChamp, CHAMPS_ENTREPRISE, type CleEntreprise } from './actEngagementForm';
+import { formuleDepuisMarche, type ParametresMarche } from './actMarche';
+import type { FormuleRevision } from './revisionPrix';
 
 export type StatutSignature = 'a_constituer' | 'a_signer' | 'signe';
 export type ModeSignature = 'papier' | 'electronique';
@@ -245,6 +247,15 @@ export interface MarcheACreer {
   montant_ht: number;
   tva_rate: number;
   offre_snapshot: SnapshotOffre | null;
+  /** Forme du prix de la consultation : prix ferme (`false`), actualisable ou révisable (`true` + formule). */
+  revision_active?: boolean;
+  revision_formule?: FormuleRevision | null;
+}
+
+/** Variation des prix à reporter sur les marchés constitués, d'après la forme du prix de la consultation. */
+export function variationPrixMarche(marche: ParametresMarche | undefined): Pick<MarcheACreer, 'revision_active' | 'revision_formule'> {
+  const formule = formuleDepuisMarche(marche);
+  return formule ? { revision_active: true, revision_formule: formule } : { revision_active: false, revision_formule: null };
 }
 
 export function marcheACreer(l: LigneMarche, snapshot: SnapshotOffre | null, tvaPct: number): MarcheACreer {

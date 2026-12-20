@@ -157,7 +157,14 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
           }
           snapshot = e.offre_snapshot;
         }
+        const { formule, error: formuleInvalide } = formuleRevision(e);
+        if (formuleInvalide) return res.status(400).json({ error: formuleInvalide });
+        // Forme du prix de la consultation (prix ferme, actualisable ou révisable) : reprise telle quelle.
+        const variation: Record<string, unknown> = {};
+        if (formule !== undefined) variation.revision_formule = formule;
+        if (typeof e?.revision_active === 'boolean') variation.revision_active = e.revision_active;
         lignes.push({
+          _variation: variation,
           act_lot_id: actLotId,
           act_entreprise_id: texte(e?.act_entreprise_id, 100) || null,
           contact_id: contactId,
@@ -171,25 +178,27 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
       }
 
       const { data: existants, error: errLecture } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-        .select('id, act_lot_id, statut_signature')
+        .select('id, act_lot_id, statut_signature, revision_active, revision_formule')
         .eq('project_id', projectId);
       if (errLecture) throw errLecture;
       const parLot = new Map<string, any>((existants ?? []).filter((m: any) => m.act_lot_id).map((m: any) => [m.act_lot_id, m]));
 
       let crees = 0, misAJour = 0, ignores = 0;
       const maintenant = new Date().toISOString();
-      for (const ligne of lignes) {
+      for (const { _variation, ...ligne } of lignes) {
         const deja = parLot.get(ligne.act_lot_id as string);
         if (deja?.statut_signature === 'signe') { ignores++; continue; }
         if (deja) {
+          // Une formule déjà réglée sur le marché (index saisis à la main) n'est pas écrasée par la consultation.
+          const formuleReglee = !!deja.revision_active && (deja.revision_formule?.indices?.length ?? 0) > 0;
           const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-            .update({ ...ligne, updated_at: maintenant })
+            .update({ ...ligne, ...(formuleReglee ? {} : (_variation as Record<string, unknown>)), updated_at: maintenant })
             .eq('id', deja.id);
           if (error) throw error;
           misAJour++;
         } else {
           const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-            .insert({ ...ligne, project_id: projectId, statut_signature: 'a_signer' });
+            .insert({ ...ligne, ...(_variation as Record<string, unknown>), project_id: projectId, statut_signature: 'a_signer' });
           if (error) throw error;
           crees++;
         }
