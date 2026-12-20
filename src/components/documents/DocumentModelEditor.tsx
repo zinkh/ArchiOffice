@@ -23,6 +23,9 @@ const LIBELLES_BLOCS: Record<keyof BlocsFacture, string> = {
   avancementPhases: 'Avancement par phase (acomptes)',
   coordonneesBancaires: 'Coordonnées bancaires (IBAN, BIC)',
   totalEnLettres: 'Total TTC en toutes lettres',
+  syntheseTaxes: 'Synthèse des taxes (disposition épurée)',
+  expedierA: '« Expédier à » (disposition épurée)',
+  detailAffaire: 'Nom et adresse de l’affaire sous la première ligne (disposition épurée)',
 };
 
 interface DocumentModelEditorProps {
@@ -153,6 +156,21 @@ export function DocumentModelEditor({ modele, settings, onFermer, onEnregistre }
             <h3 className={etiquette} style={couleurEtiquette}>Mise en page</h3>
             <div className="grid grid-cols-2 gap-3">
               <div>
+                <label className={etiquette} style={couleurEtiquette} htmlFor="modele-disposition">Disposition</label>
+                <select id="modele-disposition" className="tblr-input w-full" value={config.disposition}
+                  onChange={e => maj({ disposition: e.target.value as ConfigFacture['disposition'] })}>
+                  <option value="bandeau">En-tête du cabinet</option>
+                  <option value="epure">Épurée (titre et solde en tête)</option>
+                </select>
+              </div>
+              <div className="flex items-end">
+                <label className="flex items-center gap-2 text-sm pb-2" style={{ color: 'var(--tblr-text)' }}>
+                  <input type="checkbox" checked={config.montantLigneTtc} disabled={config.disposition !== 'epure'}
+                    onChange={e => maj({ montantLigneTtc: e.target.checked })} />
+                  Montant des lignes en TTC
+                </label>
+              </div>
+              <div>
                 <label className={etiquette} style={couleurEtiquette} htmlFor="modele-tableau">Tableau</label>
                 <select id="modele-tableau" className="tblr-input w-full" value={config.styleTableau}
                   onChange={e => maj({ styleTableau: e.target.value as StyleTableauModele })}>
@@ -233,6 +251,21 @@ export function DocumentModelEditor({ modele, settings, onFermer, onEnregistre }
               <textarea id="modele-notes" className="tblr-input w-full" rows={2} maxLength={1000} value={config.notes}
                 placeholder="Merci de votre confiance." onChange={e => setConfig(prec => ({ ...prec, notes: e.target.value }))} onBlur={() => maj({})} />
             </div>
+            {config.disposition === 'epure' && (
+              <>
+                <div>
+                  <label className={etiquette} style={couleurEtiquette} htmlFor="modele-mentions">Mentions sous le sous-total</label>
+                  <textarea id="modele-mentions" className="tblr-input w-full" rows={2} maxLength={1000} value={config.mentions}
+                    placeholder="TVA exigible d’après les encaissements" onChange={e => setConfig(prec => ({ ...prec, mentions: e.target.value }))} onBlur={() => maj({})} />
+                </div>
+                <div>
+                  <label className={etiquette} style={couleurEtiquette} htmlFor="modele-banque">Coordonnées bancaires, lignes ajoutées</label>
+                  <textarea id="modele-banque" className="tblr-input w-full" rows={2} maxLength={1000} value={config.texteBancaire}
+                    placeholder={'Titulaire du compte : …\nDomiciliation : …'} onChange={e => setConfig(prec => ({ ...prec, texteBancaire: e.target.value }))} onBlur={() => maj({})} />
+                  <p className="text-xs mt-1" style={couleurEtiquette}>Imprimées sous l’IBAN et le BIC du cabinet.</p>
+                </div>
+              </>
+            )}
             <div>
               <label className={etiquette} style={couleurEtiquette} htmlFor="modele-conditions">Conditions de paiement</label>
               <textarea id="modele-conditions" className="tblr-input w-full" rows={4} maxLength={1000} value={config.conditions}
@@ -242,7 +275,7 @@ export function DocumentModelEditor({ modele, settings, onFermer, onEnregistre }
             <div>
               <label className={etiquette} style={couleurEtiquette} htmlFor="modele-pied">Pied de page</label>
               <input id="modele-pied" className="tblr-input w-full" maxLength={300} value={config.piedDePageTexte}
-                placeholder="Vide : coordonnées du cabinet" onChange={e => setConfig(prec => ({ ...prec, piedDePageTexte: e.target.value }))} onBlur={() => maj({})} />
+                placeholder={config.disposition === 'epure' ? 'Vide : nom du cabinet et TVA intracommunautaire' : 'Vide : coordonnées du cabinet'} onChange={e => setConfig(prec => ({ ...prec, piedDePageTexte: e.target.value }))} onBlur={() => maj({})} />
               <p className="text-xs mt-1" style={couleurEtiquette}>La pagination P1|2 en bas à droite et l’en-tête du cabinet ne se règlent pas.</p>
             </div>
           </section>

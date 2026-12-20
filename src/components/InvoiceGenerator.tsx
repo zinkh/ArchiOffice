@@ -199,9 +199,12 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
     items: (data.items || []).map(item => ({ description: item.description, quantity: item.quantity, unit_price: item.unit_price, vat_rate: item.vat_rate })),
     phases: getEffectivePhases(data),
     projectName: project?.name,
+    projectAddress: project?.address || undefined,
     seller: {
       name: data.seller_name || '', address: data.seller_address, siret: data.seller_siret, vatNumber: data.seller_vat_number,
       iban: data.seller_iban, bic: data.seller_bic,
+      phone: typeof reglages.phone === 'string' ? reglages.phone : undefined,
+      email: typeof reglages.email === 'string' ? reglages.email : undefined,
     },
     buyer: {
       name: buyer.name, address: buyer.address, siret: buyer.siret, vatNumber: buyer.vatNumber,

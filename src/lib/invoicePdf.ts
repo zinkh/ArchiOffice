@@ -16,6 +16,7 @@ import { drawAgencyFooters, drawAgencyHeader, tableauGris, type LogoImage } from
 import { accentOu, policePdf, themeDe, type DocumentTheme } from './documentTheme';
 import { colonnesImprimees, themeAvecModele, type ColonneFactureId, type ConfigFacture } from './documentModels';
 import { montantEnLettres } from './numberToFrenchWords';
+import { construireFactureEpuree } from './invoicePdfEpure';
 
 export interface LigneFacturePdf {
   description: string;
@@ -42,7 +43,9 @@ export interface FacturePdfDonnees {
   phases?: InvoicePhase[];
   /** Nom de l'affaire, rappelé sous le titre. */
   projectName?: string;
-  seller: PartieFacturePdf & { iban?: string; bic?: string };
+  /** Adresse de l'affaire (disposition épurée : sous la désignation de la première ligne). */
+  projectAddress?: string;
+  seller: PartieFacturePdf & { iban?: string; bic?: string; phone?: string; email?: string };
   buyer: PartieFacturePdf & { attention?: string };
 }
 
@@ -132,6 +135,7 @@ export interface OptionsFacturePdf {
 export async function construireFacturePdf(
   donnees: FacturePdfDonnees, settings: AgencySettings, config: ConfigFacture, options: OptionsFacturePdf = {},
 ): Promise<any> {
+  if (config.disposition === 'epure') return construireFactureEpuree(donnees, settings, config, options);
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const theme: DocumentTheme = themeAvecModele(themeDe(settings), config);
@@ -340,6 +344,7 @@ export function factureExemple(settings: AgencySettings, type: 'standard' | 'aco
     affaire_invoice_number: '26014-ACO-02',
     currency: texte(settings.currency) || 'EUR',
     projectName: 'Réhabilitation d’une école (exemple)',
+    projectAddress: '2 rue de l’École, 54000 Nancy',
     items: [
       { description: 'Esquisse (ESQ), 100 % d’avancement', quantity: 1, unit_price: 4200, vat_rate: 20 },
       { description: 'Avant-projet sommaire (APS), 50 % d’avancement', quantity: 1, unit_price: 3150, vat_rate: 20 },
@@ -352,6 +357,8 @@ export function factureExemple(settings: AgencySettings, type: 'standard' | 'aco
     seller: {
       name: texte(settings.agencyName) || 'Nom du cabinet',
       address: texte(settings.address),
+      phone: texte(settings.phone),
+      email: texte(settings.email),
       siret: texte(settings.siret),
       vatNumber: texte(settings.vatNumber),
       iban: texte(settings.seller_iban) || 'FR76 0000 0000 0000 0000 0000 000',
