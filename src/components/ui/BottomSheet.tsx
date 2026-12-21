@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 interface BottomSheetProps {
   open: boolean;
@@ -18,18 +18,10 @@ interface BottomSheetProps {
  */
 export function BottomSheet({ open, onClose, title, children }: BottomSheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  useEscapeKey(open, onClose);
-
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const panel = panelRef.current;
-    const target =
-      panel?.querySelector<HTMLElement>('[aria-current="true"], [aria-selected="true"]') ??
-      panel?.querySelector<HTMLElement>('button');
-    target?.focus();
-    return () => previous?.focus?.();
-  }, [open]);
+  useDialogFocus({ active: open, panelRef, onEscape: onClose, initialFocus: () =>
+    panelRef.current?.querySelector<HTMLElement>('[aria-current="true"], [aria-selected="true"]') ??
+    panelRef.current?.querySelector<HTMLElement>('button:not(:disabled)') ?? null,
+  });
 
   if (!open) return null;
 
@@ -37,6 +29,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
     <div className="fixed inset-0 z-50 flex items-end bg-black/50" onClick={onClose}>
       <div
         ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
