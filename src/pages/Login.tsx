@@ -116,10 +116,10 @@ function LocalSetupForm({ onBack }: { onBack: () => void }) {
       </p>
       <form onSubmit={handleSetup} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+          <label htmlFor="setup-agency" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
             {t('login_local_setup_agency_label')}
           </label>
-          <input
+          <input id="setup-agency"
             type="text"
             value={agencyName}
             onChange={(e) => setAgencyName(e.target.value)}
@@ -129,8 +129,8 @@ function LocalSetupForm({ onBack }: { onBack: () => void }) {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('password')}</label>
-          <input
+          <label htmlFor="setup-password" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('password')}</label>
+          <input id="setup-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -141,8 +141,8 @@ function LocalSetupForm({ onBack }: { onBack: () => void }) {
           <p className="text-xs text-zinc-400 mt-1">{t('login_local_setup_password_hint')}</p>
         </div>
         <div>
-          <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('password')}</label>
-          <input
+          <label htmlFor="setup-password-confirm" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('reset_password_confirm_label')}</label>
+          <input id="setup-password-confirm"
             type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
@@ -252,10 +252,10 @@ function CloudLinkForm({ onBack }: { onBack: () => void }) {
       </h2>
       <form onSubmit={handleSubmit} className="space-y-4 mt-6">
         <div>
-          <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+          <label htmlFor="link-email" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
             {t('cloud_link_email_label')}
           </label>
-          <input
+          <input id="link-email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -265,8 +265,8 @@ function CloudLinkForm({ onBack }: { onBack: () => void }) {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('password')}</label>
-          <input
+          <label htmlFor="link-password" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('password')}</label>
+          <input id="link-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -275,10 +275,10 @@ function CloudLinkForm({ onBack }: { onBack: () => void }) {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+          <label htmlFor="link-local-password" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
             {t('cloud_link_local_password_label')}
           </label>
-          <input
+          <input id="link-local-password"
             type="password"
             value={localPassword}
             onChange={(e) => setLocalPassword(e.target.value)}
@@ -348,8 +348,8 @@ function LocalLogin() {
         </h2>
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('password')}</label>
-            <input
+            <label htmlFor="local-login-password" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('password')}</label>
+            <input id="local-login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -428,6 +428,7 @@ function MfaChallengeForm({ onVerified, onCancel }: { onVerified: () => void; on
           <input
             type="text"
             inputMode="numeric"
+            aria-label="Code de double authentification"
             autoComplete="one-time-code"
             value={code}
             onChange={e => setCode(e.target.value)}
@@ -595,8 +596,8 @@ function CloudLogin() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('email')}</label>
-            <input
+            <label htmlFor="cloud-login-email" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">{t('email')}</label>
+            <input id="cloud-login-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -606,12 +607,12 @@ function CloudLogin() {
           </div>
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">{t('password')}</label>
+              <label htmlFor="cloud-login-password" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">{t('password')}</label>
               <Link to="/forgot-password" className="text-xs text-blue-600 hover:underline font-medium">
                 {t('login_forgot_password')}
               </Link>
             </div>
-            <input
+            <input id="cloud-login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

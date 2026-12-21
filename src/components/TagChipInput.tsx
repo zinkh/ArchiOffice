@@ -3,6 +3,7 @@ import { IconX, IconPlus } from '@tabler/icons-react';
 import { cn } from '../lib/utils';
 
 interface TagChipInputProps {
+  id?: string;
   value: string[];
   onChange: (next: string[]) => void;
   /** Valeurs déjà utilisées ailleurs (autres contacts), proposées en complétion. */
@@ -17,7 +18,7 @@ interface TagChipInputProps {
  * mais structuré en tableau plutôt qu'une chaîne libre, pour permettre de
  * filtrer dessus (Corps d'état / Spécialité sur les contacts).
  */
-export function TagChipInput({ value, onChange, suggestions = [], placeholder, className }: TagChipInputProps) {
+export function TagChipInput({ id, value, onChange, suggestions = [], placeholder, className }: TagChipInputProps) {
   const [draft, setDraft] = useState('');
 
   const addTag = (raw: string) => {
@@ -51,6 +52,7 @@ export function TagChipInput({ value, onChange, suggestions = [], placeholder, c
       </div>
       <div className="relative">
         <input
+          id={id}
           type="text"
           value={draft}
           onChange={e => setDraft(e.target.value)}
