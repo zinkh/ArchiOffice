@@ -134,6 +134,8 @@ Endpoints are grouped by resource. Most resources follow a standard `GET (list) 
 - `POST /api/projects/:id/notices/:kind/:phase/generate-ai` — generate/update an Enterprise AI draft.
 
 ### Tenders
+- `GET /api/tender-partner-solicitations?tender_id=:id&view=history` returns the active firm's submitted, won and lost bid counts by contact and specialty, including counts for the same buyer and category. The current tender and drafts are excluded.
+- `PUT /api/tender-partner-solicitations/:id` accepts `other_team` with values `unknown`, `free`, `same_lot`, `other_lot` or `unspecified_lot`. This is a partner declaration about this consultation only. Requires [the commitment migration](supabase/migrate_tender_partner_commitment.sql).
 - `GET/POST/PUT/DELETE /api/tenders(/:id)`.
 - `PUT /api/tender-assessments/:id` replaces only the active firm's bid assessment. Send `{"decision":"pending","ratings":{"margin":4},"reason":""}`. Allowed decisions are `pending`, `bid`, `pass`. Ratings are integers 0–5 keyed by [factor](shared/tenderDecision.ts). Omit a factor to restore its live suggestion. Reasons are limited to 1,000 characters. Returns the saved assessment, 400 on invalid input or 404 for an inaccessible tender. Requires [the assessment migration](supabase/migrate_tender_bid_assessment.sql).
 - `GET/POST/PUT/DELETE /api/tender-rss-sources(/:id)`, `POST /api/tender-rss-sources/poll-now`.
