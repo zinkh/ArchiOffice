@@ -74,6 +74,31 @@ for (const theme of ['light','dark'] as const) {
       await expect(trigger).toBeFocused();
     });
 
+    test('portails historiques imbriqués : focus, boucle et restitution', async ({page}) => {
+      const trigger = page.getByRole('button', {name:'Ouvrir chantier fictif'});
+      await trigger.focus();
+      await trigger.press('Enter');
+      const parent = page.getByRole('dialog', {name:'Chantier fictif'});
+      await expect(parent).toBeFocused();
+      const opener = parent.getByRole('button', {name:'Ouvrir choix fictif'});
+      await opener.focus();
+      await opener.press('Enter');
+      const sheet = page.getByRole('dialog', {name:'Choix fictif'});
+      const a = sheet.getByRole('button', {name:'Option A'});
+      const b = sheet.getByRole('button', {name:'Option B'});
+      await expect(b).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(a).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(b).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(parent).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+
     test('enregistrement : Échap et Tab ne quittent pas la modale occupée',async ({page})=>{
       const trigger=page.getByRole('button',{name:'Ouvrir la fiche occupée'});
       await trigger.focus();
