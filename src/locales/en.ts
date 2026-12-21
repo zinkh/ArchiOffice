@@ -7333,4 +7333,8 @@ export default {
   "circuit_statut_approuve": "Workflow approved",
   "circuit_statut_rejete": "Workflow rejected",
   "circuit_statut_annule": "Workflow cancelled",
+  "a11y_mobile_navigation": "Navigation menu",
+  "a11y_projects_view": "Project view",
+  "a11y_projects_grid": "Show grid view",
+  "a11y_projects_table": "Show table view",
 };

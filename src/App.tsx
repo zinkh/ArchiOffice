@@ -273,6 +273,9 @@ function Header() {
         {/* Left: hamburger (mobile) + page title (desktop) */}
         <div className="flex items-center gap-3 min-w-0">
           <button
+            type="button"
+            aria-label={t('a11y_mobile_navigation')}
+            aria-expanded={isMobileMenuOpen}
             className="md:hidden p-1 rounded transition-colors"
             style={{ color: 'var(--tblr-muted)' }}
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}

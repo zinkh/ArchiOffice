@@ -7334,4 +7334,8 @@ export default {
   "circuit_statut_approuve": "Circuit approuvé",
   "circuit_statut_rejete": "Circuit rejeté",
   "circuit_statut_annule": "Circuit annulé",
+  "a11y_mobile_navigation": "Menu de navigation",
+  "a11y_projects_view": "Affichage des affaires",
+  "a11y_projects_grid": "Afficher en grille",
+  "a11y_projects_table": "Afficher en tableau",
 };
