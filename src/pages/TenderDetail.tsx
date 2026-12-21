@@ -1,3 +1,4 @@
+import { DceReviewPanel } from '../components/DceReviewPanel';
 import { FacetFields } from '../components/TenderAnalysis';
 import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
 import { formatDeadline } from '../lib/tenderDeadline';
@@ -408,12 +409,11 @@ export default function TenderDetail() {
     setIsAnalyzingDce(true);
     setAnalyzeError(null);
     try {
-      const { partner_analysis } = await apiFetch<Pick<Tender, 'partner_analysis'>>(
+      const { partner_analysis, dce_review } = await apiFetch<Pick<Tender, 'partner_analysis' | 'dce_review'>>(
         `/api/tenders/${tender.id}/analyze-dce`, { method: 'POST' },
       );
-      if (partner_analysis) {
-        setTender(prev => prev?.id === tender.id ? { ...prev, partner_analysis } : prev);
-      }
+      setTender(prev => prev?.id === tender.id
+        ? { ...prev, dce_review, partner_analysis: partner_analysis ?? prev.partner_analysis } : prev);
       const refreshed = await fetchJson<TenderPieceRequise[]>(`/api/tender-pieces?tender_id=${tender.id}`);
       setPieces(refreshed);
     } catch (err: any) {
@@ -1100,6 +1100,8 @@ export default function TenderDetail() {
             {analyzeError && (
               <p className="text-xs flex items-center gap-1" style={{ color: 'var(--tblr-danger)' }}><IconAlertTriangle size={12} /> {analyzeError}</p>
             )}
+
+            {tender.dce_review && <DceReviewPanel key={tender.dce_review.analyzedAt} review={tender.dce_review} />}
 
             {(['candidature', 'offre_technique', 'offre_financiere'] as const).map(section => {
               const sectionPieces = pieces.filter(p => p.section === section);

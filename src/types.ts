@@ -812,6 +812,7 @@ export interface TenderGroupementMembre {
 }
 
 export interface Tender {
+  dce_review?: import('../shared/dceReview').DceReview | null;
   partner_analysis?: {
     specialties: string[];
     exclusivity: 'totale' | 'partielle' | 'aucune' | 'indeterminee';

@@ -141,6 +141,8 @@ Endpoints are grouped by resource. Most resources follow a standard `GET (list) 
 - `GET/POST/PUT/DELETE /api/tender-rss-sources(/:id)`, `POST /api/tender-rss-sources/poll-now`.
 - `GET/PUT /api/tender-rss-matches(/:id)`, `POST /api/tender-rss-matches/:id/convert` — promote an RSS match to a real tender.
 
+- `POST /api/tenders/:id/analyze-dce` (Enterprise) analyzes attached documents using the firm's AI credit. The response includes `inserted`, `total_detected`, `partner_analysis` and `dce_review`. The latter contains the analysis timestamp, verified excerpts by topic with document ID, filename and nullable PDF page, unread and partial filenames and discarded excerpt count. Review the original text before acting. Install [the DCE migration](supabase/migrate_tender_dce_review.sql) before rollout.
+
 #### Classification and award notices
 
 - `PUT /api/tenders/:id/category` and `PUT /api/award-notices/:id/category` accept `{"category":"education"}` or `{"category":null}` to restore automatic classification. Allowed keys are listed in [awardCategories.ts](shared/awardCategories.ts). An invalid category returns 400. Overrides belong to the active firm, including those for public notices.
