@@ -782,6 +782,7 @@ export default function Contacts() {
             <select
               className="pl-10 pr-4 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none w-full sm:min-w-[180px]"
               style={inputStyle}
+              aria-label={t('contacts_category_label')}
               value={filterCategory}
               onChange={e => setFilterCategory(e.target.value)}
             >
@@ -796,6 +797,7 @@ export default function Contacts() {
             <select
               className="pl-10 pr-4 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none w-full sm:min-w-[180px]"
               style={inputStyle}
+              aria-label={t('contacts_company_name_label')}
               value={filterCompany}
               onChange={e => setFilterCompany(e.target.value)}
             >
@@ -811,6 +813,7 @@ export default function Contacts() {
               <select
                 className="pl-10 pr-4 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none w-full sm:min-w-[180px]"
                 style={inputStyle}
+                aria-label={t('contacts_corps_etat_label')}
                 value={filterCorpsEtat}
                 onChange={e => setFilterCorpsEtat(e.target.value)}
               >
@@ -843,6 +846,7 @@ export default function Contacts() {
               <select
                 className="pl-10 pr-4 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none w-full sm:min-w-[180px]"
                 style={inputStyle}
+                aria-label={t('contacts_specialite_label')}
                 value={filterSpecialite}
                 onChange={e => setFilterSpecialite(e.target.value)}
               >
@@ -1173,8 +1177,8 @@ export default function Contacts() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4" style={{ borderTop: '1px solid var(--tblr-border)' }}>
                   <div className="space-y-2">
-                    <label className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('affaires')} (Projects)</label>
-                    <select
+                    <label htmlFor="contact-related-projects" className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('affaires')} (Projects)</label>
+                    <select id="contact-related-projects"
                       multiple
                       className="w-full px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 h-24"
                       style={inputStyle}
@@ -1195,8 +1199,8 @@ export default function Contacts() {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('candidatures')} (Tenders)</label>
-                    <select
+                    <label htmlFor="contact-related-tenders" className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('candidatures')} (Tenders)</label>
+                    <select id="contact-related-tenders"
                       multiple
                       className="w-full px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 h-24"
                       style={inputStyle}

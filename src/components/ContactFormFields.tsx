@@ -59,6 +59,8 @@ function workToHome(c: Partial<Contact>): Partial<Contact> {
 
 export function ContactFormFields({ contact, onChange, categories, corpsEtatSuggestions = [], specialiteSuggestions = [] }: ContactFormFieldsProps) {
   const { t } = useTranslation();
+  const fieldPrefix = React.useId();
+  const fieldId = (name: string) => `${fieldPrefix}-${name}`;
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [sameAddress, setSameAddress] = useState(() => homeMirrorsWork(contact));
   // Dirigeants déclarés au greffe pour l'organisme sélectionné : proposés en
@@ -121,8 +123,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('contacts_prefix_label')}</label>
-            <input
+            <label htmlFor={fieldId('contacts_prefix_label')} className={labelClass} style={labelStyle}>{t('contacts_prefix_label')}</label>
+            <input id={fieldId('contacts_prefix_label')}
               className={inputClass}
               style={inputStyle}
               value={contact.prefix || ''}
@@ -131,8 +133,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             />
           </div>
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('first_name')} {!contact.company_name?.trim() && '*'}</label>
-            <input
+            <label htmlFor={fieldId('first_name')} className={labelClass} style={labelStyle}>{t('first_name')} {!contact.company_name?.trim() && '*'}</label>
+            <input id={fieldId('first_name')}
               required={!contact.company_name?.trim()}
               className={inputClass}
               style={inputStyle}
@@ -141,8 +143,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             />
           </div>
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('contacts_middle_name_label')}</label>
-            <input
+            <label htmlFor={fieldId('contacts_middle_name_label')} className={labelClass} style={labelStyle}>{t('contacts_middle_name_label')}</label>
+            <input id={fieldId('contacts_middle_name_label')}
               className={inputClass}
               style={inputStyle}
               value={contact.middle_name || ''}
@@ -150,8 +152,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             />
           </div>
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('last_name')} {!contact.company_name?.trim() && '*'}</label>
-            <input
+            <label htmlFor={fieldId('last_name')} className={labelClass} style={labelStyle}>{t('last_name')} {!contact.company_name?.trim() && '*'}</label>
+            <input id={fieldId('last_name')}
               required={!contact.company_name?.trim()}
               className={inputClass}
               style={inputStyle}
@@ -160,8 +162,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             />
           </div>
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('contacts_suffix_label')}</label>
-            <input
+            <label htmlFor={fieldId('contacts_suffix_label')} className={labelClass} style={labelStyle}>{t('contacts_suffix_label')}</label>
+            <input id={fieldId('contacts_suffix_label')}
               className={inputClass}
               style={inputStyle}
               value={contact.suffix || ''}
@@ -169,8 +171,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             />
           </div>
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('contacts_nickname_label')}</label>
-            <input
+            <label htmlFor={fieldId('contacts_nickname_label')} className={labelClass} style={labelStyle}>{t('contacts_nickname_label')}</label>
+            <input id={fieldId('contacts_nickname_label')}
               className={inputClass}
               style={inputStyle}
               value={contact.nickname || ''}
@@ -185,8 +187,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
         <h4 className={sectionClass} style={sectionStyle}>{t('contacts_section_organisation')}</h4>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('contacts_company_name_label')}</label>
-            <CompanyAutocomplete
+            <label htmlFor={fieldId('contacts_company_name_label')} className={labelClass} style={labelStyle}>{t('contacts_company_name_label')}</label>
+            <CompanyAutocomplete id={fieldId('contacts_company_name_label')}
               value={contact.company_name || ''}
               placeholder={t('contacts_company_search_placeholder')}
               inputStyle={inputStyle}
@@ -242,8 +244,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             </div>
           )}
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('contacts_job_title_label')}</label>
-            <input
+            <label htmlFor={fieldId('contacts_job_title_label')} className={labelClass} style={labelStyle}>{t('contacts_job_title_label')}</label>
+            <input id={fieldId('contacts_job_title_label')}
               className={inputClass}
               style={inputStyle}
               value={contact.job_title || ''}
@@ -251,8 +253,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             />
           </div>
           <div className="space-y-1">
-            <label className={labelClass} style={labelStyle}>{t('contacts_department_label')}</label>
-            <input
+            <label htmlFor={fieldId('contacts_department_label')} className={labelClass} style={labelStyle}>{t('contacts_department_label')}</label>
+            <input id={fieldId('contacts_department_label')}
               className={inputClass}
               style={inputStyle}
               value={contact.department || ''}
@@ -273,7 +275,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 <IconMail size={16} style={labelStyle} />
                 <input
                   type="email"
-                  placeholder={t('contacts_email_work_placeholder')}
+                  aria-label={t('contacts_email_work_placeholder')} placeholder={t('contacts_email_work_placeholder')}
                   className={`flex-1 ${inputClass}`}
                   style={inputStyle}
                   value={contact.email_work || ''}
@@ -284,7 +286,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 <IconMail size={16} style={labelStyle} />
                 <input
                   type="email"
-                  placeholder={t('contacts_email_personal_placeholder')}
+                  aria-label={t('contacts_email_personal_placeholder')} placeholder={t('contacts_email_personal_placeholder')}
                   className={`flex-1 ${inputClass}`}
                   style={inputStyle}
                   value={contact.email_home || ''}
@@ -299,7 +301,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
               <div className="flex items-center gap-2">
                 <IconPhone size={16} style={labelStyle} />
                 <input
-                  placeholder={t('contacts_phone_mobile_placeholder')}
+                  aria-label={t('contacts_phone_mobile_placeholder')} placeholder={t('contacts_phone_mobile_placeholder')}
                   className={`flex-1 ${inputClass}`}
                   style={inputStyle}
                   value={contact.phone_mobile || ''}
@@ -309,7 +311,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
               <div className="flex items-center gap-2">
                 <IconPhone size={16} style={labelStyle} />
                 <input
-                  placeholder={t('contacts_phone_work_placeholder')}
+                  aria-label={t('contacts_phone_work_placeholder')} placeholder={t('contacts_phone_work_placeholder')}
                   className={`flex-1 ${inputClass}`}
                   style={inputStyle}
                   value={contact.phone_work || ''}
@@ -328,6 +330,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
           <div className="space-y-3">
             <h5 className="text-[0.6875rem] font-bold uppercase" style={labelStyle}>{t('contacts_address_work_label')}</h5>
             <AddressAutocomplete
+              ariaLabel={`${t('contacts_address_work_label')} — ${t('contacts_street_placeholder')}`}
               value={contact.address_work_street || ''}
               placeholder={t('contacts_street_placeholder')}
               inputStyle={inputStyle}
@@ -343,6 +346,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 placeholder={t('contacts_postal_code_placeholder')}
                 className={inputClass}
                 style={inputStyle}
+                aria-label={`${t('contacts_address_work_label')} — ${t('contacts_postal_code_placeholder')}`}
                 value={contact.address_work_zip || ''}
                 onChange={e => setWorkAddress({ address_work_zip: e.target.value })}
               />
@@ -350,6 +354,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 placeholder={t('contacts_city_placeholder')}
                 className={inputClass}
                 style={inputStyle}
+                aria-label={`${t('contacts_address_work_label')} — ${t('contacts_city_placeholder')}`}
                 value={contact.address_work_city || ''}
                 onChange={e => setWorkAddress({ address_work_city: e.target.value })}
               />
@@ -368,6 +373,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
               </label>
             </div>
             <AddressAutocomplete
+              ariaLabel={`${t('contacts_address_home_label')} — ${t('contacts_street_placeholder')}`}
               value={contact.address_home_street || ''}
               placeholder={t('contacts_street_placeholder')}
               inputStyle={inputStyle}
@@ -385,6 +391,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 className={`${inputClass} disabled:opacity-60`}
                 style={inputStyle}
                 disabled={sameAddress}
+                aria-label={`${t('contacts_address_home_label')} — ${t('contacts_postal_code_placeholder')}`}
                 value={contact.address_home_zip || ''}
                 onChange={e => onChange({ address_home_zip: e.target.value })}
               />
@@ -393,6 +400,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 className={`${inputClass} disabled:opacity-60`}
                 style={inputStyle}
                 disabled={sameAddress}
+                aria-label={`${t('contacts_address_home_label')} — ${t('contacts_city_placeholder')}`}
                 value={contact.address_home_city || ''}
                 onChange={e => onChange({ address_home_city: e.target.value })}
               />
@@ -407,8 +415,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div className="space-y-1">
-              <label className={labelClass} style={labelStyle}>{t('contacts_category_label')}</label>
-              <select
+              <label htmlFor={fieldId('contacts_category_label')} className={labelClass} style={labelStyle}>{t('contacts_category_label')}</label>
+              <select id={fieldId('contacts_category_label')}
                 className={inputClass}
                 style={inputStyle}
                 value={isCreatingCategory ? NEW_CATEGORY : currentCategory}
@@ -440,7 +448,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                   style={inputStyle}
                   value={currentCategory}
                   onChange={e => onChange({ category: e.target.value })}
-                  placeholder={t('contacts_new_category_placeholder')}
+                  aria-label={t('contacts_new_category_placeholder')} placeholder={t('contacts_new_category_placeholder')}
                 />
               )}
             </div>
@@ -472,8 +480,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             </div>
             {isEntrepriseContact(contact as Contact) && !!contact.category && (
               <div className="space-y-1">
-                <label className={labelClass} style={labelStyle}>{t('contacts_corps_etat_label')}</label>
-                <TagChipInput
+                <label htmlFor={fieldId('contacts_corps_etat_label')} className={labelClass} style={labelStyle}>{t('contacts_corps_etat_label')}</label>
+                <TagChipInput id={fieldId('contacts_corps_etat_label')}
                   value={contact.corps_etat || []}
                   onChange={next => onChange({ corps_etat: next })}
                   suggestions={corpsEtatSuggestions}
@@ -486,8 +494,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             )}
             {isBureauEtudesContact(contact as Contact) && !!contact.category && (
               <div className="space-y-1">
-                <label className={labelClass} style={labelStyle}>{t('contacts_specialite_label')}</label>
-                <TagChipInput
+                <label htmlFor={fieldId('contacts_specialite_label')} className={labelClass} style={labelStyle}>{t('contacts_specialite_label')}</label>
+                <TagChipInput id={fieldId('contacts_specialite_label')}
                   value={contact.specialite || []}
                   onChange={next => onChange({ specialite: next })}
                   suggestions={specialiteSuggestions}
@@ -496,8 +504,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
               </div>
             )}
             <div className="space-y-1">
-              <label className={labelClass} style={labelStyle}>{t('contacts_tags_label')}</label>
-              <input
+              <label htmlFor={fieldId('contacts_tags_label')} className={labelClass} style={labelStyle}>{t('contacts_tags_label')}</label>
+              <input id={fieldId('contacts_tags_label')}
                 className={inputClass}
                 style={inputStyle}
                 value={contact.tags || ''}
@@ -506,8 +514,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
               />
             </div>
             <div className="space-y-1">
-              <label className={labelClass} style={labelStyle}>{t('contacts_notes_label')}</label>
-              <textarea
+              <label htmlFor={fieldId('contacts_notes_label')} className={labelClass} style={labelStyle}>{t('contacts_notes_label')}</label>
+              <textarea id={fieldId('contacts_notes_label')}
                 className={`${inputClass} h-24`}
                 style={inputStyle}
                 value={contact.notes || ''}
@@ -518,8 +526,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className={labelClass} style={labelStyle}>{t('contacts_siret_label')}</label>
-                <input
+                <label htmlFor={fieldId('contacts_siret_label')} className={labelClass} style={labelStyle}>{t('contacts_siret_label')}</label>
+                <input id={fieldId('contacts_siret_label')}
                   className={inputClass}
                   style={inputStyle}
                   value={contact.siret || ''}
@@ -527,8 +535,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 />
               </div>
               <div className="space-y-1">
-                <label className={labelClass} style={labelStyle}>{t('contacts_vat_label')}</label>
-                <input
+                <label htmlFor={fieldId('contacts_vat_label')} className={labelClass} style={labelStyle}>{t('contacts_vat_label')}</label>
+                <input id={fieldId('contacts_vat_label')}
                   className={inputClass}
                   style={inputStyle}
                   value={contact.vat_number || ''}
@@ -537,8 +545,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
               </div>
             </div>
             <div className="space-y-1">
-              <label className={labelClass} style={labelStyle}>{t('contacts_website_label')}</label>
-              <input
+              <label htmlFor={fieldId('contacts_website_label')} className={labelClass} style={labelStyle}>{t('contacts_website_label')}</label>
+              <input id={fieldId('contacts_website_label')}
                 className={inputClass}
                 style={inputStyle}
                 value={contact.website || ''}
@@ -554,8 +562,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
             />
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className={labelClass} style={labelStyle}>{t('contacts_annual_turnover_label')}</label>
-                <input
+                <label htmlFor={fieldId('contacts_annual_turnover_label')} className={labelClass} style={labelStyle}>{t('contacts_annual_turnover_label')}</label>
+                <input id={fieldId('contacts_annual_turnover_label')}
                   type="number"
                   className={inputClass}
                   style={inputStyle}
@@ -564,8 +572,8 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 />
               </div>
               <div className="space-y-1">
-                <label className={labelClass} style={labelStyle}>{t('contacts_birthday_label')}</label>
-                <input
+                <label htmlFor={fieldId('contacts_birthday_label')} className={labelClass} style={labelStyle}>{t('contacts_birthday_label')}</label>
+                <input id={fieldId('contacts_birthday_label')}
                   type="date"
                   className={inputClass}
                   style={inputStyle}
