@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconCheck, IconUpload } from '@tabler/icons-react';
 import type { ParsedRejectionLetter } from '../../shared/rejectionLetter';
+import type { PriceRule } from '../../shared/priceRuleFromRc';
 import {
   compareCompetitorFees, deducePriceWeight, nonPricePoints, PRICE_FORMULAS, type PriceFormula, type PriceWeightSource,
 } from '../../shared/competitorFees';
@@ -22,7 +23,8 @@ export interface RejectionTender {
   evaluation_criteria_list?: Array<{ label: string; weight_pct: number }>;
   resultat_consultation?: SavedResult | null;
 }
-interface SavedResult { letter: ParsedRejectionLetter; our_fee: number | null; price_weight: number; formula: PriceFormula; price_weight_source?: string | null }
+interface SavedResult { letter: ParsedRejectionLetter; our_fee: number | null; price_weight: number; formula: PriceFormula; price_weight_source?: string | null; formula_source?: string | null; formula_excerpt?: string | null }
+interface RuleResult { rule: PriceRule | null; source: 'dce' | 'fichier'; documents: string[]; reason?: string }
 
 interface Props {
   /** Courrier déjà lu (écran d'import de la veille) ; sinon l'écran propose de le déposer. */
@@ -53,7 +55,10 @@ export function RejectionLetterAnalysis({ initialLetter = null, tender = null, t
   const [formula, setFormula] = useState<PriceFormula>(saved?.formula ?? 'proportionnelle');
   const deduced = useMemo(() => (letter ? deducePriceWeight(letter, current?.evaluation_criteria_list ?? []) : null), [letter, current]);
   const [weight, setWeight] = useState(saved?.price_weight ? String(saved.price_weight) : '');
-  const [weightSource, setWeightSource] = useState<PriceWeightSource | 'saisie'>((saved?.price_weight_source as PriceWeightSource) ?? 'defaut');
+  const [weightSource, setWeightSource] = useState<PriceWeightSource | 'saisie' | 'rc'>((saved?.price_weight_source as PriceWeightSource) ?? 'defaut');
+  const [ruleResult, setRuleResult] = useState<RuleResult | null>(saved?.formula_excerpt ? { rule: { formula: saved.formula, formulaExcerpt: saved.formula_excerpt, weight: null, weightExcerpt: null, unsupported: null }, source: 'dce', documents: [] } : null);
+  const [ruleBusy, setRuleBusy] = useState(false);
+  const [autoRead, setAutoRead] = useState<string | null>(null);
 
   useEffect(() => {
     if (deduced && !weight) { setWeight(String(deduced.weight)); setWeightSource(deduced.source); }
@@ -62,6 +67,27 @@ export function RejectionLetterAnalysis({ initialLetter = null, tender = null, t
     // Changer d'appel d'offres reprend son montant d'honoraires, sauf saisie déjà faite.
     if (!tender && current?.value && !fee) setFee(String(current.value));
   }, [current, tender, fee]);
+
+  /** Formule et pondération du prix lues dans le règlement de consultation (DCE de l'appel d'offres, ou fichier déposé). */
+  const readRule = async (rcFile?: File) => {
+    if (!rcFile && !current) return;
+    setRuleBusy(true);
+    try {
+      const body = new FormData();
+      if (rcFile) body.append('file', rcFile); else body.append('tender_id', current!.id);
+      const res = await fetch('/api/tenders/rejection-letter/price-rule', { method: 'POST', body });
+      const data: RuleResult & { error?: string } = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || t('rejection_rule_error'));
+      setRuleResult(data);
+      if (data.rule?.formula) setFormula(data.rule.formula);
+      if (data.rule?.weight) { setWeight(String(data.rule.weight)); setWeightSource('rc'); }
+    } catch (e: any) { showToast(e?.message || t('rejection_rule_error'), 'error'); }
+    finally { setRuleBusy(false); }
+  };
+  useEffect(() => {
+    // À la première ouverture d'un appel d'offres, la formule est cherchée d'office dans son DCE (lecture seule).
+    if (letter && current && !saved && autoRead !== current.id) { setAutoRead(current.id); void readRule(); }
+  }, [letter, current?.id]);
 
   const comparison = useMemo(() => {
     if (!letter) return null;
@@ -90,7 +116,10 @@ export function RejectionLetterAnalysis({ initialLetter = null, tender = null, t
     try {
       const res = await fetch(`/api/tenders/${encodeURIComponent(current.id)}/rejection-letter`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ letter, our_fee: parseAmount(fee) || null, price_weight: Number(weight.replace(',', '.')), price_weight_source: weightSource, formula }),
+        body: JSON.stringify({
+          letter, our_fee: parseAmount(fee) || null, price_weight: Number(weight.replace(',', '.')), price_weight_source: weightSource, formula,
+          formula_source: ruleResult?.rule?.formula === formula ? ruleResult.source : 'saisie', formula_excerpt: ruleResult?.rule?.formula === formula ? ruleResult.rule.formulaExcerpt : null,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || t('rejection_save_error'));
@@ -199,6 +228,24 @@ export function RejectionLetterAnalysis({ initialLetter = null, tender = null, t
             <span className="block text-[0.6875rem]" style={MUTED}>{t(`rejection_formula_${formula}_help`)}</span>
           </label>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn btn-secondary text-xs" disabled={ruleBusy || !current} onClick={() => readRule()}>{ruleBusy ? t('rejection_rule_reading') : t('rejection_rule_from_dce')}</button>
+          <label className="btn btn-secondary text-xs inline-flex items-center gap-1 cursor-pointer">
+            <IconUpload size={14} />{t('rejection_rule_upload')}
+            <input type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void readRule(f); e.target.value = ''; }} />
+          </label>
+        </div>
+        {ruleResult && (
+          <div className="text-sm space-y-1 border rounded p-2" style={{ borderColor: 'var(--tblr-border)' }}>
+            {ruleResult.rule?.formula && <p>{t('rejection_rule_found', { formula: t(`rejection_formula_${ruleResult.rule.formula}`), doc: ruleResult.documents[0] ?? '' })}</p>}
+            {ruleResult.rule?.formulaExcerpt && <blockquote className="text-[0.75rem] pl-2 border-l" style={{ ...MUTED, borderColor: 'var(--tblr-border)' }}>{ruleResult.rule.formulaExcerpt}</blockquote>}
+            {ruleResult.rule?.unsupported && <p style={{ color: 'var(--tblr-warning)' }}>{t('rejection_rule_unsupported', { detail: ruleResult.rule.unsupported })}</p>}
+            {ruleResult.rule?.weight && ruleResult.rule.weightExcerpt && <p className="text-[0.75rem]" style={MUTED}>{t('rejection_rule_weight', { weight: ruleResult.rule.weight, excerpt: ruleResult.rule.weightExcerpt })}</p>}
+            {!ruleResult.rule?.formula && !ruleResult.rule?.unsupported && (
+              <p style={MUTED}>{ruleResult.reason === 'NO_DCE' ? t('rejection_rule_no_dce') : t('rejection_rule_not_found', { count: ruleResult.documents.length })}</p>
+            )}
+          </div>
+        )}
         <p className="text-[0.6875rem]" style={MUTED}>{t('rejection_estimate_notice')}</p>
 
         {comparison && (

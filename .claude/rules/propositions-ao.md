@@ -436,6 +436,13 @@ PDF scanné dont la page est tournée : `pdftoppm` applique la rotation, Tessera
   écrit `tenders.resultat_consultation`, passe le statut à `Lost` sauf `Won`, ajoute ou met à jour l'attributaire dans
   `tender_competitors` avec ses notes et ses honoraires estimés, sans doublon). Colonne absente (instance non migrée,
   `supabase/migrate_tender_resultat_consultation.sql`) : le reste est enregistré, `stored: false`.
+- **Formule lue dans le DCE** (`shared/priceRuleFromRc.ts`, `detectPriceRule`, pur) : repère dans le règlement de
+  consultation la formule (proportionnelle, linéaire ; moyenne, estimation ou quadratique signalées « non prise en charge »)
+  et la note maximale du prix, avec l'extrait cité. `POST /api/tenders/rejection-letter/price-rule` lit un RC déposé
+  (`file`) ou, avec `tender_id`, les documents de l'appel d'offres (`documents.resource_type = 'tenders'`, fichiers dont le
+  nom évoque le RC d'abord, 25 au plus) ; réponses `NO_DCE`, `NOT_FOUND`, `FORMULA_NOT_FOUND`, 404 pour un appel d'offres
+  d'un autre cabinet. L'écran lance la lecture au premier choix de l'appel d'offres et enregistre `formula_source`
+  (`dce`, `fichier`, `saisie`) et `formula_excerpt` dans `resultat_consultation`.
 - **Écran** : `src/components/RejectionLetterAnalysis.tsx`, dans l'import de la veille (choix de l'appel d'offres) et sur la
   fiche appel d'offres (bouton « Analyser le courrier de non-retenue » sous « Résultat de la consultation »).
 - Tests : `tests/rejectionLetter.test.ts`.

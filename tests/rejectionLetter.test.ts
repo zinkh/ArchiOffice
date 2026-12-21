@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
 import { isRejectionLetter, parseRejectionLetter, sanitizeRejectionLetter } from '../shared/rejectionLetter';
 import { compareCompetitorFees, deducePriceWeight, lowestPrice, priceForPoints } from '../shared/competitorFees';
+import { detectPriceRule } from '../shared/priceRuleFromRc';
 
 // Texte OCR réel d'un courrier scanné (page tournée), avec ses erreurs (« 4¢me », « Noe globale »).
 const ocrText = readFileSync(join(__dirname, 'fixtures', 'courrier-non-retenu-ocr.txt'), 'utf8');
@@ -147,5 +148,41 @@ describe('routes du courrier de non-retenue', () => {
     fakeSupabaseAdmin.seed('tenders', [{ id: 'ao-mien', tenant_id: tenantId, title: 'x', client: 'y', status: 'Draft', value: 1, submission_deadline: '2026-01-01' }]);
     const bad = await request(app).put('/api/tenders/ao-mien/rejection-letter').set(authHeader(token)).send({ letter, price_weight: 0 });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('formule de notation du prix lue dans le règlement de consultation', () => {
+  it('reconnaît la formule proportionnelle et la pondération', () => {
+    const r = detectPriceRule("Article 7 - Jugement des offres\nCritère n°1 : Valeur technique (60 %)\nCritère n°2 : Prix des prestations (40 %)\nLa note prix sera calculée selon la formule suivante :\nNote = 40 x (Pmin / P)\navec Pmin le prix de l'offre la plus basse.");
+    expect(r).toMatchObject({ formula: 'proportionnelle', formulaExcerpt: 'Note = 40 x (Pmin / P)', weight: 40, unsupported: null });
+  });
+  it('reconnaît la formule en toutes lettres et la formule linéaire', () => {
+    expect(detectPriceRule('Prix : 30 points. Note du candidat = 30 × (offre la moins-disante / offre analysée)')).toMatchObject({ formula: 'proportionnelle', weight: 30 });
+    expect(detectPriceRule('- 40 % : le prix\nNote prix = 40 × [1 − (P − Pmin) / Pmin]')).toMatchObject({ formula: 'lineaire', weight: 40 });
+  });
+  it('signale une formule non calculable et ne devine rien sans formule', () => {
+    const avg = detectPriceRule("Le critère prix (40 %) est noté selon l'écart à la moyenne des offres : note = 40 - (P - prix moyen)/prix moyen.");
+    expect(avg.formula).toBeNull();
+    expect(avg.unsupported).toContain('moyenne');
+    expect(detectPriceRule('Critères : valeur technique 60 points ; prix 40 points.')).toMatchObject({ formula: null, weight: 40, unsupported: null });
+    expect(detectPriceRule('')).toMatchObject({ formula: null, weight: null });
+  });
+
+  it('route : lit un règlement déposé, et dit quand l\'appel d\'offres n\'a pas de DCE', async () => {
+    const app = await getTestApp();
+    const tenantId = makeTenant({ plan: 'pro' });
+    const { token } = makeUser(tenantId);
+    const file = await request(app).post('/api/tenders/rejection-letter/price-rule').set(authHeader(token))
+      .attach('file', Buffer.from('Prix des prestations (40 %)\nNote = 40 x (Pmin / P)'), { filename: 'RC.txt', contentType: 'text/plain' });
+    expect(file.status).toBe(200);
+    expect(file.body.rule).toMatchObject({ formula: 'proportionnelle', weight: 40 });
+    fakeSupabaseAdmin.seed('tenders', [{ id: 'ao-sans-dce', tenant_id: tenantId, title: 'x', client: 'y', status: 'Draft', value: 1, submission_deadline: '2026-01-01' }]);
+    const none = await request(app).post('/api/tenders/rejection-letter/price-rule').set(authHeader(token)).send({ tender_id: 'ao-sans-dce' });
+    expect(none.status).toBe(200);
+    expect(none.body).toMatchObject({ rule: null, reason: 'NO_DCE' });
+    const foreign = makeTenant({ plan: 'pro' });
+    fakeSupabaseAdmin.seed('tenders', [{ id: 'ao-etranger', tenant_id: foreign, title: 'x', client: 'y', status: 'Draft', value: 1, submission_deadline: '2026-01-01' }]);
+    const denied = await request(app).post('/api/tenders/rejection-letter/price-rule').set(authHeader(token)).send({ tender_id: 'ao-etranger' });
+    expect(denied.status).toBe(404);
   });
 });

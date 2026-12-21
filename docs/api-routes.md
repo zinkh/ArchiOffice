@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-998 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+999 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -912,8 +912,9 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:352](../server/routes/tenderAi.ts#L352) |
 | POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:418](../server/routes/tenderAi.ts#L418) |
 | POST | `/api/tenders/:id/methodology/summary` | [server/routes/tenderAi.ts:121](../server/routes/tenderAi.ts#L121) |
-| PUT | `/api/tenders/:id/rejection-letter` | [server/routes/tenderRejectionLetter.ts:67](../server/routes/tenderRejectionLetter.ts#L67) |
-| POST | `/api/tenders/rejection-letter/parse` | [server/routes/tenderRejectionLetter.ts:57](../server/routes/tenderRejectionLetter.ts#L57) |
+| PUT | `/api/tenders/:id/rejection-letter` | [server/routes/tenderRejectionLetter.ts:113](../server/routes/tenderRejectionLetter.ts#L113) |
+| POST | `/api/tenders/rejection-letter/parse` | [server/routes/tenderRejectionLetter.ts:61](../server/routes/tenderRejectionLetter.ts#L61) |
+| POST | `/api/tenders/rejection-letter/price-rule` | [server/routes/tenderRejectionLetter.ts:73](../server/routes/tenderRejectionLetter.ts#L73) |
 | POST | `/api/test-smtp` | [server/routes/settings.ts:311](../server/routes/settings.ts#L311) |
 | GET | `/api/time_entries` | [server/routes/timeTracking.ts:109](../server/routes/timeTracking.ts#L109) |
 | POST | `/api/time_entries` | [server/routes/timeTracking.ts:125](../server/routes/timeTracking.ts#L125) |
