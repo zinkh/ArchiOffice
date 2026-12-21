@@ -15,7 +15,66 @@ const Barre = ({ w, h = 3, c = PALE }: { w: string; h?: number; c?: string }) =>
   <div style={{ width: w, height: h, background: c, borderRadius: 1 }} />
 );
 
+/** Croquis de la disposition épurée : titre et solde à gauche, logo et cabinet à droite, sous-total, solde sur fond gris. */
+function VignetteEpuree({ config, accent }: { config: ConfigFacture; accent: string | null }) {
+  const enteteFond = config.styleTableau === 'filets' ? PAPIER : config.styleTableau === 'accent' && accent ? accent : ENCRE;
+  const colonnes = colonnesImprimees(config);
+  return (
+    <div aria-hidden className="w-full aspect-[210/297] flex flex-col p-3" style={{ background: PAPIER, gap: 5 }}>
+      <div className="flex justify-between items-start">
+        <div className="flex flex-col" style={{ gap: 2 }}>
+          <Barre w="46px" h={6} c={ENCRE} />
+          <Barre w="30px" h={2} />
+          <div style={{ height: 3 }} />
+          <Barre w="18px" h={2} />
+          <Barre w="26px" h={3} c={ENCRE} />
+        </div>
+        <div className="flex flex-col items-end" style={{ gap: 2 }}>
+          <div style={{ width: 12, height: 12, borderRadius: 2, background: ENCRE }} />
+          <Barre w="40px" h={2} c={ENCRE} />
+          {[30, 26, 34].map(w => <Barre key={w} w={`${w}px`} h={2} />)}
+        </div>
+      </div>
+      <div className="flex justify-between">
+        <div className="flex flex-col" style={{ gap: 3, width: '45%' }}>
+          {[0, 1, 2].map(i => <Barre key={i} w="80%" h={2} />)}
+        </div>
+        <div className="flex flex-col" style={{ gap: 2, width: '35%' }}>
+          <Barre w="40%" h={2} c={TRAIT} />
+          <Barre w="80%" h={2} c={ENCRE} />
+          <Barre w="70%" h={2} />
+          <Barre w="55%" h={2} />
+        </div>
+      </div>
+      <div>
+        <div className="flex" style={{ gap: 2, padding: 2, background: enteteFond }}>
+          {colonnes.map(c => <div key={c.id} style={{ flex: c.id === 'designation' ? 3 : 1, height: 2, background: config.styleTableau === 'filets' ? ENCRE : PAPIER, opacity: 0.85 }} />)}
+        </div>
+        <div className="flex" style={{ gap: 2, padding: '3px 2px 10px', borderBottom: `1px solid ${TRAIT}` }}>
+          {colonnes.map(c => <div key={c.id} style={{ flex: c.id === 'designation' ? 3 : 1, height: 2, background: PALE }} />)}
+        </div>
+        <div className="flex justify-end py-1" style={{ borderBottom: `1px solid ${TRAIT}` }}><Barre w="40%" h={2} /></div>
+      </div>
+      <div className="self-end flex flex-col items-end" style={{ gap: 3, width: '50%' }}>
+        <Barre w="60%" h={2} c={ENCRE} />
+        <div className="w-full p-1" style={{ background: '#F5F4F3' }}><Barre w="60%" h={2} c={ENCRE} /></div>
+      </div>
+      {config.blocs.syntheseTaxes && (
+        <div className="flex flex-col" style={{ gap: 2 }}>
+          <div style={{ height: 5, background: enteteFond }} />
+          <Barre w="100%" h={2} />
+        </div>
+      )}
+      <div className="mt-auto flex flex-col items-center pt-1" style={{ gap: 2, borderTop: `1px solid ${TRAIT}` }}>
+        <Barre w="50%" h={2} />
+        <Barre w="70%" h={2} />
+      </div>
+    </div>
+  );
+}
+
 export function DocumentModelThumbnail({ config, accentTheme }: { config: ConfigFacture; accentTheme?: string | null }) {
+  if (config.disposition === 'epure') return <VignetteEpuree config={config} accent={config.couleurAccent ?? accentTheme ?? null} />;
   const accent = config.couleurAccent ?? accentTheme ?? null;
   const style = config.styleTableau;
   const enteteFond = style === 'filets' ? PAPIER : style === 'accent' && accent ? accent : ENCRE;

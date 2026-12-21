@@ -25,19 +25,21 @@ export const LIBELLES_TYPE_MODELE: Record<TypeModele, string> = {
   facture: 'Factures',
 };
 
-export type BaseModele = 'classique' | 'moderne' | 'compact';
-export const BASES_MODELE: readonly BaseModele[] = ['classique', 'moderne', 'compact'];
+export type BaseModele = 'classique' | 'moderne' | 'compact' | 'epure';
+export const BASES_MODELE: readonly BaseModele[] = ['classique', 'moderne', 'compact', 'epure'];
 
 export const LIBELLES_BASE_MODELE: Record<BaseModele, string> = {
   classique: 'Classique',
   moderne: 'Moderne',
   compact: 'Compact',
+  epure: 'Épuré',
 };
 
 export const DESCRIPTIONS_BASE_MODELE: Record<BaseModele, string> = {
   classique: 'Entête de tableau gris, destinataire à droite, tous les blocs.',
   moderne: 'Tableau à filets, destinataire à gauche, lignes numérotées, taux de TVA et total en lettres.',
   compact: 'Texte resserré pour tenir sur une page, sans bloc émetteur répété.',
+  epure: 'Titre et solde en tête, cabinet et logo à droite, montants TTC par ligne, synthèse des taxes, banque et conditions en fin.',
 };
 
 export const estTypeModele = (v: unknown): v is TypeModele => TYPES_MODELE.includes(v as TypeModele);
@@ -71,6 +73,8 @@ export interface ColonneFacture {
 export type StyleTableauModele = 'theme' | StyleTableau;
 export type Densite = 'normale' | 'compacte';
 
+export type Disposition = 'bandeau' | 'epure';
+
 export interface BlocsFacture {
   /** Bloc « Émetteur » sous l'en-tête (identité, adresse, SIRET, TVA du cabinet). */
   emetteur: boolean;
@@ -82,9 +86,23 @@ export interface BlocsFacture {
   coordonneesBancaires: boolean;
   /** Total TTC écrit en toutes lettres. */
   totalEnLettres: boolean;
+  /** Tableau « Synthèse des taxes » (base, TVA et total par taux) sous les totaux. Disposition épurée. */
+  syntheseTaxes: boolean;
+  /** Bloc « Expédier à » sous « Facturer à ». Disposition épurée. */
+  expedierA: boolean;
+  /** Nom et adresse de l'affaire sous la désignation de la première ligne. Disposition épurée. */
+  detailAffaire: boolean;
 }
 
 export interface ConfigFacture {
+  /**
+   * « bandeau » : en-tête du cabinet (pdfLetterhead) puis blocs émetteur et destinataire.
+   * « epure » : la mise en page de la facture F-2026-24 du cabinet (titre et solde à gauche,
+   * logo et coordonnées à droite, voir invoicePdfEpure.ts).
+   */
+  disposition: Disposition;
+  /** Colonne « Montant » de chaque ligne en TTC (la TVA de la ligne est dans sa colonne). Disposition épurée. */
+  montantLigneTtc: boolean;
   /** Titre d'une facture standard. */
   titre: string;
   /** Titre d'une facture d'acompte. */
@@ -101,6 +119,10 @@ export interface ConfigFacture {
   blocs: BlocsFacture;
   /** Texte libre imprimé sous les totaux (« Merci de votre confiance. »). */
   notes: string;
+  /** Mentions imprimées sous le sous-total (« TVA exigible d'après les encaissements »). */
+  mentions: string;
+  /** Lignes ajoutées sous l'IBAN et le BIC (titulaire du compte, domiciliation). */
+  texteBancaire: string;
   /** Conditions de paiement : jamais vides, la mention des pénalités de retard est obligatoire. */
   conditions: string;
   /** Pied de page propre au modèle ; vide = celui du cabinet. */
@@ -119,11 +141,28 @@ export const CONDITIONS_PAR_DEFAUT =
   "ainsi qu'une indemnité forfaitaire pour frais de recouvrement de 40 € (art. L441-10 du Code de commerce). " +
   "Pas d'escompte pour paiement anticipé.";
 
-const colonnes = (visibles: readonly ColonneFactureId[]): ColonneFacture[] =>
-  ORDRE_COLONNES.map(id => ({ id, libelle: LIBELLES_COLONNE_FACTURE[id], visible: visibles.includes(id) }));
+const colonnes = (visibles: readonly ColonneFactureId[], libelles: Partial<Record<ColonneFactureId, string>> = {}): ColonneFacture[] =>
+  ORDRE_COLONNES.map(id => ({ id, libelle: libelles[id] ?? LIBELLES_COLONNE_FACTURE[id], visible: visibles.includes(id) }));
+
+/** Réglages communs aux bases à bandeau : les options propres à la disposition épurée y sont coupées. */
+const BANDEAU = {
+  disposition: 'bandeau' as const,
+  montantLigneTtc: false,
+  mentions: '',
+  texteBancaire: '',
+};
+const BLOCS_EPURE_COUPES = { syntheseTaxes: false, expedierA: false, detailAffaire: false };
+
+/** Conditions de la facture F-2026-24 du cabinet, complétées de l'indemnité forfaitaire de 40 € (art. L441-10). */
+const CONDITIONS_EPURE =
+  'Le paiement est dû sous 30 jours à compter de la date de facture.\n' +
+  'En cas de retard de paiement, des pénalités de retard de 5% par mois du montant de la facture seront appliquées.\n' +
+  'Les frais de recouvrement seront également à la charge du client en cas de non-paiement, ' +
+  'avec une indemnité forfaitaire de 40 € (art. L441-10 du Code de commerce).';
 
 const BASES_FACTURE: Record<BaseModele, ConfigFacture> = {
   classique: {
+    ...BANDEAU,
     titre: 'Facture',
     titreAcompte: "Facture d'acompte",
     styleTableau: 'theme',
@@ -131,12 +170,13 @@ const BASES_FACTURE: Record<BaseModele, ConfigFacture> = {
     densite: 'normale',
     destinataire: 'droite',
     colonnes: colonnes(['designation', 'quantite', 'prix_unitaire', 'total_ht']),
-    blocs: { emetteur: true, referenceAffaire: true, avancementPhases: true, coordonneesBancaires: true, totalEnLettres: false },
+    blocs: { emetteur: true, referenceAffaire: true, avancementPhases: true, coordonneesBancaires: true, totalEnLettres: false, ...BLOCS_EPURE_COUPES },
     notes: '',
     conditions: CONDITIONS_PAR_DEFAUT,
     piedDePageTexte: '',
   },
   moderne: {
+    ...BANDEAU,
     titre: 'Facture',
     titreAcompte: "Facture d'acompte",
     styleTableau: 'filets',
@@ -144,12 +184,13 @@ const BASES_FACTURE: Record<BaseModele, ConfigFacture> = {
     densite: 'normale',
     destinataire: 'gauche',
     colonnes: colonnes(['numero', 'designation', 'quantite', 'prix_unitaire', 'tva', 'total_ht']),
-    blocs: { emetteur: false, referenceAffaire: true, avancementPhases: true, coordonneesBancaires: true, totalEnLettres: true },
+    blocs: { emetteur: false, referenceAffaire: true, avancementPhases: true, coordonneesBancaires: true, totalEnLettres: true, ...BLOCS_EPURE_COUPES },
     notes: 'Merci de votre confiance.',
     conditions: CONDITIONS_PAR_DEFAUT,
     piedDePageTexte: '',
   },
   compact: {
+    ...BANDEAU,
     titre: 'Facture',
     titreAcompte: "Facture d'acompte",
     styleTableau: 'gris',
@@ -157,9 +198,32 @@ const BASES_FACTURE: Record<BaseModele, ConfigFacture> = {
     densite: 'compacte',
     destinataire: 'droite',
     colonnes: colonnes(['designation', 'quantite', 'prix_unitaire', 'total_ht']),
-    blocs: { emetteur: false, referenceAffaire: true, avancementPhases: true, coordonneesBancaires: true, totalEnLettres: false },
+    blocs: { emetteur: false, referenceAffaire: true, avancementPhases: true, coordonneesBancaires: true, totalEnLettres: false, ...BLOCS_EPURE_COUPES },
     notes: '',
     conditions: CONDITIONS_PAR_DEFAUT,
+    piedDePageTexte: '',
+  },
+  // Reprise de la facture F-2026-24 du cabinet (mise en page de Zoho Invoice, modèle « Standard »).
+  epure: {
+    disposition: 'epure',
+    montantLigneTtc: true,
+    titre: 'Facture',
+    titreAcompte: 'Facture',
+    styleTableau: 'gris',
+    couleurAccent: null,
+    densite: 'normale',
+    destinataire: 'droite',
+    colonnes: colonnes(['numero', 'designation', 'quantite', 'prix_unitaire', 'tva', 'total_ht'], {
+      numero: '#', designation: 'Article & Description', quantite: 'Quantité', prix_unitaire: 'Taux', tva: 'Taxe', total_ht: 'Montant',
+    }),
+    blocs: {
+      emetteur: true, referenceAffaire: false, avancementPhases: true, coordonneesBancaires: true, totalEnLettres: false,
+      syntheseTaxes: true, expedierA: true, detailAffaire: true,
+    },
+    mentions: 'TVA exigible d’après les encaissements\nType de transaction : Prestation de services',
+    texteBancaire: '',
+    notes: '',
+    conditions: CONDITIONS_EPURE,
     piedDePageTexte: '',
   },
 };
@@ -219,6 +283,8 @@ export function normaliserConfig(type: TypeModele, base: BaseModele, brut: unkno
   const blocsSrc = (src.blocs && typeof src.blocs === 'object' ? src.blocs : {}) as Record<string, unknown>;
   const bool = (v: unknown, repli: boolean) => (typeof v === 'boolean' ? v : repli);
   return {
+    disposition: src.disposition === 'bandeau' || src.disposition === 'epure' ? src.disposition : d.disposition,
+    montantLigneTtc: bool(src.montantLigneTtc, d.montantLigneTtc),
     titre: ligne(src.titre, TITRE_MAX) || d.titre,
     titreAcompte: ligne(src.titreAcompte, TITRE_MAX) || d.titreAcompte,
     styleTableau: STYLES.includes(src.styleTableau as StyleTableauModele) ? (src.styleTableau as StyleTableauModele) : d.styleTableau,
@@ -232,7 +298,12 @@ export function normaliserConfig(type: TypeModele, base: BaseModele, brut: unkno
       avancementPhases: bool(blocsSrc.avancementPhases, d.blocs.avancementPhases),
       coordonneesBancaires: bool(blocsSrc.coordonneesBancaires, d.blocs.coordonneesBancaires),
       totalEnLettres: bool(blocsSrc.totalEnLettres, d.blocs.totalEnLettres),
+      syntheseTaxes: bool(blocsSrc.syntheseTaxes, d.blocs.syntheseTaxes),
+      expedierA: bool(blocsSrc.expedierA, d.blocs.expedierA),
+      detailAffaire: bool(blocsSrc.detailAffaire, d.blocs.detailAffaire),
     },
+    mentions: paragraphe(src.mentions, TEXTE_MAX) ?? d.mentions,
+    texteBancaire: paragraphe(src.texteBancaire, TEXTE_MAX) ?? d.texteBancaire,
     notes: paragraphe(src.notes, TEXTE_MAX) ?? d.notes,
     conditions: paragraphe(src.conditions, TEXTE_MAX) || CONDITIONS_PAR_DEFAUT,
     piedDePageTexte: ligne(src.piedDePageTexte, PIED_MAX) ?? d.piedDePageTexte,

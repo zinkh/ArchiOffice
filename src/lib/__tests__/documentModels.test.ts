@@ -11,6 +11,23 @@ describe('normaliserConfig', () => {
     expect(normaliserConfig('facture', 'moderne', null)).toEqual(configParDefaut('facture', 'moderne'));
   });
 
+  it('la base épurée reprend la facture F-2026-24, les autres restent à bandeau', () => {
+    const e = configParDefaut('facture', 'epure');
+    expect(e.disposition).toBe('epure');
+    expect(e.montantLigneTtc).toBe(true);
+    expect(colonnesImprimees(e).map(c => c.libelle)).toEqual(['#', 'Article & Description', 'Quantité', 'Taux', 'Taxe', 'Montant']);
+    expect(e.blocs).toMatchObject({ syntheseTaxes: true, expedierA: true, detailAffaire: true, referenceAffaire: false });
+    expect(e.conditions).toContain('40 €');
+    for (const b of ['classique', 'moderne', 'compact'] as const) {
+      expect(configParDefaut('facture', b).disposition).toBe('bandeau');
+      expect(configParDefaut('facture', b).blocs.syntheseTaxes).toBe(false);
+    }
+    // Un modèle enregistré avant la disposition épurée garde la sienne.
+    expect(normaliserConfig('facture', 'classique', { titre: 'Facture' }).disposition).toBe('bandeau');
+    expect(normaliserConfig('facture', 'classique', { disposition: 'epure' }).disposition).toBe('epure');
+    expect(normaliserConfig('facture', 'epure', { disposition: 'autre' }).disposition).toBe('epure');
+  });
+
   it('remplace les valeurs douteuses par celles de la base', () => {
     const c = normaliserConfig('facture', 'classique', {
       titre: '   ', styleTableau: 'fluo', couleurAccent: 'javascript:alert(1)', densite: 'xxl', destinataire: 'haut',
