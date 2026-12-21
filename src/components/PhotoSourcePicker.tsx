@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconCamera, IconPhotoPlus, IconX } from '@tabler/icons-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { keepLocalCopy } from '../lib/localPhotoCopy';
 
 /** Un doigt (téléphone, tablette) : c'est là que l'appareil photo a un sens. */
@@ -40,6 +41,8 @@ export function PhotoSourcePicker({
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({ active: sheet, panelRef, onEscape: () => setSheet(false) });
 
   const open = () => {
     if (disabled) return;
@@ -74,6 +77,8 @@ export function PhotoSourcePicker({
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 p-3"
           onClick={() => setSheet(false)} role="presentation">
           <div
+            ref={panelRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label="Ajouter une photo"
