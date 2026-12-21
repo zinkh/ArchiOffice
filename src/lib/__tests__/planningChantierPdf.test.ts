@@ -73,18 +73,25 @@ describe('périmètre PDF du chantier', () => {
   });
 
   it('pose un bandeau mois ou année, le repère Aujourd’hui et une légende qui suit le contenu', async () => {
-    const aujourdhui = new Date().toISOString().slice(0, 10);
-    const enCours = sanitizePlanning({ taches: [{ id: 'a', lotId: 'lot', libelle: 'Fondations', debut: aujourdhui, fin: aujourdhui }] });
-    capture.textes.length = 0;
-    await exportPlanningToPDF(enCours, lots, {} as AgencySettings, { project: { name: 'École' } });
-    expect(capture.textes.join(' ')).toMatch(/janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre/);
-    expect(capture.textes).toContain('Aujourd’hui');
-    expect(capture.textes).toContain('Prévu');
-    expect(capture.textes).toContain('Jalon');
-    expect(capture.textes).not.toContain('Jour férié');
-    capture.textes.length = 0;
-    await exportPlanningToPDF(enCours, lots, {} as AgencySettings, { project: { name: 'École' }, affichage: { ...AFFICHAGE_PLANNING, relatif: true } });
-    expect(capture.textes.join(' ')).not.toMatch(/janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre/);
+    // Date figée loin de tout jour férié : le 21 décembre, Noël tombait dans la plage et la légende « Jour férié » apparaissait.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-11T10:00:00Z'));
+    try {
+      const aujourdhui = new Date().toISOString().slice(0, 10);
+      const enCours = sanitizePlanning({ taches: [{ id: 'a', lotId: 'lot', libelle: 'Fondations', debut: aujourdhui, fin: aujourdhui }] });
+      capture.textes.length = 0;
+      await exportPlanningToPDF(enCours, lots, {} as AgencySettings, { project: { name: 'École' } });
+      expect(capture.textes.join(' ')).toMatch(/janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre/);
+      expect(capture.textes).toContain('Aujourd’hui');
+      expect(capture.textes).toContain('Prévu');
+      expect(capture.textes).toContain('Jalon');
+      expect(capture.textes).not.toContain('Jour férié');
+      capture.textes.length = 0;
+      await exportPlanningToPDF(enCours, lots, {} as AgencySettings, { project: { name: 'École' }, affichage: { ...AFFICHAGE_PLANNING, relatif: true } });
+      expect(capture.textes.join(' ')).not.toMatch(/janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('prépare une page A3 et limite le document à la plage choisie', async () => {
