@@ -687,8 +687,11 @@ export default function Projects() {
           <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('projects_subtitle')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <div className="flex bg-zinc-100 dark:bg-zinc-800 p-1 rounded-lg mr-2">
+          <div role="group" aria-label={t('a11y_projects_view')} className="flex bg-zinc-100 dark:bg-zinc-800 p-1 rounded-lg mr-2">
             <button 
+              type="button"
+              aria-label={t('a11y_projects_grid')}
+              aria-pressed={viewMode === 'grid'}
               onClick={() => setViewMode('grid')}
               className={cn(
                 "p-1.5 rounded-md transition",
@@ -698,6 +701,9 @@ export default function Projects() {
               <IconLayoutGrid size={18} />
             </button>
             <button 
+              type="button"
+              aria-label={t('a11y_projects_table')}
+              aria-pressed={viewMode === 'table'}
               onClick={() => setViewMode('table')}
               className={cn(
                 "p-1.5 rounded-md transition",

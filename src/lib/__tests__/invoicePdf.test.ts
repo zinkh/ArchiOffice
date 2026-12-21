@@ -63,3 +63,10 @@ describe('construireFacturePdf', () => {
     expect(t).toContain('Arrêtée la présente facture');
   });
 });
+
+describe('titreFacture pour un avoir', () => {
+  it('titre « Avoir » quel que soit le titre du modèle', async () => {
+    const { titreFacture } = await import('../invoicePdf');
+    expect(titreFacture({ titre: 'Facture', titreAcompte: "Facture d'acompte" }, 'avoir')).toBe('Avoir');
+  });
+});

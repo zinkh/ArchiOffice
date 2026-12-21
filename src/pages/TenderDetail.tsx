@@ -4,6 +4,7 @@ import { formatDeadline } from '../lib/tenderDeadline';
 import { ActivityNotes } from '../components/ActivityNotes';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
+import { TenderDecision } from '../components/TenderDecision';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -788,6 +789,8 @@ export default function TenderDetail() {
       {activeTab === 'apercu' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
+            <TenderDecision key={tender.id} tender={tender}
+              onSaved={assessment => setTender(prev => prev?.id === tender.id ? { ...prev, bid_assessment: assessment } : prev)} />
             <div className="rounded-lg p-5 space-y-4" style={surfaceCardStyle()}>
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_field_description')}</label>

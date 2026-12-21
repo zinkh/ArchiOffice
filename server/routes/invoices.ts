@@ -161,6 +161,10 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
         return res.status(400).json({ error: "Contact d'envoi introuvable pour ce cabinet." });
       }
 
+      if (status === 'Cancelled') {
+        return res.status(400).json({ error: "Une facture ne se crée pas annulée." });
+      }
+
       const id = crypto.randomUUID();
       const created_at = new Date().toISOString();
 
@@ -306,6 +310,22 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
         .select('status, project_id, client_id, affaire_invoice_number, phases, amount, description, due_date, invoice_number, tax_amount, total_amount, issue_date, seller_name, seller_address, seller_siret, seller_vat_number, seller_iban, seller_bic, vat_rate, invoice_type, mission_id, mission_name, advancement_pct')
         .eq('id', id).eq('tenant_id', tenantId).maybeSingle();
       const existing = (existingInvoice as any) || {};
+
+      // Une facture annulée le reste : son statut ne change que par la synchro
+      // Zoho (annulation levée là-bas), jamais par une modification ici. Le
+      // contenu est déjà gelé plus bas (statut différent de Draft).
+      if (existing.status === 'Cancelled' && status !== undefined && status !== 'Cancelled') {
+        return res.status(409).json({
+          error: "Cette facture est annulée : son statut ne se modifie plus. Émettez un avoir ou une facture rectificative.",
+          code: 'INVOICE_CANCELLED',
+        });
+      }
+      if (status === 'Cancelled' && existing.status !== 'Cancelled') {
+        return res.status(409).json({
+          error: "Pour annuler une facture, utilisez l'action « Annuler la facture » : elle l'annule aussi dans Zoho.",
+          code: 'USE_CANCEL_ROUTE',
+        });
+      }
 
       if (project_id && project_id !== existing.project_id && !(await assertTenantEntity(supabaseAdmin, 'projects', project_id, tenantId))) {
         return res.status(400).json({ error: "Projet introuvable pour ce cabinet." });

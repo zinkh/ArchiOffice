@@ -4,7 +4,7 @@ import type { Contact, ProjectLot } from '../../types';
 import { cn } from '../../lib/utils';
 import { fetchAgencySettings } from '../../lib/pdfLetterhead';
 import {
-  PARAMETRES_MARCHE_DEFAUT, construireCCAP, construireRC, objetDuMarche,
+  FORMES_PRIX, PARAMETRES_MARCHE_DEFAUT, construireCCAP, construireRC, moisZeroDe, objetDuMarche,
   type ContexteMarche, type DocModele, type ParametresMarche,
 } from '../../lib/actMarche';
 import { exporterMarcheDocx, exporterMarchePdf } from '../../lib/actMarcheExport';
@@ -140,6 +140,67 @@ export default function MarcheDocumentsPanel({ consultation, lots, contacts, ope
       <input type="checkbox" checked={!!p[cle]} onChange={e => maj({ [cle]: e.target.checked })} />
       {libelle}
     </label>
+  );
+
+  /** Forme du prix : commune au RC, au CCAP et aux marchés constitués (formule de révision des situations). */
+  const formePrix = (
+    <>
+      <Champ label="Forme du prix" large>
+        <div role="radiogroup" aria-label="Forme du prix" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          {FORMES_PRIX.map(f => (
+            <label key={f.id} className="flex items-center gap-2">
+              <input type="radio" checked={p.forme_prix === f.id} onChange={() => maj({ forme_prix: f.id })} />
+              {f.libelle}
+            </label>
+          ))}
+        </div>
+      </Champ>
+      {p.forme_prix !== 'ferme' && (
+        <>
+          <Champ label="Index de référence (INSEE)">{texte('prix_index', PARAMETRES_MARCHE_DEFAUT.prix_index)}</Champ>
+          <Champ label="Mois zéro">
+            <input type="month" className={CHAMP} value={consultation.marche?.prix_mois_zero ?? ''}
+              onChange={e => maj({ prix_mois_zero: e.target.value || undefined })} />
+            {!consultation.marche?.prix_mois_zero && (
+              <span className="block mt-1 text-[0.6875rem] text-[var(--tblr-muted)]">
+                {moisZeroDe(p) ? `Par défaut, le mois de remise des offres (${moisZeroDe(p)}).` : 'Par défaut, le mois de la date limite de remise des offres.'}
+              </span>
+            )}
+          </Champ>
+          {lots.length > 0 && (
+            <Champ label="Index par lot (vide : index de référence)" large>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+                {lots.map(l => {
+                  const valeur = consultation.marche?.prix_index_lots?.find(x => x.lot_id === l.id)?.index ?? '';
+                  return (
+                    <label key={l.id} className="flex items-center gap-2 text-sm">
+                      <span className="flex-1 min-w-0 truncate" title={`Lot ${l.lot_number} ${l.lot_title}`}>Lot {l.lot_number} {l.lot_title}</span>
+                      <input className={cn(CHAMP, 'w-28 flex-none')} aria-label={`Index du lot ${l.lot_number}`}
+                        placeholder={(p.prix_index || PARAMETRES_MARCHE_DEFAUT.prix_index).toUpperCase()} value={valeur}
+                        onChange={e => {
+                          const index = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+                          const autres = (consultation.marche?.prix_index_lots ?? []).filter(x => x.lot_id !== l.id);
+                          maj({ prix_index_lots: index ? [...autres, { lot_id: l.id, lot_numero: l.lot_number, lot_titre: l.lot_title, index }] : autres });
+                        }} />
+                    </label>
+                  );
+                })}
+              </div>
+            </Champ>
+          )}
+          {p.forme_prix === 'revisable' && (
+            <Champ label="Partie fixe de la formule">
+              <input type="number" min={0} max={0.99} step={0.01} className={CHAMP} placeholder={String(PARAMETRES_MARCHE_DEFAUT.prix_partie_fixe)}
+                value={consultation.marche?.prix_partie_fixe ?? ''}
+                onChange={e => maj({ prix_partie_fixe: e.target.value === '' ? undefined : Number(e.target.value) })} />
+            </Champ>
+          )}
+          <p className="md:col-span-2 text-[0.6875rem] text-[var(--tblr-muted)]">
+            Les marchés constitués depuis cette consultation reprennent cette formule : les situations calculeront la {p.forme_prix === 'revisable' ? 'révision' : 'actualisation'} avec les index INSEE.
+          </p>
+        </>
+      )}
+    </>
   );
 
   /** Réglages du marché, complétés par ce que l'affaire sait déjà. */
@@ -299,6 +360,7 @@ export default function MarcheDocumentsPanel({ consultation, lots, contacts, ope
           <Champ label="Visite du site" large>{texte('rc_visite_site', 'ex : visite obligatoire le jj/mm/aaaa à 10 h, sur rendez-vous')}</Champ>
           {case_('rc_variantes', 'Variantes autorisées')}
           {case_('rc_negociation', 'Négociation possible avec les candidats')}
+          {formePrix}
           <Champ label="Objet du marché" large>
             <textarea className={CHAMP} rows={2} value={consultation.marche?.objet ?? ''} onChange={e => maj({ objet: e.target.value })}
               placeholder={objetDuMarche(consultation.marche, operation.nom, operation.adresse)} />
@@ -330,6 +392,7 @@ export default function MarcheDocumentsPanel({ consultation, lots, contacts, ope
           <Champ label="Contrôle technique (vide : sans objet)">{texte('controle_technique')}</Champ>
           {case_('opc_par_moe', 'Coordination de chantier (OPC) assurée par la maîtrise d\'œuvre')}
           {case_('habitation_neuve', 'Immeuble neuf d\'habitation (rétractation de 7 jours)')}
+          {formePrix}
           <Champ label="Pénalité de retard (par jour, du montant TTC)">{texte('penalite_retard', PARAMETRES_MARCHE_DEFAUT.penalite_retard)}</Champ>
           <Champ label="Pénalité d'absence à une réunion (€ TTC)">{nombre('penalite_absence_eur')}</Champ>
           <Champ label="Pénalité de retard de documents (€ TTC par jour)">{nombre('penalite_documents_eur')}</Champ>

@@ -4,6 +4,8 @@ import type { ProjectLot } from '../../../types';
 import type { MarcheTravaux } from '../../../lib/certificatPaiement';
 import { num } from '../../../lib/certificatPaiement';
 import { DialogShell, Champ, inputClass, boutonPrincipal, boutonSecondaire } from './DialogShell';
+import { RevisionFormuleEditor, formuleDepuisSaisie, saisieDepuisFormule, type SaisieFormule } from './RevisionFormuleEditor';
+import { validerFormule } from '../../../lib/revisionPrix';
 import { entrepriseAttribuee, type ConsultationAttribution, type EntrepriseAttribuee } from '../../../lib/attributionMarche';
 
 export interface MarcheForm {
@@ -17,12 +19,14 @@ export interface MarcheForm {
   retenue_garantie_pct: string;
   retenue_garantie_bancaire: boolean;
   revision_active: boolean;
+  revision: SaisieFormule;
 }
 
 const vide: MarcheForm = {
   entreprise_nom: '', entreprise_siret: '', lot_numero: '', lot_titre: '', montant_ht: '',
   tva_rate: '20', avance_montant_ttc: '', retenue_garantie_pct: '5',
   retenue_garantie_bancaire: false, revision_active: false,
+  revision: saisieDepuisFormule(null),
 };
 
 export const montantLot = (lot: ProjectLot): number =>
@@ -54,6 +58,7 @@ function formDepuisMarche(m: MarcheTravaux): MarcheForm {
     retenue_garantie_pct: s(m.retenue_garantie_pct ?? 5),
     retenue_garantie_bancaire: !!m.retenue_garantie_bancaire,
     revision_active: !!m.revision_active,
+    revision: saisieDepuisFormule(m.revision_formule),
   };
 }
 
@@ -107,6 +112,12 @@ export function MarcheDialog({
   const enregistrer = async () => {
     if (!form.entreprise_nom.trim()) { setErreur(t('situations_travaux_marche_error_company')); return; }
     if (!siretValide) { setErreur(t('situations_travaux_marche_error_siret')); return; }
+    const formule = formuleDepuisSaisie(form.revision);
+    // La valeur de base peut rester vide (lue dans les index publiés) : seule la structure se contrôle ici.
+    const erreursFormule = form.revision_active && formule
+      ? validerFormule({ ...formule, indices: formule.indices.map((i) => ({ ...i, valeur_base: i.valeur_base ?? 1 })) })
+      : [];
+    if (erreursFormule.length) { setErreur(erreursFormule[0]); return; }
     setSaving(true);
     setErreur('');
     try {
@@ -121,6 +132,7 @@ export function MarcheDialog({
         retenue_garantie_pct: form.retenue_garantie_pct === '' ? 5 : num(form.retenue_garantie_pct),
         retenue_garantie_bancaire: form.retenue_garantie_bancaire,
         revision_active: form.revision_active,
+        revision_formule: formule,
       });
     } catch (e: any) {
       setErreur(e?.message || t('situations_travaux_save_failed'));
@@ -218,6 +230,9 @@ export function MarcheDialog({
             <span>{t('situations_travaux_revisable')}</span>
           </label>
         </div>
+        {form.revision_active && (
+          <RevisionFormuleEditor value={form.revision} onChange={(v) => set('revision', v)} />
+        )}
         {erreur && <p role="alert" className="text-sm text-[var(--tblr-danger)]">{erreur}</p>}
       </div>
     </DialogShell>

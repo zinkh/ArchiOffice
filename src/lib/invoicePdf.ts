@@ -34,7 +34,7 @@ export interface PartieFacturePdf {
 
 export interface FacturePdfDonnees {
   invoice_number: string;
-  invoice_type?: 'standard' | 'acompte';
+  invoice_type?: 'standard' | 'acompte' | 'avoir';
   issue_date?: string;
   due_date?: string;
   affaire_invoice_number?: string;
@@ -104,6 +104,7 @@ export function totauxFacture(items: readonly LigneFacturePdf[]): TotauxFacture 
 
 /** Titre de la facture selon son type. */
 export function titreFacture(config: Pick<ConfigFacture, 'titre' | 'titreAcompte'>, type?: string): string {
+  if (type === 'avoir') return 'Avoir';
   return type === 'acompte' ? config.titreAcompte : config.titre;
 }
 

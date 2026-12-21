@@ -19,7 +19,8 @@ import {
   IconShieldLock, IconUserCircle
 } from '@tabler/icons-react';
 import { cn } from '../lib/utils';
-import { IconLanguage, IconDatabase, IconTemplate } from '@tabler/icons-react';
+import { IconLanguage, IconDatabase, IconTemplate, IconRoute } from '@tabler/icons-react';
+import { CircuitsValidationSettings } from '../components/validation/CircuitsValidationSettings';
 import { StorageUsageCard } from '../components/StorageUsageCard';
 import { apiFetch } from '../lib/api';
 import { CR_TEMPLATE_VARIABLES, DEFAULT_CR_BODY_TEMPLATE, DEFAULT_CR_SUBJECT_TEMPLATE } from '../lib/crDiffusion';
@@ -1355,6 +1356,8 @@ export default function Settings() {
     { key: 'rh', label: 'RH', icon: IconCalendarTime, adminOnly: true },
     { key: 'communication', label: 'Communication', icon: IconMailbox, adminOnly: false },
     { key: 'notifications', label: 'Notifications', icon: IconBell, adminOnly: true },
+    // Circuits de validation des visas (factures et situations ensuite) : éditeur React Flow.
+    { key: 'circuits', label: 'Circuits de validation', icon: IconRoute, adminOnly: true },
     { key: 'integrations', label: 'Intégrations', icon: IconPuzzle, adminOnly: true },
     { key: 'donnees', label: 'Données et RGPD', icon: IconShieldLock, adminOnly: true },
     // Visible de tous : un collaborateur y voit sa propre part, l'équipe entière n'est rendue qu'aux administrateurs.
@@ -3636,6 +3639,7 @@ export default function Settings() {
         </>
       )}
 
+      {isAdmin && activeTab === 'circuits' && <CircuitsValidationSettings />}
       {activeTab === 'stockage' && <StorageUsageCard />}
 
       {/* ── User section ── */}

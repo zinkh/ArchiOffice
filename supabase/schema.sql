@@ -2343,3 +2343,58 @@ ALTER TABLE document_models ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON document_models;
 CREATE POLICY tenant_isolation ON document_models USING (tenant_id = my_tenant_id());
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS document_model_id UUID REFERENCES document_models(id) ON DELETE SET NULL;
+
+-- ── Annulation des factures, avoirs et rectificatives (migrate_invoice_cancellation.sql) ──
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancelled_source TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancellation_reason TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS corrects_invoice_id TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS zoho_creditnote_id TEXT;
+-- Préfixe des avoirs (défaut « AV »). Les avoirs partagent la séquence des
+-- factures (série `invoice`) : la numérotation reste unique et continue.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS num_prefix_avoir TEXT;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'invoices_corrects_invoice_tenant_fkey') THEN
+    ALTER TABLE invoices ADD CONSTRAINT invoices_corrects_invoice_tenant_fkey
+      FOREIGN KEY (corrects_invoice_id, tenant_id) REFERENCES invoices(id, tenant_id)
+      ON DELETE SET NULL (corrects_invoice_id) DEFERRABLE;
+  END IF;
+END
+$$;
+CREATE INDEX IF NOT EXISTS idx_invoices_corrects_invoice ON invoices (tenant_id, corrects_invoice_id)
+  WHERE corrects_invoice_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS invoice_status_events (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id    UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  invoice_id   TEXT NOT NULL,
+  from_status  TEXT,
+  to_status    TEXT NOT NULL,
+  source       TEXT NOT NULL CHECK (source IN ('zoho_invoice', 'zoho_books', 'odoo', 'archioffice')),
+  kind         TEXT NOT NULL DEFAULT 'status' CHECK (kind IN ('status', 'cancelled', 'restored', 'avoir', 'rectificative')),
+  related_invoice_id TEXT,
+  detail       TEXT,
+  user_id      UUID,
+  occurred_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FOREIGN KEY (invoice_id, tenant_id) REFERENCES invoices(id, tenant_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_invoice_status_events_lookup
+  ON invoice_status_events (tenant_id, invoice_id, occurred_at DESC);
+
+ALTER TABLE invoice_status_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON invoice_status_events;
+CREATE POLICY tenant_isolation ON invoice_status_events
+  FOR ALL USING (tenant_id = my_tenant_id());
+
+DO $$
+BEGIN
+  IF to_regprocedure('private.aal2_ok()') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS aal2_required ON public.invoice_status_events';
+    EXECUTE 'CREATE POLICY aal2_required ON public.invoice_status_events AS RESTRICTIVE FOR ALL TO authenticated '
+         || 'USING ((SELECT private.aal2_ok())) WITH CHECK ((SELECT private.aal2_ok()))';
+  END IF;
+END
+$$;

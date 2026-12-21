@@ -19,7 +19,7 @@ import { fetchWithTimeout } from '../fetchWithTimeout';
 import { encryptSecret, decryptSecretMaybe } from '../secretsCrypto';
 import {
   ZOHO_TIMEOUT_MS, ZOHO_MAX_PUSH_PER_RUN, ZOHO_PAGE_SIZE, ZOHO_MAX_PULL_PAGES,
-  mapZohoStatus, zohoDate, zohoLineItems, zohoItemIdentity, localInvoicesByZohoId, isRateLimited,
+  mapZohoStatus, applyZohoStatusToLocal, zohoDate, zohoLineItems, zohoItemIdentity, localInvoicesByZohoId, isRateLimited,
   zohoInvoiceToLocalRow, flagInvoicesDeletedUpstream, type ZohoAffaireInfo,
 } from '../zohoSync';
 import { loadInvoiceClientContact, resolveOrCreateContactFromExternal, type ClientContactInfo } from '../invoiceClientContact';
@@ -152,6 +152,40 @@ export interface RouteDeps {
   requireTenantAdmin: (userId: string) => Promise<string>;
   getUserName: (tenantId: string, userId: string, email?: string) => Promise<string>;
   logActivity: (tenantId: string, userId: string, userName: string, action: string, target: string, targetId: string, targetType: string, category: string) => void;
+}
+
+/**
+ * Annule (« void ») une facture dans Zoho Books : pendant Books de
+ * voidZohoInvoice (server/routes/zohoInvoice.ts). Une facture déjà annulée
+ * chez Zoho n'est pas une erreur.
+ */
+export async function voidZohoBooksInvoice(supabaseAdmin: any, tenantId: string, zohoInvoiceId: string, reason?: string | null): Promise<void> {
+  const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).single();
+  const s = settings as any;
+  if (!s?.zoho_books_refresh_token) throw new Error('Zoho Books non connecté');
+  const dc = s.zoho_data_center || 'com';
+  const orgId = s.zoho_books_org_id || s.zoho_org_id;
+  const params = new URLSearchParams({
+    refresh_token: decryptSecretMaybe(s.zoho_books_refresh_token),
+    client_id: s.zoho_client_id,
+    client_secret: s.zoho_client_secret,
+    grant_type: 'refresh_token',
+  });
+  const tokenRes = await fetchWithTimeout(`https://accounts.zoho.${dc}/oauth/v2/token`, { method: 'POST', body: params }, ZOHO_TIMEOUT_MS);
+  const tokenBody = await tokenRes.json() as any;
+  if (!tokenBody?.access_token) throw new Error(`Échec du rafraîchissement du jeton Zoho Books${tokenBody?.error ? ` (${tokenBody.error})` : ''}`);
+  const apiBase = `https://books.zoho.${dc}/api/v3`;
+  const headers = { Authorization: `Zoho-oauthtoken ${tokenBody.access_token}`, 'Content-Type': 'application/json' };
+  const id = encodeURIComponent(zohoInvoiceId);
+  const resp = await fetchWithTimeout(`${apiBase}/invoices/${id}/status/void?organization_id=${orgId}`, {
+    method: 'POST', headers, body: JSON.stringify(reason ? { reason } : {}),
+  }, ZOHO_TIMEOUT_MS);
+  const body = await resp.json().catch(() => null) as any;
+  if (resp.ok && (body?.code === 0 || body?.code === undefined)) return;
+  const current = await fetchWithTimeout(`${apiBase}/invoices/${id}?organization_id=${orgId}`, { headers }, ZOHO_TIMEOUT_MS)
+    .then(r => r.json()).catch(() => null) as any;
+  if (String(current?.invoice?.status || '').toLowerCase() === 'void') return;
+  throw new Error(body?.message || `Annulation Zoho Books échouée (HTTP ${resp.status})`);
 }
 
 /**
@@ -418,7 +452,10 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
         // silently treated as "no invoices to push".
         if (localInvoicesErr) throw new Error(`Lecture des factures locales échouée: ${localInvoicesErr.message}`);
 
-        const invoicesArr = (localInvoices || []).map((inv: any) => ({
+        // Ni avoir ni facture annulée avant d'avoir atteint Zoho (voir zohoInvoice.ts).
+        const invoicesArr = (localInvoices || [])
+          .filter((inv: any) => inv.invoice_type !== 'avoir' && inv.status !== 'Cancelled')
+          .map((inv: any) => ({
           ...inv, project_name: inv.projects?.name || null,
           project_code: inv.projects?.project_code || null, project_address: inv.projects?.address || null,
         }));
@@ -505,7 +542,7 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
             // in ArchiOffice. Same customer resolution as Zoho Invoice's pull.
             const clientId = await resolveZohoBooksCustomerAsLocalContact(apiBase, orgId, headers, supabaseAdmin, tenantId, zohoInv.customer_id, zohoInv.customer_name);
             const { error: importErr } = await supabaseAdmin
-              .from('invoices').insert(zohoInvoiceToLocalRow(zohoInv, tenantId, clientId));
+              .from('invoices').insert(zohoInvoiceToLocalRow(zohoInv, tenantId, clientId, 'zoho_books'));
             if (importErr) {
               console.error("[POST /api/zoho-books/sync] import", importErr);
               errors.push(`Import échoué (${zohoInv.invoice_number || zohoInv.invoice_id}): ${importErr.message}`);
@@ -518,11 +555,7 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
           // lowercase values ('paid', 'sent', 'cancelled'), none of which are
           // valid for invoices.status ('Draft' | 'Sent' | 'Paid' | 'Overdue'),
           // so a Books pull wrote statuses the app couldn't render.
-          const newStatus = mapZohoStatus(zohoInv.status);
-          if (newStatus && newStatus !== local.status) {
-            await supabaseAdmin.from('invoices').update({ status: newStatus }).eq('id', local.id).eq('tenant_id', tenantId);
-            pulled++;
-          }
+          if (await applyZohoStatusToLocal(supabaseAdmin, tenantId, local, zohoInv, 'zoho_books')) pulled++;
         }
 
         // Voir la même note dans zohoInvoice.ts : une facture supprimée côté

@@ -9,6 +9,8 @@ import { DialogShell, Champ, inputClass, boutonPrincipal, boutonSecondaire, form
 import { FactureEntrepriseLink, type Plateforme, type SituationLiee } from './FactureEntrepriseLink';
 import { EtatSituationBadge } from './EtatSituationBadge';
 import { AvancementLignesTable } from './AvancementLignesTable';
+import { RevisionIndexPanel, type EtatRevision } from './RevisionIndexPanel';
+import { lireFormule, lireIndicesAppliques, lireRegularisation, totalRegularisation } from '../../../lib/revisionPrix';
 import type { DPGF, OffreDocument } from '../../../types/dpgf';
 import {
   figer, lignesASaisir, lignesDuMarche, montantDepuisLignes, type LigneSaisie, type ModeSaisie,
@@ -54,9 +56,11 @@ function formDepuis(sit: SituationTravaux): Form {
  * serveur. En mode détaillé, les lignes partent et le serveur en déduit le
  * cumul présenté.
  */
-function corps(f: Form, lignes: LigneSaisie[] | null): Record<string, unknown> {
+function corps(f: Form, lignes: LigneSaisie[] | null, rev: EtatRevision): Record<string, unknown> {
   const detaille = f.mode_saisie === 'detaille' && lignes;
   return {
+    revision_indices: rev.indices,
+    revision_regularisation: rev.regularisation,
     mode_saisie: f.mode_saisie,
     ...(detaille ? { avancement_lignes: figer(lignes) } : {}),
     reference_entreprise: f.reference_entreprise,
@@ -99,6 +103,7 @@ export function SituationDialog({
   const [busy, setBusy] = useState<string | null>(null);
   const [erreur, setErreur] = useState('');
   const [lignes, setLignes] = useState<LigneSaisie[] | null>(null);
+  const [revision, setRevision] = useState<EtatRevision>({ indices: [], regularisation: [] });
   // Déclaré avec les autres états, avant tout retour anticipé : un hook placé
   // après `return null` faisait planter la page entière à l'ouverture d'une
   // situation (« Rendered more hooks than during the previous render »).
@@ -124,20 +129,25 @@ export function SituationDialog({
   // Ce qui a été lu ou enregistré en dernier : fermer avec autre chose à
   // l'écran demande confirmation au lieu de perdre la saisie sans un mot.
   const enregistre = useRef('');
-  const signature = (f: Form | null, l: LigneSaisie[] | null) => (f ? JSON.stringify(corps(f, l)) : '');
+  const signature = (f: Form | null, l: LigneSaisie[] | null, rev: EtatRevision) => (f ? JSON.stringify(corps(f, l, rev)) : '');
 
   useEffect(() => {
     const f = situation ? formDepuis(situation) : null;
     const l = situation && situation.mode_saisie === 'detaille' ? lignesInitiales(situation) : null;
+    const rev: EtatRevision = {
+      indices: lireIndicesAppliques(situation?.revision_indices),
+      regularisation: lireRegularisation(situation?.revision_regularisation),
+    };
     setForm(f);
     setLignes(l);
+    setRevision(rev);
     setDatePaiement(s(situation?.date_paiement).slice(0, 10) || today());
-    enregistre.current = signature(f, l);
+    enregistre.current = signature(f, l, rev);
     setErreur('');
   }, [situation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fermer = async () => {
-    const modifiee = !!situation && !estCertifiee(situation) && signature(form, lignes) !== enregistre.current;
+    const modifiee = !!situation && !estCertifiee(situation) && signature(form, lignes, revision) !== enregistre.current;
     if (modifiee && !(await confirmDiscard())) return;
     onClose();
   };
@@ -161,10 +171,13 @@ export function SituationDialog({
       ...situation,
       ...form,
       revision_coeff: form.revision_coeff || 1,
+      revision_indices: revision.indices,
+      revision_regularisation: revision.regularisation,
+      revision_regularisation_ht: totalRegularisation(revision.regularisation),
       montant_admis_ht: form.montant_admis_ht,
       montant_presente_ht: cumulLignes ?? form.montant_presente_ht,
     };
-  }, [situation, form, cumulLignes]);
+  }, [situation, form, cumulLignes, revision]);
   const certificat = brouillon ? calculerCertificat(brouillon, marche, anterieures) : null;
 
   if (!situation || !form || !certificat) return null;
@@ -184,12 +197,12 @@ export function SituationDialog({
   };
 
   const enregistrer = () => action('save', async () => {
-    await onSave(situation.id, corps(form, lignes));
-    enregistre.current = signature(form, lignes);
+    await onSave(situation.id, corps(form, lignes, revision));
+    enregistre.current = signature(form, lignes, revision);
   });
   const etablir = () => action('certify', async () => {
-    const saved = await onSave(situation.id, { ...corps(form, lignes), etat: 'Validée', date_certificat: form.date_certificat || today() });
-    enregistre.current = signature(form, lignes);
+    const saved = await onSave(situation.id, { ...corps(form, lignes, revision), etat: 'Validée', date_certificat: form.date_certificat || today() });
+    enregistre.current = signature(form, lignes, revision);
     await onDownload(saved);
   });
   const changerEtat = (etat: 'Brouillon' | 'Payée') => action(etat, async () => {
@@ -348,6 +361,22 @@ export function SituationDialog({
               {montantInput('avance_remboursement', t('situations_travaux_advance_repayment'))}
               {montantInput('penalites_ht', t('situations_travaux_penalties'))}
             </div>
+            {marche?.revision_active && lireFormule(marche.revision_formule)?.indices.length ? (
+              <RevisionIndexPanel
+                marche={marche}
+                situation={situation}
+                dateSituation={form.date_situation}
+                anterieures={anterieures}
+                coefficient={num(form.revision_coeff) || 1}
+                etat={revision}
+                verrouillee={verrouillee}
+                onAppliquer={(c, indices) => {
+                  set('revision_coeff', c === 1 ? '' : String(c));
+                  setRevision((r) => ({ ...r, indices }));
+                }}
+                onRegularisation={(regularisation) => setRevision((r) => ({ ...r, regularisation }))}
+              />
+            ) : null}
             {num(form.penalites_ht) > 0 && (
               <Champ label={t('situations_travaux_penalties_reason')} htmlFor={id('penr')}>
                 <input id={id('penr')} disabled={verrouillee} className={inputClass} value={form.penalites_notes} onChange={(e) => set('penalites_notes', e.target.value)} />
@@ -388,6 +417,7 @@ export function SituationDialog({
             </div>
             <div className="py-2">
               {certificat.revisionHt !== 0 && ligne(t('situations_travaux_revision'), certificat.revisionHt)}
+              {certificat.regularisationHt !== 0 && ligne(t('revision_prix_regularisation'), certificat.regularisationHt)}
               {ligne(t('situations_travaux_vat', { rate: certificat.tvaRate.toLocaleString('fr-FR') }), certificat.tva)}
               {ligne(t('situations_travaux_period_ttc'), certificat.periodeTtc, { fort: true })}
             </div>
