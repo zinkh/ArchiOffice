@@ -1,6 +1,9 @@
+import { DceReviewPanel } from '../components/DceReviewPanel';
 import { FacetFields } from '../components/TenderAnalysis';
 import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
 import { formatDeadline } from '../lib/tenderDeadline';
+import { PartnerDeclaration, TenderPartnerGuide } from '../components/TenderPartnerGuide';
+import { specialtyKey } from '../../shared/partnerMatch';
 import { ActivityNotes } from '../components/ActivityNotes';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
@@ -406,12 +409,11 @@ export default function TenderDetail() {
     setIsAnalyzingDce(true);
     setAnalyzeError(null);
     try {
-      const { partner_analysis } = await apiFetch<Pick<Tender, 'partner_analysis'>>(
+      const { partner_analysis, dce_review } = await apiFetch<Pick<Tender, 'partner_analysis' | 'dce_review'>>(
         `/api/tenders/${tender.id}/analyze-dce`, { method: 'POST' },
       );
-      if (partner_analysis) {
-        setTender(prev => prev?.id === tender.id ? { ...prev, partner_analysis } : prev);
-      }
+      setTender(prev => prev?.id === tender.id
+        ? { ...prev, dce_review, partner_analysis: partner_analysis ?? prev.partner_analysis } : prev);
       const refreshed = await fetchJson<TenderPieceRequise[]>(`/api/tender-pieces?tender_id=${tender.id}`);
       setPieces(refreshed);
     } catch (err: any) {
@@ -456,6 +458,10 @@ export default function TenderDetail() {
   // ── Sollicitations des bureaux d'études ──
   const addSolicitation = async () => {
     if (!tender || !newSolicitation.specialty_name.trim() || !newSolicitation.contact_id) return;
+    if (solicitations.some(s => s.contact_id === newSolicitation.contact_id && specialtyKey(s.specialty_name) === specialtyKey(newSolicitation.specialty_name))) {
+      setSolicitationError(t('bet_duplicate'));
+      return;
+    }
     setSolicitationError(null);
     try {
       const created = await apiFetch<TenderPartnerSolicitation>('/api/tender-partner-solicitations', {
@@ -1095,6 +1101,8 @@ export default function TenderDetail() {
               <p className="text-xs flex items-center gap-1" style={{ color: 'var(--tblr-danger)' }}><IconAlertTriangle size={12} /> {analyzeError}</p>
             )}
 
+            {tender.dce_review && <DceReviewPanel key={tender.dce_review.analyzedAt} review={tender.dce_review} />}
+
             {(['candidature', 'offre_technique', 'offre_financiere'] as const).map(section => {
               const sectionPieces = pieces.filter(p => p.section === section);
               if (sectionPieces.length === 0) return null;
@@ -1239,6 +1247,13 @@ export default function TenderDetail() {
           <button onClick={savePartners} disabled={isSavingPartners} className="text-xs font-bold uppercase px-4 py-2 rounded-lg" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>{t('save')}</button>
         </div>
 
+        <TenderPartnerGuide key={tender.id} tender={tender} contacts={contacts} members={specialtiesForm}
+          solicitations={solicitations} manual={exclusiviteForm} onPick={(specialty_name, contact_id) => {
+            setNewSolicitation({ specialty_name, contact_id });
+            setSolicitationError(null);
+            document.getElementById('partner-request-specialty')?.focus();
+          }} />
+
         {/* Suivi des sollicitations des bureaux d'études */}
         <div className="rounded-lg p-5 space-y-4" style={surfaceCardStyle()}>
           <h3 className="text-sm font-bold" style={{ color: 'var(--tblr-text)' }}>{t('tender_detail_solicitations_title')}</h3>
@@ -1258,6 +1273,7 @@ export default function TenderDetail() {
               placeholder={t('tenders_specialty_placeholder')}
               className="flex-1 min-w-[10rem] px-3 py-1.5 rounded-lg text-sm outline-none"
               style={inputStyle()}
+              id="partner-request-specialty"
               value={newSolicitation.specialty_name}
               onChange={e => setNewSolicitation(prev => ({ ...prev, specialty_name: e.target.value }))}
             />
@@ -1286,6 +1302,8 @@ export default function TenderDetail() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium truncate" style={{ color: 'var(--tblr-text)' }}>{sol.specialty_name}</p>
                     <p className="text-xs truncate" style={{ color: 'var(--tblr-muted)' }}>{contactName}</p>
+                    <PartnerDeclaration solicitation={sol} rule={exclusiviteForm ?? tender.partner_analysis?.exclusivity ?? null}
+                      onSaved={other_team => setSolicitations(prev => prev.map(item => item.id === sol.id ? { ...item, other_team } : item))} />
                     {sol.sent_at && (
                       <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>
                         {t('tender_detail_solicitation_sent_on', { date: new Date(sol.sent_at).toLocaleDateString('fr-FR') })}

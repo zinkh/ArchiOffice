@@ -812,6 +812,7 @@ export interface TenderGroupementMembre {
 }
 
 export interface Tender {
+  dce_review?: import('../shared/dceReview').DceReview | null;
   partner_analysis?: {
     specialties: string[];
     exclusivity: 'totale' | 'partielle' | 'aucune' | 'indeterminee';
@@ -881,6 +882,7 @@ export interface Tender {
 // retenir une. Voir GET/POST /api/tender-partner-solicitations
 // (server/routes/tenderPartnerSolicitations.ts).
 export interface TenderPartnerSolicitation {
+  other_team?: import('../shared/partnerMatch').Declaration;
   id: string;
   tender_id: string;
   specialty_name: string;
