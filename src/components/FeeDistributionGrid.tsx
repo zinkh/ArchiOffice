@@ -24,12 +24,13 @@ import {
  * garde le texte en cours de frappe tant que le champ a le focus. La valeur est
  * remontée à chaque modification, y compris aux flèches du champ.
  */
-function NumCell({ value, onCommit, style }: { value: number; onCommit: (v: number) => void; style: React.CSSProperties }) {
+function NumCell({ value, onCommit, style, label }: { value: number; onCommit: (v: number) => void; style: React.CSSProperties; label: string }) {
   const [draft, setDraft] = React.useState<string | null>(null);
   return (
     <input
       style={style}
       type="number"
+      aria-label={label}
       step="any"
       value={draft ?? String(value)}
       onFocus={() => setDraft(String(value))}
@@ -206,6 +207,8 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
     const isBase = m.category === 'Mission base' && !String(m.id).includes('__');
     const trancheCourante = trancheDeMission(m, tranches);
     const autresTranches = tranches.filter(x => x.id !== trancheCourante.id);
+    const missionLabel = [String(m.name || m.id), tranchesOn ? trancheCourante.label : null].filter(Boolean).join(" — ");
+    const cellLabel = (column: string) => `${column} — ${missionLabel}`;
     const amt = m.amount || 0;
     const relPct = refAmount > 0 ? (amt / refAmount) * 100 : 0;
     const archPct = m.percentages?.['architect'] ?? 100;
@@ -216,18 +219,18 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
     return (
       <tr key={m.id}>
         <td style={tdStyle}>
-          <input style={{ ...inputStyle, textAlign: 'left' }} defaultValue={m.name}
+          <input style={{ ...inputStyle, textAlign: 'left' }} defaultValue={m.name} aria-label={cellLabel(t('fee_grid_designation'))}
             onBlur={e => updateMission(m.id, 'name', e.target.value)} />
         </td>
         <td style={tdStyle}>
-          <NumCell style={inputStyle} value={safeNum(amt)} onCommit={v => updateMission(m.id, 'amount', v)} />
+          <NumCell style={inputStyle} label={cellLabel(t('fee_grid_amount_ht'))} value={safeNum(amt)} onCommit={v => updateMission(m.id, 'amount', v)} />
         </td>
         <td style={tdStyle}>
-          <NumCell style={inputStyle} value={safeNum(relPct)} onCommit={v => handleRelPct(m.id, v)} />
+          <NumCell style={inputStyle} label={cellLabel(t('fee_grid_rel_pct'))} value={safeNum(relPct)} onCommit={v => handleRelPct(m.id, v)} />
         </td>
         <td style={{ ...tdStyle, textAlign: 'right' }}>{safeNum(soldeAmt).toLocaleString('fr-FR')}</td>
         <td style={tdStyle}>
-          <NumCell style={inputStyle} value={safeNum(archPct)} onCommit={v => updateMissionPct(m.id, 'architect', v)} />
+          <NumCell style={inputStyle} label={cellLabel(`${t('fee_grid_architect')} (%)`)} value={safeNum(archPct)} onCommit={v => updateMissionPct(m.id, 'architect', v)} />
         </td>
         <td style={{ ...tdStyle, textAlign: 'right' }}>{safeNum(archAmt).toLocaleString('fr-FR')}</td>
         {selectedContacts.map((c: any) => {
@@ -236,7 +239,7 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
           return (
             <React.Fragment key={c.id}>
               <td style={tdStyle}>
-                <NumCell style={inputStyle} value={safeNum(pct)} onCommit={v => updateMissionPct(m.id, c.id, v)} />
+                <NumCell style={inputStyle} label={cellLabel(`${c.name || c.role || c.id} (%)`)} value={safeNum(pct)} onCommit={v => updateMissionPct(m.id, c.id, v)} />
               </td>
               <td style={{ ...tdStyle, textAlign: 'right' }}>{safeNum(cAmt).toLocaleString('fr-FR')}</td>
             </React.Fragment>

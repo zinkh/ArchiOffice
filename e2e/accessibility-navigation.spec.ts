@@ -113,8 +113,15 @@ for (const theme of ['light', 'dark'] as const) {
       for (const name of ['Importer','Exporter','Catégories','Tableau','Détaillée','Ajouter un contact']) {
         await expect(main.getByRole('button',{name,exact:true})).toBeVisible();
       }
+      await expect(main.getByRole('combobox',{name:'Catégorie',exact:true})).toBeVisible();
       await main.getByRole('button',{name:'Ajouter un contact',exact:true}).click();
       await expect(page.getByRole('heading',{name:'Ajouter un contact',exact:true})).toBeVisible();
+      const form = page.locator('form').filter({has:page.getByLabel(/^Prénom/)});
+      await expect(form.getByLabel(/^Prénom/)).toBeVisible();
+      await expect(form.getByLabel(/^Nom\s*\*?$/)).toBeVisible();
+      await expect(form.getByRole('combobox',{name:'Catégorie',exact:true})).toBeVisible();
+      await expect(form.getByLabel('Notes',{exact:true})).toBeVisible();
+      await expect(form.getByRole('listbox',{name:/Affaires/})).toBeVisible();
     });
   });
 }

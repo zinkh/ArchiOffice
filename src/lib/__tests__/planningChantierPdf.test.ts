@@ -73,10 +73,10 @@ describe('périmètre PDF du chantier', () => {
   });
 
   it('pose un bandeau mois ou année, le repère Aujourd’hui et une légende qui suit le contenu', async () => {
-    // Date figée loin de tout jour férié : le 21 décembre, Noël tombait dans la plage et la légende « Jour férié » apparaissait.
+    // Une semaine ordinaire, indépendamment du calendrier réel de la CI.
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-03-11T10:00:00Z'));
     try {
+      vi.setSystemTime(new Date('2026-02-10T12:00:00Z'));
       const aujourdhui = new Date().toISOString().slice(0, 10);
       const enCours = sanitizePlanning({ taches: [{ id: 'a', lotId: 'lot', libelle: 'Fondations', debut: aujourdhui, fin: aujourdhui }] });
       capture.textes.length = 0;
