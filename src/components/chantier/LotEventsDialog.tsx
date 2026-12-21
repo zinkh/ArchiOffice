@@ -1,7 +1,7 @@
-import React, { useId, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconPlus, IconTrash, IconX } from '@tabler/icons-react';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import type { PenaliteLot, SiteReportLotTracking } from '../../types';
 import { PENALITE_TYPES, formatEuros, libellePenalite, montantPenalite, totalPenalites } from '../../lib/siteReportLotSuivi';
 
@@ -33,11 +33,14 @@ export function Champ({ label, htmlFor, children }: { label: string; htmlFor: st
 
 /** Cadre commun des deux fenêtres : feuille au doigt, fenêtre centrée au bureau, Échap et voile ferment. */
 export function DialogShell({ titre, sousTitre, onClose, children }: { titre: string; sousTitre?: string; onClose: () => void; children: React.ReactNode }) {
-  useEscapeKey(true, onClose);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({ active: true, panelRef, onEscape: onClose });
   const titleId = useId();
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end md:items-center md:justify-center bg-black/50" onClick={onClose}>
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
