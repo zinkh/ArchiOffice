@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { launchOriginRef } from '../../lib/launchOrigin';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { cn } from '../../lib/utils';
 
 export interface ConfirmOptions {
   title: string;
@@ -59,28 +60,17 @@ function ConfirmDialog({ pending, onClose }: { pending: PendingConfirm | null; o
   const messageId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const isOpen = !!pending;
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({
+    active: !!pending,
+    panelRef,
+    onEscape: () => onClose('cancel'),
+    initialFocus: () => pending?.tone === 'danger' ? cancelRef.current : confirmRef.current,
+  });
 
-  useEscapeKey(isOpen, () => onClose('cancel'));
-
-  // Focus sur le choix sans risque : « Annuler » pour une suppression, la
-  // validation sinon. L'élément qui avait le focus le retrouve à la fermeture.
-  useEffect(() => {
-    if (!pending) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const target = pending.tone === 'danger' ? cancelRef.current : confirmRef.current;
-    target?.focus();
-    return () => { previous?.focus?.(); };
-  }, [pending]);
-
-  // Le focus reste dans la fenêtre : Tab passe d'un bouton à l'autre.
-  const trapFocus = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Tab') return;
-    const first = cancelRef.current;
-    const last = confirmRef.current;
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  const setPanelRef = (el: HTMLDivElement | null) => {
+    panelRef.current = el;
+    launchOriginRef(el);
   };
 
   const danger = pending?.tone === 'danger';
@@ -90,15 +80,15 @@ function ConfirmDialog({ pending, onClose }: { pending: PendingConfirm | null; o
       {pending && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50" onClick={() => onClose('cancel')}>
           <motion.div
-            ref={launchOriginRef}
+            ref={setPanelRef}
             role="alertdialog"
+            tabIndex={-1}
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={pending.message ? messageId : undefined}
-            onKeyDown={trapFocus}
             onClick={e => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-            className="w-full max-w-md rounded-lg shadow-2xl p-6"
+            className="w-full max-w-md rounded-lg shadow-2xl p-6 outline-none"
             style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
           >
             <h3 id={titleId} className="text-base font-bold" style={{ color: 'var(--tblr-text)' }}>{pending.title}</h3>
@@ -132,8 +122,7 @@ function ConfirmDialog({ pending, onClose }: { pending: PendingConfirm | null; o
                 ref={confirmRef}
                 type="button"
                 onClick={() => onClose('confirm')}
-                className="h-9 px-4 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90 outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500"
-                style={{ background: danger ? 'var(--tblr-danger)' : 'var(--tblr-primary)' }}
+                className={cn("h-9 px-4 rounded-lg text-sm font-semibold transition-opacity hover:opacity-90 outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500", danger ? "btn-danger" : "btn-primary")}
               >
                 {pending.confirmLabel}
               </button>
