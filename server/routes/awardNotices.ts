@@ -7,6 +7,7 @@ import { awardCategories, awardCategory } from '../../shared/awardCategories';
 import type { Express } from 'express';
 import multer from 'multer';
 import { parseAwardNoticeText } from '../awardNoticeParser';
+import { isRejectionLetter, parseRejectionLetter } from '../../shared/rejectionLetter';
 import { loadBoampNotice, parseBoampReference } from '../awardNoticeBoamp';
 import { loadTedNotice, parseTedReference } from '../awardNoticeTed';
 import type { ParsedAwardNotice } from '../awardNoticeParser';
@@ -72,7 +73,15 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
     try {
       const tenantId = await getTenantId(req.user.id);
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
-      const parsed = hasBoampReference(req) ? (await loadReferencedNotice(boampReferenceOf(req))).parsed : parseAwardNoticeText(await noticeTextOf(req));
+      let parsed: ParsedAwardNotice;
+      if (hasBoampReference(req)) parsed = (await loadReferencedNotice(boampReferenceOf(req))).parsed;
+      else {
+        const text = await noticeTextOf(req);
+        // Un courrier de non-retenue n'est pas un avis publié : il est lu à part (rang, notes, attributaire)
+        // et s'enregistre sur l'appel d'offres du cabinet, jamais dans la veille partagée.
+        if (isRejectionLetter(text)) return res.json({ kind: 'rejection_letter', letter: parseRejectionLetter(text), notice: null, existing: null });
+        parsed = parseAwardNoticeText(text);
+      }
       let existing: { id: string; visibility: 'public' | 'private' } | null = null;
       if (parsed.idweb) {
         const { data: pub } = await supabaseAdmin.from('award_notices').select('id').eq('idweb', parsed.idweb).is('tenant_id', null).maybeSingle();
@@ -94,7 +103,11 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
         await ensureTenantLink(supabaseAdmin, tenantId, saved.notice.id);
         return res.status(saved.created ? 201 : 200).json({ notice: saved.notice, visibility: 'public', created: saved.created, warnings: fromBoamp.warnings });
       }
-      const parsed = parseAwardNoticeText(await noticeTextOf(req));
+      const noticeText = await noticeTextOf(req);
+      if (isRejectionLetter(noticeText)) {
+        return res.status(400).json({ error: "Ce document est un courrier de non-retenue : enregistrez-le sur l'appel d'offres concerné, pas dans la veille.", code: 'REJECTION_LETTER' });
+      }
+      const parsed = parseAwardNoticeText(noticeText);
       let rawMembers: unknown = req.body?.group_members;
       if (typeof rawMembers === 'string') { try { rawMembers = JSON.parse(rawMembers); } catch { rawMembers = null; } }
       const result = await saveAwardNotice(supabaseAdmin, tenantId, parsed, { groupMembers: sanitizeGroupMembers(rawMembers) });
