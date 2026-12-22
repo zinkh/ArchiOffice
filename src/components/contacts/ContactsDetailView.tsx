@@ -1,7 +1,7 @@
 // Vue « Détaillée » de /contacts : liste compacte à gauche, fiche à droite (onglets).
 // Mêmes données et mêmes filtres que le tableau : la page lui passe la liste déjà filtrée.
 // Sous 768 px on montre soit la liste, soit la fiche (bouton retour).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconArrowLeft, IconBuilding, IconEdit, IconUser, IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react';
 import type { Contact, Invoice, Project } from '../../types';
@@ -10,6 +10,7 @@ import { contactName } from '../../lib/contactMerge';
 import { missingBuyerMentions } from '../../lib/invoiceLegalMentions';
 import CorrespondenceTab from '../CorrespondenceTab';
 import { CompanyPicker } from './CompanyPicker';
+import { navigateTabList } from '../../lib/tabListNavigation';
 
 /** Affaire liée à un contact, avec le ou les rôles qu'il y tient (lot, cotraitant, maître d'ouvrage...). */
 interface LinkedProject { id: string; name: string; roles: string[] }
@@ -37,8 +38,8 @@ const euro = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', 
 function Row({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
   return (
-    <div className="flex gap-3 py-1.5 text-sm" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-      <dt className="w-40 shrink-0" style={{ color: 'var(--tblr-muted)' }}>{label}</dt>
+    <div className="flex flex-col sm:flex-row gap-1 sm:gap-3 py-1.5 text-sm" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
+      <dt className="sm:w-40 shrink-0" style={{ color: 'var(--tblr-muted)' }}>{label}</dt>
       <dd className="min-w-0 break-words" style={{ color: 'var(--tblr-text)' }}>{value}</dd>
     </div>
   );
@@ -54,6 +55,11 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mobileFiche, setMobileFiche] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
+  const id = useId();
+  const listRef = useRef<HTMLUListElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const transition = useRef<'open' | 'back' | null>(null);
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [saveError, setSaveError] = useState('');
   const [linked, setLinked] = useState<{ contactId: string; items: LinkedProject[] | null } | null>(null);
@@ -63,6 +69,16 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
     () => contacts.find(c => c.id === activeId) || contacts[0] || null,
     [contacts, activeId],
   );
+
+  useLayoutEffect(() => {
+    const direction = transition.current;
+    transition.current = null;
+    // Sur ordinateur, le bouton d'ouverture reste visible et conserve son focus.
+    // Sur téléphone la liste disparaît : déplacer le focus vers la fiche, et
+    // le restituer au contact actif quand on revient.
+    if (direction === 'open' && backRef.current?.getClientRects().length) headingRef.current?.focus();
+    if (direction === 'back') listRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
+  }, [mobileFiche, activeId]);
 
   useEffect(() => {
     if (tab !== 'billing' || invoices) return;
@@ -141,15 +157,15 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
 
   return (
     <div className="rounded-lg overflow-hidden md:grid md:grid-cols-[18rem_1fr]" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
-      <ul className={`${mobileFiche ? 'hidden' : 'block'} md:block md:max-h-[70dvh] overflow-y-auto`} style={{ borderRight: '1px solid var(--tblr-border)' }} aria-label={t('contacts')}>
+      <ul ref={listRef} tabIndex={0} className={`${mobileFiche ? 'hidden' : 'block'} md:block md:max-h-[70dvh] overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]`} style={{ borderRight: '1px solid var(--tblr-border)' }} aria-label={t('contacts')}>
         {contacts.map(c => (
           <li key={c.id} className="flex items-center gap-2 px-3 py-2.5" style={{ borderBottom: '1px solid var(--tblr-border)', background: c.id === active.id ? 'var(--tblr-primary-lt)' : 'transparent' }}>
             {canSelect && (
-              <input type="checkbox" aria-label={t('contacts_merge_select_one', { name: contactName(c) })}
+              <input type="checkbox" aria-label={t('contacts_merge_select_one', { name: [personName(c), c.company_name].filter(Boolean).join(' · ') || contactName(c) })}
                 checked={selectedIds.includes(c.id)} onChange={() => onToggleSelected(c.id)} />
             )}
-            <button type="button" className="flex-1 min-w-0 text-left pointer-coarse:min-h-11"
-              onClick={() => { setActiveId(c.id); setTab('overview'); setMobileFiche(true); }}>
+            <button type="button" aria-current={c.id === active.id ? "true" : undefined} className="flex-1 min-w-0 text-left min-h-11 rounded focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
+              onClick={() => { transition.current = 'open'; setActiveId(c.id); setTab('overview'); setMobileFiche(true); }}>
               <div className="text-sm font-medium truncate" style={{ color: 'var(--tblr-text)' }}>{displayName(c)}</div>
               <div className="text-xs truncate" style={{ color: 'var(--tblr-muted)' }}>
                 {c.company_name && personName(c) ? c.company_name : c.category || c.email || ''}
@@ -159,13 +175,13 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
         ))}
       </ul>
 
-      <section className={`${mobileFiche ? 'block' : 'hidden'} md:block min-w-0`}>
+      <section aria-labelledby={`${id}-heading`} className={`${mobileFiche ? 'block' : 'hidden'} md:block min-w-0`}>
         <header className="flex items-start gap-3 p-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-          <button type="button" className="md:hidden p-2 -ml-2" aria-label={t('contacts_detail_back')} onClick={() => setMobileFiche(false)}>
+          <button ref={backRef} type="button" className="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" aria-label={t('contacts_detail_back')} onClick={() => { transition.current = 'back'; setMobileFiche(false); }}>
             <IconArrowLeft size={18} />
           </button>
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-semibold truncate" style={{ color: 'var(--tblr-text)' }}>
+            <h3 ref={headingRef} id={`${id}-heading`} tabIndex={-1} className="text-base font-semibold truncate focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" style={{ color: 'var(--tblr-text)' }}>
               {isCompanyFiche(active)
                 ? <IconBuilding size={16} className="inline mr-1.5" style={{ color: 'var(--tblr-muted)' }} />
                 : <IconUser size={16} className="inline mr-1.5" style={{ color: 'var(--tblr-muted)' }} />}
@@ -173,23 +189,23 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
             </h3>
             <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{[personName(active) ? active.company_name : '', active.job_title, active.category].filter(Boolean).join(' · ')}</p>
           </div>
-          <button type="button" onClick={() => onEdit(active)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium"
+          <button type="button" aria-label={t('contacts_action_edit', { name: [personName(active), active.company_name].filter(Boolean).join(' · ') || contactName(active) })} onClick={() => onEdit(active)} className="inline-flex items-center min-h-11 gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}>
             <IconEdit size={15} /> {t('contacts_detail_edit')}
           </button>
         </header>
 
-        <div role="tablist" className="flex gap-1 px-3 overflow-x-auto" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
+        <div role="tablist" aria-label={t('contacts_detail_tabs')} onKeyDown={e => navigateTabList(e, TABS, tab, next => setTab(next as Tab))} className="flex gap-1 px-3 overflow-x-auto" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
           {TABS.map(k => (
-            <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
-              className="px-3 py-2.5 text-sm font-medium whitespace-nowrap pointer-coarse:min-h-11"
+            <button key={k} id={`${id}-tab-${k}`} role="tab" type="button" aria-selected={tab === k} aria-controls={`${id}-panel`} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}
+              className="px-3 py-2.5 min-h-11 text-sm font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
               style={{ color: tab === k ? 'var(--tblr-primary)' : 'var(--tblr-muted)', borderBottom: `2px solid ${tab === k ? 'var(--tblr-primary)' : 'transparent'}` }}>
               {t(`contacts_detail_tab_${k}`)}
             </button>
           ))}
         </div>
 
-        <div className="p-4" role="tabpanel">
+        <div className="p-4" id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`} tabIndex={0}>
           {tab === 'overview' && (
             <div className="space-y-5">
             <section aria-label={t('contacts_relation_title')} className="rounded-md p-3 space-y-3" style={{ border: '1px solid var(--tblr-border)' }}>
