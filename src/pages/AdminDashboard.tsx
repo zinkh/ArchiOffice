@@ -107,6 +107,7 @@ export function PlanSelect({ tenantId, current, onChange }: { tenantId: string; 
         : (
           <>
             <select
+              aria-label="Plan du cabinet"
               value={current}
               onChange={handleChange}
               className="appearance-none text-[0.75rem] rounded border pl-2 pr-6 py-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -1075,6 +1076,7 @@ export default function AdminDashboard() {
         <div className="flex flex-col sm:flex-row gap-2 p-3 border-b" style={{ borderColor: 'var(--tblr-border)' }}>
           <input
             type="text"
+            aria-label="Rechercher un cabinet par nom, slug ou email"
             placeholder="Rechercher par nom, slug ou email…"
             value={search}
             onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
@@ -1082,6 +1084,7 @@ export default function AdminDashboard() {
             style={{ background: 'var(--tblr-surface-2)', borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
           />
           <select
+            aria-label="Filtrer les cabinets par plan"
             value={filterPlan}
             onChange={(e: ChangeEvent<HTMLSelectElement>) => setFilterPlan(e.target.value)}
             className="text-sm rounded border px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -1099,12 +1102,12 @@ export default function AdminDashboard() {
             <IconLoader2 size={24} className="animate-spin" style={{ color: 'var(--tblr-muted)' }} />
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" role="region" aria-label="Liste des cabinets" tabIndex={0}>
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b" style={{ borderColor: 'var(--tblr-border)' }}>
                   {['Cabinet', 'Admin', 'Plan', 'Utilisateurs', 'Projets', 'Crédits IA', 'Essai expire', 'Créé le', 'Actions'].map(h => (
-                    <th key={h} className="px-4 py-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>
+                    <th key={h} scope="col" className="px-4 py-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>
                       {h}
                     </th>
                   ))}
@@ -1189,8 +1192,9 @@ export default function AdminDashboard() {
                           {t.plan === 'trial' && (
                             <button
                               onClick={() => setExtendTarget(t)}
+                              aria-label={`Prolonger l'essai — ${t.name}`}
                               title="Prolonger l'essai"
-                              className="p-1.5 rounded hover:bg-[var(--tblr-surface-2)] transition-colors"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded hover:bg-[var(--tblr-surface-2)] transition-colors"
                               style={{ color: 'var(--tblr-primary)' }}
                             >
                               <IconCalendar size={14} />
@@ -1198,16 +1202,18 @@ export default function AdminDashboard() {
                           )}
                           <button
                             onClick={() => setCreditTarget(t)}
+                            aria-label={`Ajouter du crédit IA — ${t.name}`}
                             title="Ajouter du crédit IA"
-                            className="p-1.5 rounded hover:bg-[var(--tblr-surface-2)] transition-colors"
+                            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded hover:bg-[var(--tblr-surface-2)] transition-colors"
                             style={{ color: 'var(--tblr-primary)' }}
                           >
                             <IconCoin size={14} />
                           </button>
                           <button
                             onClick={() => setDeleteTarget(t)}
+                            aria-label={`Supprimer ce cabinet — ${t.name}`}
                             title="Supprimer ce cabinet"
-                            className="p-1.5 rounded hover:bg-red-50 transition-colors text-red-500"
+                            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded hover:bg-red-50 transition-colors text-red-500"
                           >
                             <IconTrash size={14} />
                           </button>

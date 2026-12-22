@@ -184,7 +184,7 @@ function AttachmentChip({ file, onRemove }: { file: File; onRemove: () => void }
   return (
     <div className="flex items-center gap-1.5 px-2 py-1 bg-zinc-100 dark:bg-zinc-700 rounded-lg text-[0.6875rem] text-zinc-500 dark:text-zinc-400 w-fit">
       <IconFile size={12} /> {file.name}
-      <button onClick={onRemove} className="hover:text-red-500 transition-colors"><IconX size={11} /></button>
+      <button onClick={onRemove} aria-label="Retirer la pièce jointe" className="min-h-11 min-w-11 inline-flex items-center justify-center hover:text-red-500 transition-colors"><IconX size={11} /></button>
     </div>
   );
 }
@@ -206,29 +206,31 @@ function CommentBox({ teamMembers, onSubmit }: { teamMembers: TeamMemberLite[]; 
     <div className="flex-1 relative">
       <div className="bg-zinc-100 dark:bg-zinc-700/50 rounded-xl px-3 py-2 space-y-1">
         {attachment && <AttachmentChip file={attachment} onRemove={() => setAttachment(null)} />}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <textarea
             ref={composer.ref as React.RefObject<HTMLTextAreaElement>}
             rows={1}
+            aria-label="Répondre"
             placeholder="Répondre... (@ pour mentionner)"
-            className="flex-1 bg-transparent text-xs outline-none text-zinc-700 dark:text-zinc-300 placeholder:text-zinc-400 resize-none"
+            className="min-w-0 basis-full bg-transparent text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)] text-zinc-700 dark:text-zinc-300 placeholder:text-zinc-400 resize-none"
             value={composer.value}
             onChange={composer.handleChange}
             onKeyDown={e => composer.handleKeyDown(e, ke => { if (!ke.shiftKey) { ke.preventDefault(); submit(); } })}
             onBlur={composer.handleBlur}
           />
           <input type="file" ref={fileInputRef} className="hidden" onChange={e => setAttachment(e.target.files?.[0] || null)} />
-          <button onClick={() => fileInputRef.current?.click()} className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0" title="Joindre un fichier">
+          <button onClick={() => fileInputRef.current?.click()} className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center" aria-label="Joindre un fichier" title="Joindre un fichier">
             <IconPaperclip size={14} />
           </button>
-          <button onClick={() => insertLinkInto(composer)} className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0" title="Insérer un lien">
+          <button onClick={() => insertLinkInto(composer)} className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center" aria-label="Insérer un lien" title="Insérer un lien">
             <IconLink size={14} />
           </button>
-          <button onClick={() => insertQuoteInto(composer)} className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0" title="Citation">
+          <button onClick={() => insertQuoteInto(composer)} className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center" aria-label="Citation" title="Citation">
             <IconQuote size={14} />
           </button>
           <button
             onClick={submit}
+            aria-label="Envoyer la réponse"
             disabled={!composer.value.trim() && !attachment}
             className="text-blue-500 disabled:opacity-30 hover:text-blue-600 transition-colors shrink-0"
           >
@@ -456,6 +458,7 @@ export default function Notifications() {
             {viewArchived ? t('notif_view_active') : t('notif_view_archived')}
           </button>
           <button
+            aria-label="Rafraîchir"
             onClick={() => fetchItems(viewArchived)}
             className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
             title="Rafraîchir"
@@ -484,6 +487,7 @@ export default function Notifications() {
             <textarea
               ref={composer.ref as React.RefObject<HTMLTextAreaElement>}
               rows={2}
+              aria-label="Publier un message à l’équipe"
               placeholder="Partagez quelque chose avec l'équipe... (@ pour mentionner, Ctrl+Entrée pour publier)"
               className="w-full bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 resize-none text-zinc-900 dark:text-white placeholder:text-zinc-400 transition"
               value={composer.value}
@@ -502,21 +506,21 @@ export default function Notifications() {
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   className="p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
-                  title="Joindre un fichier"
+                  aria-label="Joindre un fichier" title="Joindre un fichier"
                 >
                   <IconPaperclip size={15} />
                 </button>
                 <button
                   onClick={() => insertLinkInto(composer)}
                   className="p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
-                  title="Insérer un lien"
+                  aria-label="Insérer un lien" title="Insérer un lien"
                 >
                   <IconLink size={15} />
                 </button>
                 <button
                   onClick={() => insertQuoteInto(composer)}
                   className="p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
-                  title="Citation"
+                  aria-label="Citation" title="Citation"
                 >
                   <IconQuote size={15} />
                 </button>
@@ -545,13 +549,14 @@ export default function Notifications() {
 
       {/* Filter tabs */}
       <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-zinc-200 dark:border-zinc-700 shadow-sm overflow-hidden">
-        <div className="flex overflow-x-auto border-b border-zinc-100 dark:border-zinc-700/50 scrollbar-none">
+        <div role="group" aria-label="Filtrer les notifications" className="flex overflow-x-auto border-b border-zinc-100 dark:border-zinc-700/50 scrollbar-none">
           {FILTERS.filter(f => !viewArchived || f.key !== 'unread').map(f => {
             const count = f.key === 'unread' ? unreadCount : f.key === 'all' ? items.length : categoryCount(f.category);
             const isActive = filter === f.key;
             return (
               <button
                 key={f.key}
+                aria-pressed={isActive}
                 onClick={() => setFilter(f.key)}
                 className={cn(
                   "flex items-center gap-2 px-4 py-3.5 text-sm font-medium whitespace-nowrap border-b-2 transition shrink-0",
