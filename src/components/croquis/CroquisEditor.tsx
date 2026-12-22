@@ -666,8 +666,10 @@ export default function CroquisEditor({
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (live.current.textEdit) return;
+      if (ev.defaultPrevented || live.current.textEdit) return;
       const target = ev.target as HTMLElement | null;
+      // Ignore shortcuts originating in a separate portal (e.g. project background picker).
+      if (target && !wrapRef.current?.contains(target) && target !== wrapRef.current?.closest('[role="dialog"]')) return;
       if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
       if (ev.code === 'Space') {
         if (target?.tagName === 'BUTTON') return;
