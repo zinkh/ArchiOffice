@@ -114,10 +114,12 @@ export function SaisieApercuDialog({ consultation, depot, lots, onConfirm, onClo
 
 type CibleBordereau = 'dpgf' | 'bpu';
 
-export function BordereauImporter({ projectId, depot, fichier, onDone, onClose }: {
+export function BordereauImporter({ projectId, depot, fichier, lotsEntreprise, onDone, onClose }: {
   projectId: string;
   depot: DepotRecu;
   fichier: File;
+  /** Lots de projet pour lesquels l'entreprise est consultée : limite l'import quand la remise ne vise pas un lot précis. */
+  lotsEntreprise: string[];
   onDone: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -177,6 +179,8 @@ export function BordereauImporter({ projectId, depot, fichier, onDone, onClose }
         doc={documents[cible]!}
         docLabel={cible === 'dpgf' ? 'DPGF' : 'bordereau'}
         fichierInitial={fichier}
+        entreprises={[{ id: depot.entreprise_id, nom: depot.entreprise_nom, lots_ids: lotsEntreprise }]}
+        lotProjetInitial={depot.lot_id}
         entrepriseInitiale={{ id: depot.entreprise_id, nom: depot.entreprise_nom }}
         dateReceptionInitiale={depot.received_at.slice(0, 10)}
         onClose={onClose}
