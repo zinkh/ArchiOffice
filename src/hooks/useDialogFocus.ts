@@ -21,7 +21,7 @@ function tabbables(panel: HTMLElement): HTMLElement[] {
 interface Options {
   active: boolean;
   panelRef: RefObject<HTMLDivElement | null>;
-  onEscape: () => void;
+  onEscape: (() => void) | null;
   initialFocus?: () => HTMLElement | null;
 }
 
@@ -43,6 +43,8 @@ export function useDialogFocus({ active, panelRef, onEscape, initialFocus }: Opt
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || stack[stack.length - 1] !== entry) return;
       if (event.key === 'Escape') {
+        // A drawing editor owns Escape; let its window-level shortcut run.
+        if (!handlers.current.onEscape) return;
         event.preventDefault();
         if (!event.repeat) handlers.current.onEscape();
         return;
