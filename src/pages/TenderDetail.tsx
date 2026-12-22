@@ -39,6 +39,7 @@ import { formatCurrency, cn } from '../lib/utils';
 import { statusLabel } from '../lib/statusLabel';
 import LinkedMeetings from '../components/LinkedMeetings';
 import { TenderSiteMap } from '../components/TenderSiteMap';
+import { RejectionLetterAnalysis } from '../components/RejectionLetterAnalysis';
 import { usableSiteAddress } from '../lib/tenderSiteAddress';
 import { useSettings } from '../hooks/useSettings';
 import { linkedMeetingsUrl } from '../lib/linkedMeetings';
@@ -151,6 +152,7 @@ export default function TenderDetail() {
   const [enveloppeError, setEnveloppeError] = useState<string | null>(null);
   const [similarTenders, setSimilarTenders] = useState<SimilarTender[]>([]);
   const [groupementForm, setGroupementForm] = useState<TenderGroupementMembre[]>([]);
+  const [showRejection, setShowRejection] = useState(false);
   const [honorairesRetenusDraft, setHonorairesRetenusDraft] = useState('');
   const [isSavingResult, setIsSavingResult] = useState(false);
   const [sourceMatch, setSourceMatch] = useState<TenderRssMatch | null>(null);
@@ -1065,11 +1067,23 @@ export default function TenderDetail() {
               <p className="text-[0.6875rem] italic" style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_result_percent_hint')}</p>
             )}
             <button onClick={saveResult} disabled={isSavingResult} className="w-full text-xs font-bold uppercase px-3 py-1.5 rounded-lg" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>{isSavingResult ? t('saving') : t('save')}</button>
+            <button onClick={() => setShowRejection(v => !v)} className="btn btn-secondary w-full text-xs">{t('rejection_open')}</button>
           </div>
 
           {/* Notes de suivi */}
           <ActivityNotes key={tender.id} tenderId={tender.id} />
         </div>
+      )}
+
+      {(showRejection || tender.resultat_consultation) && (
+        <section className="rounded-lg p-5 space-y-3" style={surfaceCardStyle()} aria-label={t('rejection_title')}>
+          <h3 className="text-sm font-bold" style={{ color: 'var(--tblr-text)' }}>{t('rejection_title')}</h3>
+          <RejectionLetterAnalysis
+            key={tender.resultat_consultation?.letter?.letterDate ?? 'nouveau'}
+            tender={tender as any}
+            onSaved={r => setTender(prev => prev ? { ...prev, status: r.status as any, resultat_consultation: r.resultat_consultation } : prev)}
+          />
+        </section>
       )}
 
       {/* Documents */}
