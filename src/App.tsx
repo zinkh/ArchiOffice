@@ -155,8 +155,8 @@ function SyncStatus() {
         <div
           className="flex items-center gap-1.5 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wider rounded"
           style={cloudStatus.isOnline
-            ? { background: '#d3f9d8', color: '#2f9e44', border: '1px solid #b2f2bb' }
-            : { background: '#fff4e6', color: '#f76707', border: '1px solid #ffd8a8' }}
+            ? { background: 'var(--tblr-success-bg)', color: 'var(--tblr-success-ink)', border: '1px solid var(--tblr-success-border)' }
+            : { background: 'var(--tblr-warning-bg)', color: 'var(--tblr-warning-ink)', border: '1px solid var(--tblr-warning-border)' }}
         >
           {cloudStatus.isOnline ? <IconCheck size={13} /> : <IconCloudOff size={13} />}
           {statusLabel}
@@ -178,7 +178,7 @@ function SyncStatus() {
     return (
       <div
         className="flex items-center gap-1.5 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wider rounded"
-        style={{ background: '#fff4e6', color: '#f76707', border: '1px solid #ffd8a8' }}
+        style={{ background: 'var(--tblr-warning-bg)', color: 'var(--tblr-warning-ink)', border: '1px solid var(--tblr-warning-border)' }}
       >
         <IconCloudOff size={13} />
         {t('sync_offline')}
@@ -189,7 +189,7 @@ function SyncStatus() {
   return (
     <div
       className="flex items-center gap-1.5 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wider rounded"
-      style={{ background: '#d3f9d8', color: '#2f9e44', border: '1px solid #b2f2bb' }}
+      style={{ background: 'var(--tblr-success-bg)', color: 'var(--tblr-success-ink)', border: '1px solid var(--tblr-success-border)' }}
     >
       <IconCheck size={13} />
       {t('sync_online')}
@@ -273,6 +273,9 @@ function Header() {
         {/* Left: hamburger (mobile) + page title (desktop) */}
         <div className="flex items-center gap-3 min-w-0">
           <button
+            type="button"
+            aria-label={t('a11y_mobile_navigation')}
+            aria-expanded={isMobileMenuOpen}
             className="md:hidden p-1 rounded transition-colors"
             style={{ color: 'var(--tblr-muted)' }}
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}

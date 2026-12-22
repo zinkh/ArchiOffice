@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconFileTypePdf, IconFileSpreadsheet, IconPaperclip, IconPlus, IconTrash, IconCopyPlus } from '@tabler/icons-react';
 import { ResourceAttachments } from '../ResourceAttachments';
+import { CircuitSuivi } from '../validation/CircuitSuivi';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
 import { EtatSelect, Fenetre, libelleLot } from './visaUi';
 import { visaSuiviApi, type FicheVisa, type LigneVisa } from '../../lib/visaSuiviApi';
@@ -221,6 +222,7 @@ export function VisaFicheEditor({ projectId, projectName, fiche, lot, settings, 
           <button type="button" className="btn btn-primary disabled:opacity-60" disabled={!modifie || occupe} onClick={enregistrer}>{t('visasuivi_enregistrer')}</button>
         </div>
       </div>
+      <CircuitSuivi projectId={projectId} domaine="visa" objetId={fiche.id} notifier={notifier} onChange={() => { void onChanged(); }} />
       {confirmDialog}
     </Fenetre>
   );

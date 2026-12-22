@@ -25,6 +25,10 @@ export interface MarcheTravaux {
   /** Retenue remplacée par une caution bancaire : rien n'est retenu. */
   retenue_garantie_bancaire?: boolean | null;
   revision_active?: boolean | null;
+  /** Formule paramétrique par index BTP (src/lib/revisionPrix.ts) ; sans index, coefficient saisi. */
+  revision_formule?: unknown;
+  /** Ordre de service de démarrage : début d'exécution d'une actualisation. */
+  date_os?: string | null;
   /** Marché subséquent d'un accord-cadre : le certificat le dit (voir marcheSubsequentPdf.ts). */
   type_marche?: 'marche' | 'accord_cadre' | 'subsequent' | null;
   numero_subsequent?: number | null;
@@ -46,6 +50,11 @@ export interface SituationTravaux {
   /** Cumul HT admis par l'architecte. Vide : le cumul présenté est admis. */
   montant_admis_ht?: number | string | null;
   revision_coeff?: number | string | null;
+  /** Index appliqués, figés avec leur statut (src/lib/revisionPrix.ts, IndexApplique). */
+  revision_indices?: unknown;
+  /** Écart des révisions provisoires antérieures, devenues définitives, reporté ici. */
+  revision_regularisation_ht?: number | string | null;
+  revision_regularisation?: unknown;
   penalites_ht?: number | string | null;
   penalites_notes?: string | null;
   avance_remboursement?: number | string | null;
@@ -70,6 +79,8 @@ export interface Certificat {
   periodeHt: number;
   revisionCoeff: number;
   revisionHt: number;
+  /** Régularisation des révisions provisoires des situations antérieures. */
+  regularisationHt: number;
   periodeHtRevise: number;
   tvaRate: number;
   tva: number;
@@ -156,7 +167,8 @@ export function calculerCertificat(
 
   const revisionCoeff = num(situation.revision_coeff) || 1;
   const revisionHt = marche?.revision_active ? arrondi(periodeHt * (revisionCoeff - 1)) : 0;
-  const periodeHtRevise = arrondi(periodeHt + revisionHt);
+  const regularisationHt = marche?.revision_active ? arrondi(num(situation.revision_regularisation_ht)) : 0;
+  const periodeHtRevise = arrondi(periodeHt + revisionHt + regularisationHt);
 
   const tvaRate = marche?.tva_rate === null || marche?.tva_rate === undefined || String(marche.tva_rate) === ''
     ? 20 : num(marche.tva_rate);
@@ -182,7 +194,7 @@ export function calculerCertificat(
     numero: situation.numero_situation,
     cumulPresenteHt, cumulAdmisHt,
     ecartHt: arrondi(cumulPresenteHt - cumulAdmisHt),
-    cumulPrecedentHt, periodeHt, revisionCoeff, revisionHt, periodeHtRevise,
+    cumulPrecedentHt, periodeHt, revisionCoeff, revisionHt, regularisationHt, periodeHtRevise,
     tvaRate, tva, periodeTtc, retenuePct, retenue, avanceRemboursement, penalites, netAPayer,
     avancementPct, cumulNetPrecedent,
   };
@@ -206,7 +218,7 @@ export function calculerDecompteCloture(marche: MarcheTravaux, situations: Situa
   const somme = (f: (c: Certificat) => number) => arrondi(certificats.reduce((t, c) => t + f(c), 0));
 
   const totalHt = certificats.length ? certificats[certificats.length - 1].cumulAdmisHt : 0;
-  const totalRevisionHt = somme((c) => c.revisionHt);
+  const totalRevisionHt = somme((c) => c.revisionHt + c.regularisationHt);
   const totalHtRevise = arrondi(totalHt + totalRevisionHt);
   const tva = somme((c) => c.tva);
   const totalTtc = arrondi(totalHtRevise + tva);

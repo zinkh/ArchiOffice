@@ -38,8 +38,8 @@ export interface FacturXParty {
 
 export interface FacturXInvoiceData {
   invoiceNumber: string;
-  /** 'acompte' → CII TypeCode 386 (deposit invoice); anything else → 380 (standard). */
-  invoiceType?: 'standard' | 'acompte';
+  /** 'acompte' → CII TypeCode 386 (deposit invoice); 'avoir' → 381 (credit note); anything else → 380 (standard). */
+  invoiceType?: 'standard' | 'acompte' | 'avoir';
   issueDate: string; // YYYY-MM-DD
   dueDate?: string; // YYYY-MM-DD
   currency?: string; // default EUR
@@ -82,7 +82,30 @@ function escapeXml(value: string): string {
 }
 
 /** Self-contained Cross Industry Invoice XML (EN 16931 — Factur-X Basic profile). */
-export function buildFacturXCiiXml(data: FacturXInvoiceData): string {
+/**
+ * Un avoir est stocké en montants négatifs (sa somme avec la facture
+ * corrigée vaut zéro) ; EN 16931 le décrit au contraire par le type 381 et des
+ * montants positifs. Rendre les deux cohérents ici évite un double signe.
+ */
+function asCreditNoteData(data: FacturXInvoiceData): FacturXInvoiceData {
+  if (data.invoiceType !== 'avoir') return data;
+  return {
+    ...data,
+    items: data.items.map(item => ({ ...item, unitPrice: Math.abs(item.unitPrice) })),
+    totals: data.totals
+      ? { net: Math.abs(data.totals.net), vat: Math.abs(data.totals.vat), gross: Math.abs(data.totals.gross) }
+      : undefined,
+  };
+}
+
+function typeCode(invoiceType: FacturXInvoiceData['invoiceType']): string {
+  if (invoiceType === 'acompte') return '386';
+  if (invoiceType === 'avoir') return '381';
+  return '380';
+}
+
+export function buildFacturXCiiXml(input: FacturXInvoiceData): string {
+  const data = asCreditNoteData(input);
   const { net, vat, gross } = data.totals ?? computeFacturXTotals(data.items);
   const currency = data.currency || 'EUR';
   const sellerName = data.seller.name || 'Architecte';
@@ -96,7 +119,7 @@ export function buildFacturXCiiXml(data: FacturXInvoiceData): string {
   </rsm:ExchangedDocumentContext>
   <rsm:ExchangedDocument>
     <ram:ID>${escapeXml(data.invoiceNumber)}</ram:ID>
-    <ram:TypeCode>${data.invoiceType === 'acompte' ? '386' : '380'}</ram:TypeCode>
+    <ram:TypeCode>${typeCode(data.invoiceType)}</ram:TypeCode>
     <ram:IssueDateTime>
       <udt:DateTimeString format="102">${data.issueDate.replace(/-/g, '')}</udt:DateTimeString>
     </ram:IssueDateTime>
@@ -233,7 +256,8 @@ export interface EnInvoiceJson {
 }
 
 /** EN16931 JSON payload for SuperPDP's `from=en16931&to=cii` conversion endpoint. */
-export function buildEnInvoiceData(data: FacturXInvoiceData): EnInvoiceJson {
+export function buildEnInvoiceData(input: FacturXInvoiceData): EnInvoiceJson {
+  const data = asCreditNoteData(input);
   const { net, vat, gross } = data.totals ?? computeFacturXTotals(data.items);
   const sellerName = data.seller.name || 'Architecte';
   const sellerEmail = data.seller.email || '';
@@ -259,7 +283,7 @@ export function buildEnInvoiceData(data: FacturXInvoiceData): EnInvoiceJson {
   return {
     number: data.invoiceNumber,
     issue_date: data.issueDate,
-    type_code: data.invoiceType === 'acompte' ? '386' : '380',
+    type_code: typeCode(data.invoiceType),
     currency_code: data.currency || 'EUR',
     process_control: { specification_identifier: 'urn:cen.eu:en16931:2017' },
     payment_due_date: data.dueDate || undefined,

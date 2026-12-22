@@ -1,3 +1,6 @@
+import { FacetFields } from '../TenderAnalysis';
+import type { Facets } from '../../../shared/tenderFacets';
+import { ProjectCategorySelect } from '../ProjectCategorySelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconLock, IconUpload, IconX, IconCheck, IconEyeOff, IconEye, IconSparkles, IconCopy } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -5,28 +8,38 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { fetchJson } from '../../lib/api';
 import { useUser } from '../../UserContext';
 import { Toast } from '../ui/Toast';
+import { RejectionLetterAnalysis, type RejectionTender } from '../RejectionLetterAnalysis';
+import type { ParsedRejectionLetter } from '../../../shared/rejectionLetter';
 import { useToastWithUndo } from '../../hooks/useToastWithUndo';
 
 interface StatRow { key: string; label: string; count: number }
 interface StatLink { buyer: string; winner: string; count: number }
 interface AwardStats {
+  profile?: { partners: StatRow[]; awards: Array<{id: string; title: string; date: string; buyer: string; category: string; department: string; tender?: string}> };
   totals: { notices: number; withGroup: number; averageOffers: number | null; smeShare: number | null; averageTechnicalWeight: number | null };
   coverage: number | null;
   byYear: StatRow[];
   topWinners: StatRow[];
   topBuyers: StatRow[];
+  byCategory: StatRow[];
   byDepartment: StatRow[];
   byCity: StatRow[];
   betByRole: Record<string, StatRow[]>;
   links: StatLink[];
 }
 interface NoticeRow {
+  project_facets?: Facets;
+  procedure_type?: string;
+  category: string; project_category?: string | null;
   id: string; title: string | null; notice_date: string | null; buyer_name: string | null;
   department: string | null; place_city: string | null; tenant_id: string | null;
 }
 interface GroupMember { name: string; role: string; isMandataire: boolean }
 interface Preview {
-  notice: {
+  /** Courrier de non-retenue reconnu : lu à part, pas d'avis. */
+  kind?: 'rejection_letter';
+  letter?: ParsedRejectionLetter;
+  notice: null | {
     idweb: string | null; title: string | null; noticeDate: string | null; offersReceived: number | null;
     buyer: { name: string | null }; winners: Array<{ name: string }>; groupMembers: GroupMember[]; warnings: string[];
   };
@@ -53,7 +66,7 @@ const ROLES = ['architecte', 'bet', 'structure', 'fluides', 'acoustique', 'econo
 const CARD = { background: 'var(--tblr-bg-surface)', borderColor: 'var(--tblr-border)' } as const;
 
 /** Tableau de classement : libellé et nombre de marchés remportés. */
-function RankingCard({ title, rows }: { title: string; rows: StatRow[] }) {
+function RankingCard({ title, rows, choose }: { title: string; rows: StatRow[]; choose?: (row: StatRow) => void }) {
   const { t } = useTranslation();
   return (
     <div className="card p-4 border rounded-lg" style={CARD}>
@@ -64,7 +77,7 @@ function RankingCard({ title, rows }: { title: string; rows: StatRow[] }) {
         <ol className="space-y-1">
           {rows.slice(0, 10).map((row, i) => (
             <li key={row.key} className="flex items-center justify-between gap-2 text-sm">
-              <span className="truncate"><span style={{ color: 'var(--tblr-muted)' }}>{i + 1}. </span>{row.label}</span>
+              <span className="truncate"><span style={{ color: 'var(--tblr-muted)' }}>{i + 1}. </span>{choose ? <button className="text-blue-600 hover:underline" onClick={() => choose(row)}>{row.label}</button> : row.label}</span>
               <span className="font-semibold">{row.count}</span>
             </li>
           ))}
@@ -111,6 +124,10 @@ function BuyerWinnerSchema({ links }: { links: StatLink[] }) {
 }
 
 function StatsView() {
+  const [search, setSearch] = useState('');
+  const [winner, setWinner] = useState<StatRow | null>(null);
+  const [facets, setFacets] = useState<Facets>({});
+  const [category, setCategory] = useState('');
   const { t } = useTranslation();
   const { toast, showToast } = useToastWithUndo();
   const [stats, setStats] = useState<AwardStats | null>(null);
@@ -121,22 +138,29 @@ function StatsView() {
 
   useEffect(() => {
     const qs = new URLSearchParams();
+    if (winner) qs.set('winner', winner.key);
+    qs.set('facets', JSON.stringify(facets));
+    if (category) qs.set('category', category);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
     if (department.trim()) qs.set('department', department.trim());
     setLoading(true);
+    let active = true;
+    setStats(null);
     fetchJson<AwardStats>(`/api/award-notices/stats?${qs.toString()}`)
-      .then(setStats)
+      .then(data => { if (active) setStats(data); })
       .catch((e: any) => showToast(e?.message || t('award_load_error'), 'error'))
-      .finally(() => setLoading(false));
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, department]);
+  }, [from, to, department, category, facets, winner]);
 
   const roles = useMemo(() => Object.entries(stats?.betByRole || {}).filter(([, rows]) => rows.length > 0), [stats]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
+        <ProjectCategorySelect value={category} onChange={setCategory} />
         <label className="text-sm">{t('award_filter_from')}
           <input type="date" className="tblr-input block mt-1" value={from} onChange={e => setFrom(e.target.value)} />
         </label>
@@ -148,6 +172,33 @@ function StatsView() {
         </label>
       </div>
 
+      <FacetFields value={facets} change={setFacets} />
+      {!winner && stats && <div className="text-sm"><label htmlFor="winner-search">{t('ta_search')}</label>
+        <input id="winner-search" type="search" className="tblr-input mt-1 block w-full sm:max-w-sm" value={search}
+          onChange={event => setSearch(event.target.value)} />
+        {search.trim() && <div className="max-h-60 overflow-auto">
+          {stats.topWinners.filter(r => r.label.toLowerCase().includes(search.trim().toLowerCase())).map(r =>
+            <button type="button" className="block py-1 text-blue-600 hover:underline" key={r.key}
+              onClick={() => { setWinner(r); setSearch(''); }}>{r.label} · {r.count}</button>)}
+        </div>}
+      </div>}
+      {winner && <div className="card border p-4 rounded-lg space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-semibold">{winner.label}</h3>
+          <button className="btn btn-sm" onClick={() => setWinner(null)}>{t('ta_back')}</button>
+        </div>
+        {stats?.profile && <>
+          <p className="text-xs text-muted">{t('ta_scope')}</p>
+          <RankingCard title={t('ta_partners')} rows={stats.profile.partners} />
+          <div className="max-h-80 overflow-y-auto divide-y">
+            {stats.profile.awards.map(a => <div key={a.id} className="py-2 text-sm">
+              <strong>{a.title}</strong>
+              <p>{[a.date,a.buyer,a.department,t('award_cat_' + a.category)].filter(Boolean).join(' · ')}</p>
+              {a.tender && <a className="text-blue-600 underline" href={`/tenders/${encodeURIComponent(a.tender)}`}>{t('ta_link')}</a>}
+            </div>)}
+          </div>
+        </>}
+      </div>}
       {loading && <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_loading')}</p>}
       {!loading && stats && stats.totals.notices === 0 && (
         <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_empty')}</p>
@@ -194,7 +245,8 @@ function StatsView() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <RankingCard title={t('award_top_winners')} rows={stats.topWinners} />
+            <RankingCard title={t('award_category')} rows={stats.byCategory.map(row => ({ ...row, label: t(`award_cat_${row.key}`) }))} />
+            {!winner && <RankingCard title={t('award_top_winners')} rows={stats.topWinners} choose={setWinner} />}
             <RankingCard title={t('award_top_buyers')} rows={stats.topBuyers} />
             <RankingCard title={t('award_by_department')} rows={stats.byDepartment} />
             <RankingCard title={t('award_by_city')} rows={stats.byCity} />
@@ -221,6 +273,7 @@ function ImportView({ onImported }: { onImported: () => void }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [busy, setBusy] = useState(false);
+  const [tenders, setTenders] = useState<RejectionTender[] | null>(null);
 
   const send = async (path: 'preview' | 'import', viaLink = fromLink) => {
     const body = new FormData();
@@ -241,7 +294,10 @@ function ImportView({ onImported }: { onImported: () => void }) {
       setFromLink(viaLink);
       const data: Preview = await send('preview', viaLink);
       setPreview(data);
-      setMembers(data.notice.groupMembers || []);
+      setMembers(data.notice?.groupMembers || []);
+      if (data.kind === 'rejection_letter' && tenders === null) {
+        fetchJson<RejectionTender[]>('/api/tenders').then(list => setTenders((list || []).filter((x: any) => !x.archived))).catch(() => setTenders([]));
+      }
     } catch (e: any) { showToast(e?.message || t('award_load_error'), 'error'); }
     finally { setBusy(false); }
   };
@@ -285,7 +341,13 @@ function ImportView({ onImported }: { onImported: () => void }) {
 
       <HistoryImport onImported={onImported} />
 
-      {preview && (
+      {preview?.kind === 'rejection_letter' && preview.letter && (
+        <div className="space-y-3">
+          <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('rejection_detected')}</p>
+          <RejectionLetterAnalysis initialLetter={preview.letter} tenders={tenders ?? []} />
+        </div>
+      )}
+      {preview && preview.notice && (
         <div className="card p-4 border rounded-lg space-y-3" style={CARD}>
           <h4 className="font-semibold">{preview.notice.title || t('award_untitled')}</h4>
           <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>
@@ -400,7 +462,7 @@ function HistoryImport({ onImported }: { onImported: () => void }) {
         </label>
         {source === 'boamp' ? (
           <label className="text-sm">{t('award_history_department')}
-            <input className="tblr-input block w-28" value={department} disabled={running} maxLength={3} onChange={e => { setDepartment(e.target.value); setFound(null); }} />
+            <input className="tblr-input block w-56" value={department} disabled={running} placeholder="54, 57, 67, 68" onChange={e => { setDepartment(e.target.value); setFound(null); }} />
           </label>
         ) : (
           <label className="text-sm">{t('award_history_country')}
@@ -418,7 +480,7 @@ function HistoryImport({ onImported }: { onImported: () => void }) {
   );
 }
 
-function NoticeDetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function NoticeDetailPanel({ id, row, onClose, onChanged }: { id: string; row: NoticeRow; onClose: () => void; onChanged: () => void }) {
   const { t } = useTranslation();
   const { toast, showToast } = useToastWithUndo();
   const [detail, setDetail] = useState<NoticeDetail | null>(null);
@@ -451,6 +513,9 @@ function NoticeDetailPanel({ id, onClose, onChanged }: { id: string; onClose: ()
       <div className="flex items-start justify-between gap-2">
         <div>
           <h4 className="font-semibold">{detail.notice.title}</h4>
+          <FacetFields value={row.project_facets || {}} row={row} endpoint={`/api/award-notices/${id}/category`} change={onChanged} />
+          <ProjectCategorySelect endpoint={`/api/award-notices/${id}/category`} title={row.title}
+            value={row.project_category} onChange={onChanged} />
           <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{detail.notice.buyer_name} · {detail.notice.notice_date}</p>
         </div>
         <button className="btn btn-ghost" onClick={onClose} aria-label={t('award_close')}><IconX size={16} /></button>
@@ -484,22 +549,30 @@ function NoticeDetailPanel({ id, onClose, onChanged }: { id: string; onClose: ()
 function NoticesView({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
   const { t } = useTranslation();
   const { toast, showToast } = useToastWithUndo();
+  const [facets, setFacets] = useState<Facets>({});
+  const [category, setCategory] = useState('');
   const [rows, setRows] = useState<NoticeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
-    fetchJson<NoticeRow[]>('/api/award-notices')
-      .then(setRows)
+    let active = true;
+    fetchJson<NoticeRow[]>(`/api/award-notices?limit=1000&facets=${encodeURIComponent(JSON.stringify(facets))}${category ? '&category=' + category : ''}`)
+      .then(data => { if (active) setRows(data); })
       .catch((e: any) => showToast(e?.message || t('award_load_error'), 'error'))
-      .finally(() => setLoading(false));
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey]);
+  }, [refreshKey, category, facets]);
+
+  const selectedRow = rows.find(row => row.id === selected);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div className="card border rounded-lg overflow-x-auto" style={CARD}>
+        <div className="px-3"><FacetFields value={facets} change={next => { setSelected(null); setFacets(next); }} /></div>
+        <div className="p-3"><ProjectCategorySelect value={category} onChange={next => { setSelected(null); setCategory(next); }} /></div>
         {loading ? <p className="p-4 text-sm">{t('award_loading')}</p> : rows.length === 0 ? (
           <p className="p-4 text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('award_empty')}</p>
         ) : (
@@ -516,14 +589,14 @@ function NoticesView({ refreshKey, onChanged }: { refreshKey: number; onChanged:
                 <tr key={r.id} className="cursor-pointer" style={selected === r.id ? { background: 'var(--tblr-primary-lt)' } : undefined} onClick={() => setSelected(r.id)}>
                   <td className="px-3 py-2 whitespace-nowrap">{r.notice_date}</td>
                   <td className="px-3 py-2">{r.buyer_name}</td>
-                  <td className="px-3 py-2">{r.title}</td>
+                  <td className="px-3 py-2">{r.title}<span className="block text-xs text-muted">{t(`award_cat_${r.category}`)}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
-      {selected && <NoticeDetailPanel id={selected} onClose={() => setSelected(null)} onChanged={onChanged} />}
+      {selectedRow && <NoticeDetailPanel key={selectedRow.id} row={selectedRow} id={selectedRow.id} onClose={() => setSelected(null)} onChanged={onChanged} />}
       <Toast toast={toast} />
     </div>
   );

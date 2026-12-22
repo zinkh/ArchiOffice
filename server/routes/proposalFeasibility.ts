@@ -20,7 +20,7 @@ import { snapshotBeforeIndiceChange } from '../proposalRevisions';
 import { fetchWithTimeout } from '../fetchWithTimeout';
 import { mapTileLimiter, photoUrlLimiter } from '../rateLimit';
 import { resolvePublicUrl } from '../ssrfGuard';
-import { sanitizeIllustrations } from '../../src/lib/feasibilityBlocks';
+import { sanitizeIllustrations, sanitizeAttachmentIds } from '../../src/lib/feasibilityBlocks';
 import { FEASIBILITY_MAP_LAYERS, type FeasibilityMapLayerId } from '../../src/lib/feasibilityMap';
 import type { FeasibilitySiteData } from '../../src/lib/feasibilityBlocks';
 
@@ -100,6 +100,15 @@ export function sanitizeFeasibilityMeta(body: any): { indice: string | null; iss
 }
 
 export function registerProposalFeasibilityRoutes(app: Express, { supabaseAdmin, getTenantId, loadSiteData }: RouteDeps) {
+  // Pièces jointes de la proposition (documents.resource_type = 'proposals'). `null` = lecture impossible :
+  // on ne filtre alors rien, plutôt que de faire disparaître à l'écran des pièces rangées.
+  async function proposalDocumentIds(tenantId: string, proposalId: string): Promise<Set<string> | null> {
+    const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents').select('id')
+      .eq('resource_type', 'proposals').eq('resource_id', proposalId);
+    if (error) return null;
+    return new Set((data || []).map((d: any) => String(d.id)));
+  }
+
   app.put("/api/proposals/:id/feasibility-meta", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
@@ -129,7 +138,14 @@ export function registerProposalFeasibilityRoutes(app: Express, { supabaseAdmin,
       const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, TABLE).select('*')
         .eq('proposal_id', req.params.id).order('sort_order', { ascending: true });
       if (error) throw error;
-      res.json((data || []).map((s: any) => ({ ...s, illustrations: sanitizeIllustrations(s.illustrations) })));
+      // Un document supprimé depuis la proposition n'est plus rangé nulle part : son identifiant est ignoré ici.
+      const known = (data || []).some((s: any) => sanitizeAttachmentIds(s.attachment_ids).length)
+        ? await proposalDocumentIds(tenantId, req.params.id) : null;
+      res.json((data || []).map((s: any) => ({
+        ...s,
+        illustrations: sanitizeIllustrations(s.illustrations),
+        attachment_ids: sanitizeAttachmentIds(s.attachment_ids).filter(id => !known || known.has(id)),
+      })));
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Échec de la lecture de l'étude de faisabilité." }); }
   });
 
@@ -195,8 +211,35 @@ export function registerProposalFeasibilityRoutes(app: Express, { supabaseAdmin,
       if (req.body?.instructions !== undefined) patch.instructions = str(req.body.instructions, MAX_INSTRUCTIONS);
       if (req.body?.illustrations !== undefined) patch.illustrations = sanitizeIllustrations(req.body.illustrations);
 
+      // Rangement des pièces jointes : seulement des documents de CETTE proposition (même cabinet), et une
+      // pièce n'est rangée que dans une rubrique, donc rangée ici elle quitte les autres.
+      let rangees: string[] | null = null;
+      if (req.body?.attachment_ids !== undefined) {
+        if (!Array.isArray(req.body.attachment_ids)) return res.status(400).json({ error: "Liste de pièces jointes invalide." });
+        rangees = sanitizeAttachmentIds(req.body.attachment_ids);
+        const known = await proposalDocumentIds(tenantId, proposalId);
+        if (!known) return res.status(500).json({ error: "Lecture des pièces jointes de la proposition impossible." });
+        const inconnus = rangees.filter(id => !known.has(id));
+        if (inconnus.length) return res.status(400).json({ error: "Pièce jointe introuvable sur cette proposition.", inconnus });
+        patch.attachment_ids = rangees;
+      }
+
       const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, TABLE).update(patch).eq('id', sectionId);
       if (error) throw error;
+      if (rangees && rangees.length) {
+        const { data: siblings, error: sibError } = await tenantScopedFrom(supabaseAdmin, tenantId, TABLE)
+          .select('id, attachment_ids').eq('proposal_id', proposalId);
+        if (sibError) throw sibError;
+        for (const sib of siblings || []) {
+          if (sib.id === sectionId) continue;
+          const before = sanitizeAttachmentIds(sib.attachment_ids);
+          const after = before.filter(id => !rangees!.includes(id));
+          if (after.length === before.length) continue;
+          const { error: upError } = await tenantScopedFrom(supabaseAdmin, tenantId, TABLE)
+            .update({ attachment_ids: after, updated_at: new Date().toISOString() }).eq('id', sib.id);
+          if (upError) throw upError;
+        }
+      }
       res.json({ success: true });
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Échec de l'enregistrement de la rubrique." }); }
   });

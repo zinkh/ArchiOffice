@@ -227,8 +227,8 @@ export interface LeaveBalanceAllEntry {
   balances: { leave_type: 'conges_payes' | 'rtt'; allocated_days: number; used_days: number; remaining_days: number }[];
 }
 
-export type { TaskStatus, TaskPriority } from './schemas/task.schema';
-import type { TaskStatus, TaskPriority } from './schemas/task.schema';
+export type { TaskStatus, TaskPriority, TaskAssigneeKind } from './schemas/task.schema';
+import type { TaskStatus, TaskPriority, TaskAssigneeKind } from './schemas/task.schema';
 
 export interface Task {
   id: string;
@@ -253,6 +253,13 @@ export interface Task {
   source_type?: TaskSourceType | null;
   source_key?: string | null;
   source_ref?: TaskSourceRef | null;
+  /** Réunion où la tâche a été décidée (supabase/migrate_meeting_notes_tasks.sql). */
+  meeting_id?: string | null;
+  /** Membre de l'équipe (assignee_id), entreprise ou cotraitant (assignee_contact_id). */
+  assignee_kind?: TaskAssigneeKind | null;
+  assignee_contact_id?: string | null;
+  /** Nom de l'entreprise ou du cotraitant, figé à l'attribution. */
+  assignee_label?: string | null;
   // `completed` a été retiré : la colonne n'a jamais existé en base et le
   // serveur la jetait à chaque écriture. Utiliser `status === 'done'`.
 }
@@ -805,6 +812,15 @@ export interface TenderGroupementMembre {
 }
 
 export interface Tender {
+  dce_review?: import('../shared/dceReview').DceReview | null;
+  partner_analysis?: {
+    specialties: string[];
+    exclusivity: 'totale' | 'partielle' | 'aucune' | 'indeterminee';
+    excerpt: string | null;
+  } | null;
+  project_category?: string | null;
+  project_facets?: Record<string, string> | null;
+  bid_assessment?: import('../shared/tenderDecision').Assessment | null;
   consultation_summary?: string | null;
   id: string;
   title: string;
@@ -844,6 +860,8 @@ export interface Tender {
   enveloppe_previsionnelle?: number | null;
   groupement_retenu_list?: TenderGroupementMembre[];
   honoraires_retenus_montant?: number | null;
+  /** Courrier de non-retenue lu et honoraires des concurrents estimés (PUT /api/tenders/:id/rejection-letter). */
+  resultat_consultation?: import('./components/RejectionLetterAnalysis').RejectionTender['resultat_consultation'];
   // Onglet Honoraires (MAPA uniquement, src/pages/TenderDetail.tsx) : calcul
   // des honoraires et répartition entre cotraitants, exactement comme dans
   // une proposition (src/components/HonorairesSection.tsx). `value` porte
@@ -866,6 +884,7 @@ export interface Tender {
 // retenir une. Voir GET/POST /api/tender-partner-solicitations
 // (server/routes/tenderPartnerSolicitations.ts).
 export interface TenderPartnerSolicitation {
+  other_team?: import('../shared/partnerMatch').Declaration;
   id: string;
   tender_id: string;
   specialty_name: string;
@@ -1380,8 +1399,17 @@ export interface Invoice {
   amount: number;
   tax_amount?: number;
   total_amount?: number;
-  status: 'Draft' | 'Sent' | 'Paid' | 'Overdue';
-  invoice_type?: 'standard' | 'acompte';
+  // 'Cancelled' : annulée dans ArchiOffice ou dans Zoho (jamais supprimée,
+  // son numéro reste dans la séquence). Voir migrate_invoice_cancellation.sql.
+  status: 'Draft' | 'Sent' | 'Paid' | 'Overdue' | 'Cancelled';
+  // 'avoir' : montants négatifs, corrects_invoice_id désigne la facture corrigée.
+  invoice_type?: 'standard' | 'acompte' | 'avoir';
+  cancelled_at?: string | null;
+  cancelled_source?: 'zoho_invoice' | 'zoho_books' | 'archioffice' | null;
+  cancellation_reason?: string | null;
+  // Facture corrigée par cet avoir ou remplacée par cette facture rectificative.
+  corrects_invoice_id?: string | null;
+  zoho_creditnote_id?: string | null;
   mission_id?: string;
   mission_name?: string;
   advancement_pct?: number;
@@ -1735,7 +1763,10 @@ export interface Meeting {
   type: MeetingType;
   title: string;
   date: string;
+  /** Texte brut des notes, recalculé depuis `notes_doc` à chaque enregistrement (agents, exports, recherche). */
   notes?: string;
+  /** Notes en blocs : document Tiptap (src/lib/meetingNotesDoc.ts). Absent pour les notes saisies avant les blocs. */
+  notes_doc?: unknown;
   created_at: string;
   updated_at?: string;
   photos?: MeetingPhoto[];
@@ -1792,6 +1823,12 @@ export interface ContratMOEMission {
   category?: ContratMissionCategory;
   /** Libellé de la tranche (ferme ou conditionnelle) reprise de la proposition, le cas échéant. */
   tranche?: string;
+  /**
+   * Part de l'agence (en %) sur cette mission, reprise de la répartition de la
+   * proposition (`percentages.architect`). Absente : l'agence a le solde des
+   * parts des cotraitants (voir `src/lib/repartitionContrat.ts`).
+   */
+  part_agence?: number;
 }
 
 /**
@@ -1813,6 +1850,13 @@ export interface ContratCotraitant extends ContratMembreTVA {
   specialty?: string;
   fee_pct?: number;
   montant_honoraires?: number;
+  /**
+   * Part du cotraitant (en %) mission par mission, clé = `ContratMOEMission.id`,
+   * reprise de la répartition de la proposition. `fee_pct` n'en est que la
+   * moyenne pondérée : une note d'honoraires repart de ces parts, et de
+   * `fee_pct` seulement pour une mission absente. Dans le jsonb, sans migration.
+   */
+  parts_missions?: Record<string, number>;
   /**
    * Ce cotraitant est le mandataire du groupement : son logo et ses coordonnées
    * tiennent l'en-tête principal des documents. Absent chez tous : le mandataire

@@ -1,3 +1,10 @@
+import { decisions } from '../../shared/tenderDecision';
+import { CommercialStats, FacetFields } from '../components/TenderAnalysis';
+import { matches, choices, classify, type Facets } from '../../shared/tenderFacets';
+import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
+import { deadlineParts, formatDeadline } from '../lib/tenderDeadline';
+import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
+import { awardCategory } from '../../shared/awardCategories';
 import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
@@ -18,6 +25,7 @@ import type { Tender, Contact, Milestone, MiqcpAssessment } from '../types';
 import { useTranslation } from 'react-i18next';
 import MilestoneGantt from '../components/MilestoneGantt';
 import { MobileAccordionTable } from '../components/MobileAccordionTable';
+import { UnderlineTabs } from '../components/ui/UnderlineTabs';
 import { MiqcpComplexityWizardModal } from '../components/MiqcpComplexityWizardModal';
 import { Pagination } from '../components/ui/Pagination';
 import { usePagination } from '../hooks/usePagination';
@@ -57,6 +65,11 @@ export default function Tenders() {
     ville_execution: ''
   };
   const [newTender, setNewTender] = useState<Partial<Tender>>(initialTenderState);
+  const [decision, setDecision] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [facets, setFacets] = useState<Facets>({});
+  const [category, setCategory] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [filterType, setFilterType] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -227,6 +240,12 @@ export default function Tenders() {
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
   const filteredTenders = tenders.filter(t => {
+    const day = deadlineParts(t.submission_deadline).date;
+    if (fromDate && (!day || day < fromDate)) return false;
+    if (toDate && (!day || day > toDate)) return false;
+    if (decision && (t.bid_assessment?.decision ?? 'pending') !== decision) return false;
+    if (!matches(t, facets)) return false;
+    if (category && (t.project_category || awardCategory(t.title)) !== category) return false;
     const statusMatch = filterStatus === 'All' || t.status === filterStatus;
     const typeMatch = filterType === 'All' || t.type === filterType;
     if (!statusMatch || !typeMatch) return false;
@@ -270,6 +289,7 @@ export default function Tenders() {
     const { exporterListe, FORMAT_EURO } = await import('../lib/xlsxLetterhead');
     let settings: any = {};
     try { settings = (await fetch('/api/settings').then(r => r.ok ? r.json() : null)) ?? {}; } catch { /* */ }
+    const translate = t;
     await exporterListe({
       fichier: 'appels-offres.xlsx',
       nom: "Appels d'offres",
@@ -280,6 +300,9 @@ export default function Tenders() {
         { cle: 'titre', header: 'Titre', width: 38 },
         { cle: 'ville', header: "Ville d'exécution", width: 22 },
         { cle: 'client', header: 'Client', width: 26 },
+        { cle: 'decision', header: t('bid_decision'), width: 23 },
+        { cle: 'category', header: t('ta_category'), width: 26 },
+        ...Object.keys(choices).map(cle => ({ cle, header: t('ta_' + cle), width: 24 })),
         { cle: 'statut', header: 'Statut', width: 14 },
         { cle: 'type', header: 'Type', width: 14 },
         { cle: 'rendu', header: 'Date de rendu', width: 16, align: 'center' },
@@ -290,6 +313,9 @@ export default function Tenders() {
       ],
       lignes: filteredTenders.map(t => ({
         titre: t.title, ville: t.ville_execution || '', client: t.client || '',
+        decision: translate('bid_' + (t.bid_assessment?.decision ?? 'pending')),
+        category: translate('award_cat_' + (t.project_category || awardCategory(t.title))),
+        ...Object.fromEntries(Object.entries(classify(t)).map(([key, value]) => [key, translate('ta_' + value)])),
         statut: t.status || '', type: t.type || '', rendu: t.submission_deadline || '',
         valeur: t.value || '', honoraires: t.honoraires_percent || '',
         surface: t.surface || '', travaux: t.construction_cost || '',
@@ -327,63 +353,18 @@ export default function Tenders() {
         )}
       </div>
 
-      <div className="flex items-center gap-2 border-b" style={{ borderColor: 'var(--tblr-border)' }}>
-        <button
-          onClick={() => setActiveTab('list')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'list' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'list' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconList size={16} />
-          {t('tenders')}
-        </button>
-        <button
-          onClick={() => setActiveTab('proposals')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'proposals' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'proposals' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconSparkles size={16} />
-          {t('tender_ai_tab_label')}
-        </button>
-        <button
-          onClick={() => setActiveTab('selected')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'selected' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'selected' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconBookmark size={16} />
-          {t('tender_rss_selected_tab_label')}
-        </button>
-        <button
-          onClick={() => setActiveTab('watch')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'watch' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'watch' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconRss size={16} />
-          {t('tender_rss_tab_label')}
-        </button>
-        <button
-          onClick={() => setActiveTab('competition')}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
-          style={{
-            borderColor: activeTab === 'competition' ? 'var(--tblr-primary)' : 'transparent',
-            color: activeTab === 'competition' ? 'var(--tblr-primary)' : 'var(--tblr-muted)'
-          }}
-        >
-          <IconChartBar size={16} />
-          {t('award_tab_label')}
-        </button>
-      </div>
+      <UnderlineTabs
+        ariaLabel={t('tenders')}
+        activeId={activeTab}
+        onChange={id => setActiveTab(id as typeof activeTab)}
+        tabs={[
+          { id: 'list', label: t('tenders'), icon: IconList },
+          { id: 'proposals', label: t('tender_ai_tab_label'), icon: IconSparkles },
+          { id: 'selected', label: t('tender_rss_selected_tab_label'), icon: IconBookmark },
+          { id: 'watch', label: t('tender_rss_tab_label'), icon: IconRss },
+          { id: 'competition', label: t('award_tab_label'), icon: IconChartBar },
+        ]}
+      />
 
       {activeTab === 'proposals' && <TenderRssAiProposals />}
 
@@ -395,8 +376,27 @@ export default function Tenders() {
 
       {activeTab === 'list' && (
       <>
+      <div className="flex flex-wrap gap-4 items-center">
+        <FacetFields value={facets} change={setFacets} />
+        <label className="text-sm">{t('bid_decision')}
+          <select className="tblr-input ml-2" value={decision} onChange={e => setDecision(e.target.value)}>
+            <option value="">{t('ta_all')}</option>
+            {decisions.map(key => <option key={key} value={key}>{t('bid_' + key)}</option>)}
+          </select>
+        </label>
+        <fieldset className="flex flex-wrap items-center gap-2 text-sm">
+          <legend className="sr-only">{t('ta_deadline')}</legend>
+          <span>{t('ta_deadline')}</span>
+          <label>{t('award_filter_from')} <input type="date" className="tblr-input" max={toDate || undefined}
+            value={fromDate} onChange={e => setFromDate(e.target.value)} /></label>
+          <label>{t('award_filter_to')} <input type="date" className="tblr-input" min={fromDate || undefined}
+            value={toDate} onChange={e => setToDate(e.target.value)} /></label>
+          {(fromDate || toDate) && <button className="btn btn-sm" onClick={() => { setFromDate(''); setToDate(''); }}>{t('ta_all')}</button>}
+        </fieldset>
+      </div>
+      <CommercialStats rows={filteredTenders} />
       <div
-        className="flex flex-col md:flex-row gap-4 items-center justify-between p-4 rounded-lg shadow-sm"
+        className="flex flex-col md:flex-row flex-wrap gap-4 items-center justify-between p-4 rounded-lg shadow-sm"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         <div className="relative w-full md:w-72">
@@ -411,6 +411,7 @@ export default function Tenders() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-4 w-full md:w-auto">
+          <ProjectCategorySelect value={category} onChange={setCategory} />
           <div className="flex items-center gap-2">
             <IconFilter size={18} style={{ color: 'var(--tblr-muted)' }} />
             <select
@@ -477,6 +478,7 @@ export default function Tenders() {
                   <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{t.mandataire_name || '---'}</p>
                 </div>
               )},
+              { label: t('bid_decision'), render: td => t('bid_' + (td.bid_assessment?.decision ?? 'pending')) },
               { label: t('client'), render: td => td.client_name || '---' },
               { label: 'Type', render: td => td.type || '---' },
               { label: t('deadline'), render: td => td.deadline ? new Date(td.deadline).toLocaleDateString('fr-FR') : '---' },
@@ -532,7 +534,9 @@ export default function Tenders() {
                         onMouseLeave={e => (e.currentTarget.style.color = 'var(--tblr-text)')}
                       >
                         {tender.title}
+                        {tender.bid_assessment && <span className="block text-xs text-muted">{t('bid_' + tender.bid_assessment.decision)}</span>}
                       </Link>
+                      <span className="text-xs text-muted">{t(`award_cat_${tender.project_category || awardCategory(tender.title)}`)}</span>
                       <span className="text-[0.6875rem] uppercase tracking-tight" style={{ color: 'var(--tblr-muted)' }}>{tender.mandataire_name || 'No representative'}</span>
                     </div>
                   </td>
@@ -565,7 +569,7 @@ export default function Tenders() {
                   </td>
                   <td className="px-6 py-4" style={{ color: 'var(--tblr-text)' }}>
                     <div className="flex flex-col">
-                      <span>{tender.submission_deadline ? new Date(tender.submission_deadline).toLocaleDateString() : '---'}</span>
+                      <span>{formatDeadline(tender.submission_deadline)}</span>
                       {tender.withdrawal_deadline && (
                         <span className="text-[0.6875rem]" style={{ color: 'var(--tblr-danger)' }}>{t('tenders_withdrawal_label')} {new Date(tender.withdrawal_deadline).toLocaleDateString()}</span>
                       )}
@@ -687,7 +691,9 @@ export default function Tenders() {
                             onMouseLeave={e => (e.currentTarget.style.color = 'var(--tblr-text)')}
                           >
                             {tender.title}
+                            {tender.bid_assessment && <span className="block text-xs text-muted">{t('bid_' + tender.bid_assessment.decision)}</span>}
                           </Link>
+                          <span className="text-xs text-muted">{t(`award_cat_${tender.project_category || awardCategory(tender.title)}`)}</span>
                           <span className="text-[0.6875rem] uppercase tracking-tight" style={{ color: 'var(--tblr-muted)' }}>{tender.mandataire_name || t('tenders_no_representative')}</span>
                         </div>
                       </td>
@@ -701,7 +707,7 @@ export default function Tenders() {
                         </span>
                       </td>
                       <td className="px-6 py-4" style={{ color: 'var(--tblr-text)' }}>
-                        {tender.submission_deadline ? new Date(tender.submission_deadline).toLocaleDateString() : '---'}
+                        {formatDeadline(tender.submission_deadline)}
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
@@ -900,14 +906,8 @@ export default function Tenders() {
                   </div>
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: 'var(--tblr-text)' }}>{t('tenders_submission_deadline_label')}</label>
-                    <input
-                      required
-                      type="date"
-                      className="w-full px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-                      style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
-                      value={newTender.submission_deadline || ''}
-                      onChange={e => setNewTender({...newTender, submission_deadline: e.target.value})}
-                    />
+                    <TenderDeadlineFields value={newTender.submission_deadline || ''}
+                      onChange={submission_deadline => setNewTender({ ...newTender, submission_deadline })} />
                   </div>
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: 'var(--tblr-text)' }}>{t('tenders_withdrawal_deadline_label')}</label>

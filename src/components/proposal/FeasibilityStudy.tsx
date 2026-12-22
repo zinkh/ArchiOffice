@@ -9,14 +9,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   IconSparkles, IconWand, IconTrash, IconPlus, IconGripVertical, IconMap2, IconListDetails, IconLock,
-  IconFileTypePdf, IconFileTypeDocx, IconAlertTriangle, IconChevronDown, IconX, IconLoader2, IconPhoto, IconLink,
+  IconFileTypePdf, IconFileTypeDocx, IconAlertTriangle, IconChevronDown, IconX, IconLoader2, IconPhoto, IconLink, IconPaperclip,
 } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
 import { IndiceHistory } from './IndiceHistory';
 import { startPressDrag } from '../../lib/pressDrag';
 import { getAccessToken } from '../../lib/authToken';
 import {
-  MAX_ILLUSTRATIONS_PER_SECTION, PHOTO_MAX_INPUT_BYTES, photoLabel, photoToJpeg,
+  MAX_ILLUSTRATIONS_PER_SECTION, isAcceptedPhoto, preparePhoto,
 } from '../../lib/feasibilityPhoto';
 import { useUser } from '../../UserContext';
 import { SignedImage } from '../SignedImage';
@@ -25,6 +25,7 @@ import { FeasibilityPhotoDialog, type PhotoWithCaption } from './FeasibilityPhot
 import { PhotoUrlDialog } from './PhotoUrlDialog';
 import {
   FEASIBILITY_BLOCK_KINDS, appendBlock, buildFeasibilityBlock,
+  sectionAttachmentNames,
   type FeasibilityBlockKind, type FeasibilityIllustration, type FeasibilitySection, type FeasibilitySiteData,
 } from '../../lib/feasibilityBlocks';
 import type { Proposal } from '../../types';
@@ -87,6 +88,9 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
   // Photos choisies, en attente de leur légende avant l'envoi.
   const [pendingPhotos, setPendingPhotos] = useState<{ sectionId: string; files: File[] } | null>(null);
   const [photoUrlSection, setPhotoUrlSection] = useState<string | null>(null);
+  // Pièces jointes de la proposition (GED) : on y range celles de chaque rubrique.
+  const [proposalDocs, setProposalDocs] = useState<Array<{ id: string; name: string }>>([]);
+  const [attachMenuFor, setAttachMenuFor] = useState<string | null>(null);
 
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;
@@ -101,13 +105,19 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
       .then(rows => { if (!cancelled) setSections(rows); })
       .catch(err => { if (!cancelled) setError(err?.message || t('feas_error_generic')); })
       .finally(() => { if (!cancelled) setLoading(false); });
+    // Meilleur effort : sans la liste, les pièces rangées s'affichent sans nom et on ne peut pas en ranger.
+    apiFetch<Array<{ id: string; name: string }>>(`/api/documents?resource_type=proposals&resource_id=${encodeURIComponent(proposalId)}`)
+      .then(docs => { if (!cancelled) setProposalDocs(Array.isArray(docs) ? docs : []); })
+      .catch(() => { if (!cancelled) setProposalDocs([]); });
     return () => { cancelled = true; };
   }, [proposalId, t, reloadKey]);
+
+  const docNames = Object.fromEntries(proposalDocs.map(d => [d.id, d.name]));
 
   const patchLocal = (id: string, patch: Partial<FeasibilitySection>) =>
     setSections(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s)));
 
-  const save = useCallback(async (id: string, patch: Partial<Pick<FeasibilitySection, 'title' | 'content' | 'instructions' | 'illustrations'>>) => {
+  const save = useCallback(async (id: string, patch: Partial<Pick<FeasibilitySection, 'title' | 'content' | 'instructions' | 'illustrations' | 'attachment_ids'>>) => {
     try {
       await apiFetch(`/api/proposals/${proposalId}/feasibility/${id}`, { method: 'PUT', body: JSON.stringify(patch) });
       if (patch.content !== undefined) patchLocal(id, { status: patch.content.trim() ? 'redige' : 'a_rediger' });
@@ -216,11 +226,11 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
       const token = await getAccessToken();
       for (const { file, caption } of photos.slice(0, room)) {
         try {
-          if (!file.type.startsWith('image/') || file.size > PHOTO_MAX_INPUT_BYTES) throw new Error('unsupported');
-          const blob = await photoToJpeg(file);
-          const name = `${photoLabel(file.name) || 'Photo'}.jpg`;
+          if (!isAcceptedPhoto(file)) throw new Error('unsupported');
+          const prepared = await preparePhoto(file);
+          const name = prepared.name;
           const form = new FormData();
-          form.append('file', new File([blob], name, { type: 'image/jpeg' }));
+          form.append('file', prepared);
           form.append('resource_type', 'proposals');
           form.append('resource_id', proposalId);
           form.append('name', name);
@@ -266,6 +276,21 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
     apiFetch(`/api/documents/${documentId}`, { method: 'DELETE' }).catch(() => {});
   };
 
+  // Une pièce n'est rangée que dans une rubrique : la ranger ici la sort des autres (comme le serveur).
+  const setAttachments = async (sectionId: string, ids: string[]) => {
+    const moved = new Set(ids);
+    const before = sectionsRef.current;
+    setSections(prev => prev.map(s => (s.id === sectionId
+      ? { ...s, attachment_ids: ids }
+      : { ...s, attachment_ids: (s.attachment_ids ?? []).filter(id => !moved.has(id)) })));
+    try {
+      await apiFetch(`/api/proposals/${proposalId}/feasibility/${sectionId}`, { method: 'PUT', body: JSON.stringify({ attachment_ids: ids }) });
+    } catch (err: any) {
+      setSections(before);
+      setError(err?.message || t('feas_error_generic'));
+    }
+  };
+
   const startReorder = (e: React.PointerEvent<HTMLElement>, id: string) => {
     const before = sectionsRef.current.map(s => s.id).join();
     startPressDrag(e, {
@@ -301,7 +326,7 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
     try {
       const mod = await import('../../lib/feasibilityExport');
       const fn = kind === 'pdf' ? mod.exportFeasibilityPdf : mod.exportFeasibilityDocx;
-      await fn(proposal, sectionsRef.current, settings, { indice, issueDate });
+      await fn(proposal, sectionsRef.current, settings, { indice, issueDate, attachmentNames: docNames });
     } catch (err: any) { setError(err?.message || t('feas_error_generic')); }
     finally { setExporting(null); }
   };
@@ -427,6 +452,60 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
               </div>
             )}
 
+            {(() => {
+              const filed = section.attachment_ids ?? [];
+              const illustrationIds = new Set(sections.flatMap(s => s.illustrations.map(i => i.document_id)));
+              const candidates = proposalDocs.filter(d => !filed.includes(d.id) && !illustrationIds.has(d.id));
+              const names = sectionAttachmentNames(section, docNames);
+              if (!names.length && !candidates.length) return null;
+              return (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--tblr-muted)' }}>
+                      <IconPaperclip size={12} /> {t('feas_attachments')}
+                    </span>
+                    {candidates.length > 0 && (
+                      <div className="relative">
+                        <button type="button" aria-expanded={attachMenuFor === section.id}
+                          onClick={() => setAttachMenuFor(attachMenuFor === section.id ? null : section.id)}
+                          className="flex items-center gap-1 text-[0.6875rem] font-bold uppercase px-2 py-1 rounded-lg" style={softButton}>
+                          <IconPlus size={12} /> {t('feas_attach_add')} <IconChevronDown size={12} />
+                        </button>
+                        {attachMenuFor === section.id && (
+                          <div className="absolute left-0 top-full mt-1 z-20 w-72 max-h-64 overflow-auto rounded-lg py-1" style={cardStyle} role="menu">
+                            {candidates.map(d => {
+                              const owner = sections.find(s => s.id !== section.id && (s.attachment_ids ?? []).includes(d.id));
+                              return (
+                                <button key={d.id} type="button" role="menuitem"
+                                  onClick={() => { setAttachMenuFor(null); void setAttachments(section.id, [...filed, d.id]); }}
+                                  className="w-full text-left px-3 py-1.5 text-sm hover:opacity-80" style={{ color: 'var(--tblr-text)' }}>
+                                  <span className="block truncate">{d.name}</span>
+                                  {owner && <span className="block text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{t('feas_attach_in_other', { title: owner.title })}</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {names.length > 0 && (
+                    <ul className="space-y-1">
+                      {filed.filter(id => docNames[id]).map(id => (
+                        <li key={id} className="flex items-center gap-2 text-xs" style={{ color: 'var(--tblr-text)' }}>
+                          <span className="truncate">{docNames[id]}</span>
+                          <button type="button" onClick={() => void setAttachments(section.id, filed.filter(x => x !== id))}
+                            aria-label={t('feas_attach_unfile') as string} title={t('feas_attach_unfile') as string} style={{ color: 'var(--tblr-muted)' }}>
+                            <IconX size={12} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })()}
+
             {showInstructions && (
               <label className="block text-xs font-semibold space-y-1" style={{ color: 'var(--tblr-muted)' }}>
                 <span>{t('feas_instructions')}</span>
@@ -506,7 +585,7 @@ export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, setting
         </button>
       </div>
 
-      <input ref={photoInputRef} type="file" accept="image/*" multiple className="hidden" aria-label={t('feas_photo') as string}
+      <input ref={photoInputRef} type="file" accept="image/*,.png" multiple className="hidden" aria-label={t('feas_photo') as string}
         onChange={e => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = '';

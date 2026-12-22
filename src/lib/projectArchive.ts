@@ -18,7 +18,7 @@ export interface ArchiveCheckItem {
 
 export interface ArchiveCheckInput {
   projectStatus?: string | null;
-  invoices: Array<{ status?: string | null }>;
+  invoices: Array<{ status?: string | null; invoice_type?: string | null }>;
   reserves: Array<{ status?: string | null }>;
   tasks: Array<{ status?: string | null }>;
   /** null : lecture impossible (table absente), jamais « non visé ». */
@@ -55,7 +55,8 @@ export function buildArchiveChecklist(input: ArchiveCheckInput): ArchiveCheckIte
     ? { id: 'status', label: 'Affaire au statut terminé', state: 'ok' }
     : { id: 'status', label: 'Affaire au statut terminé', state: 'warning', detail: 'L’affaire n’est pas marquée comme terminée.' });
 
-  const unpaid = input.invoices.filter(i => i.status !== 'Paid');
+  // Une facture annulée (ou un avoir) n'attend aucun règlement.
+  const unpaid = input.invoices.filter(i => i.status !== 'Paid' && i.status !== 'Cancelled' && i.invoice_type !== 'avoir');
   items.push(unpaid.length === 0
     ? { id: 'invoices', label: 'Factures soldées', state: 'ok' }
     : { id: 'invoices', label: 'Factures soldées', state: 'warning', detail: `${unpaid.length} facture(s) non soldée(s).` });

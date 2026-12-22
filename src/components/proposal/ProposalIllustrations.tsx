@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { IconMap2, IconPhoto, IconLink, IconLoader2, IconX } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
 import { getAccessToken } from '../../lib/authToken';
-import { PHOTO_MAX_INPUT_BYTES, photoLabel, photoToJpeg } from '../../lib/feasibilityPhoto';
+import { isAcceptedPhoto, preparePhoto } from '../../lib/feasibilityPhoto';
 import type { FeasibilitySiteData } from '../../lib/feasibilityBlocks';
 import { MAX_PROPOSAL_ILLUSTRATIONS, type ProposalIllustration } from '../../lib/proposalIllustrations';
 import { SignedImage } from '../SignedImage';
@@ -95,11 +95,11 @@ export function ProposalIllustrations({ proposalId, value, onChange, parcelGeome
       const token = await getAccessToken();
       for (const { file, caption } of photos.slice(0, room)) {
         try {
-          if (!file.type.startsWith('image/') || file.size > PHOTO_MAX_INPUT_BYTES) throw new Error('unsupported');
-          const blob = await photoToJpeg(file);
-          const name = `${photoLabel(file.name) || 'Photo'}.jpg`;
+          if (!isAcceptedPhoto(file)) throw new Error('unsupported');
+          const prepared = await preparePhoto(file);
+          const name = prepared.name;
           const form = new FormData();
-          form.append('file', new File([blob], name, { type: 'image/jpeg' }));
+          form.append('file', prepared);
           form.append('resource_type', 'proposals');
           form.append('resource_id', proposalId);
           form.append('name', name);
@@ -179,7 +179,7 @@ export function ProposalIllustrations({ proposalId, value, onChange, parcelGeome
         </button>
       </div>
 
-      <input ref={photoInputRef} type="file" accept="image/*" multiple className="hidden" aria-label={t('feas_photo') as string}
+      <input ref={photoInputRef} type="file" accept="image/*,.png" multiple className="hidden" aria-label={t('feas_photo') as string}
         onChange={e => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = '';

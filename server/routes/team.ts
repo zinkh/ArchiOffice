@@ -13,6 +13,7 @@ import { isSuperAdmin } from '../superAdminAuth';
 import { readMembershipSenderEmail } from '../emailSender';
 import { isValidEmail } from '../../src/lib/crDiffusion';
 import { sendPlatformMail } from '../mailer';
+import { removeAllMfaFactors } from '../mfaFactors';
 
 const escapeHtml = (v: string) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 import {
@@ -565,24 +566,17 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
         });
       }
 
-      const { data: listed, error: listErr } = await supabaseAdmin.auth.admin.mfa.listFactors({ userId: id });
-      if (listErr) {
-        console.error('[POST /api/team/:id/reset-mfa] list failed:', listErr.message);
+      const outcome = await removeAllMfaFactors(supabaseAdmin, id, '[POST /api/team/:id/reset-mfa]');
+      if (!outcome.ok && outcome.stage === 'list') {
         return res.status(502).json({ error: "Les facteurs de ce compte n'ont pas pu être lus. Réessayez dans un instant." });
       }
-      const factors: Array<{ id: string }> = listed?.factors ?? [];
-      let removed = 0;
-      for (const factor of factors) {
-        const { error: deleteErr } = await supabaseAdmin.auth.admin.mfa.deleteFactor({ id: factor.id, userId: id });
-        if (deleteErr) {
-          console.error('[POST /api/team/:id/reset-mfa] delete failed:', deleteErr.message);
-          return res.status(502).json({
-            error: `La réinitialisation s'est arrêtée après ${removed} facteur(s) supprimé(s) sur ${factors.length}. Réessayez.`,
-            removed,
-          });
-        }
-        removed += 1;
+      if (!outcome.ok) {
+        return res.status(502).json({
+          error: `La réinitialisation s'est arrêtée après ${outcome.removed} facteur(s) supprimé(s) sur ${outcome.total}. Réessayez.`,
+          removed: outcome.removed,
+        });
       }
+      const removed = outcome.removed;
 
       const { data: profile } = await supabaseAdmin.from('profiles').select('email, name').eq('id', id).maybeSingle();
       const email = (profile as any)?.email as string | undefined;

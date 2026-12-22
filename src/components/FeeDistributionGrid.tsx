@@ -7,6 +7,9 @@
 // (Milestone.proposal_id / Milestone.tender_id), le reste est identique.
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
+import { IconArrowDown, IconArrowUp, IconDots, IconTrash } from '@tabler/icons-react';
+import { ToolbarMenu } from './pro/toolbar/ToolbarMenu';
+import type { ToolbarMenuEntry } from './pro/toolbar/toolbarState';
 import type { Contact, Milestone } from '../types';
 import { DEFAULT_MISSIONS, applyDefaultCotraitantShares } from '../lib/feeDistribution';
 import {
@@ -21,12 +24,13 @@ import {
  * garde le texte en cours de frappe tant que le champ a le focus. La valeur est
  * remontée à chaque modification, y compris aux flèches du champ.
  */
-function NumCell({ value, onCommit, style }: { value: number; onCommit: (v: number) => void; style: React.CSSProperties }) {
+function NumCell({ value, onCommit, style, label }: { value: number; onCommit: (v: number) => void; style: React.CSSProperties; label: string }) {
   const [draft, setDraft] = React.useState<string | null>(null);
   return (
     <input
       style={style}
       type="number"
+      aria-label={label}
       step="any"
       value={draft ?? String(value)}
       onFocus={() => setDraft(String(value))}
@@ -168,19 +172,43 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
     onChange(newData);
   };
 
-  const thStyle: React.CSSProperties = { padding: '4px 6px', border: '1px solid #e2e8f0', background: '#f1f5f9', fontSize: 12, fontWeight: 600, textAlign: 'center', whiteSpace: 'nowrap' };
-  const tdStyle: React.CSSProperties = { padding: '2px 4px', border: '1px solid #e2e8f0', fontSize: 12 };
-  const inputStyle: React.CSSProperties = { width: '100%', border: 'none', background: 'transparent', fontSize: 12, padding: '2px', outline: 'none', textAlign: 'right' };
-  const catStyle: React.CSSProperties = { padding: '3px 6px', border: '1px solid #e2e8f0', background: '#e2e8f0', fontWeight: 700, fontSize: 12 };
-  const trancheStyle: React.CSSProperties = { padding: '5px 6px', border: '1px solid #94a3b8', background: '#cbd5e1', fontWeight: 700, fontSize: 13 };
-  const totalStyle: React.CSSProperties = { padding: '3px 6px', border: '1px solid #e2e8f0', background: '#f8fafc', fontWeight: 700, fontSize: 12, textAlign: 'right' };
+  // Jetons de DESIGN.md (var(--tblr-*)) : en-têtes en petites capitales atténuées sur
+  // surface en retrait, traits d'un pixel, chiffres alignés, comme le DPGF.
+  const line = '1px solid var(--tblr-border)';
+  const thStyle: React.CSSProperties = { padding: '8px 10px', border: line, background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)', fontSize: '0.6875rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'center', whiteSpace: 'nowrap' };
+  const tdStyle: React.CSSProperties = { padding: '4px 8px', border: line, fontSize: '0.8125rem', color: 'var(--tblr-text)', fontVariantNumeric: 'tabular-nums' };
+  const inputStyle: React.CSSProperties = { width: '100%', border: 'none', background: 'transparent', color: 'inherit', fontSize: '0.8125rem', padding: '2px', outline: 'none', textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
+  const catStyle: React.CSSProperties = { padding: '6px 10px', border: line, background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)', fontWeight: 600, fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: '0.04em' };
+  const trancheStyle: React.CSSProperties = { padding: '6px 10px', border: line, borderLeft: '3px solid var(--tblr-primary)', background: 'var(--tblr-primary-lt)', fontWeight: 600, fontSize: '0.8125rem', color: 'var(--tblr-text)' };
+  const totalStyle: React.CSSProperties = { padding: '6px 10px', border: line, background: 'var(--tblr-surface-2)', fontWeight: 600, fontSize: '0.8125rem', textAlign: 'right', color: 'var(--tblr-text)', fontVariantNumeric: 'tabular-nums' };
+  const fieldStyle: React.CSSProperties = { height: 28, padding: '0 8px', fontSize: '0.8125rem', fontWeight: 600, color: 'var(--tblr-text)', background: 'var(--tblr-surface)', border: line, borderRadius: 'var(--tblr-radius)', outline: 'none' };
+  const iconBtn = 'inline-flex items-center justify-center w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-11 rounded-[var(--tblr-radius)] text-[var(--tblr-muted)] hover:bg-[var(--tblr-surface-2)] hover:text-[var(--tblr-text)] disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]';
 
   const colCount = 6 + selectedContacts.length * 2 + 1;
+
+  // Actions d'une ligne regroupées dans un menu « ⋯ » (déplacer, répartir, supprimer),
+  // comme le menu de ligne du DPGF, au lieu de deux listes et d'une corbeille.
+  const menuLigne = (m: any, isBase: boolean, autresTranches: Tranche[]): ToolbarMenuEntry[] => {
+    const entries: ToolbarMenuEntry[] = [];
+    if (tranchesOn && autresTranches.length > 0) {
+      entries.push({ id: 'h-move', heading: t('fee_tranches_move') });
+      autresTranches.forEach(x => entries.push({ id: `move-${x.id}`, label: x.label, onClick: () => onChange(affecterMission(data, m.id, x.id)) }));
+      entries.push({ id: 'h-split', heading: t('fee_tranches_split') });
+      autresTranches.forEach(x => entries.push({ id: `split-${x.id}`, label: x.label, onClick: () => onChange(dupliquerMissionSurTranche(data, m.id, x.id)) }));
+    }
+    if (!isBase) {
+      if (entries.length) entries.push({ id: 'sep-del', separator: true });
+      entries.push({ id: 'delete', label: t('fee_grid_delete_mission'), icon: <IconTrash size={16} />, danger: true, onClick: () => deleteMission(m.id) });
+    }
+    return entries;
+  };
 
   const renderMissionRow = (m: any) => {
     const isBase = m.category === 'Mission base' && !String(m.id).includes('__');
     const trancheCourante = trancheDeMission(m, tranches);
     const autresTranches = tranches.filter(x => x.id !== trancheCourante.id);
+    const missionLabel = [String(m.name || m.id), tranchesOn ? trancheCourante.label : null].filter(Boolean).join(" — ");
+    const cellLabel = (column: string) => `${column} — ${missionLabel}`;
     const amt = m.amount || 0;
     const relPct = refAmount > 0 ? (amt / refAmount) * 100 : 0;
     const archPct = m.percentages?.['architect'] ?? 100;
@@ -191,18 +219,18 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
     return (
       <tr key={m.id}>
         <td style={tdStyle}>
-          <input style={{ ...inputStyle, textAlign: 'left' }} defaultValue={m.name}
+          <input style={{ ...inputStyle, textAlign: 'left' }} defaultValue={m.name} aria-label={cellLabel(t('fee_grid_designation'))}
             onBlur={e => updateMission(m.id, 'name', e.target.value)} />
         </td>
         <td style={tdStyle}>
-          <NumCell style={inputStyle} value={safeNum(amt)} onCommit={v => updateMission(m.id, 'amount', v)} />
+          <NumCell style={inputStyle} label={cellLabel(t('fee_grid_amount_ht'))} value={safeNum(amt)} onCommit={v => updateMission(m.id, 'amount', v)} />
         </td>
         <td style={tdStyle}>
-          <NumCell style={inputStyle} value={safeNum(relPct)} onCommit={v => handleRelPct(m.id, v)} />
+          <NumCell style={inputStyle} label={cellLabel(t('fee_grid_rel_pct'))} value={safeNum(relPct)} onCommit={v => handleRelPct(m.id, v)} />
         </td>
         <td style={{ ...tdStyle, textAlign: 'right' }}>{safeNum(soldeAmt).toLocaleString('fr-FR')}</td>
         <td style={tdStyle}>
-          <NumCell style={inputStyle} value={safeNum(archPct)} onCommit={v => updateMissionPct(m.id, 'architect', v)} />
+          <NumCell style={inputStyle} label={cellLabel(`${t('fee_grid_architect')} (%)`)} value={safeNum(archPct)} onCommit={v => updateMissionPct(m.id, 'architect', v)} />
         </td>
         <td style={{ ...tdStyle, textAlign: 'right' }}>{safeNum(archAmt).toLocaleString('fr-FR')}</td>
         {selectedContacts.map((c: any) => {
@@ -211,35 +239,23 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
           return (
             <React.Fragment key={c.id}>
               <td style={tdStyle}>
-                <NumCell style={inputStyle} value={safeNum(pct)} onCommit={v => updateMissionPct(m.id, c.id, v)} />
+                <NumCell style={inputStyle} label={cellLabel(`${c.name || c.role || c.id} (%)`)} value={safeNum(pct)} onCommit={v => updateMissionPct(m.id, c.id, v)} />
               </td>
               <td style={{ ...tdStyle, textAlign: 'right' }}>{safeNum(cAmt).toLocaleString('fr-FR')}</td>
             </React.Fragment>
           );
         })}
-        <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>
-          {tranchesOn && autresTranches.length > 0 && (
-            <>
-              <select
-                aria-label={t('fee_tranches_move')} title={t('fee_tranches_move')} value=""
-                style={{ fontSize: 11, maxWidth: 46 }}
-                onChange={e => { if (e.target.value) onChange(affecterMission(data, m.id, e.target.value)); }}
-              >
-                <option value="">⇄</option>
-                {autresTranches.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
-              </select>
-              <select
-                aria-label={t('fee_tranches_split')} title={t('fee_tranches_split')} value=""
-                style={{ fontSize: 11, maxWidth: 46 }}
-                onChange={e => { if (e.target.value) onChange(dupliquerMissionSurTranche(data, m.id, e.target.value)); }}
-              >
-                <option value="">⧉</option>
-                {autresTranches.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
-              </select>
-            </>
-          )}
-          {!isBase && (
-            <button onClick={() => deleteMission(m.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', fontSize: 14 }} title="Supprimer">🗑️</button>
+        <td style={{ ...tdStyle, textAlign: 'center', width: 40, padding: '2px 4px' }}>
+          {(menuLigne(m, isBase, autresTranches).length > 0) && (
+            <ToolbarMenu
+              entries={() => menuLigne(m, isBase, autresTranches)}
+              onSelect={entry => entry.onClick()}
+              align="end"
+              ariaLabel={t('fee_grid_row_actions', { name: m.name })}
+              title={t('fee_grid_row_actions', { name: m.name })}
+              triggerClassName={iconBtn}
+              trigger={<IconDots size={16} aria-hidden />}
+            />
           )}
         </td>
       </tr>
@@ -264,7 +280,7 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
         <td style={totalStyle}>{opts.display ?? totalLabels[label] ?? label}</td>
         <td style={totalStyle}>{safeNum(totalAmt).toLocaleString('fr-FR')}</td>
         <td
-          style={relEcart ? { ...totalStyle, color: '#b91c1c' } : totalStyle}
+          style={relEcart ? { ...totalStyle, color: 'var(--tblr-danger)' } : totalStyle}
           title={relEcart ? t('fee_grid_base_not_100') : undefined}
         >{safeNum(relPct).toLocaleString('fr-FR')}</td>
         <td style={totalStyle}>{safeNum(totalSolde).toLocaleString('fr-FR')}</td>
@@ -295,27 +311,27 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
   const totalTTC = totalHT + vatAmt;
 
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <table style={{ borderCollapse: 'collapse', fontSize: 12, minWidth: 600 }}>
+    <div className="fee-grid" style={{ overflowX: 'auto' }}>
+      <table style={{ borderCollapse: 'collapse', fontSize: '0.8125rem', width: '100%', minWidth: 720 }}>
         <thead>
           <tr>
-            <th style={thStyle} rowSpan={2}>{t('fee_grid_designation')}</th>
-            <th style={thStyle} rowSpan={2}>{t('fee_grid_amount_ht')}</th>
-            <th style={thStyle} rowSpan={2}>{t('fee_grid_rel_pct')}</th>
-            <th style={thStyle} rowSpan={2}>{t('fee_grid_balance')}</th>
+            <th style={{ ...thStyle, textAlign: 'left', width: '34%', minWidth: 240 }} rowSpan={2}>{t('fee_grid_designation')}</th>
+            <th style={{ ...thStyle, width: 110 }} rowSpan={2}>{t('fee_grid_amount_ht')}</th>
+            <th style={{ ...thStyle, width: 110 }} rowSpan={2}>{t('fee_grid_rel_pct')}</th>
+            <th style={{ ...thStyle, width: 110 }} rowSpan={2}>{t('fee_grid_balance')}</th>
             <th style={{ ...thStyle, textAlign: 'center' }} colSpan={2}>{t('fee_grid_architect')}</th>
             {selectedContacts.map((c: any) => (
               <th key={c.id} style={{ ...thStyle, textAlign: 'center' }} colSpan={2}>{c.name}</th>
             ))}
-            <th style={thStyle} rowSpan={2} />
+            <th style={{ ...thStyle, width: 40 }} rowSpan={2} />
           </tr>
           <tr>
-            <th style={thStyle}>%</th>
-            <th style={thStyle}>€</th>
+            <th style={{ ...thStyle, width: 80 }}>%</th>
+            <th style={{ ...thStyle, width: 110 }}>€</th>
             {selectedContacts.map((c: any) => (
               <React.Fragment key={c.id}>
-                <th style={thStyle}>%</th>
-                <th style={thStyle}>€</th>
+                <th style={{ ...thStyle, width: 80 }}>%</th>
+                <th style={{ ...thStyle, width: 110 }}>€</th>
               </React.Fragment>
             ))}
           </tr>
@@ -336,28 +352,29 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
                       <td style={trancheStyle} colSpan={colCount}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                           <input
-                            key={`${tr.id}-${tr.label}`} defaultValue={tr.label} aria-label="Nom de la tranche"
-                            style={{ ...inputStyle, textAlign: 'left', width: 220, fontWeight: 700, background: '#fff', border: '1px solid #94a3b8', borderRadius: 4 }}
+                            key={`${tr.id}-${tr.label}`} defaultValue={tr.label} aria-label={t('fee_tranches_name')}
+                            style={{ ...fieldStyle, width: 280 }}
                             onBlur={e => { if (e.target.value.trim() && e.target.value !== tr.label) onChange(modifierTranche(data, tr.id, { label: e.target.value.trim() })); }}
                           />
                           <select
-                            value={tr.type} aria-label="Type de tranche" style={{ fontSize: 12 }}
+                            value={tr.type} aria-label={t('fee_tranches_type')} style={{ ...fieldStyle, fontWeight: 500 }}
                             onChange={e => onChange(modifierTranche(data, tr.id, { type: e.target.value as Tranche['type'] }))}
                           >
                             <option value="ferme">{t('fee_tranches_type_firm')}</option>
                             <option value="conditionnelle">{t('fee_tranches_type_cond')}</option>
                           </select>
-                          {tr.type === 'conditionnelle' && (
+                          {tr.type === 'conditionnelle' ? (
                             <input
                               key={`${tr.id}-cond`} defaultValue={tr.condition ?? ''} placeholder={t('fee_tranches_condition_ph')}
-                              style={{ ...inputStyle, textAlign: 'left', flex: 1, minWidth: 240, fontWeight: 400, background: '#fff', border: '1px solid #94a3b8', borderRadius: 4 }}
+                              aria-label={t('fee_tranches_condition_ph')}
+                              style={{ ...fieldStyle, flex: 1, minWidth: 240, fontWeight: 400 }}
                               onBlur={e => { if (e.target.value !== (tr.condition ?? '')) onChange(modifierTranche(data, tr.id, { condition: e.target.value })); }}
                             />
-                          )}
-                          <button type="button" title={t('fee_tranches_up')} disabled={idx === 0} onClick={() => onChange(deplacerTranche(data, tr.id, -1))} style={{ border: 'none', background: 'none', cursor: 'pointer' }}>↑</button>
-                          <button type="button" title={t('fee_tranches_down')} disabled={idx === tranches.length - 1} onClick={() => onChange(deplacerTranche(data, tr.id, 1))} style={{ border: 'none', background: 'none', cursor: 'pointer' }}>↓</button>
+                          ) : <span style={{ flex: 1 }} />}
+                          <button type="button" className={iconBtn} title={t('fee_tranches_up')} aria-label={t('fee_tranches_up')} disabled={idx === 0} onClick={() => onChange(deplacerTranche(data, tr.id, -1))}><IconArrowUp size={16} /></button>
+                          <button type="button" className={iconBtn} title={t('fee_tranches_down')} aria-label={t('fee_tranches_down')} disabled={idx === tranches.length - 1} onClick={() => onChange(deplacerTranche(data, tr.id, 1))}><IconArrowDown size={16} /></button>
                           {tranches.length > 1 && (
-                            <button type="button" title={t('fee_tranches_remove')} onClick={() => onChange(supprimerTranche(data, tr.id))} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#ef4444' }}>🗑️</button>
+                            <button type="button" className={`${iconBtn} hover:!text-[var(--tblr-danger)]`} title={t('fee_tranches_remove')} aria-label={t('fee_tranches_remove')} onClick={() => onChange(supprimerTranche(data, tr.id))}><IconTrash size={16} /></button>
                           )}
                         </div>
                       </td>
@@ -373,7 +390,7 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
                       );
                     })}
                     {missionsTr.length === 0 && (
-                      <tr><td style={{ ...tdStyle, fontStyle: 'italic', color: '#64748b' }} colSpan={colCount}>{t('fee_tranches_empty')}</td></tr>
+                      <tr><td style={{ ...tdStyle, fontStyle: 'italic', color: 'var(--tblr-muted)' }} colSpan={colCount}>{t('fee_tranches_empty')}</td></tr>
                     )}
                     {renderTotalRow(tr.label, missionsTr, { key: `total-${tr.id}`, display: t('fee_tranches_total', { label: tr.label }) })}
                   </React.Fragment>
@@ -403,13 +420,13 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
           )}
 
           <tr>
-            <td style={{ ...tdStyle, fontStyle: 'italic', color: '#64748b' }}>{t('fee_grid_vat', { rate: vatRate })}</td>
-            <td style={{ ...tdStyle, fontStyle: 'italic', color: '#64748b', textAlign: 'right' }}>{safeNum(vatAmt).toLocaleString('fr-FR')}</td>
+            <td style={{ ...tdStyle, color: 'var(--tblr-muted)', textAlign: 'right' }}>{t('fee_grid_vat', { rate: vatRate })}</td>
+            <td style={{ ...tdStyle, color: 'var(--tblr-muted)', textAlign: 'right' }}>{safeNum(vatAmt).toLocaleString('fr-FR')}</td>
             {Array.from({ length: colCount - 2 }).map((_, i) => <td key={i} style={tdStyle} />)}
           </tr>
           <tr>
-            <td style={{ ...tdStyle, fontWeight: 700, color: '#1e40af' }}>{t('fee_grid_total_ttc')}</td>
-            <td style={{ ...tdStyle, fontWeight: 700, color: '#1e40af', textAlign: 'right' }}>{safeNum(totalTTC).toLocaleString('fr-FR')}</td>
+            <td style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>{t('fee_grid_total_ttc')}</td>
+            <td style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>{safeNum(totalTTC).toLocaleString('fr-FR')}</td>
             {Array.from({ length: colCount - 2 }).map((_, i) => <td key={i} style={tdStyle} />)}
           </tr>
         </tbody>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +6,7 @@ import { IconX } from '@tabler/icons-react';
 import { launchOriginRef } from '../../lib/launchOrigin';
 import { useConfirmDialog } from './ConfirmDialog';
 import { cn } from '../../lib/utils';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 interface ModalShellProps {
   title: ReactNode;
@@ -28,12 +29,6 @@ interface ModalShellProps {
 }
 
 const SIZES = { md: 'sm:max-w-md', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' } as const;
-
-/**
- * Pile des fenêtres ouvertes : seule la plus récente réagit à Échap, sinon une
- * confirmation de suppression ouverte par-dessus une fiche fermerait les deux.
- */
-const openModals: symbol[] = [];
 
 /**
  * Coquille commune des fenêtres de saisie (affaires, propositions) :
@@ -72,28 +67,7 @@ export function ModalShell({
     });
   };
 
-  useEffect(() => {
-    const id = Symbol('modal');
-    openModals.push(id);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (openModals[openModals.length - 1] !== id) return;
-      requestCloseRef.current();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      const i = openModals.indexOf(id);
-      if (i >= 0) openModals.splice(i, 1);
-    };
-  }, []);
-
-  // Le focus entre dans la fenêtre et revient au déclencheur à la fermeture.
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    panelRef.current?.focus({ preventScroll: true });
-    return () => { previous?.focus?.({ preventScroll: true }); };
-  }, []);
+  useDialogFocus({ active: true, panelRef, onEscape: () => requestCloseRef.current() });
 
   const setPanelRef = (el: HTMLDivElement | null) => {
     panelRef.current = el;

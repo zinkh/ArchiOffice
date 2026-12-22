@@ -1,14 +1,16 @@
+import { parseAssessment } from '../../shared/tenderDecision';
+import { validFacets } from '../../shared/tenderFacets';
 // Phase 7 extraction — moved out of server.ts's inline Tenders CRUD section
 // (just above "--- Veille RSS des appels d'offres ---", which now lives in
 // server/routes/tenderRss.ts). Tenders (appels d'offres) is a standalone
 // CRM-like domain, not part of the invoices/proposals/auth/billing group
 // deliberately deferred to last.
+import { awardCategories } from '../../shared/awardCategories';
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { erreurTranchesJson } from '../../src/lib/tranches';
 import { dispatchWebhookEvent } from '../webhookDispatch';
-
 async function assertSpecialtyContacts(supabaseAdmin: any, tenantId: string, specialties: any[] | undefined): Promise<boolean> {
   for (const s of specialties || []) {
     if (s?.contact_id && !(await assertTenantEntity(supabaseAdmin, 'contacts', s.contact_id, tenantId))) return false;
@@ -132,6 +134,24 @@ export function registerTenderRoutes(app: Express, { supabaseAdmin, getTenantId,
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to delete tender" }); }
   });
 
+  app.put("/api/tenders/:id/category", async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const facets = req.body?.facets;
+      const category = req.body?.category;
+      if (facets !== undefined && !validFacets(facets)) return res.status(400).json({ error: 'Classement invalide.' });
+      if (facets === undefined && category !== null && !awardCategories.includes(category)) return res.status(400).json({ error: 'Catégorie invalide.' });
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
+        .update(facets === undefined ? { project_category: category } : { project_facets: facets }).eq('id', req.params.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: "Appel d'offres introuvable." });
+      res.json({ success: true });
+    } catch (e) {
+      captureWithContext(e, { route: 'PUT /api/tenders/:id/category', userId: req.user?.id });
+      res.status(500).json({ error: 'Enregistrement impossible.' });
+    }
+  });
+
   app.put("/api/tenders/:id", async (req: any, res: any) => {
     let tenantId: string | undefined;
     try {
@@ -237,5 +257,21 @@ export function registerTenderRoutes(app: Express, { supabaseAdmin, getTenantId,
 
       res.json(similar);
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to fetch similar tenders" }); }
+  });
+
+  app.put('/api/tender-assessments/:id', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const assessment = parseAssessment(req.body);
+      if (!assessment) return res.status(400).json({ error: 'Évaluation invalide.' });
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
+        .update({ bid_assessment: assessment }).eq('id', req.params.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: "Appel d'offres introuvable." });
+      res.json(assessment);
+    } catch (e) {
+      captureWithContext(e, { route: 'PUT /api/tender-assessments/:id', userId: req.user?.id });
+      res.status(500).json({ error: 'Enregistrement impossible.' });
+    }
   });
 }

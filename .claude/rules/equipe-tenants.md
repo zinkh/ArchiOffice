@@ -914,9 +914,16 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   e-mail. Écran : action « Réinitialiser la double authentification » de `/team`, avec `useConfirmDialog`. **Pas encore fait** :
   réinitialisation de son PROPRE compte (un administrateur unique qui perd son application doit passer par le support),
   codes de récupération.
-- **Obligatoire pour les administrateurs** (`server/adminMfaPolicy.ts`, `tests/adminMfaEnrollment.test.ts`) : une personne qui est
-  administrateur (`systemRole === 'admin'` dans AU MOINS UN de ses cabinets : la double authentification protège le COMPTE, pas un
-  cabinet) et qui n'a aucun facteur vérifié reçoit 403 `MFA_ENROLLMENT_REQUIRED` sur tout `/api`, sauf `/api/me` et `/api/health`.
+- **Obligatoire pour les administrateurs du cabinet servi** (`server/adminMfaPolicy.ts`, `tests/adminMfaEnrollment.test.ts`) : une
+  personne qui est administrateur (`systemRole === 'admin'`) du cabinet servi par la requête (en-tête `X-Tenant-Id` validé, à défaut
+  le cabinet par défaut) et qui n'a aucun facteur vérifié reçoit 403 `MFA_ENROLLMENT_REQUIRED` sur tout `/api`, sauf `/api/me` et
+  `/api/health`. Les autres rôles ne sont jamais bloqués (le second facteur reste une option dans `/settings`). Décision de Khaldoun
+  (déc. 2026) : avant, être administrateur d'UN cabinet (souvent le sien, créé à l'inscription par `agencySetup`) bloquait le compte
+  partout, y compris dans le cabinet où il n'est que collaborateur. **Exception qui garde la protection des administrateurs** : les
+  routes qui créent un jeton persistant capable de viser un autre cabinet (`POST /api/mcp/authorize`, `/api/desktop/v1/devices`,
+  `/api/automation/api-keys`, `/api/telegram/link-code`, liste `CREDENTIAL_ISSUING_ROUTES`) exigent le second facteur dès que la
+  personne administre AU MOINS UN cabinet. `MfaEnrollmentGate` propose de continuer dans un cabinet non administré
+  (`switchTenant`).
   Le middleware de `/api` (`server.ts`, après la résolution du cabinet actif) lit `noSecondFactor`, que `checkSessionAal` ne pose
   QUE si Supabase a confirmé l'absence de facteur : aucun appel de plus, et une personne non administratrice ne coûte rien (adhésions
   déjà en cache). `GET /api/me` répond `mfaEnrollmentRequired: true`, ce qui affiche `MfaEnrollmentGate.tsx` (plein écran, inscription
@@ -924,7 +931,8 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   aucune identité hors ligne n'est enregistrée tant que l'inscription n'est pas faite. Une lecture des adhésions impossible
   refuse (503 `MFA_CHECK_FAILED`), comme `aalGuard`. **Interrupteur de secours** : `MFA_REQUIRED_FOR_ADMINS=false`. À ne pas défaire :
   - **Un jeton qui n'est pas un JWT de session (mcp_at_, ds_at_, auto_at_, tg_at_, mail_at_) n'est pas jugé** : en créer un exige une
-    session, donc le second facteur, et chacun a sa propre révocation. Un jeton créé AVANT l'obligation continue de fonctionner.
+    session avec second facteur si la personne administre un cabinet (`CREDENTIAL_ISSUING_ROUTES`), et chacun a sa propre révocation.
+    Toute nouvelle route qui émet un jeton persistant s'ajoute à cette liste. Un jeton créé AVANT l'obligation continue de fonctionner.
   - **Pas de délai de grâce** : la règle s'applique dès le déploiement. Un administrateur qui se connecte sans facteur passe tout de
     suite par l'inscription.
   - **Un administrateur unique qui perd son application n'a pas de parcours de secours** (voir « À faire » 1) : `reset-mfa` refuse la
@@ -934,9 +942,31 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
   - **Client de bureau** : la liaison au cloud d'un administrateur sans facteur n'y inscrit pas : les appels /api répondront
     `MFA_ENROLLMENT_REQUIRED` jusqu'à ce que la personne s'inscrive depuis le navigateur.
 
+- **Récupération par code e-mail** (`server/mfaEmailRecovery.ts`, `tests/mfaEmailRecovery.test.ts`) pour la personne qui n'a plus son
+  application TOTP, y compris un administrateur unique ou un compte qui exerce dans plusieurs cabinets. Parcours : la personne est
+  connectée en `aal1` (mot de passe vérifié), l'écran de saisie du code propose « Je n'ai plus accès à mon application »
+  (`MfaEmailRecovery.tsx`, appelé par `MfaChallengeForm` de `Login.tsx`), `POST /api/auth/mfa-recovery/request` envoie un code à 8 chiffres
+  puis `POST /api/auth/mfa-recovery/confirm` SUPPRIME tous ses facteurs (`removeAllMfaFactors`, `server/mfaFactors.ts`, partagé avec
+  `reset-mfa`). Supabase ne peut pas accorder `aal2` avec un code e-mail : la personne se reconnecte puis recrée un facteur
+  (`MfaEnrollmentGate`, obligatoire pour les administrateurs). **Variante immédiate, choisie par le cabinet** : aucun délai d'attente. Pour
+  cette voie, la boîte mail remplace le second facteur : quelqu'un qui connaît le mot de passe ET contrôle la boîte passe sans le téléphone.
+  À ne pas défaire :
+  - **Adresse = celle du jeton de session**, jamais une valeur du corps ; seul un JWT de personne passe (un jeton `mcp_at_`, `ds_at_`... n'a pas
+    d'adresse : 401 `SESSION_REQUIRED`). Une session déjà `aal2` est refusée (409 `MFA_RECOVERY_NOT_NEEDED`), un compte sans facteur aussi (409).
+  - **Code** : 8 chiffres (`crypto.randomInt`), 10 minutes, usage unique (consommé AVANT la suppression), 5 essais puis verrouillage (429
+    `MFA_RECOVERY_LOCKED`), empreinte salée en mémoire, jamais rendu dans une réponse. 30 s entre deux envois, 3 envois par heure et par
+    personne. Un e-mail qui ne part pas rend 502 et ne garde aucun code.
+  - **Exemption du contrôle `aal2`** : seules ces deux routes (`isMfaRecoveryPath`, `server.ts`) acceptent le refus `MFA_REQUIRED` d'une session
+    `aal1` ; tout le reste de `/api` reste fermé (test dédié). Une lecture illisible du niveau (503) n'est PAS exemptée.
+  - **Traces et alertes** : journal d'activité de CHAQUE cabinet de la personne, `admin_audit_log` (`security.mfa_email_recovery`), e-mail à la
+    personne et aux administrateurs de ses cabinets. Meilleur effort : un échec d'alerte ne défait pas la réinitialisation.
+  - **État en mémoire** (comme `cloudMfa.ts`) : un redémarrage du serveur perd les codes en attente (la personne en redemande un) ; sur
+    plusieurs instances du serveur, passer à une table. Interrupteur de secours : `MFA_EMAIL_RECOVERY=false`. Exige `SMTP_HOST/USER/PASS`.
+  - **Pas dans le client de bureau** (`CloudMfaStep.tsx`) : la récupération se fait depuis le navigateur.
+
 - **À faire lors d'une prochaine session (double authentification)** :
-  1. *Réinitialisation de son propre compte* : un administrateur unique qui perd son application doit passer par le support.
-     Prévoir un parcours de récupération (codes de secours générés à l'activation, ou réinitialisation par e-mail vérifié).
+  1. *Réinitialisation de son propre compte* : FAIT par code e-mail (voir plus haut). Reste à décider : codes de secours générés à
+     l'activation, et un délai d'attente de 24 h pour les administrateurs si le risque « mot de passe + boîte mail » doit être réduit.
   2. *Compte partagé entre cabinets* : `reset-mfa` répond 409 `MFA_RESET_SHARED_ACCOUNT`. Définir qui peut décider (support,
      ou accord d'un administrateur de chaque cabinet).
   3. *MFA obligatoire pour les administrateurs* : FAIT (voir plus haut). Reste à décider : réglage par cabinet (aujourd'hui un

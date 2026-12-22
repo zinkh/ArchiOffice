@@ -6,6 +6,7 @@
 // Tout est générique sur la FORME des nœuds plutôt que sur les types du DPGF,
 // pour que les types du BPU — qui étendent ceux du DPGF — passent tels quels.
 
+import { estTypeChiffrable } from '../../lib/ligneChiffrable';
 import type { NatureArticle, NatureHorsBase } from '../../types/dpgf';
 
 // ── Identifiants ─────────────────────────────────────────────────────────────
@@ -208,7 +209,7 @@ export function parsePrixSaisi(raw: string): { pourMemoire: true } | { pourMemoi
   return { pourMemoire: false, valeur: evalFormula(raw) };
 }
 
-type LigneChiffree = { prixTotal: number; pourMemoire?: boolean; nature?: NatureArticle; children?: any[] };
+type LigneChiffree = { prixTotal: number; type?: string; pourMemoire?: boolean; nature?: NatureArticle; children?: any[] };
 
 /** Option, PSE ou variante : hors du total de base. */
 export const estHorsBase = (nature?: NatureArticle): nature is NatureHorsBase => !!nature && nature !== 'base';
@@ -223,7 +224,8 @@ export function sumLigne<T extends LigneChiffree>(ligne: T): number {
   if (ligne.children && ligne.children.length > 0) {
     return ligne.children.reduce((s: number, c: T) => s + sumLigne(c), 0);
   }
-  return ligne.prixTotal;
+  // Un titre, un commentaire ou un sous-total sans sous-article ne porte pas de prix (ligneChiffrable.ts).
+  return estTypeChiffrable(ligne) ? ligne.prixTotal : 0;
 }
 
 /**
@@ -238,7 +240,7 @@ export function sumLigneNature<T extends LigneChiffree>(ligne: T, nature: Nature
   if (ligne.children && ligne.children.length > 0) {
     return ligne.children.reduce((s: number, c: T) => s + sumLigneNature(c, nature, dedans), 0);
   }
-  return dedans ? ligne.prixTotal : 0;
+  return dedans && estTypeChiffrable(ligne) ? ligne.prixTotal : 0;
 }
 
 /** Total des PSE, des options ou des variantes d'un lot. */

@@ -1,6 +1,8 @@
 // Saisie de l'analyse détaillée (phase « Attribution » de l'ACT) : notes par critère et commentaires de chaque offre,
 // négociations et propositions de chaque lot. Elle nourrit la version DÉTAILLÉE du RAO ; la version synthétique n'en a pas besoin.
-import { bareme, coefficient, estPrix, type CritereNote } from '../../lib/actNotation';
+import { bareme, coefficient, estPrix } from '../../lib/actNotation';
+import { aDesSousCriteres, type CritereAvecSousCriteres } from '../../lib/actSousCriteres';
+import SousNotesEditor from './SousNotesEditor';
 import {
   CHAMPS_ANALYSE_OFFRE, PROPOSITIONS_MOE, type AnalyseLot, type AnalyseOffre, type PropositionMoe,
 } from '../../lib/actAnalyseDetail';
@@ -13,17 +15,23 @@ export interface OffreDetail extends AnalyseOffre {
   id: string;
   note_technique: number;
   notes_criteres?: Record<string, number>;
+  notes_sous_criteres?: Record<string, number>;
 }
 
 /** Notes par critère (points, de 0 à leur barème) puis commentaires d'une offre. */
-export function AnalyseOffreDetail({ offre, criteres, onChange }: {
+export function AnalyseOffreDetail({ offre, criteres, onChange, projectId, entreprise, lot, aVisite }: {
   offre: OffreDetail;
-  criteres: CritereNote[];
+  criteres: CritereAvecSousCriteres[];
   onChange: (patch: Partial<OffreDetail>) => void;
+  projectId: string;
+  entreprise: string;
+  lot: string;
+  /** L'entreprise a visité le site : le bonus de visite des sous-critères s'applique. */
+  aVisite: boolean;
 }) {
   const notes = criteres.filter(c => !estPrix(c));
-  const valeur = (c: CritereNote) => (c.id === 'tech' ? offre.note_technique : offre.notes_criteres?.[c.id]);
-  const saisir = (c: CritereNote, texte: string) => {
+  const valeur = (c: CritereAvecSousCriteres) => (c.id === 'tech' ? offre.note_technique : offre.notes_criteres?.[c.id]);
+  const saisir = (c: CritereAvecSousCriteres, texte: string) => {
     const v = texte === '' ? undefined : Math.max(0, Math.min(bareme(c), parseFloat(texte.replace(',', '.')) || 0));
     if (c.id === 'tech') { onChange({ note_technique: v ?? 0 }); return; }
     const suite = { ...(offre.notes_criteres ?? {}) };
@@ -37,7 +45,12 @@ export function AnalyseOffreDetail({ offre, criteres, onChange }: {
         <fieldset>
           <legend className={LIBELLE}>Notes par critère</legend>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {notes.map(c => (
+            {notes.filter(aDesSousCriteres).map(c => (
+              <div key={c.id} className="sm:col-span-2 lg:col-span-3">
+                <SousNotesEditor projectId={projectId} offre={offre} critere={c} aVisite={aVisite} entreprise={entreprise} lot={lot} onChange={onChange} />
+              </div>
+            ))}
+            {notes.filter(c => !aDesSousCriteres(c)).map(c => (
               <div key={c.id}>
                 <label htmlFor={`note-${offre.id}-${c.id}`} className="block text-xs font-medium text-[var(--tblr-text)]">
                   {c.nom || 'Critère sans nom'} <span className="text-[var(--tblr-muted)]">({c.poids} %)</span>

@@ -23,7 +23,14 @@ describe('invoiceSchema', () => {
   });
 
   it('rejects a status outside the real enum', () => {
-    expect(invoiceSchema.safeParse({ status: 'Cancelled' }).success).toBe(false);
+    expect(invoiceSchema.safeParse({ status: 'Void' }).success).toBe(false);
+  });
+
+  // 'Cancelled' fait partie du vocabulaire (migrate_invoice_cancellation.sql) : une
+  // facture annulée se relit et se réenregistre ; c'est la route PUT qui refuse
+  // d'y entrer ou d'en sortir.
+  it('accepte le statut Cancelled', () => {
+    expect(invoiceSchema.safeParse({ status: 'Cancelled' }).success).toBe(true);
   });
 
   it('rejects a negative line-item quantity', () => {

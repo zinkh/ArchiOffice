@@ -1,16 +1,19 @@
+import { validFacets, matches, type Facets } from '../../shared/tenderFacets';
 // Veille concurrentielle : avis de résultats et d'attribution (BOAMP).
 // RÉSERVÉ AU PLAN ENTERPRISE : chaque route passe par requireEnterprise, côté
 // serveur. Voir supabase/migrate_award_notices.sql pour la visibilité des avis
 // (public ou privé au cabinet) et server/awardNoticeStore.ts pour la logique.
+import { awardCategories, awardCategory } from '../../shared/awardCategories';
 import type { Express } from 'express';
 import multer from 'multer';
 import { parseAwardNoticeText } from '../awardNoticeParser';
+import { isRejectionLetter, parseRejectionLetter } from '../../shared/rejectionLetter';
 import { loadBoampNotice, parseBoampReference } from '../awardNoticeBoamp';
 import { loadTedNotice, parseTedReference } from '../awardNoticeTed';
 import type { ParsedAwardNotice } from '../awardNoticeParser';
 import { loadGroupProposal } from '../awardGroupArgument';
 import {
-  AwardNoticeError, ensureTenantLink, importCompetitorsFromNotice, listVisibleNotices, loadVisibleNotice, loadWinnersAndMembers,
+  type NoticeFilters, AwardNoticeError, ensureTenantLink, importCompetitorsFromNotice, listVisibleNotices, loadVisibleNotice, loadWinnersAndMembers,
   sanitizeGroupMembers, saveAwardNotice, savePublicAwardNotice, suggestTenders,
 } from '../awardNoticeStore';
 import { computeAwardStats } from '../awardNoticeStats';
@@ -70,7 +73,15 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
     try {
       const tenantId = await getTenantId(req.user.id);
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
-      const parsed = hasBoampReference(req) ? (await loadReferencedNotice(boampReferenceOf(req))).parsed : parseAwardNoticeText(await noticeTextOf(req));
+      let parsed: ParsedAwardNotice;
+      if (hasBoampReference(req)) parsed = (await loadReferencedNotice(boampReferenceOf(req))).parsed;
+      else {
+        const text = await noticeTextOf(req);
+        // Un courrier de non-retenue n'est pas un avis publié : il est lu à part (rang, notes, attributaire)
+        // et s'enregistre sur l'appel d'offres du cabinet, jamais dans la veille partagée.
+        if (isRejectionLetter(text)) return res.json({ kind: 'rejection_letter', letter: parseRejectionLetter(text), notice: null, existing: null });
+        parsed = parseAwardNoticeText(text);
+      }
       let existing: { id: string; visibility: 'public' | 'private' } | null = null;
       if (parsed.idweb) {
         const { data: pub } = await supabaseAdmin.from('award_notices').select('id').eq('idweb', parsed.idweb).is('tenant_id', null).maybeSingle();
@@ -92,12 +103,67 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
         await ensureTenantLink(supabaseAdmin, tenantId, saved.notice.id);
         return res.status(saved.created ? 201 : 200).json({ notice: saved.notice, visibility: 'public', created: saved.created, warnings: fromBoamp.warnings });
       }
-      const parsed = parseAwardNoticeText(await noticeTextOf(req));
+      const noticeText = await noticeTextOf(req);
+      if (isRejectionLetter(noticeText)) {
+        return res.status(400).json({ error: "Ce document est un courrier de non-retenue : enregistrez-le sur l'appel d'offres concerné, pas dans la veille.", code: 'REJECTION_LETTER' });
+      }
+      const parsed = parseAwardNoticeText(noticeText);
       let rawMembers: unknown = req.body?.group_members;
       if (typeof rawMembers === 'string') { try { rawMembers = JSON.parse(rawMembers); } catch { rawMembers = null; } }
       const result = await saveAwardNotice(supabaseAdmin, tenantId, parsed, { groupMembers: sanitizeGroupMembers(rawMembers) });
       res.status(result.created ? 201 : 200).json({ ...result, warnings: parsed.warnings });
     } catch (e) { fail(res, e, 'award-notices import'); }
+  });
+
+  async function classifiedNotices(tenantId: string, filters: NoticeFilters, category: unknown, raw: unknown) {
+    let facets: Facets = {};
+    if (raw !== undefined) {
+      try {
+        const parsed = JSON.parse(String(raw));
+        if (!validFacets(parsed)) throw new Error();
+        facets = parsed;
+      } catch { throw new AwardNoticeError('Filtres invalides.'); }
+    }
+    if (category != null && (typeof category !== 'string' || !awardCategories.includes(category))) {
+      throw new AwardNoticeError('Catégorie invalide.');
+    }
+    const notices = await listVisibleNotices(supabaseAdmin, tenantId, { ...filters, limit: 1000, allPages: filters.allPages || !!category || Object.keys(facets).length > 0 });
+    const manual = new Map<string, Facets>();
+    const linked = new Map<string, string>();
+    const overrides = new Map<string, string>();
+    for (let i = 0; i < notices.length; i += 150) {
+      const { data, error } = await supabaseAdmin.from('tenant_award_notices')
+        .select('notice_id, project_category, project_facets, tender_id').eq('tenant_id', tenantId)
+        .in('notice_id', notices.slice(i, i + 150).map(n => n.id));
+      if (error) throw error;
+      for (const link of data || []) {
+        if (validFacets(link.project_facets)) manual.set(link.notice_id, link.project_facets);
+        if (link.tender_id) linked.set(link.notice_id, link.tender_id);
+        if (awardCategories.includes(link.project_category)) overrides.set(link.notice_id, link.project_category);
+      }
+    }
+    return notices.map(n => ({
+      ...n, id: n.id, title: n.title, project_facets: manual.get(n.id), linked_tender: linked.get(n.id), project_category: overrides.get(n.id) ?? null,
+      category: overrides.get(n.id) ?? awardCategory(n.title),
+    })).filter(n => (!category || n.category === category) && matches(n, facets));
+  }
+
+  app.put('/api/award-notices/:id/category', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
+      const facets = req.body?.facets;
+      const category = req.body?.category;
+      if (facets !== undefined && !validFacets(facets)) return res.status(400).json({ error: 'Classement invalide.' });
+      if (facets === undefined && category !== null && !awardCategories.includes(category)) return res.status(400).json({ error: 'Catégorie invalide.' });
+      const notice = await loadVisibleNotice(supabaseAdmin, tenantId, req.params.id);
+      if (!notice) return res.status(404).json({ error: 'Avis introuvable.' });
+      await ensureTenantLink(supabaseAdmin, tenantId, notice.id);
+      const { error } = await supabaseAdmin.from('tenant_award_notices').update(facets === undefined ? { project_category: category } : { project_facets: facets })
+        .eq('tenant_id', tenantId).eq('notice_id', notice.id);
+      if (error) throw error;
+      res.json({ success: true });
+    } catch (e) { fail(res, e, 'award-notices category'); }
   });
 
   app.get('/api/award-notices', async (req: any, res: any) => {
@@ -106,10 +172,10 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
       const asDate = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
       const department = typeof req.query.department === 'string' && /^(\d{2,3}|2[AB])$/.test(req.query.department) ? req.query.department : undefined;
-      const notices = await listVisibleNotices(supabaseAdmin, tenantId, {
-        from: asDate(req.query.from), to: asDate(req.query.to), department, limit: Number(req.query.limit) || undefined,
-      });
-      res.json(notices);
+      const notices = await classifiedNotices(tenantId, {
+        from: asDate(req.query.from), to: asDate(req.query.to), department,
+      }, req.query.category, req.query.facets);
+      res.json(notices.slice(0, Math.min(1000, Math.max(1, Number(req.query.limit) || 200))));
     } catch (e) { fail(res, e, 'award-notices list'); }
   });
 
@@ -120,9 +186,30 @@ export function registerAwardNoticeRoutes(app: Express, { supabaseAdmin, getTena
       if (!(await requireEnterprise(getTenantPlan, tenantId, res))) return;
       const asDate = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
       const department = typeof req.query.department === 'string' && /^(\d{2,3}|2[AB])$/.test(req.query.department) ? req.query.department : undefined;
-      const notices = await listVisibleNotices(supabaseAdmin, tenantId, { from: asDate(req.query.from), to: asDate(req.query.to), department, limit: 1000 });
+      const notices = await classifiedNotices(tenantId, { from: asDate(req.query.from), to: asDate(req.query.to), department, allPages: true }, req.query.category, req.query.facets);
       const { winners, members } = await loadWinnersAndMembers(supabaseAdmin, notices.map(n => n.id));
-      res.json(computeAwardStats({ notices: notices as any, winners: winners as any, members: members as any }));
+      const key = req.query.winner;
+      const selected = key ? winners.filter(w => w.name_normalized === key) : winners;
+      const ids = new Set(selected.map(w => w.notice_id));
+      const scope: Record<string, any>[] = key ? notices.filter(n => ids.has(n.id)) : notices;
+      const team = key ? members.filter(m => ids.has(m.notice_id)) : members;
+      const stats = computeAwardStats({ notices: scope as any, winners: selected as any, members: team as any }, { allWinners: true });
+      if (!key) return res.json(stats);
+      const partners = new Map<string, Set<string>>();
+      const labels = new Map<string, string>();
+      for (const m of team) {
+        if (m.name_normalized === key || !m.name_normalized) continue;
+        const seen = partners.get(m.name_normalized) ?? new Set<string>();
+        seen.add(m.notice_id);
+        partners.set(m.name_normalized, seen);
+        labels.set(m.name_normalized, m.name);
+      }
+      res.json({ ...stats, profile: {
+        partners: Array.from(partners, ([key, set]) => ({ key, label: labels.get(key), count: set.size }))
+          .sort((a,b) => b.count - a.count),
+        awards: scope.map(n => ({ id: n.id, title: n.title, buyer: n.buyer_name, date: n.notice_date,
+          department: n.department, category: n.category, tender: n.linked_tender })),
+      } });
     } catch (e) { fail(res, e, 'award-notices stats'); }
   });
 

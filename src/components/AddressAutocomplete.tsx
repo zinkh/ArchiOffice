@@ -3,6 +3,7 @@ import { IconSearch, IconMapPin } from '@tabler/icons-react';
 
 interface AddressAutocompleteProps {
   label?: string;
+  ariaLabel?: string;
   value: string;
   onChange: (value: string) => void;
   onSelect?: (details: {
@@ -47,7 +48,9 @@ interface AddressFeature {
   };
 }
 
-export function AddressAutocomplete({ label, value, onChange, onSelect, placeholder, required, id, inputStyle, disabled }: AddressAutocompleteProps) {
+export function AddressAutocomplete({ label, ariaLabel, value, onChange, onSelect, placeholder, required, id, inputStyle, disabled }: AddressAutocompleteProps) {
+  const generatedId = React.useId();
+  const inputId = id ?? generatedId;
   const [query, setQuery] = useState(value);
   const [isUserTyping, setIsUserTyping] = useState(false);
   const [suggestions, setSuggestions] = useState<AddressFeature[]>([]);
@@ -174,13 +177,14 @@ export function AddressAutocomplete({ label, value, onChange, onSelect, placehol
   return (
     <div className="relative" ref={wrapperRef}>
       {label && (
-        <label className="block text-[0.6875rem] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
+        <label htmlFor={inputId} className="block text-[0.6875rem] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
           {label}
         </label>
       )}
       <div className="relative">
         <input
-          id={id}
+          id={inputId}
+          aria-label={ariaLabel}
           type="text"
           className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm text-zinc-900 dark:text-white pl-9 disabled:opacity-60"
           style={inputStyle}

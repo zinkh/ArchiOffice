@@ -90,7 +90,14 @@ describe('POST /api/tenders/:id/analyze-dce', () => {
       id: 'doc-1', tenant_id: tenantId, resource_type: 'tenders', resource_id: tenderId,
       name: 'reglement.pdf', file_url: 'archioffice://documents/reglement.pdf',
     }]);
-    mockChatJson({ pieces: [
+    const excerpt = 'Un cotraitant ne peut rejoindre plusieurs équipes sur un même lot.';
+    extractKnowledgeDocText.mockResolvedValue(`Structure et fluides exigés. ${excerpt}`);
+    mockChatJson({ findings: [
+      { topic: 'exclusivity', source: 1, excerpt },
+      { topic: 'deadline', source: 1, excerpt: 'Remise des dossiers le 5 mai.' },
+    ], partner_analysis: {
+      specialties: [' Structure ', 'structure', null, 'Fluides'], exclusivity: 'partielle', excerpt,
+    }, pieces: [
       { section: 'candidature', label: 'DC1 — lettre de candidature', obligatoire: true, source_hint: 'RC p.5' },
       { section: 'offre_technique', label: 'Mémoire technique', obligatoire: true, quantity_required: 3 },
     ] });
@@ -98,11 +105,41 @@ describe('POST /api/tenders/:id/analyze-dce', () => {
     const res = await request(app).post(`/api/tenders/${tenderId}/analyze-dce`).set(authHeader(token));
     expect(res.status).toBe(200);
     expect(res.body.inserted).toBe(2);
+    expect(res.body.dce_review).toMatchObject({
+      findings: [{ topic: 'exclusivity', documentId: 'doc-1', document: 'reglement.pdf', page: null, excerpt }],
+      unverified: 1, unread: [], partial: [],
+    });
+    expect(fakeSupabaseAdmin.getTable('tenders').find((row: any) => row.id === tenderId)?.dce_review)
+      .toEqual(res.body.dce_review);
+    expect(res.body.partner_analysis).toEqual({ specialties: ['Structure', 'Fluides'], exclusivity: 'partielle', excerpt });
+    expect(fakeSupabaseAdmin.getTable('tenders').find((row: any) => row.id === tenderId)?.partner_analysis)
+      .toEqual(res.body.partner_analysis);
 
     const pieces = fakeSupabaseAdmin.getTable('tender_pieces').filter((p: any) => p.tender_id === tenderId);
     expect(pieces).toHaveLength(2);
     expect(pieces.every((p: any) => p.status === 'detectee_ia')).toBe(true);
     expect(pieces.find((p: any) => p.label.includes('Mémoire'))?.quantity_required).toBe(3);
+  });
+
+  it('reports unread and truncated sources and never uses an invented page hint', async () => {
+    const tenantId = makeTenant({ plan: 'enterprise', ai_credit_balance_eur_cents: 10000 });
+    const { token } = makeUser(tenantId);
+    const tenderId = 'dce-coverage';
+    fakeSupabaseAdmin.seed('tenders', [{ id: tenderId, tenant_id: tenantId, title: 'Affaire', client: 'Client' }]);
+    fakeSupabaseAdmin.seed('documents', ['Plan.pdf', 'RC.pdf', 'CCAP.pdf'].map((name, i) => ({
+      id: 'coverage-' + i, tenant_id: tenantId, resource_type: 'tenders', resource_id: tenderId, name, file_url: name,
+    })));
+    const excerpt = 'La lettre de candidature DC1 est exigée.';
+    extractKnowledgeDocText.mockResolvedValueOnce(null).mockResolvedValueOnce(excerpt + ' '.repeat(45000));
+    mockChatJson({ pieces: [
+      { label: 'DC1', source: 1, excerpt, source_hint: 'p. 99' },
+      { label: 'dc1' },
+    ], findings: [] });
+    const res = await request(app).post(`/api/tenders/${tenderId}/analyze-dce`).set(authHeader(token)).expect(200);
+    expect(res.body.dce_review).toMatchObject({ unread: ['Plan.pdf', 'CCAP.pdf'], partial: ['RC.pdf'] });
+    expect(res.body.inserted).toBe(1);
+    expect(fakeSupabaseAdmin.getTable('tender_pieces').find((row: any) => row.tender_id === tenderId)?.source_hint)
+      .toBe('RC.pdf · ' + excerpt);
   });
 
   it('does not duplicate a piece already detected in a previous analysis', async () => {

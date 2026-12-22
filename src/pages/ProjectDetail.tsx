@@ -2,6 +2,8 @@ import { centsHT, subcontractorAllowance, subcontractorBilling } from '../lib/su
 import { SubcontractorBilling, formatCentsHT } from '../components/SubcontractorBilling';
 import React, { Fragment, useState, useEffect, useMemo, ChangeEvent, useRef, useId, type Dispatch, type SetStateAction } from 'react';
 import { MISSION_PHASES, MISSION_ID_TO_PHASE } from '../lib/profitability';
+import { contratAvecNomsContacts } from '../lib/noteHonorairesNoms';
+import { partAgenceMission, partCotraitantMission } from '../lib/repartitionContrat';
 import ProjectProfitability from '../components/projectDetail/ProjectProfitability';
 import { ProjectShareButton } from '../components/projectDetail/ProjectShareButton';
 import CreatableSelect from 'react-select/creatable';
@@ -79,6 +81,7 @@ import { appliquerOrdre, idsTriesParNom, sensProchainTri, trierPlans } from '../
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useUser } from '../UserContext';
 import { canWriteInvoices } from '../lib/invoicePermissions';
+import { InvoiceCancellationPanel } from '../components/invoices/InvoiceCancellationPanel';
 import { isProjectDirty } from '../lib/projectDirty';
 import { CHANTIER_ONLY_TABS, DEFAULT_PROJECT_TAB, isProjectTab } from '../lib/projectTabs';
 import { ProjectTabBar } from '../components/projectDetail/ProjectTabBar';
@@ -2561,19 +2564,22 @@ export default function ProjectDetail() {
                     { id: 'aor', name: 'AOR — Assistance à la Réception' },
                   ];
                   const honRevises = (Number(project.remuneration) || 0) + cumulAvenantsApprouves;
-                  const contrat = linkedContratsMoe.find((c: any) => c.status === 'Signé') || linkedContratsMoe[0];
+                  // Noms des intervenants relus sur leur fiche contact : sans ça, un
+                  // cotraitant enregistré sous sa fonction s'affichait « ARCHITECTE
+                  // D'INTÉRIEUR » au lieu du nom de sa société.
+                  const contrat: any = contratAvecNomsContacts(linkedContratsMoe.find((c: any) => c.status === 'Signé') || linkedContratsMoe[0], contacts);
                   const cotraitants: any[] = contrat?.cotraitants || [];
                   const sousTraitants: any[] = contrat?.sous_traitants || [];
                   const phases = contrat?.missions_list?.filter((m: any) => m.incluse).map((m: any) => ({ id: m.id, name: m.name })) ?? DEFAULT_PHASES;
 
-                  // Parts de répartition par défaut, reprises du contrat : chaque
-                  // cotraitant a la part qui lui est contractuellement due
-                  // (`fee_pct`), l'agence le solde. C'est la répartition la plus
-                  // probable d'une mission, à ajuster mission par mission dans la
-                  // note (une esquisse peut pencher davantage vers l'agence que le
-                  // contrat dans son ensemble).
-                  const partCotraitantDefaut = (ct: any) => Number(ct?.fee_pct) || 0;
-                  const partAgenceDefaut = Math.max(0, 100 - cotraitants.reduce((s: number, ct: any) => s + partCotraitantDefaut(ct), 0));
+                  // Parts de répartition par défaut, reprises du contrat MISSION
+                  // PAR MISSION : la proposition fixe une part par mission
+                  // (esquisse 60/40, APS 50/50, APD 35/65...) que le contrat
+                  // conserve (`parts_missions`, `part_agence`). La part globale
+                  // `fee_pct` ne sert que de repli, l'agence prenant alors le
+                  // solde (src/lib/repartitionContrat.ts).
+                  const partCotraitantDefaut = (ct: any, phaseId: string) => partCotraitantMission(ct, phaseId);
+                  const partAgenceDefaut = (phaseId: string) => partAgenceMission(contrat, phaseId);
 
                   const initNoteForm = () => ({
                     numero: `NH-${String(notesHonoraires.length + 1).padStart(2, '0')}`,
@@ -2581,10 +2587,10 @@ export default function ProjectDetail() {
                     objet: '',
                     status: 'Brouillon',
                     tva_rate: 20,
-                    phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partAgenceDefaut })),
+                    phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partAgenceDefaut(p.id) })),
                     cotraitants_facturation: cotraitants.map((ct: any) => ({
                       contact_id: ct.contact_id, nom: ct.contact_name || ct.specialty || '',
-                      phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partCotraitantDefaut(ct) })),
+                      phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partCotraitantDefaut(ct, p.id) })),
                       montant_ht: 0, tva_rate: 20, montant_ttc: 0,
                     })),
                     sous_traitants_facturation: sousTraitants.map((st: any) => ({
@@ -2908,18 +2914,19 @@ export default function ProjectDetail() {
                     setNoteForm(recalcNote({ ...noteForm, phases: nextPhases }));
                   };
 
-                  // Remet la répartition d'une mission sur celle du contrat :
-                  // chaque cotraitant à sa part contractuelle, l'agence au solde.
+                  // Remet la répartition d'une mission sur celle du contrat pour
+                  // CETTE mission : chaque membre à sa part contractuelle de la
+                  // mission, et non à sa part moyenne sur tout le contrat.
                   const resetRepartition = (phaseIdx: number) => {
                     const phaseId = (noteForm.phases || [])[phaseIdx]?.phase_id;
                     if (!phaseId) return;
                     const nextPhases = [...(noteForm.phases || [])];
-                    nextPhases[phaseIdx] = { ...nextPhases[phaseIdx], part_pct: partAgenceDefaut };
+                    nextPhases[phaseIdx] = { ...nextPhases[phaseIdx], part_pct: partAgenceDefaut(phaseId) };
                     const cts = (noteForm.cotraitants_facturation || []).map((ct: any) => {
                       const rec = cotraitants.find((c: any) => (c.contact_id || c.contact_name) === (ct.contact_id || ct.nom));
                       return {
                         ...ct,
-                        phases: (ct.phases || []).map((p: any) => p.phase_id === phaseId ? { ...p, part_pct: partCotraitantDefaut(rec) } : p),
+                        phases: (ct.phases || []).map((p: any) => p.phase_id === phaseId ? { ...p, part_pct: partCotraitantDefaut(rec, phaseId) } : p),
                       };
                     });
                     setNoteForm(recalcNote({ ...noteForm, phases: nextPhases, cotraitants_facturation: cts }));
@@ -2992,7 +2999,7 @@ export default function ProjectDetail() {
                       avancement_precedent_pct: phase.avancement_precedent_pct ?? previousProgress(history, phase.phase_id),
                     }));
                     await exportNoteHonorairesToPDF(
-                      { ...note, phases }, note.contrat_id ? linkedContratsMoe.find(c => c.id === note.contrat_id) : contrat,
+                      { ...note, phases }, note.contrat_id ? contratAvecNomsContacts(linkedContratsMoe.find(c => c.id === note.contrat_id), contacts) : contrat,
                       { name: project.name, client: project.client },
                       settings ?? {}, history, ordresDeService,
                     );
@@ -3500,6 +3507,26 @@ export default function ProjectDetail() {
                                         </Link>
                                       )}
                                     </div>
+                                    {/* Facture de la note annulée (dans Zoho ou ici) : date, origine,
+                                        rectification proposée et historique des pièces de la note. */}
+                                    {note.invoice_id && (() => {
+                                      const noteInvoice = invoices.find(i => i.id === note.invoice_id);
+                                      if (!noteInvoice) return null;
+                                      return (
+                                        <InvoiceCancellationPanel
+                                          invoice={noteInvoice}
+                                          canWrite={canWriteInvoices(currentUser?.system_role)}
+                                          showHistoryToggle
+                                          onNotify={(message, tone) => showToast(message, tone === 'error' ? 'error' : 'success', { duration: 6000 })}
+                                          onOpenInvoice={(invoiceId) => { if (confirmDiscard()) navigate(`/invoices?open=${invoiceId}`); }}
+                                          onChanged={async () => {
+                                            await fetchInvoices();
+                                            const listRes = await fetch(`/api/notes_honoraires?project_id=${id}`);
+                                            if (listRes.ok) setNotesHonoraires((await listRes.json()) || []);
+                                          }}
+                                        />
+                                      );
+                                    })()}
                                   </div>
                                   <div className="flex items-center gap-1 flex-shrink-0">
                                     {canWriteInvoices(currentUser?.system_role) && !note.invoice_id && (

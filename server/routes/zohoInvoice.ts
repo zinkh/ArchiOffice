@@ -27,7 +27,7 @@ import { encryptSecret, decryptSecretMaybe } from '../secretsCrypto';
 import {
   ZOHO_TIMEOUT_MS, ZOHO_MAX_PUSH_PER_RUN, ZOHO_PAGE_SIZE, ZOHO_MAX_PULL_PAGES,
   mapZohoStatus, zohoDate, zohoLineItems, zohoItemIdentity, localInvoicesByZohoId, isRateLimited,
-  zohoInvoiceToLocalRow, flagInvoicesDeletedUpstream, type ZohoAffaireInfo,
+  zohoInvoiceToLocalRow, flagInvoicesDeletedUpstream, applyZohoStatusToLocal, type ZohoAffaireInfo,
 } from '../zohoSync';
 import { loadInvoiceClientContact, resolveOrCreateContactFromExternal, type ClientContactInfo } from '../invoiceClientContact';
 
@@ -180,30 +180,7 @@ export async function pushInvoiceToZohoInvoice(
   inv: any,
   idempotencyKey: string,
 ): Promise<{ external_id: string; invoice_number: string; status: string }> {
-  const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).single();
-  const s = settings as any;
-  if (!s?.zoho_refresh_token) throw new Error('Zoho Invoice non connecté');
-
-  const dc = s.zoho_data_center || 'com';
-  const params = new URLSearchParams({
-    refresh_token: decryptSecretMaybe(s.zoho_refresh_token),
-    client_id: s.zoho_client_id,
-    client_secret: s.zoho_client_secret,
-    grant_type: 'refresh_token',
-  });
-  const tokenResp = await axios.post(
-    `https://accounts.zoho.${dc}/oauth/v2/token`, params.toString(),
-    { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: ZOHO_TIMEOUT_MS },
-  );
-  const accessToken = tokenResp.data?.access_token;
-  if (!accessToken) throw new Error(`Échec du rafraîchissement du jeton Zoho${tokenResp.data?.error ? ` (${tokenResp.data.error})` : ''}`);
-
-  const apiBase = `https://invoice.zoho.${dc}/api/v3`;
-  const headers = {
-    Authorization: `Zoho-oauthtoken ${accessToken}`,
-    'X-com-zoho-invoice-organizationid': s.zoho_org_id,
-    'Content-Type': 'application/json',
-  };
+  const { apiBase, headers } = await openZohoInvoiceApi(supabaseAdmin, tenantId);
 
   // Idempotency check: an invoice already carrying this reference_number
   // means a previous attempt succeeded on Zoho's side even if we never saw
@@ -250,6 +227,90 @@ export async function pushInvoiceToZohoInvoice(
   const created = resp.data?.invoice;
   if (!created?.invoice_id) throw new Error(resp.data?.message || 'Création Zoho échouée');
   return { external_id: created.invoice_id, invoice_number: created.invoice_number, status: mapZohoStatus(created.status) || 'Draft' };
+}
+
+/**
+ * Base d'API et en-têtes Zoho Invoice d'un cabinet, avec un jeton fraîchement
+ * rafraîchi. Sans cache, comme la poussée unitaire : un appel par action
+ * (création, annulation), jamais par facture d'une synchro en masse.
+ */
+export async function openZohoInvoiceApi(supabaseAdmin: any, tenantId: string): Promise<{ apiBase: string; headers: Record<string, string> }> {
+  const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).single();
+  const s = settings as any;
+  if (!s?.zoho_refresh_token) throw new Error('Zoho Invoice non connecté');
+
+  const dc = s.zoho_data_center || 'com';
+  const params = new URLSearchParams({
+    refresh_token: decryptSecretMaybe(s.zoho_refresh_token),
+    client_id: s.zoho_client_id,
+    client_secret: s.zoho_client_secret,
+    grant_type: 'refresh_token',
+  });
+  const tokenResp = await axios.post(
+    `https://accounts.zoho.${dc}/oauth/v2/token`, params.toString(),
+    { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: ZOHO_TIMEOUT_MS },
+  );
+  const accessToken = tokenResp.data?.access_token;
+  if (!accessToken) throw new Error(`Échec du rafraîchissement du jeton Zoho${tokenResp.data?.error ? ` (${tokenResp.data.error})` : ''}`);
+
+  return {
+    apiBase: `https://invoice.zoho.${dc}/api/v3`,
+    headers: {
+      Authorization: `Zoho-oauthtoken ${accessToken}`,
+      'X-com-zoho-invoice-organizationid': s.zoho_org_id,
+      'Content-Type': 'application/json',
+    },
+  };
+}
+
+/**
+ * Annule (« void ») une facture dans Zoho Invoice : le pendant de
+ * POST /api/invoices/:id/cancel, pour que l'annulation faite dans ArchiOffice
+ * se voie aussi dans Zoho. Une facture déjà annulée chez Zoho n'est pas une
+ * erreur (Zoho répond alors par un code métier : on relit son statut).
+ */
+export async function voidZohoInvoice(supabaseAdmin: any, tenantId: string, zohoInvoiceId: string, reason?: string | null): Promise<void> {
+  const { apiBase, headers } = await openZohoInvoiceApi(supabaseAdmin, tenantId);
+  try {
+    await axios.post(`${apiBase}/invoices/${encodeURIComponent(zohoInvoiceId)}/status/void`,
+      reason ? { reason } : {}, { headers, timeout: ZOHO_TIMEOUT_MS });
+  } catch (err: any) {
+    const current = await axios.get(`${apiBase}/invoices/${encodeURIComponent(zohoInvoiceId)}`, { headers, timeout: ZOHO_TIMEOUT_MS })
+      .then(r => r.data?.invoice).catch(() => null);
+    if (String(current?.status || '').toLowerCase() === 'void') return;
+    throw new Error(err.response?.data?.message || err.message);
+  }
+}
+
+/**
+ * Un avoir ArchiOffice (invoice_type 'avoir', montants négatifs en local)
+ * devient une note de crédit Zoho Invoice, montants en positif comme Zoho les
+ * attend. Idempotent par `reference_number` (id local), comme les factures.
+ */
+async function pushCreditNoteToZohoInvoice(apiBase: string, headers: any, avoir: any, customerId: string, correctedNumber: string | null): Promise<{ id: string; number: string | null }> {
+  const reference = `archioffice:${avoir.id}`;
+  const existing = await axios.get(`${apiBase}/creditnotes`, {
+    headers, params: { reference_number: reference, per_page: 1 }, timeout: ZOHO_TIMEOUT_MS,
+  });
+  const already = (existing.data?.creditnotes || [])[0];
+  if (already?.creditnote_id) return { id: already.creditnote_id, number: already.creditnote_number || null };
+
+  const lines = zohoLineItems({ ...avoir, amount: Math.abs(Number(avoir.amount) || 0),
+    items: (avoir.items || []).map((it: any) => ({ ...it, unit_price: Math.abs(Number(it.unit_price) || 0) })) })
+    .map((line: any) => ({ ...line, rate: Math.abs(Number(line.rate) || 0) }));
+  const payload: any = {
+    customer_id: customerId,
+    date: zohoDate(avoir.issue_date) || new Date().toISOString().split('T')[0],
+    line_items: lines,
+    reference_number: reference,
+    notes: [correctedNumber ? `Avoir sur la facture ${correctedNumber}` : null, avoir.description || null].filter(Boolean).join('\n') || undefined,
+  };
+  const params: Record<string, unknown> = {};
+  if (avoir.invoice_number) { payload.creditnote_number = avoir.invoice_number; params.ignore_auto_number_generation = true; }
+  const resp = await axios.post(`${apiBase}/creditnotes`, payload, { headers, params, timeout: ZOHO_TIMEOUT_MS });
+  const created = resp.data?.creditnote;
+  if (!created?.creditnote_id) throw new Error(resp.data?.message || 'Création de la note de crédit Zoho échouée');
+  return { id: created.creditnote_id, number: created.creditnote_number || null };
 }
 
 export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin }: RouteDeps) {
@@ -465,6 +526,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
       let pushed = 0;
       let pulled = 0;
       let deletedUpstream = 0;
+      let cancelledUpstream = 0;
 
       // 1. Push local invoices not yet in Zoho
       const { data: localInvoices, error: localInvoicesErr } = await supabaseAdmin
@@ -476,10 +538,15 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
       // treated as "no invoices to push", which let a completely broken sync
       // report success. Throw instead.
       if (localInvoicesErr) throw new Error(`Lecture des factures locales échouée: ${localInvoicesErr.message}`);
-      const invoicesArr = (localInvoices || []).map((inv: any) => ({
-        ...inv, project_name: inv.projects?.name || null,
-        project_code: inv.projects?.project_code || null, project_address: inv.projects?.address || null,
-      }));
+      // Ni avoir (poussé plus bas comme note de crédit, jamais comme facture),
+      // ni facture annulée avant d'avoir jamais atteint Zoho : la créer chez
+      // Zoho pour l'annuler aussitôt n'apporterait qu'un document de plus.
+      const invoicesArr = (localInvoices || [])
+        .filter((inv: any) => inv.invoice_type !== 'avoir' && inv.status !== 'Cancelled')
+        .map((inv: any) => ({
+          ...inv, project_name: inv.projects?.name || null,
+          project_code: inv.projects?.project_code || null, project_address: inv.projects?.address || null,
+        }));
       // Bounded per run: the browser is waiting on this request, and each push
       // costs up to 3 Zoho calls. Each id is persisted as it goes, so the next
       // sync picks up exactly where this one stopped.
@@ -537,6 +604,45 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
         }
       }
 
+      // 1 bis. Avoirs émis (hors brouillon) pas encore dans Zoho : une note de
+      // crédit chacun. Lus à part : ils ont un zoho_creditnote_id, jamais de
+      // zoho_invoice_id (la détection des factures supprimées côté Zoho ne
+      // parcourt que les factures). Best effort, comme les factures.
+      let creditNotesPushed = 0;
+      const { data: avoirs, error: avoirsErr } = await supabaseAdmin
+        .from('invoices').select('*, invoice_items(*), projects(name, project_code, address)').eq('tenant_id', tenantId)
+        .eq('invoice_type', 'avoir').is('zoho_creditnote_id', null);
+      if (avoirsErr) {
+        // Instance sans la migration d'annulation : pas d'avoir à pousser.
+        console.warn('[POST /api/zoho/sync] avoirs non lus :', avoirsErr.message);
+      }
+      for (const avoir of (avoirs || []).filter((a: any) => a.status && a.status !== 'Draft').slice(0, ZOHO_MAX_PUSH_PER_RUN)) {
+        try {
+          const clientInfo = await loadInvoiceClientContact(supabaseAdmin, tenantId, avoir);
+          const customerName = clientInfo?.name || avoir.projects?.name || avoir.description || 'Client';
+          const customerId = await getOrCreateZohoCustomer(apiBase, headers, clientInfo || { name: customerName });
+          let correctedNumber: string | null = null;
+          if (avoir.corrects_invoice_id) {
+            const { data: corrected } = await supabaseAdmin.from('invoices').select('invoice_number')
+              .eq('id', avoir.corrects_invoice_id).eq('tenant_id', tenantId).maybeSingle();
+            correctedNumber = (corrected as any)?.invoice_number || null;
+          }
+          const created = await pushCreditNoteToZohoInvoice(apiBase, headers, { ...avoir, items: avoir.invoice_items || [] }, customerId, correctedNumber);
+          const patch: Record<string, unknown> = { zoho_creditnote_id: created.id };
+          if (!avoir.invoice_number && created.number) patch.invoice_number = created.number;
+          await supabaseAdmin.from('invoices').update(patch).eq('id', avoir.id).eq('tenant_id', tenantId);
+          creditNotesPushed++;
+        } catch (err: any) {
+          console.error('[POST /api/zoho/sync] avoir', err.response?.data ?? err.message);
+          if (isRateLimited(err.response?.status, err.response?.data)) {
+            errors.push('Limite de requêtes Zoho atteinte. Relancez la synchronisation dans quelques minutes.');
+            break;
+          }
+          errors.push(`Avoir non envoyé (${avoir.invoice_number || avoir.id}): ${err.response?.data?.message || err.message}`);
+        }
+      }
+      pushed += creditNotesPushed;
+
       // 2. Pull status updates from Zoho
       try {
         // Paginated: this used to request a single page of 200 and stop, so a
@@ -556,6 +662,29 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
           });
           zohoInvoices.push(...(resp.data?.invoices || []));
           if (!resp.data?.page_context?.has_more_page) { fullyFetched = true; break; }
+        }
+
+        // Les factures annulées (« void ») demandées explicitement : la liste
+        // par défaut de Zoho ne les garantit pas, et une annulation absente
+        // de la liste passerait sinon pour une suppression (bandeau « supprimée
+        // côté Zoho ») au lieu d'une annulation. Dédoublonnées par id.
+        const seenIds = new Set(zohoInvoices.map((z: any) => z.invoice_id));
+        let voidFetched = false;
+        try {
+          for (let page = 1; page <= ZOHO_MAX_PULL_PAGES; page++) {
+            const resp = await axios.get(`${apiBase}/invoices`, {
+              headers,
+              params: { page, per_page: ZOHO_PAGE_SIZE, filter_by: 'Status.Void' },
+              timeout: ZOHO_TIMEOUT_MS,
+            });
+            for (const z of (resp.data?.invoices || [])) {
+              if (!seenIds.has(z.invoice_id)) { seenIds.add(z.invoice_id); zohoInvoices.push(z); }
+            }
+            if (!resp.data?.page_context?.has_more_page) { voidFetched = true; break; }
+          }
+        } catch (err: any) {
+          console.error('[POST /api/zoho/sync] factures annulées', err.response?.data ?? err.message);
+          errors.push(`Lecture des factures annulées dans Zoho échouée: ${err.response?.data?.message || err.message}`);
         }
 
         // One query for the whole batch instead of one per Zoho invoice.
@@ -581,7 +710,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
             // real legal details instead of a bare name.
             const clientId = await resolveZohoCustomerAsLocalContact(apiBase, headers, supabaseAdmin, tenantId, zohoInv.customer_id, zohoInv.customer_name);
             const { error: importErr } = await supabaseAdmin
-              .from('invoices').insert(zohoInvoiceToLocalRow(zohoInv, tenantId, clientId));
+              .from('invoices').insert(zohoInvoiceToLocalRow(zohoInv, tenantId, clientId, 'zoho_invoice'));
             if (importErr) {
               console.error("[POST /api/zoho/sync] import", importErr);
               errors.push(`Import échoué (${zohoInv.invoice_number || zohoInv.invoice_id}): ${importErr.message}`);
@@ -590,10 +719,9 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
             }
             continue;
           }
-          const newStatus = mapZohoStatus(zohoInv.status);
-          if (newStatus && newStatus !== local.status) {
-            await supabaseAdmin.from('invoices').update({ status: newStatus }).eq('id', local.id).eq('tenant_id', tenantId);
+          if (await applyZohoStatusToLocal(supabaseAdmin, tenantId, local, zohoInv, 'zoho_invoice')) {
             pulled++;
+            if (mapZohoStatus(zohoInv.status) === 'Cancelled') cancelledUpstream++;
           }
         }
 
@@ -603,7 +731,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
         // Seulement quand la pagination a couvert la liste entière : un
         // plafond atteint en cours de route ne dit rien sur les pages
         // restantes.
-        if (fullyFetched) {
+        if (fullyFetched && voidFetched) {
           deletedUpstream = await flagInvoicesDeletedUpstream(
             supabaseAdmin, tenantId, zohoInvoices.map((z: any) => z.invoice_id),
           );
@@ -614,10 +742,10 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
       }
 
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
-      logActivity(tenantId, req.user.id, userName, `Synchronisation Zoho (${pushed} envoyée(s), ${pulled} reçue(s)${deletedUpstream ? `, ${deletedUpstream} signalée(s) supprimée(s) côté Zoho` : ''})`, '', tenantId, 'integration', 'Intégrations');
+      logActivity(tenantId, req.user.id, userName, `Synchronisation Zoho (${pushed} envoyée(s), ${pulled} reçue(s)${cancelledUpstream ? `, ${cancelledUpstream} annulée(s) dans Zoho` : ''}${deletedUpstream ? `, ${deletedUpstream} signalée(s) supprimée(s) côté Zoho` : ''})`, '', tenantId, 'integration', 'Intégrations');
       // `remaining` lets the UI say another run is needed instead of leaving the
       // user to guess why not everything went across.
-      res.json({ pushed, pulled, deletedUpstream, remaining, errors });
+      res.json({ pushed, pulled, cancelledUpstream, deletedUpstream, remaining, errors });
     } catch (error: any) {
       console.error('[Zoho sync error]', error.message);
       res.status(error.status || 500).json({ error: error.message || 'Sync échouée' });

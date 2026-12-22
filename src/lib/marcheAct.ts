@@ -7,6 +7,7 @@
 //   - DPGF : celui du lot, aux prix de l'offre retenue, FIGÉS à la constitution
 //     (`offre_snapshot`) : un DPGF modifié ensuite ne change pas le marché ;
 //   - acte d'engagement : le formulaire PDF prérempli (entreprise, lot, prix).
+import { estTypeChiffrable } from './ligneChiffrable';
 import type { Contact, ProjectLot } from '../types';
 import type { DPGF, Ligne, Lot, OffreDocument, PosteAjoute } from '../types/dpgf';
 import { sumLigne, recomputeLot } from '../components/pro/treeOps';
@@ -14,6 +15,8 @@ import { totauxDocument } from '../components/pro/selectionOps';
 import { filtrerPourExport } from './exportPerimetre';
 import { montantPoste } from './postesAjoutes';
 import { nomChamp, CHAMPS_ENTREPRISE, type CleEntreprise } from './actEngagementForm';
+import { formuleDepuisMarche, type ParametresMarche } from './actMarche';
+import type { FormuleRevision } from './revisionPrix';
 
 export type StatutSignature = 'a_constituer' | 'a_signer' | 'signe';
 export type ModeSignature = 'papier' | 'electronique';
@@ -163,6 +166,8 @@ export function dpgfDuMarche(doc: DPGF, lotNumero: string, snapshot: SnapshotOff
       return { ...l, children, prixTotal: arrondi(children.reduce((s, c) => s + sumLigne(c), 0)) };
     }
     if (!snapshot) return { ...l, prixUnitaire: 0, prixTotal: 0 };
+    // Un titre resté sans sous-article ne se chiffre pas : ni prix, ni « manquant » (ligneChiffrable.ts).
+    if (!estTypeChiffrable(l)) return { ...l, prixUnitaire: 0, prixTotal: 0 };
     const p = snapshot.prix[l.id];
     if (p === undefined) manquants++;
     const pu = typeof p === 'number' ? p : 0;
@@ -242,6 +247,15 @@ export interface MarcheACreer {
   montant_ht: number;
   tva_rate: number;
   offre_snapshot: SnapshotOffre | null;
+  /** Forme du prix de la consultation : prix ferme (`false`), actualisable ou révisable (`true` + formule). */
+  revision_active?: boolean;
+  revision_formule?: FormuleRevision | null;
+}
+
+/** Variation des prix à reporter sur les marchés constitués, d'après la forme du prix de la consultation. */
+export function variationPrixMarche(marche: ParametresMarche | undefined, lotId?: string): Pick<MarcheACreer, 'revision_active' | 'revision_formule'> {
+  const formule = formuleDepuisMarche(marche, lotId);
+  return formule ? { revision_active: true, revision_formule: formule } : { revision_active: false, revision_formule: null };
 }
 
 export function marcheACreer(l: LigneMarche, snapshot: SnapshotOffre | null, tvaPct: number): MarcheACreer {

@@ -2,7 +2,9 @@
 //
 // Une fiche par stage. Le stagiaire est un CONTACT du cabinet, sans compte ArchiOffice :
 // il n'entre ni dans l'équipe, ni dans les quotas, ni dans le suivi du temps ou des congés.
-// Rien n'est exposé aux agents ni au MCP (choix du cabinet).
+// Agents et MCP : l'outil manage_stagiaires (packages/archioffice-agents/src/server/stagiairesTool.ts,
+// périmètre `stagiaires`) est un simple client de ces routes, avec le jeton de la personne : mêmes règles.
+// Les pièces jointes (conventions, attestations) restent hors de portée des agents et de l'index RAG.
 //
 // Ce que la route garantit, sans rien attendre du client :
 //  - réservée aux administrateurs et managers (la fiche porte une date de naissance) ;

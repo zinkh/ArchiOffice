@@ -407,9 +407,19 @@ Deux conséquences à ne pas défaire :
 
 Les parts d'une mission doivent totaliser 100 % ; l'écart est signalé sous le
 montant groupement (« répartition : 80 % ») plutôt que redistribué d'office, et
-un bouton « Répartir » remet la ligne sur la répartition du contrat
-(`fee_pct` par cotraitant, le solde à l'agence) — qui sert aussi de valeur par
-défaut à la création d'une note.
+un bouton « Répartir » remet la ligne sur la répartition du contrat POUR CETTE
+MISSION, qui sert aussi de valeur par défaut à la création d'une note.
+
+**Répartition par mission conservée dans le contrat** (déc. 2026,
+`src/lib/repartitionContrat.ts`). L'acceptation d'une proposition (serveur,
+`server/routes/proposals.ts`, et modale `contratFieldsFromProposal`) recopie la
+part de chaque membre sur chaque mission : `cotraitants[].parts_missions`
+(`{ id de mission: % }`, 0 si le membre est absent de la mission) et
+`missions_list[].part_agence` (`percentages.architect`). `fee_pct` n'est que
+leur moyenne pondérée et ne sert plus que de repli (contrat saisi à la main,
+mission ajoutée après coup), l'agence prenant alors le solde. Jsonb, sans DDL ;
+les contrats existants ont été repris depuis la proposition d'origine de
+l'affaire (`supabase/migrate_contrat_parts_missions.sql`, rejouable).
 
 ### Tableau de ventilation responsive et export PDF corrigé
 
@@ -616,3 +626,14 @@ Pas encore couvert, voir ROADMAP.md : plan de charge prévisionnel (table d'affe
 - **Plan de charge** (`/plan-de-charge`, `src/pages/PlanDeCharge.tsx`, logique pure `src/lib/chargeEquipe.ts`, testée) : par personne et par mois, jours ouvrés couverts par au moins une tâche en cours (`tasks.assignee_id`, début et fin) et pic de tâches simultanées. Les tâches n'ont pas d'estimation en heures : c'est une OCCUPATION du calendrier, pas un temps passé. Congés et jours fériés non déduits.
 - **Gantt** : sous chaque affaire, « Honoraires ce mois » (montant et couleur du statut le moins avancé), lu par `listerEcheances` ; absent sans erreur pour un rôle sans accès.
 - Pas encore fait : échéances par mission, rapprochement avec les factures réelles, estimation en heures des tâches (pour un vrai plan de charge), congés dans le plan de charge, onglets communs de la vue « Planning ».
+
+## Annulation des factures, avoirs et rectificatives (synchro Zoho et Odoo)
+
+- Statut `Cancelled` (« Annulée ») : une facture émise n'est jamais supprimée ni remise en brouillon. Le statut Zoho `void` donne `Cancelled` (`server/zohoSync.ts`, `applyZohoStatusToLocal`), avec `cancelled_at` (date Zoho), `cancelled_source` (`zoho_invoice`, `zoho_books`, `archioffice`) et `cancellation_reason`. Une facture rétablie dans Zoho (plus `void`) reprend son statut et la trace en garde la mémoire.
+- La synchro Zoho Invoice relit aussi `filter_by=Status.Void` : une facture annulée avant le déploiement est rattrapée au prochain « Synchroniser ». Une facture n'est marquée supprimée côté Zoho que si les deux lectures (toutes et annulées) sont complètes.
+- Annuler depuis ArchiOffice (`POST /api/invoices/:id/cancel`, `server/routes/invoiceCancellation.ts`) annule D'ABORD dans Zoho (`void`) ; si Zoho refuse, rien ne change (502 `ZOHO_VOID_FAILED`). Brouillon, avoir, déjà annulée : refusés (409). Le PUT générique refuse de poser ou de quitter `Cancelled`.
+- Avoir (`POST .../avoir`, `invoice_type = 'avoir'`, montants négatifs, préfixe `settings.num_prefix_avoir`, défaut « AV », CII TypeCode 381) poussé dans Zoho Invoice comme note de crédit (`zoho_creditnote_id`, référence `archioffice:<id>`, idempotent). Facture rectificative (`POST .../rectificative`, seulement sur une facture annulée) : copie, nouveau numéro, mention « annule et remplace la facture N° … », les notes d'honoraires liées sont rattachées à la nouvelle facture. `corrects_invoice_id` relie la pièce à celle qu'elle corrige.
+- Historique : table `invoice_status_events` (RLS par `tenant_id`), `GET /api/invoices/:id/history` (chaîne des pièces liées et évènements). Affiché par `InvoiceCancellationPanel` dans les notes d'honoraires (fiche affaire) et la page Factures.
+- Les factures annulées et les avoirs ne sont jamais poussés comme factures vers Zoho et ne comptent pas dans les impayés.
+- **Odoo** (même logique, `server/routes/odoo.ts`) : `mapOdooMoveStatus` lit `state` avant `payment_state` (`cancel` ou extourne complète `reversed` = `Cancelled`, `draft` = `Draft`), via `applyRemoteStatusToLocal` (`server/invoiceStatusEvents.ts`, source `odoo`, migration `migrate_invoice_cancellation_odoo.sql`). La synchro lit aussi les avoirs Odoo (`out_refund`, rattachés par `reversed_entry_id`) et ne réécrit plus `project_id` d'une facture déjà liée. Annuler depuis ArchiOffice : `button_draft` puis `button_cancel` (`cancelOdooInvoice`) ; si Odoo refuse (facture lettrée), la pièce est recomptabilisée et rien ne change ici (502 `ODOO_CANCEL_FAILED`). Un avoir émis part comme `out_refund` comptabilisé (`pushAvoirToOdoo`, `odoo_id`, référence `archioffice:<id>`).
+- Tests : `tests/invoiceCancellation.test.ts`, `tests/invoiceCancellationOdoo.test.ts`.

@@ -134,9 +134,25 @@ Endpoints are grouped by resource. Most resources follow a standard `GET (list) 
 - `POST /api/projects/:id/notices/:kind/:phase/generate-ai` — generate/update an Enterprise AI draft.
 
 ### Tenders
+- `GET /api/tender-partner-solicitations?tender_id=:id&view=history` returns the active firm's submitted, won and lost bid counts by contact and specialty, including counts for the same buyer and category. The current tender and drafts are excluded.
+- `PUT /api/tender-partner-solicitations/:id` accepts `other_team` with values `unknown`, `free`, `same_lot`, `other_lot` or `unspecified_lot`. This is a partner declaration about this consultation only. Requires [the commitment migration](supabase/migrate_tender_partner_commitment.sql).
 - `GET/POST/PUT/DELETE /api/tenders(/:id)`.
+- `PUT /api/tender-assessments/:id` replaces only the active firm's bid assessment. Send `{"decision":"pending","ratings":{"margin":4},"reason":""}`. Allowed decisions are `pending`, `bid`, `pass`. Ratings are integers 0–5 keyed by [factor](shared/tenderDecision.ts). Omit a factor to restore its live suggestion. Reasons are limited to 1,000 characters. Returns the saved assessment, 400 on invalid input or 404 for an inaccessible tender. Requires [the assessment migration](supabase/migrate_tender_bid_assessment.sql).
 - `GET/POST/PUT/DELETE /api/tender-rss-sources(/:id)`, `POST /api/tender-rss-sources/poll-now`.
 - `GET/PUT /api/tender-rss-matches(/:id)`, `POST /api/tender-rss-matches/:id/convert` — promote an RSS match to a real tender.
+
+- `POST /api/tenders/:id/analyze-dce` (Enterprise) analyzes attached documents using the firm's AI credit. The response includes `inserted`, `total_detected`, `partner_analysis` and `dce_review`. The latter contains the analysis timestamp, verified excerpts by topic with document ID, filename and nullable PDF page, unread and partial filenames and discarded excerpt count. Review the original text before acting. Install [the DCE migration](supabase/migrate_tender_dce_review.sql) before rollout.
+
+#### Classification and award notices
+
+- `PUT /api/tenders/:id/category` and `PUT /api/award-notices/:id/category` accept `{"category":"education"}` or `{"category":null}` to restore automatic classification. Allowed keys are listed in [awardCategories.ts](shared/awardCategories.ts). An invalid category returns 400. Overrides belong to the active firm, including those for public notices.
+- `GET /api/award-notices` and `GET /api/award-notices/stats` accept an optional `category` key, a single `department`, and `from` and `to` dates. The list returns the effective `category` and nullable override `project_category`. Statistics include `byCategory` rows with `key`, `label` and `count`.
+- `POST /api/award-notices/history` accepts a BOAMP date range and optional department codes in one string, e.g. `{"from":"2025-01-01","to":"2025-12-31","department":"54,57,2A,971","dry_run":true}`. Omit `dry_run` to import. Repeat with the returned `next_offset` as `offset` until `done` is true.
+
+- Both category endpoints also accept `{"facets":{"works":"extension","mission":"moe"}}` instead of a category. This replaces the firm's full override map. Send `{"facets":{}}` to restore automatic values. See [field definitions](shared/tenderFacets.ts).
+- List and statistics routes accept `facets` as a URL-encoded JSON object. All selected criteria must match. Send a normalized `winner` key from `topWinners` to the statistics route for a filtered profile with `awards` and `partners`.
+
+Apply [the facets migration](supabase/migrate_award_project_facets.sql) before enabling these filters. Award notice routes require Enterprise. Apply [the category migration](supabase/migrate_award_project_categories.sql) before deploying the updated routes.
 
 ### Proposals, contracts, fees
 - `GET/POST/PUT/DELETE /api/proposals(/:id)`, `GET /api/proposals/:id/export`, `POST /api/proposals/import` (file upload).

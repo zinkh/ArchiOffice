@@ -1,7 +1,9 @@
 // Correction d'une proposition d'agent avant validation : tâche, attribution, dossier et mail.
 // Le destinataire se choisit dans les contacts (règle de l'application), le champ reste modifiable.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { IconLoader2, IconPaperclip } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
+import { uploadMissionAttachment } from '../../lib/missionAttachmentUpload';
 import { ContactRecipientPicker } from '../ContactRecipientPicker';
 import {
   DOSSIER_KIND, type MissionAction, type MissionDossier, type MissionPlan, type MissionTask,
@@ -10,6 +12,7 @@ import {
 interface Member { id: string; name: string }
 interface DossierOption extends MissionDossier { kind: string }
 interface DossierDocument { id: string; name: string; version?: number | null }
+interface FoundDocument extends DossierDocument { origin?: string | null }
 
 type Props = {
   missionId: string;
@@ -39,12 +42,18 @@ export function MissionEditor({ missionId, task, plan, onSaved, onClose }: Props
   const [body, setBody] = useState(initialAction.body || '');
   const [attached, setAttached] = useState<Array<{ id: string; name: string }>>(initialAction.documents || []);
   const [documents, setDocuments] = useState<DossierDocument[]>([]);
+  const [docQuery, setDocQuery] = useState('');
+  const [docFound, setDocFound] = useState<FoundDocument[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [signature, setSignature] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    apiFetch<{ members: Member[] }>('/api/agent-missions/options')
-      .then(r => setMembers(r.members)).catch(() => setMembers([]));
+    apiFetch<{ members: Member[]; signature?: string }>('/api/agent-missions/options')
+      .then(r => { setMembers(r.members); setSignature(r.signature || ''); })
+      .catch(() => setMembers([]));
   }, []);
 
   // Recherche d'un autre dossier : à partir de deux caractères, sans requête à chaque frappe.
@@ -64,6 +73,36 @@ export function MissionEditor({ missionId, task, plan, onSaved, onClose }: Props
       '/api/agent-missions/dossier-documents?type=' + dossier.type + '&id=' + encodeURIComponent(dossier.id),
     ).then(r => setDocuments(r.documents)).catch(() => setDocuments([]));
   }, [dossier]);
+
+  // Recherche d'un document du cabinet (bibliothèque, autre affaire) par son nom.
+  useEffect(() => {
+    if (docQuery.trim().length < 2) { setDocFound([]); return; }
+    const timer = setTimeout(() => {
+      apiFetch<{ documents: FoundDocument[] }>('/api/agent-missions/document-search?q=' + encodeURIComponent(docQuery.trim()))
+        .then(r => setDocFound(r.documents)).catch(() => setDocFound([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [docQuery]);
+
+  const addDocument = (doc: { id: string; name: string }) =>
+    setAttached(list => list.some(d => d.id === doc.id) ? list : [...list, { id: doc.id, name: doc.name }]);
+
+  // Fichier du poste : déposé dans le dossier de la mission, puis joint.
+  async function uploadFiles(files: FileList | null) {
+    if (!files?.length || !dossier) return;
+    setUploading(true); setError('');
+    try {
+      for (const file of Array.from(files)) {
+        const doc = await uploadMissionAttachment({ type: dossier.type, id: dossier.id }, file);
+        addDocument(doc);
+        setDocuments(list => [{ id: doc.id, name: doc.name }, ...list]);
+      }
+    } catch (e: any) { setError(e.message || 'Dépôt du fichier impossible.'); }
+    finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  }
 
   const toggleDocument = (doc: { id: string; name: string }) =>
     setAttached(list => list.some(d => d.id === doc.id) ? list.filter(d => d.id !== doc.id) : [...list, { id: doc.id, name: doc.name }]);
@@ -178,7 +217,13 @@ export function MissionEditor({ missionId, task, plan, onSaved, onClose }: Props
               Texte du mail
               <textarea rows={6} value={body} onChange={e => setBody(e.target.value)} maxLength={6000} className="tblr-input mt-1" />
             </label>
-            <div>
+            {signature && (
+              <div>
+                <span className={label} style={muted}>Signature ajoutée à l'envoi</span>
+                <p className="mt-1 whitespace-pre-wrap text-[0.75rem]" style={muted}>{signature}</p>
+              </div>
+            )}
+            <div className="space-y-1">
               <span className={label} style={muted}>Pièces jointes {attached.length > 0 && '(' + attached.length + ')'}</span>
               {choices.length === 0 ? (
                 <p className="text-[0.75rem]" style={muted}>{dossier ? 'Aucun document dans ce dossier.' : 'Rattachez un dossier pour joindre ses documents.'}</p>
@@ -190,6 +235,30 @@ export function MissionEditor({ missionId, task, plan, onSaved, onClose }: Props
                         <input type="checkbox" checked={attached.some(a => a.id === doc.id)} onChange={() => toggleDocument(doc)} />
                         {doc.name}
                       </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <input value={docQuery} onChange={e => setDocQuery(e.target.value)} className="tblr-input flex-1"
+                  placeholder="Ajouter un document du cabinet (bibliothèque, autre affaire)…" aria-label="Rechercher un document du cabinet" />
+                <input ref={fileInput} type="file" multiple className="hidden" onChange={e => void uploadFiles(e.target.files)} />
+                <button type="button" className="btn btn-sm inline-flex items-center gap-1.5" disabled={!dossier || uploading}
+                  title={dossier ? 'Déposer un fichier dans le dossier et le joindre' : 'Rattachez un dossier pour y déposer un fichier'}
+                  onClick={() => fileInput.current?.click()}>
+                  {uploading ? <IconLoader2 size={14} className="animate-spin" /> : <IconPaperclip size={14} />}
+                  Joindre un fichier
+                </button>
+              </div>
+              {docFound.length > 0 && (
+                <ul className="max-h-48 overflow-y-auto rounded" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+                  {docFound.map(d => (
+                    <li key={d.id}>
+                      <button type="button" className="block w-full px-3 py-1.5 text-left text-[0.8125rem] hover:bg-[var(--tblr-surface-2)]"
+                        onClick={() => { addDocument({ id: d.id, name: d.name + (d.version ? ' (v' + d.version + ')' : '') }); setDocQuery(''); setDocFound([]); }}>
+                        {d.name}{d.version ? ' (v' + d.version + ')' : ''}
+                        {d.origin && <span style={muted}> · {d.origin}</span>}
+                      </button>
                     </li>
                   ))}
                 </ul>

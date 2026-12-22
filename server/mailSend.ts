@@ -25,7 +25,7 @@ export interface SendViaAccountParams {
   text?: string;
   html?: string;
   /** Pièces jointes déjà réduites à des octets (server/emailAttachments.ts) ou fournies par le serveur. */
-  attachments?: { filename: string; content: Buffer; contentType?: string }[];
+  attachments?: { filename: string; content: Buffer; contentType?: string; cid?: string }[];
 }
 
 /**
@@ -87,6 +87,8 @@ export async function sendViaAccount(supabaseAdmin: any, account: MailAccountRow
       name: a.filename,
       contentType: a.contentType || 'application/octet-stream',
       contentBytes: a.content.toString('base64'),
+      // Image citée dans le HTML (logo du cartouche) : pièce « inline », pas une pièce jointe visible.
+      ...(a.cid ? { isInline: true, contentId: a.cid } : {}),
     }));
     const resp = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
       method: 'POST',

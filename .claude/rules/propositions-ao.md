@@ -167,7 +167,7 @@ repère « référence | Étude de faisabilité | Indice X » sur la première p
 seulement (repère seul ensuite), titre en majuscules, champs en lignes (pas de
 tableau de garde) avec indice et date de diffusion, sommaire, rubriques à la
 suite sous un titre majuscule souligné, extraits de cartes avec légende,
-pagination « P1|2 ». Indice et date vivent dans `proposals.feasibility_indice` /
+pagination « P1|2 », et sous chaque rubrique la liste de ses pièces jointes rangées (`attachment_ids`, noms lus par `loadAttachmentNames`, option `attachmentNames`). Indice et date vivent dans `proposals.feasibility_indice` /
 `feasibility_issue_date` (`supabase/migrate_proposal_feasibility_meta.sql`),
 écrits par `PUT /api/proposals/:id/feasibility-meta` ; sans valeur, l'export
 prend « A » et la date du jour. Le Word reste modifiable (texte, puces, images).
@@ -413,6 +413,39 @@ sinon). Migration `supabase/migrate_award_notices.sql`.
 - **Agents et MCP** : `manage_award_notices` (`packages/archioffice-agents/src/server/awardNoticeTool.ts`, scope `tenders`),
   voir `.claude/rules/agents-mcp.md`. Test : `tests/agentAwardNoticeTool.test.ts`.
 - Tests : `tests/awardNoticeParser.test.ts`, `tests/awardNotices.test.ts`, `tests/awardNoticeStats.test.ts`, `tests/awardGroupProposal.test.ts`, `tests/awardGroupProposalRoute.test.ts`, `tests/awardGroupArgument.test.ts`.
+
+### Courrier de non-retenue : notes, rang et honoraires des concurrents
+
+Un courrier de non-retenue (notification d'offre non retenue) n'est PAS un avis publié : il donne le rang, nos notes par critère
+et celles de l'attributaire. Lecture pure et déterministe dans `shared/rejectionLetter.ts` (`isRejectionLetter`,
+`parseRejectionLetter`, `sanitizeRejectionLetter`), testée sur un texte OCR réel (`tests/fixtures/courrier-non-retenu-ocr.txt`,
+PDF scanné dont la page est tournée : `pdftoppm` applique la rotation, Tesseract lit correctement ; erreurs d'OCR « 4¢me »,
+« Noe globale » tolérées). Une note illisible reste absente ; une note globale qui ne vaut pas la somme des critères est signalée.
+
+- **Veille** : `POST /api/award-notices/preview` répond `{ kind: 'rejection_letter', letter }` au lieu d'un « avis sans titre » ;
+  `.../import` refuse (400 `REJECTION_LETTER`) : un courrier ne doit jamais entrer dans la veille partagée.
+- **Honoraires des concurrents** (`shared/competitorFees.ts`, pur) : on connaît NOTRE montant (`tenders.value`, modifiable) et
+  notre note de prix, on en tire le prix le plus bas, puis le prix de chaque candidat d'après sa note. Deux formules au choix,
+  la formule étant rarement écrite dans le courrier : `proportionnelle` (N = W × Pmin / P, par défaut) et `lineaire`
+  (N = W × (1 − (P − Pmin) / Pmin)). Note maximale du prix W : lue dans le courrier, sinon pondération de l'appel d'offres,
+  sinon déduite (barème sur 100, un seul autre critère dont la meilleure note est ronde), sinon 40 ; la source est affichée et
+  la valeur reste modifiable. Le moins-disant non nommé est ajouté en ligne à part. « Ce qu'il aurait fallu pour gagner » :
+  note de prix nécessaire à notes techniques inchangées, ou « inaccessible par le prix seul ». Toujours présenté comme une estimation.
+- **Routes** (`server/routes/tenderRejectionLetter.ts`, tous plans) : `POST /api/tenders/rejection-letter/parse` (fichier ou
+  texte, rien n'est écrit) et `PUT /api/tenders/:id/rejection-letter` (le serveur nettoie le courrier et REFAIT le calcul,
+  écrit `tenders.resultat_consultation`, passe le statut à `Lost` sauf `Won`, ajoute ou met à jour l'attributaire dans
+  `tender_competitors` avec ses notes et ses honoraires estimés, sans doublon). Colonne absente (instance non migrée,
+  `supabase/migrate_tender_resultat_consultation.sql`) : le reste est enregistré, `stored: false`.
+- **Formule lue dans le DCE** (`shared/priceRuleFromRc.ts`, `detectPriceRule`, pur) : repère dans le règlement de
+  consultation la formule (proportionnelle, linéaire ; moyenne, estimation ou quadratique signalées « non prise en charge »)
+  et la note maximale du prix, avec l'extrait cité. `POST /api/tenders/rejection-letter/price-rule` lit un RC déposé
+  (`file`) ou, avec `tender_id`, les documents de l'appel d'offres (`documents.resource_type = 'tenders'`, fichiers dont le
+  nom évoque le RC d'abord, 25 au plus) ; réponses `NO_DCE`, `NOT_FOUND`, `FORMULA_NOT_FOUND`, 404 pour un appel d'offres
+  d'un autre cabinet. L'écran lance la lecture au premier choix de l'appel d'offres et enregistre `formula_source`
+  (`dce`, `fichier`, `saisie`) et `formula_excerpt` dans `resultat_consultation`.
+- **Écran** : `src/components/RejectionLetterAnalysis.tsx`, dans l'import de la veille (choix de l'appel d'offres) et sur la
+  fiche appel d'offres (bouton « Analyser le courrier de non-retenue » sous « Résultat de la consultation »).
+- Tests : `tests/rejectionLetter.test.ts`.
 
 ### Historique des indices (proposition et étude de faisabilité)
 

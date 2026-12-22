@@ -241,7 +241,8 @@ CREATE TABLE IF NOT EXISTS tenders (
   mandatory_visit BOOLEAN DEFAULT false, visit_date TEXT,
   withdrawal_deadline TEXT, archived BOOLEAN DEFAULT false,
   ville_execution TEXT, description TEXT,
-  adresse_terrain TEXT, site_lat DOUBLE PRECISION, site_lon DOUBLE PRECISION
+  adresse_terrain TEXT, site_lat DOUBLE PRECISION, site_lon DOUBLE PRECISION,
+  resultat_consultation JSONB -- courrier de non-retenue : voir migrate_tender_resultat_consultation.sql
 );
 
 CREATE TABLE IF NOT EXISTS tender_specialties (
@@ -379,6 +380,7 @@ CREATE TABLE IF NOT EXISTS proposal_feasibility_sections (
   proposal_id TEXT REFERENCES proposals(id) ON DELETE CASCADE NOT NULL,
   title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '',
   illustrations JSONB NOT NULL DEFAULT '[]'::jsonb,
+  attachment_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
   status TEXT NOT NULL DEFAULT 'a_rediger' CHECK (status IN ('a_rediger', 'redige')),
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -2321,3 +2323,58 @@ $$;
 ALTER TABLE honoraires_echeances ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON honoraires_echeances;
 CREATE POLICY tenant_isolation ON honoraires_echeances USING (tenant_id = my_tenant_id());
+
+-- ── Annulation des factures, avoirs et rectificatives (migrate_invoice_cancellation.sql) ──
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancelled_source TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancellation_reason TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS corrects_invoice_id TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS zoho_creditnote_id TEXT;
+-- Préfixe des avoirs (défaut « AV »). Les avoirs partagent la séquence des
+-- factures (série `invoice`) : la numérotation reste unique et continue.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS num_prefix_avoir TEXT;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'invoices_corrects_invoice_tenant_fkey') THEN
+    ALTER TABLE invoices ADD CONSTRAINT invoices_corrects_invoice_tenant_fkey
+      FOREIGN KEY (corrects_invoice_id, tenant_id) REFERENCES invoices(id, tenant_id)
+      ON DELETE SET NULL (corrects_invoice_id) DEFERRABLE;
+  END IF;
+END
+$$;
+CREATE INDEX IF NOT EXISTS idx_invoices_corrects_invoice ON invoices (tenant_id, corrects_invoice_id)
+  WHERE corrects_invoice_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS invoice_status_events (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id    UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  invoice_id   TEXT NOT NULL,
+  from_status  TEXT,
+  to_status    TEXT NOT NULL,
+  source       TEXT NOT NULL CHECK (source IN ('zoho_invoice', 'zoho_books', 'odoo', 'archioffice')),
+  kind         TEXT NOT NULL DEFAULT 'status' CHECK (kind IN ('status', 'cancelled', 'restored', 'avoir', 'rectificative')),
+  related_invoice_id TEXT,
+  detail       TEXT,
+  user_id      UUID,
+  occurred_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FOREIGN KEY (invoice_id, tenant_id) REFERENCES invoices(id, tenant_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_invoice_status_events_lookup
+  ON invoice_status_events (tenant_id, invoice_id, occurred_at DESC);
+
+ALTER TABLE invoice_status_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON invoice_status_events;
+CREATE POLICY tenant_isolation ON invoice_status_events
+  FOR ALL USING (tenant_id = my_tenant_id());
+
+DO $$
+BEGIN
+  IF to_regprocedure('private.aal2_ok()') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS aal2_required ON public.invoice_status_events';
+    EXECUTE 'CREATE POLICY aal2_required ON public.invoice_status_events AS RESTRICTIVE FOR ALL TO authenticated '
+         || 'USING ((SELECT private.aal2_ok())) WITH CHECK ((SELECT private.aal2_ok()))';
+  END IF;
+END
+$$;

@@ -163,7 +163,8 @@ export function promoteHierarchy<L extends Lot>(lots: L[], s: HierarchySelection
   if (s.lignePath.length > 1) {
     const parentPath = s.lignePath.slice(0, -1);
     // Un groupe vidé ne doit pas réactiver son ancien montant de feuille.
-    lines = mutateLigneAtPath(lines, parentPath, parent => parent.children?.length ? parent : { ...parent, quantite: 0, prixTotal: 0 });
+    // Le prix unitaire aussi : un titre vidé garderait sinon un P.U. orphelin, compté nulle part.
+    lines = mutateLigneAtPath(lines, parentPath, parent => parent.children?.length ? parent : { ...parent, quantite: 0, prixUnitaire: 0, prixTotal: 0 });
     const path = [...parentPath]; path[path.length - 1]++;
     lines = insertLigneAtPath(lines, path.slice(0, -1), path.at(-1)!, moved);
     selection = { ...s, lignePath: path };

@@ -10,6 +10,7 @@ import { pdfjs } from 'react-pdf';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { resolveSignedUrl } from './signedStorageUrl';
 import { texteSurCouleur } from './reserveCouleurs';
+import { getPreparedImage, exportImageKey, isCacheableRef, blobToDataUrl, canvasToJpegBlob, type PreparedImage, PHOTO_EXPORT_MAX_SIDE, PLAN_EXPORT_WIDTH } from './exportImageCache';
 
 // Même worker auto-hébergé que PlanAnnotator : ce module peut être chargé
 // sans lui (export lancé depuis une liste sans plan affiché, fond de croquis).
@@ -38,39 +39,86 @@ const planCache = new Map<string, Promise<HTMLCanvasElement>>();
  * Rend la première page d'un plan sur un canvas de `maxWidth` px de large au
  * plus (le rapport largeur/hauteur est conservé).
  */
-export function renderPlanToCanvas(fileUrl: string, maxWidth = 1800): Promise<HTMLCanvasElement> {
+export function renderPlanToCanvas(fileUrl: string, maxWidth = PLAN_EXPORT_WIDTH): Promise<HTMLCanvasElement> {
   const key = `${fileUrl}#${maxWidth}`;
   let pending = planCache.get(key);
   if (!pending) {
     pending = (async () => {
-      const url = await resolveSignedUrl(fileUrl);
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas indisponible');
-      if (isPdfRef(fileUrl)) {
-        const doc = await pdfjs.getDocument({ url }).promise;
-        const page = await doc.getPage(1);
-        const base = page.getViewport({ scale: 1 });
-        const scale = Math.min(maxWidth / base.width, 4);
-        const viewport = page.getViewport({ scale });
-        canvas.width = Math.round(viewport.width);
-        canvas.height = Math.round(viewport.height);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport } as any).promise;
-      } else {
-        const img = await loadImageElement(url);
-        const scale = Math.min(1, maxWidth / img.naturalWidth);
-        canvas.width = Math.round(img.naturalWidth * scale);
-        canvas.height = Math.round(img.naturalHeight * scale);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // Rendu déjà fait lors d'une session précédente (ou par le préchargement) : relu sur l'appareil,
+      // sans retélécharger ni rendre le PDF.
+      if (isCacheableRef(fileUrl)) {
+        const prepared = await getPreparedImage(exportImageKey('plan', fileUrl, maxWidth), async () => {
+          const canvas = await renderPlanSource(fileUrl, maxWidth);
+          return { blob: await canvasToJpegBlob(canvas, PLAN_JPEG_QUALITY), width: canvas.width, height: canvas.height };
+        });
+        if (prepared) return blobToCanvas(prepared);
       }
-      return canvas;
+      return renderPlanSource(fileUrl, maxWidth);
     })();
     planCache.set(key, pending);
     pending.catch(() => planCache.delete(key));
   }
   return pending;
+}
+
+/** Qualité du rendu de plan conservé : élevée, les extraits et l'annexe en sont recompressés ensuite. */
+const PLAN_JPEG_QUALITY = 0.92;
+
+async function renderPlanSource(fileUrl: string, maxWidth: number): Promise<HTMLCanvasElement> {
+  const url = await resolveSignedUrl(fileUrl);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas indisponible');
+  if (isPdfRef(fileUrl)) {
+    const loading = pdfjs.getDocument({ url });
+    const doc = await loading.promise;
+    try {
+      const page = await doc.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(maxWidth / base.width, 4);
+      const viewport = page.getViewport({ scale });
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport } as any).promise;
+    } finally {
+      // Libère le document pdf.js (un A0 pèse lourd en mémoire) : seul le canvas rendu est gardé.
+      void loading.destroy();
+    }
+  } else {
+    const img = await loadImageElement(url);
+    const scale = Math.min(1, maxWidth / img.naturalWidth);
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  }
+  return canvas;
+}
+
+async function blobToCanvas(image: PreparedImage): Promise<HTMLCanvasElement> {
+  const objectUrl = URL.createObjectURL(image.blob);
+  try {
+    const img = await loadImageElement(objectUrl);
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas indisponible');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/** Prépare (et conserve sur l'appareil) le rendu d'un plan, sans le garder en mémoire : sert le préchargement. */
+export async function preparePlanForExport(fileUrl: string, maxWidth = PLAN_EXPORT_WIDTH): Promise<void> {
+  if (!isCacheableRef(fileUrl)) return;
+  await getPreparedImage(exportImageKey('plan', fileUrl, maxWidth), async () => {
+    const canvas = await renderPlanSource(fileUrl, maxWidth);
+    return { blob: await canvasToJpegBlob(canvas, PLAN_JPEG_QUALITY), width: canvas.width, height: canvas.height };
+  });
 }
 
 export interface PlanMarker {
@@ -161,23 +209,45 @@ export async function renderPlanExcerpt(fileUrl: string, x: number, y: number, l
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
+export { PHOTO_EXPORT_MAX_SIDE } from './exportImageCache';
+const PHOTO_JPEG_QUALITY = 0.82;
+
+async function compressPhoto(fileUrl: string, maxSide: number): Promise<PreparedImage | null> {
+  const url = await resolveSignedUrl(fileUrl);
+  const img = await loadImageElement(url);
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return { blob: await canvasToJpegBlob(canvas, PHOTO_JPEG_QUALITY), width: canvas.width, height: canvas.height };
+}
+
+/** Prépare (et conserve sur l'appareil) la version allégée d'une photo : sert le préchargement. */
+export async function preparePhotoForExport(fileUrl: string, maxSide = PHOTO_EXPORT_MAX_SIDE): Promise<void> {
+  if (!isCacheableRef(fileUrl)) return;
+  await getPreparedImage(exportImageKey('photo', fileUrl, maxSide), () => compressPhoto(fileUrl, maxSide));
+}
+
 /**
  * Charge une photo (référence de bucket privé) en data URL JPEG, réduite à
  * `maxSide` px : assez pour une vignette de 45 mm dans un PDF, sans y
  * embarquer la photo originale de plusieurs Mo.
+ *
+ * `cache: true` (photos de réserve, dont la référence ne désigne jamais un autre contenu) : la
+ * version réduite est conservée sur l'appareil (exportImageCache.ts), un export suivant ou une
+ * photo déjà préparée pendant l'inactivité ne retélécharge rien. Sans elle (image de page de
+ * garde, de planche...), le comportement d'origine : une image remplaçable n'est jamais figée.
  */
-export async function loadPhotoDataUrl(fileUrl: string, maxSide = 900): Promise<{ dataUrl: string; width: number; height: number } | null> {
+export async function loadPhotoDataUrl(fileUrl: string, maxSide = PHOTO_EXPORT_MAX_SIDE, opts: { cache?: boolean } = {}): Promise<{ dataUrl: string; width: number; height: number } | null> {
   try {
-    const url = await resolveSignedUrl(fileUrl);
-    const img = await loadImageElement(url);
-    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return { dataUrl: canvas.toDataURL('image/jpeg', 0.82), width: canvas.width, height: canvas.height };
+    const prepared = opts.cache && isCacheableRef(fileUrl)
+      ? await getPreparedImage(exportImageKey('photo', fileUrl, maxSide), () => compressPhoto(fileUrl, maxSide))
+      : await compressPhoto(fileUrl, maxSide);
+    if (!prepared) return null;
+    return { dataUrl: await blobToDataUrl(prepared.blob), width: prepared.width, height: prepared.height };
   } catch {
     return null;
   }
