@@ -56,6 +56,7 @@ import { registerMeetingAttendeeRoutes } from "./server/routes/meetingAttendees"
 import { registerMeetingTaskAssigneeRoutes } from "./server/routes/meetingTaskAssignees";
 import { registerDocumentTemplateRoutes } from "./server/routes/documentTemplates";
 import { registerEmailTemplateRoutes } from "./server/routes/emailTemplates";
+import { registerDocumentModelRoutes } from "./server/routes/documentModels";
 import { registerContratsMoeRoutes } from "./server/routes/contratsMoe";
 import { registerNotesHonorairesRoutes } from "./server/routes/notesHonoraires";
 import { registerProfileRoutes } from "./server/routes/profile";
@@ -72,6 +73,7 @@ import { registerTenderRoutes } from "./server/routes/tenders";
 import { registerTenderRssRoutes } from "./server/routes/tenderRss";
 import { registerTenderCompetitorRoutes } from "./server/routes/tenderCompetitors";
 import { registerAwardNoticeRoutes } from "./server/routes/awardNotices";
+import { registerTenderRejectionLetterRoutes } from "./server/routes/tenderRejectionLetter";
 import { registerAwardBoampRoutes } from "./server/routes/awardNoticesBoamp";
 import { registerAwardGroupArgumentRoutes } from "./server/routes/awardGroupArgument";
 import { registerTenderPieceRoutes } from "./server/routes/tenderPieces";
@@ -1317,6 +1319,7 @@ export async function createApp() {
   registerMeetingTaskAssigneeRoutes(app, { supabaseAdmin, getTenantId });
   registerDocumentTemplateRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerEmailTemplateRoutes(app, { supabaseAdmin, getTenantId });
+  registerDocumentModelRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   registerContratsMoeRoutes(app, { supabaseAdmin, getTenantId, captureWithContext });
   registerNotesHonorairesRoutes(app, { supabaseAdmin, getTenantId, captureWithContext, getNextDocNumber, getNextAffaireInvoiceNumber, getUserName, logActivity });
   registerProfileRoutes(app, { supabaseAdmin, getTenantId, uploadToStorage, deleteFromStorage });
@@ -1333,6 +1336,7 @@ export async function createApp() {
   registerTenderRssRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerTenderCompetitorRoutes(app, { supabaseAdmin, getTenantId });
   registerAwardNoticeRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan });
+  registerTenderRejectionLetterRoutes(app, { supabaseAdmin, getTenantId });
   registerAwardBoampRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan });
   registerAwardGroupArgumentRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerTenderPieceRoutes(app, { supabaseAdmin, getTenantId });

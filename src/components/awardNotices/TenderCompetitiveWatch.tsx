@@ -8,6 +8,8 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { fetchJson } from '../../lib/api';
 import { useUser } from '../../UserContext';
 import { Toast } from '../ui/Toast';
+import { RejectionLetterAnalysis, type RejectionTender } from '../RejectionLetterAnalysis';
+import type { ParsedRejectionLetter } from '../../../shared/rejectionLetter';
 import { useToastWithUndo } from '../../hooks/useToastWithUndo';
 
 interface StatRow { key: string; label: string; count: number }
@@ -34,7 +36,10 @@ interface NoticeRow {
 }
 interface GroupMember { name: string; role: string; isMandataire: boolean }
 interface Preview {
-  notice: {
+  /** Courrier de non-retenue reconnu : lu à part, pas d'avis. */
+  kind?: 'rejection_letter';
+  letter?: ParsedRejectionLetter;
+  notice: null | {
     idweb: string | null; title: string | null; noticeDate: string | null; offersReceived: number | null;
     buyer: { name: string | null }; winners: Array<{ name: string }>; groupMembers: GroupMember[]; warnings: string[];
   };
@@ -268,6 +273,7 @@ function ImportView({ onImported }: { onImported: () => void }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [busy, setBusy] = useState(false);
+  const [tenders, setTenders] = useState<RejectionTender[] | null>(null);
 
   const send = async (path: 'preview' | 'import', viaLink = fromLink) => {
     const body = new FormData();
@@ -288,7 +294,10 @@ function ImportView({ onImported }: { onImported: () => void }) {
       setFromLink(viaLink);
       const data: Preview = await send('preview', viaLink);
       setPreview(data);
-      setMembers(data.notice.groupMembers || []);
+      setMembers(data.notice?.groupMembers || []);
+      if (data.kind === 'rejection_letter' && tenders === null) {
+        fetchJson<RejectionTender[]>('/api/tenders').then(list => setTenders((list || []).filter((x: any) => !x.archived))).catch(() => setTenders([]));
+      }
     } catch (e: any) { showToast(e?.message || t('award_load_error'), 'error'); }
     finally { setBusy(false); }
   };
@@ -332,7 +341,13 @@ function ImportView({ onImported }: { onImported: () => void }) {
 
       <HistoryImport onImported={onImported} />
 
-      {preview && (
+      {preview?.kind === 'rejection_letter' && preview.letter && (
+        <div className="space-y-3">
+          <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('rejection_detected')}</p>
+          <RejectionLetterAnalysis initialLetter={preview.letter} tenders={tenders ?? []} />
+        </div>
+      )}
+      {preview && preview.notice && (
         <div className="card p-4 border rounded-lg space-y-3" style={CARD}>
           <h4 className="font-semibold">{preview.notice.title || t('award_untitled')}</h4>
           <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>

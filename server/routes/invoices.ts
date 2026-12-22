@@ -32,6 +32,28 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
     const { error } = await supabaseAdmin.from('invoices').update({ billing_contact_id: contactId }).eq('id', invoiceId);
     if (error) console.warn('billing_contact_id non enregistré (migration absente ?):', error.message);
   };
+  // Modèle de document d'une facture (Paramètres > Modèles). Vérifié avant toute écriture :
+  // un modèle d'un autre cabinet est refusé, et le modèle est figé une fois la facture
+  // partie (son PDF déjà envoyé ne doit pas changer d'aspect). Rend null quand c'est permis.
+  const checkInvoiceDocumentModel = async (
+    invoiceId: string, tenantId: string, modelId: string | null, status: string | undefined,
+  ): Promise<{ status: number; error: string } | null> => {
+    if (modelId && !(await assertTenantEntity(supabaseAdmin, 'document_models', modelId, tenantId))) {
+      return { status: 400, error: 'Modèle de document introuvable pour ce cabinet.' };
+    }
+    if (status && status !== 'Draft') {
+      const { data } = await supabaseAdmin.from('invoices').select('document_model_id').eq('id', invoiceId).eq('tenant_id', tenantId).maybeSingle();
+      if (((data as any)?.document_model_id ?? null) !== modelId) {
+        return { status: 409, error: "Cette facture a déjà été envoyée au client : son modèle de document ne peut plus être changé." };
+      }
+    }
+    return null;
+  };
+  // Écrit à part de l'UPDATE principal, comme billing_contact_id.
+  const setInvoiceDocumentModel = async (invoiceId: string, tenantId: string, modelId: string | null) => {
+    const { error } = await supabaseAdmin.from('invoices').update({ document_model_id: modelId }).eq('id', invoiceId).eq('tenant_id', tenantId);
+    if (error) console.warn('document_model_id non enregistré (migration absente ?):', error.message);
+  };
   // Liste allégée : ni `invoice_items` (une facture peut en porter des
   // dizaines, et rien dans la liste ne les affiche — seul le générateur de
   // facture, ouvert sur UNE facture à la fois, en a besoin ; voir GET
@@ -377,6 +399,13 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
         }
       }
 
+      // Modèle de document : contrôlé ici, avant toute écriture, et écrit après l'UPDATE principal.
+      const documentModelId: string | null | undefined = req.body?.document_model_id === undefined ? undefined : (req.body.document_model_id || null);
+      if (documentModelId !== undefined) {
+        const modeleErr = await checkInvoiceDocumentModel(id, tenantId, documentModelId, existing.status);
+        if (modeleErr) return res.status(modeleErr.status).json({ error: modeleErr.error });
+      }
+
       // Attaching (or re-attaching) an invoice to a project — notably a
       // Zoho-imported one, which always lands with project_id null, see
       // zohoInvoiceToLocalRow in server/zohoSync.ts — and, for an acompte
@@ -413,6 +442,7 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
       // Comme client_id : qui reçoit la facture n'est pas son contenu légal,
       // donc modifiable même une fois la facture envoyée.
       if (billing_contact_id !== undefined) await setBillingContact(id, billing_contact_id || null);
+      if (documentModelId !== undefined) await setInvoiceDocumentModel(id, tenantId, documentModelId);
 
       if (items && Array.isArray(items)) {
         await supabaseAdmin.from('invoice_items').delete().eq('invoice_id', id).eq('tenant_id', tenantId);

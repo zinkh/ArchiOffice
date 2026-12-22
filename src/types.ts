@@ -860,6 +860,8 @@ export interface Tender {
   enveloppe_previsionnelle?: number | null;
   groupement_retenu_list?: TenderGroupementMembre[];
   honoraires_retenus_montant?: number | null;
+  /** Courrier de non-retenue lu et honoraires des concurrents estimés (PUT /api/tenders/:id/rejection-letter). */
+  resultat_consultation?: import('./components/RejectionLetterAnalysis').RejectionTender['resultat_consultation'];
   // Onglet Honoraires (MAPA uniquement, src/pages/TenderDetail.tsx) : calcul
   // des honoraires et répartition entre cotraitants, exactement comme dans
   // une proposition (src/components/HonorairesSection.tsx). `value` porte
@@ -1444,6 +1446,9 @@ export interface Invoice {
   // miroir, une facture déjà numérotée doit rester dans la séquence légale.
   zoho_invoice_id?: string;
   accounting_deleted_at?: string | null;
+  // Modèle de document retenu (Paramètres > Modèles, voir src/lib/documentModels.ts) ;
+  // null = modèle par défaut du cabinet. Figé une fois la facture envoyée.
+  document_model_id?: string | null;
 }
 
 export interface InvoiceItem {
