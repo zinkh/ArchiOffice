@@ -1,0 +1,27 @@
+/* La largeur utile est celle du module, pas celle de la fenêtre :
+   la barre latérale de l'application réduit fortement la place sur tablette. */
+.library-workspace { container-type: inline-size; }
+.library-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.library-nav { max-height: 16rem; }
+.library-results { max-height: 28rem; }
+.library-form, .library-price-stats { grid-template-columns: minmax(0, 1fr); }
+
+@container (min-width: 32rem) {
+  .library-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .library-price-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 45rem) {
+  .library-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .library-detail { grid-column: 1 / -1; }
+  .library-nav, .library-results { max-height: 32rem; }
+}
+@container (min-width: 74rem) {
+  .library-layout { grid-template-columns: minmax(0, 13rem) minmax(0, 21rem) minmax(0, 1fr); }
+  .library-detail { grid-column: auto; }
+  .library-nav, .library-results { max-height: max(24rem, calc(100dvh - 15rem)); }
+}

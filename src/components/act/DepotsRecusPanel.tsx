@@ -522,6 +522,7 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
       {dialogue?.type === 'bordereau' && (
         <BordereauImporter
           projectId={projectId} depot={dialogue.depot} fichier={dialogue.fichier}
+          lotsEntreprise={lotsOuvertsDe(dialogue.depot)}
           onClose={() => setDialogue(null)}
           onDone={async () => { await depot.marquer(dialogue.depot.id, 'integrer'); setDialogue(null); }}
         />

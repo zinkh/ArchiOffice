@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ArticleBibliotheque } from '../../types/library';
 import { useRechercheArticles } from '../../hooks/useRechercheArticles';
 import type { DossierPropose } from '../../lib/bibliothequeAutocompletion';
@@ -63,9 +64,9 @@ export function appliquerProposition(texte: string, proposition: string): string
 }
 
 export const CellInput = ({
-  value, onCommit, onCancel, className = '', label, suggestions, articles,
+  value, onCommit, onCancel, className = '', label, suggestions, articles, onFinishKeyboard,
 }: {
-  value: string; onCommit: (v: string) => void; onCancel: () => void; className?: string; label?: string;
+  value: string; onCommit: (v: string) => void; onCancel: () => void; className?: string; label?: string; onFinishKeyboard?: () => void;
   /** Valeurs proposées pendant la saisie ; plusieurs valeurs se séparent par des virgules. */
   suggestions?: string[];
   /** Auto-complétion depuis la bibliothèque d'ouvrages (désignation d'un article) : choisir une proposition la pose et ferme la saisie. */
@@ -119,10 +120,10 @@ export const CellInput = ({
           e.stopPropagation();
           if (nbListe && e.key === 'ArrowDown') { e.preventDefault(); setActif(a => (a + 1) % nbListe); return; }
           if (nbListe && e.key === 'ArrowUp') { e.preventDefault(); setActif(a => (a <= 0 ? nbListe : a) - 1); return; }
-          if (e.key === 'Enter' && actif >= 0 && articles && trouves[actif]) { e.preventDefault(); choisirArticle(trouves[actif]); return; }
+          if (e.key === 'Enter' && actif >= 0 && articles && trouves[actif]) { e.preventDefault(); onFinishKeyboard?.(); choisirArticle(trouves[actif]); return; }
           if (e.key === 'Enter' && actif >= 0 && propositions[actif]) { e.preventDefault(); choisir(propositions[actif]); return; }
-          if (e.key === 'Enter') { onCommit(v); e.currentTarget.blur(); }
-          if (e.key === 'Escape') { onCancel(); }
+          if (e.key === 'Enter') { e.preventDefault(); choisi.current = true; onFinishKeyboard?.(); onCommit(v); }
+          if (e.key === 'Escape') { e.preventDefault(); choisi.current = true; onFinishKeyboard?.(); onCancel(); }
         }}
         className={`w-full px-1 py-0 rounded outline-none text-sm font-mono border border-[var(--tblr-primary)] bg-[var(--tblr-surface)] text-[var(--tblr-text)] ${className}`}
       />
@@ -159,7 +160,7 @@ export const CellInput = ({
 };
 
 export const EditableCell = ({
-  rKey, field, value, editingCell, onStartEdit, onCommit, onCancel, numeric = false, className = '', editOnClick = false, label, showZero = false, pm = false, suggestions, articles, maxDecimals = 2, editValue, titleHint,
+  rKey, field, value, editingCell, onStartEdit, onCommit, onCancel, numeric = false, className = '', editOnClick = false, label, showZero = false, pm = false, suggestions, articles, maxDecimals = 2, editValue, titleHint, readOnly = false, displayValue,
 }: {
   rKey: string; field: string; value: string | number; editingCell: EditingCell | null;
   onStartEdit: (rKey: string, field: string, value: string | number) => void;
@@ -182,25 +183,55 @@ export const EditableCell = ({
   editValue?: string;
   /** Infobulle de la cellule au repos, à la place de « Double-clic pour éditer ». */
   titleHint?: string;
+  readOnly?: boolean;
+  /** Affichage spécifique à l’atelier, indépendant de la valeur saisie. */
+  displayValue?: string;
 }) => {
-  const isEditing = editingCell?.rowKey === rKey && editingCell?.field === field;
-  const display = pm
+  const { t } = useTranslation();
+  const cellRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const isEditing = !readOnly && editingCell?.rowKey === rKey && editingCell?.field === field;
+  useLayoutEffect(() => {
+    if (!isEditing && restoreFocus.current) {
+      restoreFocus.current = false;
+      cellRef.current?.focus();
+    }
+  }, [isEditing]);
+  const fieldKey: Record<string, string> = {
+    numero: 'pro_col_number', titre: 'pro_col_designation', designation: 'pro_col_designation',
+    localisation: 'pro_col_location', unite: 'pro_col_unit', quantite: 'pro_col_quantity',
+    prixUnitaire: 'pro_col_unit_price', prixTotal: 'pro_col_total',
+    prixUnitaireLettres: 'pro_bpu_prices_in_words', tauxMarge: 'pro_margin_col',
+    tva: 'pro_col_vat', msCode: 'pro_subsequent_code',
+  };
+  const fieldName = label ?? (fieldKey[field] ? t(fieldKey[field], { defaultValue: field }) : field);
+  const display = displayValue ?? (pm
     ? 'PM'
     : numeric && typeof value === 'number' && (value > 0 || (showZero && value === 0))
     ? new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: Math.max(2, maxDecimals) }).format(value)
-    : String(value || '');
+    : String(value || ''));
 
+  const baseClass = `px-1 py-0.5 rounded min-h-[22px] ${numeric ? 'text-right font-mono tabular-nums' : ''} ${className}`;
+  if (readOnly) return <div className={baseClass} title={titleHint}>{display}</div>;
   if (isEditing) {
-    return <CellInput value={editingCell.value} onCommit={onCommit} onCancel={onCancel} className={className} label={label} suggestions={suggestions} articles={articles} />;
+    return <CellInput value={editingCell!.value} onCommit={onCommit} onCancel={onCancel} className={className}
+      label={fieldName} suggestions={suggestions} articles={articles}
+      onFinishKeyboard={() => { restoreFocus.current = true; }} />;
   }
+  const start = () => onStartEdit(rKey, field, pm ? 'PM' : editValue ?? value);
   return (
-    <div
-      onDoubleClick={() => onStartEdit(rKey, field, pm ? 'PM' : editValue ?? value)}
-      onClick={editOnClick ? e => { e.stopPropagation(); onStartEdit(rKey, field, pm ? 'PM' : editValue ?? value); } : undefined}
-      className={`px-1 py-0.5 cursor-text rounded min-h-[22px] hover:bg-[var(--tblr-surface-2)] ${numeric ? 'text-right font-mono tabular-nums' : ''} ${className}`}
-      title={titleHint ?? (editOnClick ? undefined : 'Double-clic pour éditer')}
+    <button ref={cellRef} type="button"
+      aria-label={t('pro_edit_cell', { field: fieldName, value: display || t('pro_empty_cell') })}
+      onDoubleClick={start}
+      onClick={e => {
+        // Au clavier et avec les technologies d'assistance, le clic natif
+        // n'a pas de compteur de clics. La souris conserve le double-clic.
+        if (editOnClick || e.detail === 0) { e.stopPropagation(); start(); }
+      }}
+      className={`block w-full ${numeric ? '' : 'text-left'} cursor-text hover:bg-[var(--tblr-surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)] ${baseClass}`}
+      title={titleHint ?? (editOnClick ? undefined : t('pro_edit_cell_hint'))}
     >
       {display}
-    </div>
+    </button>
   );
 };

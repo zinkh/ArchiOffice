@@ -1125,7 +1125,7 @@ export const DPGFWorkspace: React.FC<DPGFWorkspaceProps> = ({
 
         {/* ── Structure ───────────────────────────────────────────────────── */}
         {showTree && (
-          <nav aria-label={t('pro_structure')} className="w-56 shrink-0 border-r overflow-y-auto text-sm" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
+          <nav aria-label={t('pro_structure')} tabIndex={0} className="w-56 shrink-0 border-r overflow-y-auto text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
             <div className="flex items-center gap-0.5 pl-3 pr-1 py-1.5 border-b" style={{ borderColor: 'var(--tblr-border)' }}>
               <span className="flex-1 text-xs font-semibold" style={{ color: 'var(--tblr-muted)' }}>{t('pro_structure')}</span>
               {[
@@ -1206,9 +1206,10 @@ export const DPGFWorkspace: React.FC<DPGFWorkspaceProps> = ({
           <div
             ref={tableRef}
             tabIndex={0}
+            role="region"
             aria-label={t('pro_dpgf_table')}
             aria-keyshortcuts="Escape Delete Alt+ArrowUp Alt+ArrowDown Tab Shift+Tab Control+D Control+C Control+V"
-            className="flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]"
+            className="flex-1 overflow-auto scroll-pt-12 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]"
             onKeyDown={onTableKeyDown}
           >
             {isMobile ? (
@@ -1252,7 +1253,7 @@ export const DPGFWorkspace: React.FC<DPGFWorkspaceProps> = ({
             <table className={`w-full border-collapse text-sm ${selection.length ? 'mb-20' : ''}`} style={{ minWidth: 760 }}>
               <thead className="sticky top-0 z-10">
                 <tr className="text-xs" style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)', boxShadow: 'inset 0 -1px 0 var(--tblr-border)' }}>
-                  <th className="pl-3 pr-1 py-2 w-8">
+                  <th scope="col" className="pl-3 pr-1 py-2 w-8">
                     <input
                       type="checkbox"
                       checked={allChecked}
@@ -1262,22 +1263,22 @@ export const DPGFWorkspace: React.FC<DPGFWorkspaceProps> = ({
                       className="w-4 h-4 align-middle accent-[var(--tblr-primary)]"
                     />
                   </th>
-                  <th className="w-6" aria-hidden />
-                  <th className="px-2 py-2 text-left font-semibold w-24">{t('pro_col_number')}</th>
-                  <th className="px-2 py-2 text-left font-semibold">{t('pro_col_designation')}</th>
-                  <th className="px-2 py-2 text-left font-semibold w-36">{t('pro_col_location')}</th>
-                  <th className="px-2 py-2 text-center font-semibold w-16">{t('pro_col_unit')}</th>
-                  {multiBat && <th className="px-1 py-2 text-left font-semibold w-24">{t('pro_buildings')}</th>}
+                  <th scope="col" className="w-6" aria-hidden />
+                  <th scope="col" className="px-2 py-2 text-left font-semibold w-24">{t('pro_col_number')}</th>
+                  <th scope="col" className="px-2 py-2 text-left font-semibold">{t('pro_col_designation')}</th>
+                  <th scope="col" className="px-2 py-2 text-left font-semibold w-36">{t('pro_col_location')}</th>
+                  <th scope="col" className="px-2 py-2 text-center font-semibold w-16">{t('pro_col_unit')}</th>
+                  {multiBat && <th scope="col" className="px-1 py-2 text-left font-semibold w-24">{t('pro_buildings')}</th>}
                   {batiments.map(b => (
-                    <th key={b.id} className="px-2 py-2 text-right font-semibold w-20" title={b.libelle || b.code}>{t('pro_col_quantity_of', { code: b.code })}</th>
+                    <th scope="col" key={b.id} className="px-2 py-2 text-right font-semibold w-20" title={b.libelle || b.code}>{t('pro_col_quantity_of', { code: b.code })}</th>
                   ))}
-                  <th className="px-2 py-2 text-right font-semibold w-24">{multiBat ? t('pro_col_quantity_total') : t('pro_col_quantity')}</th>
-                  <th className="px-2 py-2 text-right font-semibold w-28">{t('pro_col_unit_price')}</th>
-                  <th className="px-2 py-2 text-right font-semibold w-32">{t('pro_col_total')}</th>
-                  {showMargeCol && <th className="px-2 py-2 text-right font-semibold w-20" title={t('pro_margin_hint')}>{t('pro_margin_col')}</th>}
-                  <th className="px-2 py-2 text-right font-semibold w-20" title={t('pro_col_vat_hint')}>{t('pro_col_vat')}</th>
-                  {dpgf.multiPhases && <th className="px-1 py-2 text-center font-semibold w-14">{t('pro_col_phase')}</th>}
-                  <th className="w-10"><span className="sr-only">{t('pro_col_actions')}</span></th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold w-24">{multiBat ? t('pro_col_quantity_total') : t('pro_col_quantity')}</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold w-28">{t('pro_col_unit_price')}</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold w-32">{t('pro_col_total')}</th>
+                  {showMargeCol && <th scope="col" className="px-2 py-2 text-right font-semibold w-20" title={t('pro_margin_hint')}>{t('pro_margin_col')}</th>}
+                  <th scope="col" className="px-2 py-2 text-right font-semibold w-20" title={t('pro_col_vat_hint')}>{t('pro_col_vat')}</th>
+                  {dpgf.multiPhases && <th scope="col" className="px-1 py-2 text-center font-semibold w-14">{t('pro_col_phase')}</th>}
+                  <th scope="col" className="w-10"><span className="sr-only">{t('pro_col_actions')}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -1382,7 +1383,7 @@ export const DPGFWorkspace: React.FC<DPGFWorkspaceProps> = ({
                   const lv = avecMarge ? (ligneAtPath(vue.lots[row.lotIdx]?.chapitres[row.chapIdx!]?.lignes ?? [], row.lignePath!) ?? l) : l;
                   // Prix finaux : lecture seule, on modifie les prix dans l'affichage « Sans marge ».
                   const prixProps = avecMarge
-                    ? { ...cellProps, onStartEdit: () => {}, titleHint: t('pro_prices_final_readonly') }
+                    ? { ...cellProps, readOnly: true, titleHint: t('pro_prices_final_readonly') }
                     : cellProps;
 
                   return (

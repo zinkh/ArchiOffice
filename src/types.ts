@@ -812,6 +812,7 @@ export interface TenderGroupementMembre {
 }
 
 export interface Tender {
+  bid_costs?: import("../shared/bidCosts").Costs | null;
   dce_review?: import('../shared/dceReview').DceReview | null;
   partner_analysis?: {
     specialties: string[];

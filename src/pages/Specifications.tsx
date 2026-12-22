@@ -11,7 +11,7 @@
 // Son prix courant est celui qu'on injectera dans un DPGF ; l'historique
 // d'observations garde à côté chaque prix constaté, sans l'écraser — c'est là
 // que viendront se déverser les réponses des entreprises aux appels d'offres.
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   IconPlus, IconSearch, IconTrash, IconDeviceFloppy, IconX, IconChevronRight,
@@ -23,6 +23,7 @@ import { fetchJson, apiFetch } from '../lib/api';
 import { formatCurrency, cn } from '../lib/utils';
 import { CATEGORIE_CLAUSES, estClause } from '../lib/bibliothequeClauses';
 import { PostesAssociesEditor } from '../components/pro/PostesAssociesEditor';
+import './specifications.css';
 import type {
   Referentiels, ArticleBibliotheque, PrixObservation, PrixStats,
   RepartitionBibliotheque, OrigineArticle,
@@ -76,6 +77,14 @@ export default function Specifications() {
   const [selection, setSelection] = useState<ArticleBibliotheque | null>(null);
   const [brouillon, setBrouillon] = useState<Record<string, any> | null>(null);
   const [enregistrement, setEnregistrement] = useState(false);
+  const detailTitle = useRef<HTMLHeadingElement>(null);
+  const focusDetail = useRef(false);
+  useEffect(() => {
+    if (brouillon && focusDetail.current) {
+      focusDetail.current = false;
+      detailTitle.current?.focus();
+    }
+  }, [brouillon]);
 
   const [observations, setObservations] = useState<PrixObservation[]>([]);
   const [stats, setStats] = useState<PrixStats | null>(null);
@@ -130,7 +139,7 @@ export default function Specifications() {
   useEffect(() => {
     if (!specId || selection?.id === specId) return;
     const trouve = articles.find(a => a.id === specId);
-    if (trouve) selectionner(trouve);
+    if (trouve) selectionner(trouve, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [specId, articles]);
 
@@ -148,7 +157,8 @@ export default function Specifications() {
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
-  const selectionner = (article: ArticleBibliotheque) => {
+  const selectionner = (article: ArticleBibliotheque, moveFocus = true) => {
+    focusDetail.current = moveFocus;
     setSelection(article);
     setBrouillon({ ...ARTICLE_VIDE, ...article });
     chargerPrix(article.id);
@@ -156,6 +166,7 @@ export default function Specifications() {
   };
 
   const nouvelArticle = () => {
+    focusDetail.current = true;
     setSelection(null);
     setObservations([]);
     setStats(null);
@@ -275,12 +286,11 @@ export default function Specifications() {
   };
 
   return (
-    <div className="@container w-full min-w-0 h-full">
-    {/* Les seuils suivent la largeur réellement disponible, après la barre latérale. */}
-    <div className="grid grid-cols-1 gap-4 @min-[700px]:grid-cols-2 @min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,2fr)] @min-[1100px]:h-full">
+    <div className="library-workspace min-w-0 w-full">
+    <div className="library-layout">
       {/* ── Colonne 1 : nomenclature des corps d'état ── */}
       <aside
-        className="min-w-0 min-h-0 max-h-64 @min-[1100px]:max-h-none rounded-lg overflow-hidden flex flex-col"
+        className="library-trades min-w-0 rounded-lg flex flex-col"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         <div className="p-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
@@ -295,10 +305,11 @@ export default function Specifications() {
           </p>
         </div>
 
-        <nav aria-label={t('library_trade')} tabIndex={0} className="flex-1 min-h-0 overflow-y-auto py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
+        <nav aria-label={t('library_trades_region')} tabIndex={0} className="library-nav overflow-y-auto py-2 focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]">
           <button
+            type="button" aria-pressed={dossierClauses}
             onClick={() => { setDossierClauses(true); setCorpsEtatActif(null); setDtuActif(''); setOrigineActive(''); }}
-            className="w-full flex items-center justify-between gap-2 px-4 py-2 text-[0.8125rem] font-medium text-left transition-colors"
+            className="min-h-11 w-full flex items-center justify-between gap-2 px-4 py-2 text-[0.8125rem] font-medium text-left transition-colors"
             style={dossierClauses
               ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }
               : { color: 'var(--tblr-muted)' }}
@@ -307,8 +318,9 @@ export default function Specifications() {
             <span className="text-[0.6875rem] flex-shrink-0 tabular-nums">{repartition?.clauses || ''}</span>
           </button>
           <button
+            type="button" aria-pressed={!dossierClauses && corpsEtatActif === null}
             onClick={() => { setDossierClauses(false); setCorpsEtatActif(null); setDtuActif(''); }}
-            className="w-full text-left px-4 py-2 text-[0.8125rem] font-medium transition-colors"
+            className="min-h-11 w-full text-left px-4 py-2 text-[0.8125rem] font-medium transition-colors"
             style={!dossierClauses && corpsEtatActif === null
               ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }
               : { color: 'var(--tblr-muted)' }}
@@ -321,9 +333,9 @@ export default function Specifications() {
             return (
               <div key={famille}>
                 <button
+                  type="button" aria-expanded={ouverte}
                   onClick={() => setFamillesOuvertes(p => ({ ...p, [famille]: !ouverte }))}
-                  aria-expanded={ouverte}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-[0.6875rem] font-bold uppercase tracking-wider transition-colors"
+                  className="min-h-11 w-full flex items-center gap-2 px-3 py-2 text-[0.6875rem] font-bold uppercase tracking-wider transition-colors"
                   style={{ color: 'var(--tblr-muted)' }}
                 >
                   {ouverte ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
@@ -334,14 +346,14 @@ export default function Specifications() {
                   const nombre = repartition?.parCorpsEtat[metier.code] ?? 0;
                   return (
                     <button
-                      key={metier.code}
+                      key={metier.code} type="button" aria-pressed={actif}
                       onClick={() => { setDossierClauses(false); setCorpsEtatActif(metier.code); setDtuActif(''); }}
-                      className="w-full flex items-center justify-between gap-2 pl-8 pr-4 py-1.5 text-[0.8125rem] text-left transition-colors"
+                      className="min-h-11 w-full flex items-center justify-between gap-2 pl-8 pr-4 py-1.5 text-[0.8125rem] text-left transition-colors"
                       style={actif
                         ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }
                         : { color: 'var(--tblr-muted)' }}
                     >
-                      <span className="truncate">{metier.libelle}</span>
+                      <span className="min-w-0 break-words">{metier.libelle}</span>
                       <span className="text-[0.6875rem] flex-shrink-0 tabular-nums">{nombre || ''}</span>
                     </button>
                   );
@@ -354,17 +366,17 @@ export default function Specifications() {
 
       {/* ── Colonne 2 : liste des articles ── */}
       <section
-        className="min-w-0 min-h-0 max-h-96 @min-[1100px]:max-h-none rounded-lg overflow-hidden flex flex-col"
+        aria-label={t('library_articles_region')}
+        className="library-articles min-w-0 rounded-lg flex flex-col"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         <div className="p-3 space-y-2" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
           <div className="flex flex-wrap gap-2">
-            <div className="relative flex-1 min-w-[120px]">
+            <div className="relative flex-1 min-w-[min(100%,10rem)]">
               <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={16} style={{ color: 'var(--tblr-muted)' }} />
               <input
                 type="text"
-                placeholder={t('library_search')}
-                aria-label={t('library_search')}
+                aria-label={t('library_search')} placeholder={t('library_search')}
                 value={recherche}
                 onChange={e => setRecherche(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -373,18 +385,17 @@ export default function Specifications() {
             </div>
             <button
               onClick={nouvelArticle}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors whitespace-nowrap"
+              type="button" className="btn btn-primary min-h-11 flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium"
             >
               <IconPlus size={16} />
               {dossierClauses ? t('library_new_clause') : t('library_new_article')}
             </button>
           </div>
-          {!dossierClauses && <div className="flex gap-2">
+          {!dossierClauses && <div className="flex flex-wrap gap-2">
             <select
-              aria-label={t('library_dtu')}
-              value={dtuActif}
+              aria-label={t('library_dtu')} value={dtuActif}
               onChange={e => setDtuActif(e.target.value)}
-              className="flex-1 min-w-0 px-2 py-1.5 rounded-lg text-[0.8125rem] outline-none"
+              className="flex-1 min-w-[min(100%,10rem)] max-w-full px-2 py-1.5 rounded-lg text-[0.8125rem] outline-none"
               style={styleChamp}
             >
               <option value="">{t('library_all_dtu')}</option>
@@ -393,10 +404,9 @@ export default function Specifications() {
               ))}
             </select>
             <select
-              aria-label={t('library_provenance')}
-              value={origineActive}
+              aria-label={t('library_provenance')} value={origineActive}
               onChange={e => setOrigineActive(e.target.value)}
-              className="min-w-0 max-w-[50%] px-2 py-1.5 rounded-lg text-[0.8125rem] outline-none"
+              className="flex-1 min-w-0 max-w-full px-2 py-1.5 rounded-lg text-[0.8125rem] outline-none"
               style={styleChamp}
             >
               <option value="">{t('library_all_origins')}</option>
@@ -408,7 +418,7 @@ export default function Specifications() {
           </div>}
         </div>
 
-        <div role="region" aria-label={t('library_articles_region')} tabIndex={0} className="flex-1 min-h-0 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
+        <div role="region" aria-label={t('library_results_region')} tabIndex={0} className="library-results overflow-y-auto focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]">
           {chargement ? (
             <p className="p-4 text-sm" style={{ color: 'var(--tblr-muted)' }}>Chargement...</p>
           ) : articles.length === 0 ? (
@@ -424,20 +434,20 @@ export default function Specifications() {
             return (
               <div
                 key={article.id}
-                className="group flex items-center transition-colors"
+                className="flex items-start gap-1 px-2 py-1 transition-colors"
                 style={{
                   borderBottom: '1px solid var(--tblr-border)',
                   background: actif ? 'var(--tblr-primary-lt)' : undefined,
                 }}
               >
-                <button type="button" onClick={() => selectionner(article)} aria-current={actif ? 'true' : undefined}
-                  className="flex-1 min-w-0 px-3 py-2.5 flex items-start justify-between gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[0.8125rem] font-medium [overflow-wrap:anywhere]" style={{ color: 'var(--tblr-text)' }}>
+                <button type="button" aria-current={actif ? 'true' : undefined} aria-label={article.designation} onClick={() => selectionner(article)}
+                  className="min-w-0 flex-1 text-left p-2 rounded min-h-11 focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]">
+                  <span className="block min-w-0">
+                    <span className="block text-[0.8125rem] font-medium break-words" style={{ color: 'var(--tblr-text)' }}>
                       {article.designation}
                     </span>
                     {estClause(article) && article.description && (
-                      <span className="text-[0.6875rem] mt-0.5 line-clamp-2" style={{ color: 'var(--tblr-muted)' }}>{article.description}</span>
+                      <span className="block text-[0.6875rem] mt-0.5 line-clamp-2" style={{ color: 'var(--tblr-muted)' }}>{article.description}</span>
                     )}
                     <span className="flex items-center gap-2 mt-1 flex-wrap">
                       <BadgeOrigine origine={article.origine} />
@@ -451,20 +461,23 @@ export default function Specifications() {
                       )}
                     </span>
                   </span>
-                  {!estClause(article) && (
-                    <span className="text-[0.8125rem] font-semibold tabular-nums shrink-0" style={{ color: 'var(--tblr-text)' }}>
-                      {formatCurrency(Number(article.prix_unitaire) || 0)}
-                    </span>
-                  )}
                 </button>
-                <button type="button"
-                  onClick={() => basculerFavori(article)}
-                  aria-pressed={article.favori}
-                  aria-label={t('library_article_favorite', { name: article.designation })}
-                  className="shrink-0 mr-2 p-2 rounded focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
-                  style={{ color: article.favori ? '#f59f00' : 'var(--tblr-muted)' }}>
-                  {article.favori ? <IconStarFilled size={13} aria-hidden /> : <IconStar size={13} aria-hidden />}
-                </button>
+                  <div className="flex flex-col items-end gap-1 shrink-0 pt-2">
+                    {!estClause(article) && (
+                      <span className="text-[0.8125rem] font-semibold tabular-nums" style={{ color: 'var(--tblr-text)' }}>
+                        {formatCurrency(Number(article.prix_unitaire) || 0)}
+                      </span>
+                    )}
+                    <button
+                      type="button" aria-label={t('library_favorite_label', { name: article.designation })} aria-pressed={article.favori}
+                      className="inline-flex items-center justify-center min-h-11 min-w-11 rounded focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
+                      onClick={() => basculerFavori(article)}
+                      style={{ color: article.favori ? '#f59f00' : 'var(--tblr-muted)' }}
+                      title={t('library_favorite_label', { name: article.designation })}
+                    >
+                      {article.favori ? <IconStarFilled size={13} /> : <IconStar size={13} />}
+                    </button>
+                  </div>
               </div>
             );
           })}
@@ -473,12 +486,12 @@ export default function Specifications() {
 
       {/* ── Colonne 3 : fiche de l'article ── */}
       <section
-        aria-label={t('library_detail_region')} tabIndex={0}
-        className="min-w-0 min-h-0 rounded-lg overflow-y-auto @min-[700px]:col-span-2 @min-[1100px]:col-span-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
+        aria-label={t('library_detail_region')}
+        className="library-detail min-w-0 rounded-lg"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         {erreur && (
-          <div className="m-4 flex items-center gap-2 px-3 py-2 rounded-lg text-sm border"
+          <div role="alert" className="m-4 flex items-center gap-2 px-3 py-2 rounded-lg text-sm border"
             style={{ color: '#e67700', background: '#fff3bf', borderColor: '#ffe066' }}>
             <IconAlertTriangle size={16} />
             {erreur}
@@ -486,20 +499,20 @@ export default function Specifications() {
         )}
 
         {!brouillon ? (
-          <div className="min-h-48 h-full flex flex-col items-center justify-center gap-3 p-8 text-center" style={{ color: 'var(--tblr-muted)' }}>
+          <div className="min-h-48 flex flex-col items-center justify-center gap-3 p-8 text-center" style={{ color: 'var(--tblr-muted)' }}>
             <IconFileText size={48} className="opacity-20" />
             <p className="text-sm">{t('library_select_hint')}</p>
             <p className="text-xs max-w-md">{t('library_select_detail')}</p>
           </div>
         ) : (
-          <div className="p-5 max-w-3xl space-y-6">
+          <div className="p-3 sm:p-5 max-w-3xl min-w-0 space-y-6">
             {/* En-tête */}
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 basis-[200px]">
-                <h3 className="text-lg font-semibold [overflow-wrap:anywhere]" style={{ color: 'var(--tblr-text)' }}>
+              <div className="min-w-0 flex-1 basis-48">
+                <h3 ref={detailTitle} tabIndex={-1} className="text-lg font-semibold break-words focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" style={{ color: 'var(--tblr-text)' }}>
                   {selection ? selection.designation : estClause(brouillon) ? t('library_new_clause_title') : t('library_new_article_title')}
                 </h3>
-                <div className="flex flex-wrap items-center gap-2 mt-1">
+                <div className="flex items-center gap-2 mt-1">
                   {selection && <BadgeOrigine origine={selection.origine} />}
                   {selection?.usage_count ? (
                     <span className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
@@ -512,7 +525,7 @@ export default function Specifications() {
                 {selection && (
                   <button
                     onClick={supprimer}
-                    className="p-2 rounded-lg transition-colors"
+                    type="button" aria-label={t('library_delete_label')} className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg transition-colors"
                     style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}
                     title="Supprimer"
                   >
@@ -522,7 +535,7 @@ export default function Specifications() {
                 <button
                   onClick={enregistrer}
                   disabled={enregistrement || !brouillon.designation?.trim()}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+                  className="btn btn-primary min-h-11 flex items-center gap-2 disabled:opacity-50"
                 >
                   {enregistrement ? <IconLoader2 size={16} className="animate-spin" /> : <IconDeviceFloppy size={16} />}
                   {t('save')}
@@ -531,8 +544,8 @@ export default function Specifications() {
             </div>
 
             {/* Identification */}
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <label className="sm:col-span-4 text-sm">
+            <div className="library-form grid gap-3">
+              <label className="col-span-full min-w-0 text-sm">
                 <span className="block mb-1 font-medium" style={{ color: 'var(--tblr-text)' }}>{t('library_designation')}</span>
                 <input
                   type="text"
@@ -544,7 +557,7 @@ export default function Specifications() {
                 />
               </label>
               {!estClause(brouillon) && (<>
-              <label className="text-sm">
+              <label className="min-w-0 text-sm">
                 <span className="block mb-1 font-medium" style={{ color: 'var(--tblr-text)' }}>{t('library_code')}</span>
                 <input
                   type="text" value={brouillon.code ?? ''}
@@ -552,7 +565,7 @@ export default function Specifications() {
                   className="w-full px-3 py-2 rounded-lg text-sm outline-none" style={styleChamp}
                 />
               </label>
-              <label className="text-sm">
+              <label className="min-w-0 text-sm">
                 <span className="block mb-1 font-medium" style={{ color: 'var(--tblr-text)' }}>{t('library_unit')}</span>
                 <input
                   type="text" value={brouillon.unite ?? ''}
@@ -561,7 +574,7 @@ export default function Specifications() {
                   className="w-full px-3 py-2 rounded-lg text-sm outline-none" style={styleChamp}
                 />
               </label>
-              <label className="sm:col-span-2 text-sm">
+              <label className="col-span-full min-w-0 text-sm">
                 <span className="block mb-1 font-medium" style={{ color: 'var(--tblr-text)' }}>{t('library_unit_price')}</span>
                 <div className="relative">
                   <IconCurrencyEuro className="absolute right-3 top-1/2 -translate-y-1/2" size={16} style={{ color: 'var(--tblr-muted)' }} />
@@ -578,8 +591,8 @@ export default function Specifications() {
             {!estClause(brouillon) && (
             <div>
               <h4 className="text-sm font-semibold mb-3" style={{ color: 'var(--tblr-text)' }}>{t('library_classification')}</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-sm">
+              <div className="library-form grid gap-3">
+                <label className="min-w-0 text-sm">
                   <span className="block mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('library_trade')}</span>
                   <select
                     value={brouillon.corps_etat_code ?? ''}
@@ -594,7 +607,7 @@ export default function Specifications() {
                     ))}
                   </select>
                 </label>
-                <label className="text-sm">
+                <label className="min-w-0 text-sm">
                   <span className="block mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('library_dtu')}</span>
                   <select
                     value={brouillon.dtu_code ?? ''}
@@ -609,7 +622,7 @@ export default function Specifications() {
                     ))}
                   </select>
                 </label>
-                <label className="text-sm">
+                <label className="min-w-0 text-sm">
                   <span className="block mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('library_sfb')}</span>
                   <select
                     value={brouillon.sfb_code ?? ''}
@@ -628,7 +641,7 @@ export default function Specifications() {
                     ))}
                   </select>
                 </label>
-                <label className="text-sm">
+                <label className="min-w-0 text-sm">
                   <span className="block mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('library_naf')}</span>
                   <select
                     value={brouillon.naf_code ?? ''}
@@ -693,7 +706,7 @@ export default function Specifications() {
                 </h4>
 
                 {stats && stats.nombre > 0 && (
-                  <div className="grid grid-cols-3 gap-3 mb-3">
+                  <div className="library-price-stats grid gap-3 mb-3">
                     {([['library_min', stats.min], ['library_median', stats.mediane], ['library_max', stats.max]] as const).map(([label, valeur]) => (
                       <div key={label} className="px-3 py-2 rounded-lg" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
                         <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{t(label)}</p>
@@ -710,7 +723,7 @@ export default function Specifications() {
                     {observations.map((obs, i) => (
                       <div
                         key={obs.id}
-                        className="flex items-center gap-3 px-3 py-2 text-sm"
+                        className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
                         style={{ borderTop: i > 0 ? '1px solid var(--tblr-border)' : undefined }}
                       >
                         <span className="tabular-nums font-medium w-24" style={{ color: 'var(--tblr-text)' }}>
@@ -719,10 +732,10 @@ export default function Specifications() {
                         <span className="text-xs w-24" style={{ color: 'var(--tblr-muted)' }}>
                           {new Date(obs.date_observation).toLocaleDateString('fr-FR')}
                         </span>
-                        <span className="text-xs flex-1 truncate" style={{ color: 'var(--tblr-muted)' }}>
+                        <span className="text-xs flex-1 min-w-0 break-words" style={{ color: 'var(--tblr-muted)' }}>
                           {obs.entreprise || t(`library_origin_${obs.origine}`)}
                         </span>
-                        <button onClick={() => supprimerObservation(obs.id)} style={{ color: 'var(--tblr-muted)' }}>
+                        <button type="button" aria-label={t('library_delete_observation_label', { date: new Date(obs.date_observation).toLocaleDateString('fr-FR') })} className="min-h-11 min-w-11 inline-flex items-center justify-center" onClick={() => supprimerObservation(obs.id)} style={{ color: 'var(--tblr-muted)' }}>
                           <IconX size={14} />
                         </button>
                       </div>
@@ -772,7 +785,7 @@ export default function Specifications() {
                     disabled={!nouveauPrix.trim()}
                     className={cn(
                       'flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition-colors',
-                      'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40',
+                      'btn btn-primary min-h-11 disabled:opacity-40',
                     )}
                   >
                     <IconPlus size={14} />

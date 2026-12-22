@@ -3,6 +3,7 @@ import { CommercialStats, FacetFields } from '../components/TenderAnalysis';
 import { matches, choices, classify, type Facets } from '../../shared/tenderFacets';
 import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
 import { deadlineParts, formatDeadline } from '../lib/tenderDeadline';
+import { BidBalance } from '../components/BidCosts';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import { awardCategory } from '../../shared/awardCategories';
 import * as React from 'react';
@@ -395,6 +396,7 @@ export default function Tenders() {
         </fieldset>
       </div>
       <CommercialStats rows={filteredTenders} />
+      <BidBalance rows={filteredTenders} />
       <div
         className="flex flex-col md:flex-row flex-wrap gap-4 items-center justify-between p-4 rounded-lg shadow-sm"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}

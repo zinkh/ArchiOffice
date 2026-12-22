@@ -47,6 +47,9 @@ interface Props {
 type EtatEnregistrement = 'repos' | 'envoi' | 'ok' | 'echec';
 
 const LIGNE_PX = 44;
+// En-tête de lot : trois rangs (dépliage, entreprise/avancement, actions).
+// La hauteur doit rester commune au rendu, aux repères et aux flèches du Gantt.
+const ENTETE_LOT_PX = 128;
 /** Pas d'annulation conservés : un pas par action de l'utilisateur. */
 const HISTORIQUE_MAX = 50;
 // Commandes compactes au pointeur fin, cibles de 44 px au doigt.
@@ -450,7 +453,7 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
   const positions = new Map<string, number>();
   let hauteur = 38;
   for (const l of lignes) {
-    hauteur += 96;
+    hauteur += ENTETE_LOT_PX;
     if (!affichage.replies.includes(l.lot?.id ?? 'general')) for (const t of l.taches) {
       positions.set(t.id, hauteur + LIGNE_PX / 2); hauteur += LIGNE_PX;
     }
@@ -489,23 +492,23 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
           <div className="flex flex-wrap items-center gap-1.5">
             <span role="status" className="text-xs text-[var(--tblr-muted)] inline-flex items-center gap-1 min-w-[7rem] justify-end">{indicateur}</span>
             <span className="inline-flex" role="group" aria-label={`${tr('planning_undo')} / ${tr('planning_redo')}`}>
-              <button type="button" className="btn btn-secondary px-2 rounded-r-none" aria-label={tr('planning_undo')} title={tr('planning_undo_hint')} onClick={annulerDernier} disabled={!disponible || !canUndo(historique)}>
+              <button type="button" className="btn btn-secondary min-h-11 min-w-11 px-2 rounded-r-none" aria-label={tr('planning_undo')} title={tr('planning_undo_hint')} onClick={annulerDernier} disabled={!disponible || !canUndo(historique)}>
                 <IconArrowBackUp size={16} aria-hidden="true" />
               </button>
-              <button type="button" className="btn btn-secondary px-2 rounded-l-none -ml-px" aria-label={tr('planning_redo')} title={tr('planning_redo_hint')} onClick={retablirDernier} disabled={!disponible || !canRedo(historique)}>
+              <button type="button" className="btn btn-secondary min-h-11 min-w-11 px-2 rounded-l-none -ml-px" aria-label={tr('planning_redo')} title={tr('planning_redo_hint')} onClick={retablirDernier} disabled={!disponible || !canRedo(historique)}>
                 <IconArrowForwardUp size={16} aria-hidden="true" />
               </button>
             </span>
-            <button type="button" className="btn btn-secondary" onClick={() => setTacheOuverte({ tache: nouvelleTache(), nouvelle: true })} disabled={!disponible}>
+            <button type="button" className="btn btn-secondary min-h-11" onClick={() => setTacheOuverte({ tache: nouvelleTache(), nouvelle: true })} disabled={!disponible}>
               <IconPlus size={16} aria-hidden="true" />Tâche
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => void exporter()} disabled={!planning.taches.length || enExport !== null}>
+            <button type="button" className="btn btn-secondary min-h-11" onClick={() => void exporter()} disabled={!planning.taches.length || enExport !== null}>
               {enExport === '*' ? <IconLoader2 size={16} className="animate-spin" aria-hidden="true" /> : <IconFileDownload size={16} aria-hidden="true" />}Exporter PDF
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => setImporterOuvert(true)} disabled={!disponible}>
+            <button type="button" className="btn btn-secondary min-h-11" onClick={() => setImporterOuvert(true)} disabled={!disponible}>
               <IconFileImport size={16} aria-hidden="true" />Importer
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => setGenererOuvert(true)} disabled={!disponible || lots.length === 0}>
+            <button type="button" className="btn btn-primary min-h-11" onClick={() => setGenererOuvert(true)} disabled={!disponible || lots.length === 0}>
               <IconSparkles size={16} aria-hidden="true" />Générer avec l’IA
             </button>
           </div>
@@ -527,7 +530,7 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
       </div>
 
       <details className="group rounded-lg border border-[var(--tblr-border)] bg-[var(--tblr-surface)]">
-        <summary className="cursor-pointer text-sm px-3 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <summary className="cursor-pointer text-sm px-3 py-1.5 min-h-11 flex flex-wrap items-center gap-x-2 gap-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
           <IconChevronRight size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-90" />
           <span className="font-semibold">{tr('planning_view_settings')}</span>
           <span className="text-xs text-[var(--tblr-muted)]">{recap}</span>
@@ -610,7 +613,7 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
         </div>
       </details>
       <p role="status" aria-live="polite" className="text-sm text-[var(--tblr-text)] empty:hidden">{messageGeste}</p>
-      {lienSource && <button type="button" className="btn btn-secondary" onClick={() => { setLienSource(null); setMessageGeste(tr('planning_gesture_cancelled')); }}>{tr('planning_cancel_link')}</button>}
+      {lienSource && <button type="button" className="btn btn-secondary min-h-11" onClick={() => { setLienSource(null); setMessageGeste(tr('planning_gesture_cancelled')); }}>{tr('planning_cancel_link')}</button>}
       {conflits.length > 0 && <div role="status" className="text-sm text-[var(--tblr-text)]">
         {conflits.map(c => <p key={`${c.tache.id}:${c.precedent.id}`}>{tr('planning_dates_conflict', { task: c.tache.libelle, predecessor: c.precedent.libelle, date: c.precedent.fin })}</p>)}
       </div>}
@@ -635,7 +638,7 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
         </div>
       ) : (
         <div className="rounded-xl overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
-          <div ref={regionRef} className="overflow-x-auto" role="region" aria-label="Diagramme de Gantt du chantier" tabIndex={0}>
+          <div ref={regionRef} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]" role="region" aria-label="Diagramme de Gantt du chantier" tabIndex={0}>
             <div ref={diagrammeRef} className="relative" style={{ '--etiq': `${dimensions.libelles}px`, minWidth: `calc(var(--etiq) + ${largeur + margeLien}px)` } as React.CSSProperties}>
               <div className="absolute pointer-events-none overflow-hidden" aria-hidden="true" data-planning-calendar-bands style={{ left: 'var(--etiq)', top: 38, width: largeur, height: Math.max(0, hauteur - 38) }}>
                 {reperes.map(r => <div key={r.id} data-calendar-type={r.type} data-calendar-start={r.debut} className={`absolute top-0 bottom-0 planning-calendar-${r.type}`}
@@ -643,10 +646,16 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
               </div>
               {/* Axe : mois puis lundis */}
               <div className="flex sticky top-0 z-10" style={{ background: surface2, borderBottom: '1px solid var(--tblr-border)' }}>
-                <div className="shrink-0 sticky left-0 z-20 px-3 py-2 text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)] w-[var(--etiq)]" style={{ background: surface2 }}>Lot / tâche
-                  <div role="separator" aria-label={tr('planning_labels_width')} aria-orientation="vertical" aria-valuemin={140} aria-valuemax={560} aria-valuenow={affichage.largeurLibelles} tabIndex={0}
-                    onPointerDown={commencerLargeur} onKeyDown={event => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); regler({ largeurLibelles: Math.max(140, Math.min(560, affichage.largeurLibelles + (event.key === 'ArrowRight' ? 8 : -8))) }); } }}
-                    className="absolute top-0 bottom-0 right-0 w-2 cursor-col-resize border-r border-[var(--tblr-muted)] hover:bg-[var(--tblr-primary)] focus:bg-[var(--tblr-primary)]" />
+                <div className="shrink-0 sticky left-0 z-20 pl-3 pr-7 py-2 text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)] w-[var(--etiq)]" style={{ background: surface2 }}>Lot / tâche
+                  <div role="separator" aria-label={tr('planning_labels_width')} aria-orientation="vertical" aria-valuemin={140} aria-valuemax={560} aria-valuenow={affichage.largeurLibelles} aria-valuetext={`${affichage.largeurLibelles} px`} aria-keyshortcuts="ArrowLeft ArrowRight Home End" tabIndex={0}
+                    onPointerDown={commencerLargeur} onKeyDown={event => {
+                      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                      event.preventDefault(); event.stopPropagation();
+                      const largeur = event.key === 'Home' ? 140 : event.key === 'End' ? 560
+                        : Math.max(140, Math.min(560, affichage.largeurLibelles + (event.key === 'ArrowRight' ? 8 : -8)));
+                      regler({ largeurLibelles: largeur });
+                    }}
+                    className="absolute top-0 bottom-0 right-0 w-6 cursor-col-resize border-r border-[var(--tblr-muted)] hover:bg-[var(--tblr-primary)] focus-visible:bg-[var(--tblr-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px]" />
                 </div>
                 <div className="relative" style={{ width: largeur, height: 38 }}>
                   {periodes.map((p, i) => <div key={p.debut} className="absolute top-2 text-xs text-center whitespace-nowrap text-[var(--tblr-text)]" style={{ left: i * COLONNE_PX, width: Math.max(70, COLONNE_PX) }}>{i % Math.max(1, Math.ceil(70 / COLONNE_PX)) === 0 ? p.libelle : ''}</div>)}
@@ -659,27 +668,25 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
 
               {lignes.map(ligne => (
                 <div key={ligne.lot?.id ?? 'general'}>
-                  <div className="flex" style={{ height: 96, borderBottom: '1px solid var(--tblr-border)' }}>
-                    <div className="shrink-0 sticky left-0 z-[5] px-3 py-1.5 w-[var(--etiq)]" style={{ background: surface2 }}>
-                      <button type="button" className="flex items-center gap-1 text-xs font-bold min-h-11 text-left w-full" aria-expanded={!affichage.replies.includes(ligne.lot?.id ?? 'general')}
+                  <div data-planning-lot-id={ligne.lot?.id ?? 'general'} className="flex" style={{ height: ENTETE_LOT_PX, borderBottom: '1px solid var(--tblr-border)' }}>
+                    <div className="shrink-0 sticky left-0 z-[5] px-3 py-1.5 w-[var(--etiq)] flex flex-col gap-1" style={{ background: surface2 }}>
+                      <button type="button" className="flex shrink-0 items-center gap-1 text-xs font-bold min-h-11 text-left w-full rounded focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]" aria-expanded={!affichage.replies.includes(ligne.lot?.id ?? 'general')}
                         onClick={() => { const id = ligne.lot?.id ?? 'general'; regler({ replies: affichage.replies.includes(id) ? affichage.replies.filter(k => k !== id) : [...affichage.replies, id] }); }}>
-                        {affichage.replies.includes(ligne.lot?.id ?? 'general') ? <IconChevronRight size={12} className="shrink-0" /> : <IconChevronDown size={12} className="shrink-0" />}
-                        <span className="inline-block shrink-0 w-2 h-2 rounded-sm" style={{ background: couleurs.get(ligne.lot?.id ?? '') ?? RESERVE_COULEUR_NEUTRE }} />
+                        {affichage.replies.includes(ligne.lot?.id ?? 'general') ? <IconChevronRight size={12} aria-hidden="true" className="shrink-0" /> : <IconChevronDown size={12} aria-hidden="true" className="shrink-0" />}
+                        <span aria-hidden="true" className="inline-block shrink-0 w-2 h-2 rounded-sm" style={{ background: couleurs.get(ligne.lot?.id ?? '') ?? RESERVE_COULEUR_NEUTRE }} />
                       <span className="min-w-0 text-xs font-bold text-[var(--tblr-text)] truncate" title={ligne.lot ? `Lot ${ligne.lot.lot_number} · ${ligne.lot.lot_title}` : undefined}>
                         {ligne.lot ? `Lot ${ligne.lot.lot_number} · ${ligne.lot.lot_title}` : 'Tâches générales'}
                       </span></button>
-                      {ligne.lot && (
-                        <div className="text-[0.6875rem] text-[var(--tblr-muted)] truncate" title={ligne.lot.contact_name || undefined}>
-                          {ligne.lot.contact_name || 'Entreprise à désigner'}
-                        </div>
-                      )}
-                      <div className="flex items-center gap-1 text-[0.6875rem] text-[var(--tblr-muted)]">
-                        <span className="shrink-0">{affichage.avancement && `${ligne.avancement} %`}</span>
-                        <button type="button" className="shrink-0 px-1 rounded hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2"
-                          aria-label={`Ajouter une tâche au ${ligne.lot ? `lot ${ligne.lot.lot_number}` : 'chantier'}`}
+                      <div className="flex min-w-0 items-center gap-1 text-[0.6875rem] leading-4 text-[var(--tblr-muted)]">
+                        {ligne.lot && <span className="min-w-0 truncate" title={ligne.lot.contact_name || undefined}>{ligne.lot.contact_name || 'Entreprise à désigner'}</span>}
+                        {affichage.avancement && <span className="ml-auto shrink-0">{ligne.avancement} %</span>}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1 text-[0.6875rem] text-[var(--tblr-text)]">
+                        <button type="button" className="shrink-0 inline-flex min-h-11 min-w-11 items-center justify-center px-1 rounded border border-[var(--tblr-border)] hover:bg-[var(--tblr-surface)] focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
+                          aria-label={`Ajouter une tâche au ${ligne.lot ? `lot ${ligne.lot.lot_number}` : 'chantier'}`} disabled={!disponible}
                           onClick={() => setTacheOuverte({ tache: nouvelleTache(ligne.lot?.id ?? ''), nouvelle: true })}>+ tâche</button>
                         {ligne.lot && (
-                          <button type="button" className="shrink-0 px-1 rounded hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2" disabled={enExport !== null}
+                          <button type="button" className="shrink-0 inline-flex min-h-11 min-w-11 items-center justify-center px-1 rounded border border-[var(--tblr-border)] hover:bg-[var(--tblr-surface)] focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" disabled={enExport !== null}
                             aria-label={`Exporter le planning du lot ${ligne.lot.lot_number} en PDF`} onClick={() => void exporter(ligne.lot!.id)}>PDF</button>
                         )}
                       </div>
@@ -731,7 +738,7 @@ export function PlanningChantierView({ project, lots, settings, showToast, prefe
                 </div>
               ))}
 
-              <svg className="absolute top-0 pointer-events-none" style={{ left: 'var(--etiq)', width: largeur, height: hauteur }} aria-hidden="true">
+              <svg data-planning-links className="absolute top-0 pointer-events-none" style={{ left: 'var(--etiq)', width: largeur, height: hauteur }} aria-hidden="true">
                 <defs><marker id="chantier-fleche" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="var(--tblr-text)" /></marker></defs>
                 {liens.filter(l => positions.has(l.p.id) && positions.has(l.t.id)).map(l => {
                   const a = x(ajouterJours(l.p.fin, 1)); const b = x(l.t.debut); const y1 = positions.get(l.p.id)!; const y2 = positions.get(l.t.id)!;

@@ -10,12 +10,16 @@ import type { OffreDocument, OffreAnomalie, Lot } from '../../types/dpgf';
 import { postesDepuisLignes, totalPostesAjoutes } from '../../lib/postesAjoutes';
 import { estTypeChiffrable } from '../../lib/ligneChiffrable';
 import { parseOffreFile, type DocumentAvecArticles, type ResultatImport, type Rapprochement, type LigneImportee } from '../../lib/bpuImport';
+import {
+  limiterDocument, lotsRattaches, porteeParDefaut, PORTEE_ENTREPRISE, PORTEE_TOUS, type PorteeImport,
+} from '../../lib/porteeImport';
 import { formatCurrency } from '../../lib/utils';
 import { quantitesUtiles } from '../../lib/quantitesEntreprise';
 import { estTableur, formatOctets, lireDepot, type PieceIgnoree, type PieceRecue } from '../../lib/offresRecues';
 import { EntrepriseConsulteeCombobox } from '../act/EntrepriseConsulteeCombobox';
 
-interface Entreprise { id: string; nom: string }
+/** `lots_ids` : lots de projet (`project_lots.id`) pour lesquels l'entreprise est consultée. */
+interface Entreprise { id: string; nom: string; lots_ids?: string[] }
 
 /** Ce que la fenêtre sait de l'offre au moment de ranger les documents reçus hors plateforme. */
 export interface ContexteDocumentsRecus { entrepriseId?: string; entrepriseNom: string; dateReception: string }
@@ -49,6 +53,8 @@ interface Props {
   /** Entreprise connue d'avance (celle du lien de dépôt) et date de réception réelle. */
   entrepriseInitiale?: { id?: string; nom: string };
   dateReceptionInitiale?: string;
+  /** Lot de projet (`project_lots.id`) d'où part l'import : seuls ses articles sont proposés au rattachement. */
+  lotProjetInitial?: string | null;
 }
 
 type Etape = 'fichier' | 'rapprochement';
@@ -67,7 +73,7 @@ const CONFIANCE_LABEL: Record<string, string> = {
 
 export const OffreImportDialog: React.FC<Props> = ({
   doc, docLabel = 'bordereau', entreprises = [], mode = 'offre', onClose, onConfirm, onCreerPostes, onDocumentsRecus,
-  fichierInitial, entrepriseInitiale, dateReceptionInitiale,
+  fichierInitial, entrepriseInitiale, dateReceptionInitiale, lotProjetInitial,
 }) => {
   const [etape, setEtape] = useState<Etape>('fichier');
   const [fichier, setFichier] = useState<File | null>(fichierInitial ?? null);
@@ -80,6 +86,22 @@ export const OffreImportDialog: React.FC<Props> = ({
   const [analyse, setAnalyse] = useState(!!fichierInitial);
   const [enregistrement, setEnregistrement] = useState(false);
   const modeDocument = mode === 'document';
+
+  // Lot(s) que le fichier chiffre. `null` : le choix par défaut, qui suit l'entreprise tant que rien n'est choisi à la main.
+  const [porteeChoisie, setPorteeChoisie] = useState<PorteeImport | null>(null);
+  const lotsEntreprise = useMemo(
+    () => entreprises.find(e => e.id === entrepriseId)?.lots_ids ?? [], [entreprises, entrepriseId],
+  );
+  const nbLotsEntreprise = useMemo(() => lotsRattaches(doc.lots, lotsEntreprise).length, [doc.lots, lotsEntreprise]);
+  // « Les lots de l'entreprise » n'a plus de sens si l'entreprise change pour une autre qui n'en a qu'un : retour au choix par défaut.
+  const portee: PorteeImport = modeDocument ? PORTEE_TOUS
+    : porteeChoisie && !(porteeChoisie === PORTEE_ENTREPRISE && nbLotsEntreprise < 2) ? porteeChoisie
+      : porteeParDefaut(doc.lots, { lotProjetId: lotProjetInitial, lotsEntreprise });
+  /** Le document réduit aux lots de l'offre : rapprochement, rattachements, postes créés et estimation n'en sortent pas. */
+  const docPortee = useMemo(() => limiterDocument(doc, portee, lotsEntreprise), [doc, portee, lotsEntreprise]);
+  const libellePortee = docPortee === doc
+    ? 'tous les lots'
+    : docPortee.lots.map(l => `lot ${l.numero} ${l.titre}`).join(', ');
 
   // Documents remis hors plateforme (PDF, pièces diverses, contenu d'un ZIP) : rangés avec l'offre, jamais lus comme bordereau.
   const accepteDocuments = !modeDocument && !!onDocumentsRecus;
@@ -125,24 +147,30 @@ export const OffreImportDialog: React.FC<Props> = ({
   const [manuels, setManuels] = useState<Map<number, string>>(new Map());
   const [ignorees, setIgnorees] = useState<Set<number>>(new Set());
 
-  /** Tous les articles chiffrables, pour les listes de rattachement manuel. */
-  const articles = useMemo(() => {
-    const out: { id: string; numero: string; designation: string }[] = [];
+  /** Articles chiffrables des lots de l'offre, groupés par lot, pour les listes de rattachement manuel. */
+  const articlesParLot = useMemo(() => docPortee.lots.map(lot => {
+    const articles: { id: string; numero: string; designation: string }[] = [];
     const walk = (lignes: any[]) => lignes.forEach(l => {
       if (l.children?.length) { walk(l.children); return; }
       if (!estTypeChiffrable(l)) return;
-      out.push({ id: l.id, numero: l.numero, designation: l.designation });
+      articles.push({ id: l.id, numero: l.numero, designation: l.designation });
     });
-    doc.lots.forEach(lot => lot.chapitres.forEach(c => walk(c.lignes)));
-    return out;
-  }, [doc]);
+    lot.chapitres.forEach(c => walk(c.lignes));
+    return { id: lot.id, libelle: `Lot ${lot.numero} ${lot.titre}`, articles };
+  }).filter(g => g.articles.length > 0), [docPortee]);
+  const nbArticles = articlesParLot.reduce((s, g) => s + g.articles.length, 0);
 
   const lancerAnalyse = useCallback(async () => {
     if (!fichier) return;
     setAnalyse(true); setErreur(null);
     try {
-      const r = await parseOffreFile(fichier, doc, { prixOptionnel: modeDocument });
-      if (r.rapprochements.length === 0 && r.nonAppariees.length === 0) {
+      const r = await parseOffreFile(fichier, docPortee, {
+        prixOptionnel: modeDocument,
+        autresLots: doc.lots.filter(l => !docPortee.lots.includes(l)),
+      });
+      if (r.rapprochements.length === 0 && r.nonAppariees.length === 0 && r.horsPortee.length > 0) {
+        setErreur(`Les ${r.horsPortee.length} ligne(s) de ce fichier chiffrent un autre lot que celui choisi (${libellePortee}). Changez de lot, puis relancez l'analyse.`);
+      } else if (r.rapprochements.length === 0 && r.nonAppariees.length === 0) {
         setErreur(modeDocument
           ? "Aucune ligne n'a pu être lue dans ce fichier. Vérifiez qu'il contient bien une colonne de désignation."
           : "Aucune ligne de prix n'a pu être lue dans ce fichier. Vérifiez qu'il contient bien "
@@ -163,7 +191,7 @@ export const OffreImportDialog: React.FC<Props> = ({
     } finally {
       setAnalyse(false);
     }
-  }, [fichier, doc, modeDocument]);
+  }, [fichier, doc, docPortee, libellePortee, modeDocument]);
 
   const analyseAutoLancee = useRef(false);
   useEffect(() => {
@@ -184,9 +212,9 @@ export const OffreImportDialog: React.FC<Props> = ({
       if (l.children?.length) { walk(l.children); return; }
       m.set(l.id, l.quantite || 0);
     });
-    doc.lots.forEach(lot => lot.chapitres.forEach(c => walk(c.lignes)));
+    docPortee.lots.forEach(lot => lot.chapitres.forEach(c => walk(c.lignes)));
     return m;
-  }, [doc]);
+  }, [docPortee]);
 
   const prixFinal = useMemo(() => {
     const prix: Record<string, number | null> = {};
@@ -207,8 +235,8 @@ export const OffreImportDialog: React.FC<Props> = ({
     [resultat, manuels, ignorees],
   );
   const postesCrees = useMemo(
-    () => (modeDocument ? [] : postesDepuisLignes(aCreer, doc.lots as Lot[])),
-    [aCreer, doc.lots, modeDocument],
+    () => (modeDocument ? [] : postesDepuisLignes(aCreer, docPortee.lots as Lot[])),
+    [aCreer, docPortee.lots, modeDocument],
   );
   const totalPostes = totalPostesAjoutes(postesCrees);
 
@@ -230,8 +258,8 @@ export const OffreImportDialog: React.FC<Props> = ({
     [prixFinal, quantiteParArticle],
   );
 
-  const ecartEstimation = doc.totalHT > 0 ? (totalOffre - doc.totalHT) / doc.totalHT * 100 : null;
-  const nbNonChiffres = articles.length - Object.values(prixFinal).filter(p => p != null).length;
+  const ecartEstimation = docPortee.totalHT > 0 ? (totalOffre - docPortee.totalHT) / docPortee.totalHT * 100 : null;
+  const nbNonChiffres = nbArticles - Object.values(prixFinal).filter(p => p != null).length;
   const nbAConfirmer = resultat
     ? resultat.rapprochements.filter((r, i) => r.confiance === 'basse' && !approxValides.has(i)).length : 0;
   const nbNonRattachees = resultat
@@ -445,6 +473,21 @@ export const OffreImportDialog: React.FC<Props> = ({
                 <label className={label}>Date de réception</label>
                 <input type="date" className={champ} value={dateReception} onChange={e => setDateReception(e.target.value)} />
               </div>
+              {doc.lots.length > 1 && (
+                <div className="col-span-2">
+                  <label className={label} htmlFor="offre-import-lot">Lot chiffré par ce fichier</label>
+                  <select id="offre-import-lot" className={champ} value={portee} onChange={e => setPorteeChoisie(e.target.value)}>
+                    {nbLotsEntreprise > 1 && (
+                      <option value={PORTEE_ENTREPRISE}>Les {nbLotsEntreprise} lots de l'entreprise</option>
+                    )}
+                    {doc.lots.map(l => <option key={l.id} value={l.id}>Lot {l.numero} : {l.titre}</option>)}
+                    <option value={PORTEE_TOUS}>Tous les lots du {docLabel}</option>
+                  </select>
+                  <p className="mt-1 text-[0.6875rem] text-[var(--tblr-muted)]">
+                    Seuls les articles de ce lot sont rapprochés et proposés au rattachement.
+                  </p>
+                </div>
+              )}
             </div>}
           </div>
         )}
@@ -478,6 +521,20 @@ export const OffreImportDialog: React.FC<Props> = ({
                 )}
               </span>}
             </div>
+
+            {!modeDocument && doc.lots.length > 1 && (
+              <div className="px-5 py-2 border-b border-[var(--tblr-border)] text-xs text-[var(--tblr-muted)] flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>Articles proposés : <strong className="text-[var(--tblr-text)]">{libellePortee}</strong></span>
+                <button type="button" className="underline text-[var(--tblr-primary)]" onClick={() => setEtape('fichier')}>
+                  Changer de lot
+                </button>
+                {resultat.horsPortee.length > 0 && (
+                  <span role="status">
+                    {resultat.horsPortee.length} ligne(s) du fichier chiffrent un autre lot et ne seront pas importées.
+                  </span>
+                )}
+              </div>
+            )}
 
             {!resultat.meta.correspond && !modeDocument && (
               <div className="mx-5 mt-3 px-3 py-2 rounded bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
@@ -597,9 +654,14 @@ export const OffreImportDialog: React.FC<Props> = ({
                               <option value={CREER}>
                                 {modeDocument ? '+ Créer un article' : '+ Créer un poste (non prévu au marché)'}
                               </option>
-                              {articles.map(a => (
-                                <option key={a.id} value={a.id}>{a.numero} — {a.designation}</option>
-                              ))}
+                              {articlesParLot.map(g => {
+                                const options = g.articles.map(a => (
+                                  <option key={a.id} value={a.id}>{a.numero} — {a.designation}</option>
+                                ));
+                                return articlesParLot.length > 1
+                                  ? <optgroup key={g.id} label={g.libelle}>{options}</optgroup>
+                                  : <React.Fragment key={g.id}>{options}</React.Fragment>;
+                              })}
                             </select>
                           </td>
                           <td className="py-1 w-16 text-right">

@@ -5,7 +5,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { i18nReady } from '../../src/i18n';
 import { UserProvider } from '../../src/UserContext';
 import Invoices from '../../src/pages/Invoices';
-import Specifications from '../../src/pages/Specifications';
 import { CommercialStats } from '../../src/components/TenderAnalysis';
 import { MobileAccordionTable } from '../../src/components/MobileAccordionTable';
 import type { Tender } from '../../src/types';
@@ -26,7 +25,7 @@ const rows = [
 ] as Tender[];
 
 const screen = new URLSearchParams(location.search).get('screen');
-const entry = screen === 'invoices' ? '/invoices' : '/specifications';
+const entry = '/invoices';
 
 i18nReady.then(() => {
   document.documentElement.classList.toggle('dark', localStorage.getItem('vite-ui-theme') === 'dark');
@@ -36,7 +35,6 @@ i18nReady.then(() => {
         <MemoryRouter initialEntries={[entry]}>
           <Routes>
             <Route path="/invoices" element={<UserProvider><Invoices /></UserProvider>} />
-            <Route path="/specifications/:specId?" element={<Specifications />} />
           </Routes>
         </MemoryRouter>}
     </main>,

@@ -35,6 +35,7 @@ import { signExternalTicket } from '../externalStorage/externalTicket';
 import { getConnectionById } from '../externalStorage/externalConnection';
 import { parseStorageRef } from '../storagePaths';
 import { loadSuspendedTenants } from '../tenantSuspension';
+import { creneauCommence, visiteEchue } from '../../src/lib/actVisites';
 import { piecesDeEntreprise } from '../../src/lib/dceIndices';
 import { assainirLiensExternes } from '../../src/lib/dossierPartageMail';
 import { MAX_QUESTIONS_PAR_ENTREPRISE, questionsOuvertes, validerQuestion } from '../../src/lib/depotQuestions';
@@ -176,6 +177,8 @@ export function registerConsultationDepotPublicRoutes(app: Express, deps: RouteD
    * Visite de site de cette entreprise, lue dans la consultation : son créneau, à défaut les créneaux
    * encore à venir qu'elle peut choisir, avec le lieu et les consignes. Les dates restent celles du
    * chantier, sans fuseau (voir src/lib/actVisites.ts). Meilleur effort : null en cas de doute.
+   * Une visite échue n'est jamais montrée : un créneau affecté disparaît à la fin de son jour (l'adresse sert encore
+   * à qui arrive en retard), un créneau proposé dès son heure.
    */
   const visiteDeLinvitation = async (inv: InvitationDepot) => {
     const { data: act } = await supabaseAdmin
@@ -191,13 +194,13 @@ export function registerConsultationDepotPublicRoutes(app: Express, deps: RouteD
     const affecte = creneaux.find(c => c.id === entreprise?.visite_creneau_id);
     const lieu = typeof consultation?.visite_site?.lieu === 'string' ? consultation.visite_site.lieu.trim().slice(0, 500) : '';
     const consignes = typeof consultation?.visite_site?.consignes === 'string' ? consultation.visite_site.consignes.trim().slice(0, 2000) : '';
-    // Un créneau d'hier reste affiché (la visite peut avoir lieu aujourd'hui) ; au-delà, il est passé.
-    const limite = Date.now() - 24 * 60 * 60 * 1000;
-    const proposes = affecte ? [] : creneaux.filter(c => new Date(c.date_heure).getTime() >= limite).map(c => c.date_heure);
+    if (affecte && visiteEchue(affecte.date_heure)) return null;
+    const proposes = affecte ? [] : creneaux.filter(c => !creneauCommence(c.date_heure)).map(c => c.date_heure);
     if (!affecte && proposes.length === 0) return null;
     return {
       creneau: affecte ? affecte.date_heure : null, propositions: proposes, lieu: lieu || null, consignes: consignes || null,
-      // La confirmation n'a de sens que pour un créneau affecté.
+      // La confirmation n'a de sens que pour un créneau affecté, et avant l'heure de la visite.
+      confirmable: !!affecte && !creneauCommence(affecte.date_heure),
       confirmee_le: affecte ? (inv.visite_confirmee_le || null) : null,
     };
   };
@@ -665,6 +668,7 @@ export function registerConsultationDepotPublicRoutes(app: Express, deps: RouteD
       const visite = await visiteDeLinvitation(inv).catch(() => null);
       if (!visite?.creneau) return res.status(409).json({ error: "Aucun créneau de visite ne vous est affecté. Contactez le cabinet." });
       if (inv.visite_confirmee_le) return res.json({ confirmee_le: inv.visite_confirmee_le });
+      if (!visite.confirmable) return res.status(409).json({ error: "L'heure de la visite est passée. Contactez le cabinet." });
       const confirmeeLe = new Date().toISOString();
       const { error } = await supabaseAdmin.from('consultation_depot_invites').update({ visite_confirmee_le: confirmeeLe }).eq('id', inv.id);
       if (error) throw error;

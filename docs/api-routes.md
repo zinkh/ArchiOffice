@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1006 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1007 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -697,18 +697,18 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/proposals/:id/signature/pdf` | [server/routes/signatures.ts:126](../server/routes/signatures.ts#L126) |
 | POST | `/api/proposals/:id/signature/sync` | [server/routes/signatures.ts:110](../server/routes/signatures.ts#L110) |
 | POST | `/api/proposals/import` | [server/routes/proposals.ts:280](../server/routes/proposals.ts#L280) |
-| GET | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:526](../server/routes/consultationDepotPublic.ts#L526) |
-| POST | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:543](../server/routes/consultationDepotPublic.ts#L543) |
+| GET | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:529](../server/routes/consultationDepotPublic.ts#L529) |
+| POST | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:546](../server/routes/consultationDepotPublic.ts#L546) |
 | GET | `/api/public/chantier/:token` | [server/routes/panneaux.ts:179](../server/routes/panneaux.ts#L179) |
-| GET | `/api/public/depot/:token` | [server/routes/consultationDepotPublic.ts:305](../server/routes/consultationDepotPublic.ts#L305) |
-| DELETE | `/api/public/depot/:token/depots/:id` | [server/routes/consultationDepotPublic.ts:855](../server/routes/consultationDepotPublic.ts#L855) |
-| GET | `/api/public/depot/:token/dossier.zip` | [server/routes/consultationDepotPublic.ts:427](../server/routes/consultationDepotPublic.ts#L427) |
-| POST | `/api/public/depot/:token/fichiers` | [server/routes/consultationDepotPublic.ts:718](../server/routes/consultationDepotPublic.ts#L718) |
-| GET | `/api/public/depot/:token/pieces/:docId` | [server/routes/consultationDepotPublic.ts:388](../server/routes/consultationDepotPublic.ts#L388) |
-| POST | `/api/public/depot/:token/quantites` | [server/routes/consultationDepotPublic.ts:625](../server/routes/consultationDepotPublic.ts#L625) |
-| POST | `/api/public/depot/:token/questions` | [server/routes/consultationDepotPublic.ts:571](../server/routes/consultationDepotPublic.ts#L571) |
-| POST | `/api/public/depot/:token/saisie` | [server/routes/consultationDepotPublic.ts:816](../server/routes/consultationDepotPublic.ts#L816) |
-| POST | `/api/public/depot/:token/visite/confirmer` | [server/routes/consultationDepotPublic.ts:662](../server/routes/consultationDepotPublic.ts#L662) |
+| GET | `/api/public/depot/:token` | [server/routes/consultationDepotPublic.ts:308](../server/routes/consultationDepotPublic.ts#L308) |
+| DELETE | `/api/public/depot/:token/depots/:id` | [server/routes/consultationDepotPublic.ts:859](../server/routes/consultationDepotPublic.ts#L859) |
+| GET | `/api/public/depot/:token/dossier.zip` | [server/routes/consultationDepotPublic.ts:430](../server/routes/consultationDepotPublic.ts#L430) |
+| POST | `/api/public/depot/:token/fichiers` | [server/routes/consultationDepotPublic.ts:722](../server/routes/consultationDepotPublic.ts#L722) |
+| GET | `/api/public/depot/:token/pieces/:docId` | [server/routes/consultationDepotPublic.ts:391](../server/routes/consultationDepotPublic.ts#L391) |
+| POST | `/api/public/depot/:token/quantites` | [server/routes/consultationDepotPublic.ts:628](../server/routes/consultationDepotPublic.ts#L628) |
+| POST | `/api/public/depot/:token/questions` | [server/routes/consultationDepotPublic.ts:574](../server/routes/consultationDepotPublic.ts#L574) |
+| POST | `/api/public/depot/:token/saisie` | [server/routes/consultationDepotPublic.ts:820](../server/routes/consultationDepotPublic.ts#L820) |
+| POST | `/api/public/depot/:token/visite/confirmer` | [server/routes/consultationDepotPublic.ts:665](../server/routes/consultationDepotPublic.ts#L665) |
 | GET | `/api/public/doe/:token` | [server/routes/doeAtelierPublic.ts:94](../server/routes/doeAtelierPublic.ts#L94) |
 | DELETE | `/api/public/doe/:token/documents/:id` | [server/routes/doeAtelierPublic.ts:243](../server/routes/doeAtelierPublic.ts#L243) |
 | POST | `/api/public/doe/:token/fichiers` | [server/routes/doeAtelierPublic.ts:144](../server/routes/doeAtelierPublic.ts#L144) |
@@ -874,7 +874,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tender-activity-notes/:id` | [server/routes/tenderActivityNotes.ts:43](../server/routes/tenderActivityNotes.ts#L43) |
 | GET | `/api/tender-ai-criteria` | [server/routes/tenderRssAi.ts:55](../server/routes/tenderRssAi.ts#L55) |
 | PUT | `/api/tender-ai-criteria` | [server/routes/tenderRssAi.ts:65](../server/routes/tenderRssAi.ts#L65) |
-| PUT | `/api/tender-assessments/:id` | [server/routes/tenders.ts:262](../server/routes/tenders.ts#L262) |
+| PUT | `/api/tender-assessments/:id` | [server/routes/tenders.ts:278](../server/routes/tenders.ts#L278) |
 | GET | `/api/tender-competitors` | [server/routes/tenderCompetitors.ts:16](../server/routes/tenderCompetitors.ts#L16) |
 | POST | `/api/tender-competitors` | [server/routes/tenderCompetitors.ts:27](../server/routes/tenderCompetitors.ts#L27) |
 | DELETE | `/api/tender-competitors/:id` | [server/routes/tenderCompetitors.ts:59](../server/routes/tenderCompetitors.ts#L59) |
@@ -907,14 +907,15 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/tender-rss-sources/:id` | [server/routes/tenderRss.ts:169](../server/routes/tenderRss.ts#L169) |
 | PUT | `/api/tender-rss-sources/:id` | [server/routes/tenderRss.ts:143](../server/routes/tenderRss.ts#L143) |
 | POST | `/api/tender-rss-sources/poll-now` | [server/routes/tenderRss.ts:183](../server/routes/tenderRss.ts#L183) |
-| GET | `/api/tenders` | [server/routes/tenders.ts:62](../server/routes/tenders.ts#L62) |
-| POST | `/api/tenders` | [server/routes/tenders.ts:83](../server/routes/tenders.ts#L83) |
-| DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:119](../server/routes/tenders.ts#L119) |
-| GET | `/api/tenders/:id` | [server/routes/tenders.ts:71](../server/routes/tenders.ts#L71) |
-| PUT | `/api/tenders/:id` | [server/routes/tenders.ts:155](../server/routes/tenders.ts#L155) |
+| GET | `/api/tenders` | [server/routes/tenders.ts:63](../server/routes/tenders.ts#L63) |
+| POST | `/api/tenders` | [server/routes/tenders.ts:84](../server/routes/tenders.ts#L84) |
+| DELETE | `/api/tenders/:id` | [server/routes/tenders.ts:120](../server/routes/tenders.ts#L120) |
+| GET | `/api/tenders/:id` | [server/routes/tenders.ts:72](../server/routes/tenders.ts#L72) |
+| PUT | `/api/tenders/:id` | [server/routes/tenders.ts:171](../server/routes/tenders.ts#L171) |
 | POST | `/api/tenders/:id/analyze-dce` | [server/routes/tenderAi.ts:157](../server/routes/tenderAi.ts#L157) |
-| GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:204](../server/routes/tenders.ts#L204) |
-| PUT | `/api/tenders/:id/category` | [server/routes/tenders.ts:137](../server/routes/tenders.ts#L137) |
+| PUT | `/api/tenders/:id/bid-costs` | [server/routes/tenders.ts:138](../server/routes/tenders.ts#L138) |
+| GET | `/api/tenders/:id/candidatures-similaires` | [server/routes/tenders.ts:220](../server/routes/tenders.ts#L220) |
+| PUT | `/api/tenders/:id/category` | [server/routes/tenders.ts:153](../server/routes/tenders.ts#L153) |
 | POST | `/api/tenders/:id/estimate-enveloppe` | [server/routes/tenderAi.ts:283](../server/routes/tenderAi.ts#L283) |
 | POST | `/api/tenders/:id/methodology/:noteId/draft-ai` | [server/routes/tenderAi.ts:352](../server/routes/tenderAi.ts#L352) |
 | POST | `/api/tenders/:id/methodology/prefill-sections` | [server/routes/tenderAi.ts:418](../server/routes/tenderAi.ts#L418) |
