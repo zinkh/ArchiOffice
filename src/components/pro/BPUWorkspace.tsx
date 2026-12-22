@@ -19,7 +19,7 @@ import { useChoisirLiensCopie } from './useChoisirLiensCopie';
 import { collectSelectedLignes, deleteSelection, parseSelection, pasteLignes, totauxDocument } from './selectionOps';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { ProNotify } from './DPGFWorkspace';
-import { formatQuantite } from '../../lib/quantiteFormat';
+import { DECIMALES_QUANTITE, formatQuantite } from '../../lib/quantiteFormat';
 import { arrondirQuantite } from '../../lib/quantites';
 import { useCibleRecherche } from '../../hooks/useCibleRecherche';
 import { clePourCible, type CibleRecherche } from '../../lib/proRecherche';
@@ -81,9 +81,6 @@ interface BPUWorkspaceProps {
 }
 
 const newId = () => crypto.randomUUID();
-
-const fmt2 = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
 const NATURE_LABELS: Record<NatureArticle, string> = {
   base: 'Base', pse: 'PSE', variante: 'Variante', option: 'Option',
@@ -833,39 +830,7 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
   ];
 
   // ── Cellules ────────────────────────────────────────────────────────────────
-  const CellInput = ({ value, onCommit, className = '' }: { value: string; onCommit: (v: string) => void; className?: string }) => {
-    const [v, setV] = useState(value);
-    return (
-      <input
-        autoFocus value={v}
-        onChange={e => setV(e.target.value)}
-        onFocus={e => e.target.select()}
-        onBlur={() => onCommit(v)}
-        onKeyDown={e => {
-          if (e.key === 'Enter') { onCommit(v); e.currentTarget.blur(); }
-          if (e.key === 'Escape') cancelEdit();
-        }}
-        className={`w-full px-1 py-0 bg-[#fffde7] border border-blue-400 rounded outline-none text-sm font-mono ${className}`}
-      />
-    );
-  };
-
-  const EditableCell = ({ rKey, field, value, numeric = false, className = '' }: {
-    rKey: string; field: string; value: string | number; numeric?: boolean; className?: string;
-  }) => {
-    const isEditing = editingCell?.rowKey === rKey && editingCell?.field === field;
-    if (isEditing) return <CellInput value={editingCell.value} onCommit={commitEdit} className={className} />;
-    const display = numeric && typeof value === 'number' && value > 0 ? (field === 'quantite' ? formatQuantite(value) : fmt2(value)) : String(value || '');
-    return (
-      <div
-        onDoubleClick={() => startEdit(rKey, field, value)}
-        className={`px-1 py-0.5 cursor-text hover:bg-blue-50 rounded min-h-[22px] ${numeric ? 'text-right font-mono' : ''} ${className}`}
-        title="Double-clic pour éditer"
-      >
-        {display}
-      </div>
-    );
-  };
+  const cellProps = { editingCell, onStartEdit: startEdit, onCommit: commitEdit, onCancel: cancelEdit };
 
   const vent = useMemo(() => ventilation(bpu), [bpu]);
   const trancheById = useMemo(
@@ -913,7 +878,7 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
 
         {/* ── Volet arbre ────────────────────────────────────────────────── */}
         {showTree && (
-          <div className="w-56 shrink-0 border-r overflow-y-auto text-sm" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
+          <nav aria-label={t('pro_structure')} tabIndex={0} className="w-56 shrink-0 border-r overflow-y-auto text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
             <div className="flex items-center gap-0.5 pl-3 pr-1 py-1.5 border-b" style={{ borderColor: 'var(--tblr-border)' }}>
               <span className="flex-1 text-xs font-semibold" style={{ color: 'var(--tblr-muted)' }}>{t('pro_structure')}</span>
               {[
@@ -930,20 +895,20 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
             </div>
             {bpu.lots.map(lot => (
               <div key={lot.id}>
-                <button
-                  className={`w-full flex items-center justify-between gap-1 px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-zinc-700 text-xs
-                    ${selectedLotId === lot.id ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 font-semibold' : 'font-medium text-zinc-700 dark:text-zinc-300'}`}
-                  onClick={() => scrollToLot(lot.id)}
-                >
-                  <span className="flex items-center gap-1 min-w-0">
-                    <span className="shrink-0" onClick={e => { e.stopPropagation(); toggleLot(lot.id); }}>
-                      {expandedLots.has(lot.id) ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
+                <div className={`flex items-center text-xs ${selectedLotId === lot.id ? 'bg-[var(--tblr-primary-lt)] font-semibold' : 'font-medium'}`}>
+                  <button type="button" aria-expanded={expandedLots.has(lot.id)} aria-label={t('pro_toggle_lot', { numero: lot.numero })}
+                    onClick={() => toggleLot(lot.id)} className="shrink-0 w-7 h-8 inline-flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
+                    {expandedLots.has(lot.id) ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
+                  </button>
+                  <button type="button" onClick={() => scrollToLot(lot.id)}
+                    className="min-w-0 flex-1 flex items-center justify-between gap-1 pr-2 py-1.5 text-left hover:bg-[var(--tblr-surface)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
+                    <span className="flex items-center gap-1 min-w-0">
+                      <span className="font-bold text-[var(--tblr-muted)]">{lot.numero}</span>
+                      <span className="truncate">{lot.titre}</span>
                     </span>
-                    <span className="font-bold text-zinc-400">{lot.numero}</span>
-                    <span className="truncate">{lot.titre}</span>
-                  </span>
-                  {showTotaux && <span className="font-mono tabular-nums shrink-0 ml-1">{formatCurrency(totaux.sousTotaux[bpu.lots.indexOf(lot)])}</span>}
-                </button>
+                    {showTotaux && <span className="font-mono tabular-nums shrink-0 ml-1">{formatCurrency(totaux.sousTotaux[bpu.lots.indexOf(lot)])}</span>}
+                  </button>
+                </div>
                 {expandedLots.has(lot.id) && lot.chapitres.map(chap => (
                   <div key={chap.id} className="pl-6 pr-2 py-0.5 text-[0.6875rem] text-zinc-500 dark:text-zinc-400 truncate">
                     {chap.numero} {chap.titre}
@@ -963,13 +928,13 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
               <div className="border-t border-zinc-200 dark:border-zinc-700 mt-2 p-2">
                 <div className="text-[0.6875rem] text-zinc-500 mb-1">TVA (%)</div>
                 <input
-                  type="number" value={bpu.TVA}
+                  type="number" aria-label={t('pro_col_vat')} value={bpu.TVA}
                   onChange={e => patchBpu({ TVA: parseFloat(e.target.value) || 0 })}
                   className="w-16 px-2 py-1 text-xs border border-zinc-300 rounded focus:ring-1 focus:ring-blue-400 outline-none"
                 />
               </div>
             )}
-          </div>
+          </nav>
         )}
 
         {/* ── Table ──────────────────────────────────────────────────────── */}
@@ -982,7 +947,8 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
             isMobile={isMobile}
           />
         )}
-        <div ref={tableRef} className={`relative flex-1 overflow-auto ${selectionCount ? 'pb-20' : ''}`}
+        <div ref={tableRef} role="region" aria-label={t(colSet === 'dqe' ? 'pro_dqe_table' : 'pro_bpu_table')} tabIndex={0}
+          className={`relative flex-1 overflow-auto scroll-pt-12 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)] ${selectionCount ? 'pb-20' : ''}`}
           onDragOver={e => {
             if (!onDropFichier || !e.dataTransfer.types.includes('Files')) return;
             e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setFichierSurvole(true);
@@ -1013,7 +979,7 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
           <table className="w-full border-collapse text-sm" style={{ minWidth: 720 }}>
             <thead className="sticky top-0 z-10">
               <tr className="text-xs" style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)', boxShadow: 'inset 0 -1px 0 var(--tblr-border)' }}>
-                <th className="pl-3 pr-1 py-2 w-8">
+                <th scope="col" className="pl-3 pr-1 py-2 w-8">
                   <input
                     type="checkbox"
                     checked={allChecked}
@@ -1023,18 +989,18 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                     className="w-4 h-4 align-middle accent-[var(--tblr-primary)]"
                   />
                 </th>
-                <th className="px-2 py-2 text-left font-semibold w-8"></th>
-                <th className="px-2 py-2 text-left font-semibold w-20">N°</th>
-                <th className="px-2 py-2 text-left font-semibold">Désignation</th>
-                <th className="px-2 py-2 text-center font-semibold w-16">Unité</th>
-                {showQte && <th className="px-2 py-2 text-right font-semibold w-24">Quantité</th>}
-                <th className="px-2 py-2 text-right font-semibold w-28">P.U. HT (€)</th>
-                {showLettres && <th className="px-2 py-2 text-left font-semibold w-64">P.U. en lettres</th>}
-                {showMontant && <th className="px-2 py-2 text-right font-semibold w-28">Montant HT (€)</th>}
-                {bpu.multiBatiments && <th className="px-1 py-2 text-center font-semibold w-14">Bât.</th>}
-                {bpu.multiPhases && <th className="px-1 py-2 text-center font-semibold w-14">Phase</th>}
-                <th className="px-2 py-2 text-left font-semibold w-28">Localisation</th>
-                <th className="px-2 py-2 w-16"></th>
+                <th scope="col" className="px-2 py-2 text-left font-semibold w-8"></th>
+                <th scope="col" className="px-2 py-2 text-left font-semibold w-20">N°</th>
+                <th scope="col" className="px-2 py-2 text-left font-semibold">Désignation</th>
+                <th scope="col" className="px-2 py-2 text-center font-semibold w-16">Unité</th>
+                {showQte && <th scope="col" className="px-2 py-2 text-right font-semibold w-24">Quantité</th>}
+                <th scope="col" className="px-2 py-2 text-right font-semibold w-28">P.U. HT (€)</th>
+                {showLettres && <th scope="col" className="px-2 py-2 text-left font-semibold w-64">P.U. en lettres</th>}
+                {showMontant && <th scope="col" className="px-2 py-2 text-right font-semibold w-28">Montant HT (€)</th>}
+                {bpu.multiBatiments && <th scope="col" className="px-1 py-2 text-center font-semibold w-14">Bât.</th>}
+                {bpu.multiPhases && <th scope="col" className="px-1 py-2 text-center font-semibold w-14">Phase</th>}
+                <th scope="col" className="px-2 py-2 text-left font-semibold w-28">Localisation</th>
+                <th scope="col" className="px-2 py-2 w-16"><span className="sr-only">{t('pro_col_actions')}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -1050,14 +1016,14 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                         className={`border-b border-[#9ab0cb] ${isDropTarget ? 'bg-blue-100' : 'bg-[#c8d8ec] dark:bg-blue-900/30'} font-bold`}>
                       {checkboxCell(rKey, row.lot.numero)}
                       <td className="px-2 py-2">
-                        <button onClick={() => toggleLot(row.lot.id)} className="text-zinc-600">
+                        <button type="button" aria-expanded={expandedLots.has(row.lot.id)} aria-label={t('pro_toggle_lot', { numero: row.lot.numero })} onClick={() => toggleLot(row.lot.id)} className="text-[var(--tblr-muted)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                           {expandedLots.has(row.lot.id) ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
                         </button>
                       </td>
-                      <td className="px-2 py-2"><EditableCell rKey={rKey} field="numero" value={row.lot.numero} /></td>
+                      <td className="px-2 py-2"><CelluleArticle {...cellProps} rKey={rKey} field="numero" value={row.lot.numero} /></td>
                       <td className="px-2 py-2">
                         <div className="flex items-center gap-2">
-                          <EditableCell rKey={rKey} field="titre" value={row.lot.titre} />
+                          <CelluleArticle {...cellProps} rKey={rKey} field="titre" value={row.lot.titre} />
                           {t && <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-semibold bg-zinc-200 text-zinc-700">{t.code}</span>}
                           {projectLots.length > 0 && (
                             <select
@@ -1116,20 +1082,20 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                         onDrop={e => handleDrop(e, row)}>
                       {checkboxCell(rKey, row.chapitre!.numero)}
                       <td className="px-2 py-1 pl-6">
-                        <button onClick={() => toggleChap(row.chapitre!.id)} className="text-zinc-500">
+                        <button type="button" aria-expanded={expandedChaps.has(row.chapitre!.id)} aria-label={t('pro_toggle_chapter', { numero: row.chapitre!.numero })} onClick={() => toggleChap(row.chapitre!.id)} className="text-[var(--tblr-muted)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                           {expandedChaps.has(row.chapitre!.id) ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
                         </button>
                       </td>
-                      <td className="px-2 py-1 text-xs text-zinc-500"><EditableCell rKey={rKey} field="numero" value={row.chapitre!.numero} /></td>
+                      <td className="px-2 py-1 text-xs text-zinc-500"><CelluleArticle {...cellProps} rKey={rKey} field="numero" value={row.chapitre!.numero} /></td>
                       <td className="px-2 py-1 font-semibold text-xs text-zinc-700 dark:text-zinc-300" colSpan={nbCols - 4}
                           onDoubleClick={() => startEdit(rKey, 'titre', row.chapitre!.titre)}>
                         <div className="flex items-center gap-2">
                           {row.chapitre!.msCode && (
                             <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-bold bg-violet-100 text-violet-800" title="Marché subséquent : modifiable par double-clic">
-                              <EditableCell rKey={rKey} field="msCode" value={row.chapitre!.msCode} />
+                              <CelluleArticle {...cellProps} rKey={rKey} field="msCode" value={row.chapitre!.msCode} />
                             </span>
                           )}
-                          <div className="flex-1 min-w-0"><EditableCell rKey={rKey} field="titre" value={row.chapitre!.titre} /></div>
+                          <div className="flex-1 min-w-0"><CelluleArticle {...cellProps} rKey={rKey} field="titre" value={row.chapitre!.titre} /></div>
                         </div>
                       </td>
                       {(bpu.multiBatiments || bpu.multiPhases) && (
@@ -1183,12 +1149,12 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                     {checkboxCell(rKey, l.numero)}
                     <td className="px-2 py-0.5" style={{ paddingLeft: 8 + row.depth * 12 }}>
                       {hasChildren && (
-                        <button onClick={e => { e.stopPropagation(); toggleLigne(l.id); }} className="text-zinc-400">
+                        <button type="button" aria-expanded={expandedLignes.has(l.id)} aria-label={t('pro_toggle_article', { numero: l.numero })} onClick={e => { e.stopPropagation(); toggleLigne(l.id); }} className="text-[var(--tblr-muted)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                           {expandedLignes.has(l.id) ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}
                         </button>
                       )}
                     </td>
-                    <td className="px-2 py-0.5 text-xs text-zinc-400"><EditableCell rKey={rKey} field="numero" value={l.numero} /></td>
+                    <td className="px-2 py-0.5 text-xs text-zinc-400"><CelluleArticle {...cellProps} rKey={rKey} field="numero" value={l.numero} /></td>
                     <td className="px-2 py-0.5">
                       <div className="flex items-center gap-2">
                         <div className="flex-1 min-w-0">
@@ -1205,7 +1171,7 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                         )}
                       </div>
                     </td>
-                    <td className="px-2 py-0.5 text-center text-xs"><EditableCell rKey={rKey} field="unite" value={l.unite} className="text-center" /></td>
+                    <td className="px-2 py-0.5 text-center text-xs"><CelluleArticle {...cellProps} rKey={rKey} field="unite" value={l.unite} className="text-center" /></td>
                     {showQte && (
                       <td className="px-1 py-0.5">
                         {hasChildren ? null : l.quantiteLiee ? (
@@ -1219,22 +1185,22 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                             <IconLink size={12} aria-hidden />
                             {formatQuantite(l.quantite)}
                           </button>
-                        ) : <EditableCell rKey={rKey} field="quantite" value={l.quantite} numeric />}
+                        ) : <CelluleArticle {...cellProps} rKey={rKey} field="quantite" value={l.quantite} numeric maxDecimals={DECIMALES_QUANTITE} />}
                       </td>
                     )}
                     <td className="px-1 py-0.5">
-                      {hasChildren ? null : <EditableCell rKey={rKey} field="prixUnitaire" value={l.prixUnitaire} numeric />}
+                      {hasChildren ? null : <CelluleArticle {...cellProps} rKey={rKey} field="prixUnitaire" value={l.prixUnitaire} numeric />}
                     </td>
                     {showLettres && (
                       <td className="px-1 py-0.5 text-[0.6875rem] text-zinc-500 italic">
-                        <EditableCell rKey={rKey} field="prixUnitaireLettres" value={lettres} />
+                        <CelluleArticle {...cellProps} rKey={rKey} field="prixUnitaireLettres" value={lettres} />
                       </td>
                     )}
                     {showMontant && (
                       <td className="px-1 py-0.5 text-right font-mono tabular-nums font-medium">
                         {hasChildren
                           ? <span className="px-1 text-sm text-zinc-500 italic">{formatCurrency(sumLigne(l))}</span>
-                          : <EditableCell rKey={rKey} field="prixTotal" value={l.prixTotal} numeric />}
+                          : <CelluleArticle {...cellProps} rKey={rKey} field="prixTotal" value={l.prixTotal} numeric />}
                       </td>
                     )}
                     {(bpu.multiBatiments || bpu.multiPhases) && (
@@ -1251,7 +1217,7 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                       </td>
                     )}
                     <td className="px-2 py-0.5 text-xs text-zinc-500">
-                      {hasChildren ? null : <EditableCell rKey={rKey} field="localisation" value={l.localisation || ''} className="text-xs" />}
+                      {hasChildren ? null : <CelluleArticle {...cellProps} rKey={rKey} field="localisation" value={l.localisation || ''} className="text-xs" />}
                     </td>
                     <td className="px-1 py-0.5 text-right whitespace-nowrap">
                       <NatureMenu current={nature} onPick={n => patchLigneAt(rKey, { nature: n })} />
