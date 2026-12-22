@@ -81,7 +81,7 @@ export function PlanningTacheDialog({ tache, nouvelle, lots, taches, ouvre = TOU
         <form className="p-4 space-y-3" onSubmit={e => { e.preventDefault(); enregistrer(); }}>
           <div>
             <label className={etiquette} htmlFor="planning-libelle">Intitulé</label>
-            <input id="planning-libelle" className={champ} value={form.libelle} maxLength={160} autoFocus
+            <input id="planning-libelle" className={champ} value={form.libelle} maxLength={160}
               onChange={e => set('libelle', e.target.value)} placeholder="Ex. : Fondations et dallage" />
           </div>
           <div>
