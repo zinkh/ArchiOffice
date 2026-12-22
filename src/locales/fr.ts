@@ -1934,6 +1934,13 @@ export default {
       "projects_sort_start_date": "Date de début",
 
       // Bibliothèque d'ouvrages
+      "library_trades_region": "Nomenclature des corps d’état",
+      "library_articles_region": "Articles de la bibliothèque",
+      "library_results_region": "Résultats de la bibliothèque",
+      "library_detail_region": "Fiche de l’article",
+      "library_favorite_label": "Favori : {{name}}",
+      "library_delete_label": "Supprimer l’article",
+      "library_delete_observation_label": "Supprimer l’observation du {{date}}",
       "library_subtitle": "{{count}} article(s) · nomenclature FFB",
       "library_subtitle_empty": "Articles réutilisables dans les CCTP, DPGF et DQE",
       "library_clauses": "Clauses générales",

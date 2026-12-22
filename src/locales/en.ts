@@ -1876,6 +1876,13 @@ export default {
       "projects_sort_start_date": "Start date",
 
       // Works library
+      "library_trades_region": "Trade nomenclature",
+      "library_articles_region": "Library items",
+      "library_results_region": "Library results",
+      "library_detail_region": "Item details",
+      "library_favorite_label": "Favourite: {{name}}",
+      "library_delete_label": "Delete item",
+      "library_delete_observation_label": "Delete observation from {{date}}",
       "library_subtitle": "{{count}} item(s) · FFB trade nomenclature",
       "library_subtitle_empty": "Items reusable across CCTP, DPGF and DQE",
       "library_clauses": "General clauses",
