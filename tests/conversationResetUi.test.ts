@@ -23,7 +23,16 @@ afterEach(async () => { if (root) await act(async () => root.unmount()); contain
 describe('confirmed conversation reset', () => {
   it('does not send a deletion before explicit confirmation, and supports cancel', async () => {
     await mount();
-    await act(async () => button('reset').click());
+    // JSDOM has no layout engine; simulate rendered geometry for the focus visibility check.
+    const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+      return (this.isConnected && !this.closest('[hidden], [inert], [aria-hidden="true"]')
+        ? [new DOMRect(0, 0, 100, 30)] : []) as unknown as DOMRectList;
+    });
+    try {
+      await act(async () => button('reset').click());
+    } finally {
+      rects.mockRestore();
+    }
     expect(mocks.request).not.toHaveBeenCalled();
     expect(container.querySelector('[role="alertdialog"]')).not.toBeNull();
     // Archiver n'est plus destructif (la discussion part dans l'historique) : confirmation neutre, focus sur « valider ».
