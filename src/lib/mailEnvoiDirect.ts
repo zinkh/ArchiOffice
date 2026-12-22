@@ -6,6 +6,7 @@
 import { apiFetch } from './api';
 import { getAccessToken } from './authToken';
 import { fileToEmailAttachment } from './emailAttachments';
+import { texteMailEnHtml } from './mailTexteHtml';
 import type { MailAccount } from '../hooks/useMailAccounts';
 
 /** Un compte peut envoyer par lui-même (API du fournisseur ou SMTP propre). */
@@ -19,8 +20,6 @@ async function postForm(url: string, form: FormData): Promise<void> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `Échec de l'envoi (${res.status})`), { code: data.code });
 }
-
-const enHtml = (texte: string) => `<p>${texte.replace(/\n/g, '<br/>')}</p>`;
 
 export interface MessageDirect {
   /** Compte expéditeur ; absent : SMTP du cabinet. */
@@ -51,6 +50,6 @@ export async function envoyerMessageDirect({ account, to, cc, subject, body, fil
   const attachments = files.length ? await Promise.all(files.map(fileToEmailAttachment)) : undefined;
   await apiFetch('/api/send-email', {
     method: 'POST',
-    body: JSON.stringify({ to, cc: copie, subject, text: body, html: enHtml(body), accountId: account?.id, attachments, cartouche: cartouche || undefined }),
+    body: JSON.stringify({ to, cc: copie, subject, text: body, html: texteMailEnHtml(body), accountId: account?.id, attachments, cartouche: cartouche || undefined }),
   });
 }

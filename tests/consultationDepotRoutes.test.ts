@@ -786,7 +786,7 @@ describe('portail public : tout le dossier en une archive et visite de site', ()
     });
     const { jeton } = await inviter(c);
     const { body } = await request(app).get(`/api/public/depot/${jeton}`);
-    expect(body.visite).toEqual({ creneau: '2030-06-12T14:00', propositions: [], lieu: '12 rue du Chantier', consignes: 'Casque obligatoire', confirmee_le: null });
+    expect(body.visite).toEqual({ creneau: '2030-06-12T14:00', propositions: [], lieu: '12 rue du Chantier', consignes: 'Casque obligatoire', confirmable: true, confirmee_le: null });
   });
 
   it('propose les créneaux à venir sans créneau affecté, jamais ceux du passé, et ne montre pas les autres entreprises', async () => {
@@ -800,6 +800,18 @@ describe('portail public : tout le dossier en une archive et visite de site', ()
     expect(body.visite.creneau).toBeNull();
     expect(body.visite.propositions).toEqual(['2030-06-10T09:30']);
     expect(JSON.stringify(body)).not.toContain('Autre SARL');
+  });
+
+  it('ne montre plus une visite échue et refuse de la confirmer', async () => {
+    const c = cabinet();
+    await dossier(c, {
+      creneaux_visite: [{ id: 'p', date_heure: '2020-01-01T09:00' }, { id: 'c1', date_heure: '2030-06-10T09:30' }],
+      entreprises: [{ id: 'e1', nom: 'SARL Dupont', lots_ids: [c.lotA], visite_creneau_id: 'p', visite_presence: 'prevue' }],
+      visite_site: { lieu: 'Chantier' },
+    });
+    const { jeton } = await inviter(c);
+    expect((await request(app).get(`/api/public/depot/${jeton}`)).body.visite).toBeNull();
+    expect((await request(app).post(`/api/public/depot/${jeton}/visite/confirmer`)).status).toBe(409);
   });
 
   it('n\'annonce aucune visite sans créneau citable', async () => {

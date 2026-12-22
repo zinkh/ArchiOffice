@@ -27,6 +27,7 @@ import type { MailAccount, MailProvider } from '../hooks/useMailAccounts';
 import { useUser } from '../UserContext';
 import { RecipientField, useContactOptions } from './mail/RecipientField';
 import { sameAddress, splitAddresses } from '../lib/mailAdresses';
+import { texteMailEnHtml } from '../lib/mailTexteHtml';
 
 export interface MailReplyContext {
   accountId: string;
@@ -317,7 +318,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
         envoi();
         await apiFetch('/api/send-email', {
           method: 'POST',
-          body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: body, html: `<p>${body.replace(/\n/g, '<br/>')}</p>`, attachments }),
+          body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: body, html: texteMailEnHtml(body), attachments }),
         });
       } else if (account.provider === 'google') {
         const fd = new FormData();
@@ -363,7 +364,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
         envoi();
         await apiFetch('/api/send-email', {
           method: 'POST',
-          body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: body, html: `<p>${body.replace(/\n/g, '<br/>')}</p>`, accountId: account.id, attachments }),
+          body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: body, html: texteMailEnHtml(body), accountId: account.id, attachments }),
         });
       }
       // Le message est parti : son brouillon n'a plus lieu d'être. Un échec ici n'annule pas l'envoi.

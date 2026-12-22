@@ -493,6 +493,8 @@ restent lisibles par le cabinet.
 - **Visite de site sur la page** (`visite` du contexte, lue dans `consultation` : `creneaux_visite`, `visite_site`,
   `visite_creneau_id` de l'entreprise) : son créneau, à défaut les créneaux à venir à choisir, avec lieu et consignes.
   Les dates restent celles du chantier, sans fuseau. Une entreprise ne voit jamais les créneaux ni les noms des autres.
+  **Une visite échue n'est jamais montrée** (`visiteEchue`, `creneauCommence`, `actVisites.ts`, heure de Paris) : le créneau
+  affecté disparaît à la fin de son jour, un créneau proposé dès son heure ; `confirmable` devient faux à l'heure de la visite.
   **Confirmer ma présence** (`POST /api/public/depot/:token/visite/confirmer`) pose `visite_confirmee_le` sur
   l'INVITATION (`consultation_depot_invites`), jamais dans la consultation : l'architecte reste maître du pointage
   (`visite_presence`). Une notification part au cabinet, la liste des liens l'expose.

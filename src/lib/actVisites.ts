@@ -1,3 +1,5 @@
+import { instantParis, jourParis } from './actDateLimite';
+
 export interface CreneauVisite { id: string; date_heure: string }
 export type PresenceVisite = 'prevue' | 'confirmee' | 'presente' | 'absente';
 export interface EntrepriseVisite {
@@ -70,6 +72,25 @@ export function visitePourMessage(
 export function libelleVisite(dateHeure: string): string {
   const d = new Date(dateHeure);
   return Number.isNaN(d.getTime()) ? dateHeure : d.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** Instant réel d'un créneau : heure du chantier (Paris), quel que soit le fuseau du serveur. */
+function instantCreneau(dateHeure: string): Date | null {
+  const local = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(dateHeure);
+  const d = local ? instantParis(local[1], local[2]) : new Date(dateHeure);
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+/** L'heure du créneau est passée : il n'est plus à proposer ni à confirmer. */
+export function creneauCommence(dateHeure: string, maintenant: Date = new Date()): boolean {
+  const d = instantCreneau(dateHeure);
+  return !!d && d.getTime() <= maintenant.getTime();
+}
+
+/** Le jour de la visite est passé (à Paris) : elle n'est plus à montrer à l'entreprise. */
+export function visiteEchue(dateHeure: string, maintenant: Date = new Date()): boolean {
+  const d = instantCreneau(dateHeure);
+  return !!d && jourParis(d) < jourParis(maintenant);
 }
 
 export function bilanVisite(creneauId: string, entreprises: EntrepriseVisite[], lots: { id: string; lot_number: string; lot_title: string }[]) {
