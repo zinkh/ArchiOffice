@@ -2,7 +2,6 @@ import { useState, useEffect, FormEvent, useMemo, ChangeEvent, useRef } from 're
 import { useSearchParams } from 'react-router-dom';
 import { IconPlus, IconSearch, IconUser, IconBuilding, IconSettings, IconTrash, IconFileText, IconEdit, IconChevronUp, IconChevronDown, IconFilter, IconAlertTriangle, IconRefresh, IconCloud, IconGitMerge, IconTable, IconLayoutSidebar, IconUpload, IconDownload } from '@tabler/icons-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { launchOriginRef } from '../lib/launchOrigin';
 import { useTranslation } from 'react-i18next';
 import type { Contact, ContactCategory, Project, Tender } from '../types';
 import { fetchJson, apiFetch } from '../lib/api';
@@ -61,10 +60,20 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [importData, setImportData] = useState<{ headers: string[], data: any[] } | null>(null);
   const [isMappingModalOpen, setIsMappingModalOpen] = useState(false);
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [importing, setImporting] = useState(false);
+  const importTrigger = useRef<HTMLButtonElement>(null);
+  const closeMapping = () => {
+    if (importing) return;
+    setIsMappingModalOpen(false);
+    setImportData(null);
+    setMapping({});
+  };
   const [newContact, setNewContact] = useState<Partial<Contact>>({});
   const initialContact = useRef('{}');
   const [savingContact, setSavingContact] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [categoryBusy, setCategoryBusy] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [syncingGoogle, setSyncingGoogle] = useState(false);
   const [syncingCardDav, setSyncingCardDav] = useState(false);
@@ -270,8 +279,8 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
 
   const handleAddCategory = async (e: FormEvent) => {
     e.preventDefault();
-    if (!newCategoryName.trim()) return;
-
+    if (!newCategoryName.trim() || categoryBusy) return;
+    setCategoryBusy(true);
     try {
       await apiFetch('/api/contact-categories', {
         method: 'POST',
@@ -283,18 +292,19 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
       showToast('Catégorie ajoutée');
     } catch (err: any) {
       showToast(err?.message || 'Erreur lors de la création de la catégorie', 'error');
-    }
+    } finally { setCategoryBusy(false); }
   };
 
   const handleDeleteCategory = async (id: string) => {
-    if (!confirm(t('contacts_confirm_delete_category'))) return;
+    if (categoryBusy || !confirm(t('contacts_confirm_delete_category'))) return;
+    setCategoryBusy(true);
     try {
       await apiFetch(`/api/contact-categories/${id}`, { method: 'DELETE' });
       fetchCategories();
       showToast('Catégorie supprimée');
     } catch (err: any) {
       showToast(err?.message || 'Erreur lors de la suppression', 'error');
-    }
+    } finally { setCategoryBusy(false); }
   };
 
   const handleEdit = (contact: Contact) => {
@@ -353,6 +363,7 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
   };
 
   const handleCardDavSync = async () => {
+    if (syncingCardDav) return;
     if (!cardDavUrl || !cardDavUser) {
       showToast('URL et nom d\'utilisateur requis', 'error');
       return;
@@ -432,9 +443,7 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
     });
   };
 
-  const MappingModal = () => {
-    const { t } = useTranslation();
-    const [mapping, setMapping] = useState<Record<string, string>>({});
+  const renderMappingModal = () => {
     const contactFields = [
       'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'nickname',
       'company_name', 'job_title', 'department',
@@ -446,7 +455,8 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
     ];
 
     const handleConfirm = async () => {
-      if (!importData) return;
+      if (!importData || importing) return;
+      setImporting(true);
       let failed = 0;
       for (const row of importData.data) {
         const contact: Contact = {
@@ -481,6 +491,8 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
       fetchContacts();
       setIsMappingModalOpen(false);
       setImportData(null);
+      setMapping({});
+      setImporting(false);
       showToast(
         failed > 0 ? `Import terminé avec ${failed} échec(s)` : 'Import terminé',
         failed > 0 ? 'error' : 'success'
@@ -490,15 +502,18 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
     if (!isMappingModalOpen || !importData) return null;
 
     return (
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-        <div className="rounded-xl p-6 w-full max-w-2xl max-h-[80dvh] overflow-y-auto" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
-          <h2 className="text-xl font-semibold mb-4" style={{ color: 'var(--tblr-text)' }}>{t('contacts_map_fields_title')}</h2>
+      <ModalShell key="contact-import-modal" size="lg" title={t('contacts_map_fields_title')}
+        onClose={closeMapping} busy={importing} bodyClassName="p-4 sm:p-6"
+        footer={<>
+          <button type="button" disabled={importing} onClick={closeMapping} className="btn btn-ghost min-h-11">{t('btn_cancel')}</button>
+          <button type="button" disabled={importing} onClick={handleConfirm} className="btn btn-primary min-h-11">{importing ? t('contacts_importing') : t('contacts_import_btn')}</button>
+        </>}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {contactFields.map(field => (
               <div key={field} className="flex flex-col">
-                <label className="text-sm font-medium mb-1" style={{ color: 'var(--tblr-muted)' }}>{field}</label>
+                <label htmlFor={`contact-map-${field}`} className="text-sm font-medium mb-1" style={{ color: 'var(--tblr-muted)' }}>{field}</label>
                 <select
-                  className="rounded px-2 py-2"
+                  id={`contact-map-${field}`} disabled={importing} className="rounded px-2 py-2 min-h-11"
                   style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                   onChange={(e) => setMapping({...mapping, [field]: e.target.value})}
                   value={mapping[field] || ''}
@@ -511,30 +526,14 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
               </div>
             ))}
           </div>
-          <div className="mt-6 flex justify-end gap-4">
-            <button
-              className="px-4 py-2 rounded transition-colors"
-              style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
-              onClick={() => setIsMappingModalOpen(false)}
-            >
-              {t('btn_cancel')}
-            </button>
-            <button
-              className="px-4 py-2 rounded"
-              style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
-              onClick={handleConfirm}
-            >
-              {t('contacts_import_btn')}
-            </button>
-          </div>
-        </div>
-      </div>
+      </ModalShell>
     );
   };
 
   const handleImport = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = ''; // Autoriser la sélection du même fichier après annulation.
 
     const reader = new FileReader();
     reader.onload = async (event) => {
@@ -558,7 +557,9 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
             return obj;
           });
 
+          setMapping({});
           setImportData({ headers, data: dataRows });
+          importTrigger.current?.focus({ preventScroll: true });
           setIsMappingModalOpen(true);
         });
       } else {
@@ -694,6 +695,7 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
+            role={toast.type === 'error' ? 'alert' : 'status'}
             className="fixed top-4 right-4 z-[200] px-4 py-3 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2"
             style={{
               background: toast.type === 'error' ? 'var(--tblr-danger)' : 'var(--tblr-success)',
@@ -713,7 +715,7 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
         </div>
         <div className="flex flex-wrap gap-2 xl:justify-end">
           <button
-            aria-label={t('contacts_import_label')}
+            ref={importTrigger} aria-label={t('contacts_import_label')}
             onClick={() => document.getElementById('file-upload')?.click()}
             className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
@@ -1250,33 +1252,20 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
       {/* Category Management Modal */}
       <AnimatePresence>
         {isCategoryModalOpen && (
-          <motion.div key="contact-category-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-            <motion.div
-              ref={launchOriginRef}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="rounded-xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-hidden flex flex-col"
-              style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
-            >
-              <div className="p-6 flex justify-between items-center" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-                <h3 className="text-xl font-bold" style={{ color: 'var(--tblr-text)' }}>{t('contacts_manage_categories')}</h3>
-                <button onClick={() => setIsCategoryModalOpen(false)} style={{ color: 'var(--tblr-muted)' }}>
-                  ✕
-                </button>
-              </div>
-              <div className="p-6 flex-1 overflow-y-auto">
-                <form onSubmit={handleAddCategory} className="flex gap-2 mb-6">
+          <ModalShell key="contact-category-modal" size="md" title={t('contacts_manage_categories')}
+            onClose={() => setIsCategoryModalOpen(false)} busy={categoryBusy} bodyClassName="p-4 sm:p-6">
+                <form onSubmit={handleAddCategory} className="flex flex-wrap gap-2 mb-6">
                   <input
-                    className="flex-1 px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                    aria-label={t('contacts_new_category_placeholder')} disabled={categoryBusy}
+                    className="flex-1 min-w-0 min-h-11 px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
                     style={inputStyle}
                     placeholder={t('contacts_new_category_placeholder')}
                     value={newCategoryName}
                     onChange={e => setNewCategoryName(e.target.value)}
                   />
                   <button
-                    type="submit"
-                    className="px-4 py-2 rounded-lg transition-colors"
+                    type="submit" disabled={categoryBusy}
+                    className="px-4 py-2 min-h-11 rounded-lg transition-colors disabled:opacity-50"
                     style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
                   >
                     {t('contacts_add_category_btn')}
@@ -1287,8 +1276,9 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
                     <div key={cat.id} className="flex items-center justify-between p-3 rounded-lg" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
                       <span style={{ color: 'var(--tblr-text)' }}>{cat.name}</span>
                       <button
+                        type="button" disabled={categoryBusy} aria-label={t('contacts_delete_category_label', { name: cat.name })}
                         onClick={() => handleDeleteCategory(cat.id)}
-                        className="transition-colors"
+                        className="inline-flex items-center justify-center min-h-11 min-w-11 rounded transition-colors focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
                         style={{ color: 'var(--tblr-muted)' }}
                         onMouseEnter={e => (e.currentTarget as HTMLButtonElement).style.color = 'var(--tblr-danger)'}
                         onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.color = 'var(--tblr-muted)'}
@@ -1298,37 +1288,30 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
                     </div>
                   ))}
                 </div>
-              </div>
-            </motion.div>
-          </motion.div>
+          </ModalShell>
         )}
       </AnimatePresence>
-      <MappingModal />
+      <AnimatePresence>{isMappingModalOpen && renderMappingModal()}</AnimatePresence>
 
       {/* CardDAV Sync Modal */}
       <AnimatePresence>
         {cardDavModal && (
-          <motion.div key="carddav-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-            <motion.div
-              ref={launchOriginRef}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="rounded-xl shadow-xl w-full max-w-md"
-              style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
-            >
-              <div className="p-6 flex justify-between items-center" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-                <h3 className="text-lg font-bold" style={{ color: 'var(--tblr-text)' }}>Synchronisation CardDAV</h3>
-                <button onClick={() => setCardDavModal(false)} style={{ color: 'var(--tblr-muted)' }}>✕</button>
-              </div>
-              <div className="p-6 space-y-4">
+          <ModalShell key="carddav-modal" size="md" title={t('contacts_carddav_title')}
+            onClose={() => setCardDavModal(false)} busy={syncingCardDav} bodyClassName="p-4 sm:p-6 space-y-4"
+            footer={<>
+              <button type="button" disabled={syncingCardDav} onClick={() => setCardDavModal(false)} className="btn btn-ghost min-h-11">{t('btn_cancel')}</button>
+              <button type="button" disabled={syncingCardDav} onClick={handleCardDavSync} className="btn btn-primary min-h-11">
+                {syncingCardDav && <IconRefresh size={14} className="animate-spin" aria-hidden="true" />}
+                {t(syncingCardDav ? 'contacts_carddav_syncing' : 'contacts_carddav_submit')}
+              </button>
+            </>}>
                 <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>
-                  Connectez votre carnet d'adresses Nextcloud ou tout serveur compatible CardDAV.
+                  {t('contacts_carddav_help')}
                 </p>
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{ color: 'var(--tblr-muted)' }}>URL du carnet d'adresses</label>
-                  <input
-                    className="w-full px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                  <label htmlFor="contact-carddav-url" className="block text-sm font-medium mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_carddav_url')}</label>
+                  <input id="contact-carddav-url" disabled={syncingCardDav} inputMode="url"
+                    className="w-full min-h-11 px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                     placeholder="https://nextcloud.example.com/remote.php/dav/addressbooks/users/alice/contacts/"
                     value={cardDavUrl}
@@ -1336,45 +1319,25 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{ color: 'var(--tblr-muted)' }}>Nom d'utilisateur</label>
-                  <input
-                    className="w-full px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                  <label htmlFor="contact-carddav-user" className="block text-sm font-medium mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_carddav_user')}</label>
+                  <input id="contact-carddav-user" disabled={syncingCardDav} autoComplete="username"
+                    className="w-full min-h-11 px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                     value={cardDavUser}
                     onChange={e => setCardDavUser(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{ color: 'var(--tblr-muted)' }}>Mot de passe / Token</label>
-                  <input
+                  <label htmlFor="contact-carddav-pass" className="block text-sm font-medium mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_carddav_password')}</label>
+                  <input id="contact-carddav-pass" disabled={syncingCardDav} autoComplete="current-password"
                     type="password"
-                    className="w-full px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                    className="w-full min-h-11 px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                     value={cardDavPass}
                     onChange={e => setCardDavPass(e.target.value)}
                   />
                 </div>
-              </div>
-              <div className="p-6 flex justify-end gap-2" style={{ borderTop: '1px solid var(--tblr-border)' }}>
-                <button
-                  onClick={() => setCardDavModal(false)}
-                  className="px-4 py-2 rounded-lg text-sm"
-                  style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
-                >
-                  Annuler
-                </button>
-                <button
-                  onClick={handleCardDavSync}
-                  disabled={syncingCardDav}
-                  className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2"
-                  style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
-                >
-                  {syncingCardDav && <IconRefresh size={14} className="animate-spin" />}
-                  Synchroniser
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+          </ModalShell>
         )}
       </AnimatePresence>
     </div>

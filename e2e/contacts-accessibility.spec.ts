@@ -147,5 +147,94 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByRole('checkbox', { name: /^Sélectionner/ })).toHaveCount(0);
       expect(writes).toEqual([]);
     });
+    test('modales catégories, CardDAV et import — confinement et annulation', async ({ context, page, baseURL, isMobile }) => {
+      test.setTimeout(60_000);
+      if (!baseURL || !['localhost', '127.0.0.1'].includes(new URL(baseURL).hostname))
+        throw new Error('Recette locale synthétique uniquement.');
+      const origin = new URL(baseURL).origin;
+      const writes: string[] = [];
+      await context.routeWebSocket('**/*', ws => ws.close());
+      await context.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        if (!['GET', 'HEAD'].includes(route.request().method())) {
+          writes.push(route.request().method() + ' ' + url.pathname);
+          return route.fulfill({ status: 403 });
+        }
+        if (url.pathname === '/api/contacts') return route.fulfill({ json: contacts });
+        if (url.pathname === '/api/contact-categories') return route.fulfill({ json: [{ id: 'cat-fictive', name: 'Entreprise' }] });
+        if (url.pathname === '/api/contacts/alpha-fictif/projects') return route.fulfill({ json: [{ id: 'affaire-fictive', name: 'Affaire fictive', roles: [] }] });
+        if (['/api/projects', '/api/tenders', '/api/invoices', '/api/mail/accounts', '/api/mail/links', '/api/mail/folder-links'].includes(url.pathname))
+          return route.fulfill({ json: [] });
+        if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 501 });
+        return route.continue();
+      });
+      await page.addInitScript(({ theme }) => {
+        localStorage.setItem('i18nextLng', 'fr');
+        localStorage.setItem('vite-ui-theme', theme);
+      }, { theme });
+      await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1024, height: 768 });
+      await page.goto(fixture + '?merge=1');
+      const search = page.getByRole('textbox', { name: 'Rechercher des contacts' });
+      await expect(search).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('button', { name: 'Synchroniser avec Google Contacts' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Synchroniser via CardDAV' })).toBeVisible();
+
+      const categories = page.getByRole('button', { name: 'Catégories', exact: true });
+      await categories.focus();
+      await categories.press('Enter');
+      const categoryDialog = page.getByRole('dialog', { name: 'Gérer les catégories' });
+      await expect(categoryDialog).toBeFocused();
+      const closeCategory = categoryDialog.getByRole('button', { name: 'Fermer' });
+      const deleteCategory = categoryDialog.getByRole('button', { name: 'Supprimer la catégorie Entreprise' });
+      await expect(deleteCategory).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(closeCategory).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(deleteCategory).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(closeCategory).toBeFocused();
+      await categoryDialog.getByRole('textbox', { name: 'Nom de la nouvelle catégorie' }).fill('Catégorie fictive non enregistrée');
+      await page.keyboard.press('Escape');
+      await expect(categoryDialog).toHaveCount(0);
+      await expect(categories).toBeFocused();
+
+      const sync = page.getByRole('button', { name: 'Synchroniser via CardDAV' });
+      await sync.focus();
+      await sync.press('Enter');
+      const carddav = page.getByRole('dialog', { name: 'Synchronisation CardDAV' });
+      await expect(carddav).toBeFocused();
+      await carddav.getByLabel('URL du carnet d’adresses').fill('https://fictif.example.test/addressbook/');
+      await carddav.getByLabel('Nom d’utilisateur').fill('utilisateur-fictif');
+      await expect(carddav.getByLabel('Mot de passe / Token')).toHaveAttribute('type', 'password');
+      await carddav.getByRole('button', { name: 'Synchroniser', exact: true }).focus();
+      await page.keyboard.press('Tab');
+      await expect(carddav.getByRole('button', { name: 'Fermer' })).toBeFocused();
+      await carddav.getByRole('button', { name: 'Annuler', exact: true }).click();
+      await expect(carddav).toHaveCount(0);
+      await expect(sync).toBeFocused();
+
+      const importButton = page.getByRole('button', { name: 'Importer', exact: true });
+      const csv = { name: 'contacts-fictifs.csv', mimeType: 'text/csv', buffer: Buffer.from('Nom,Prénom\nFictif,Alice\n') };
+      await importButton.focus();
+      await page.locator('#file-upload').setInputFiles(csv);
+      const mapping = page.getByRole('dialog', { name: 'Mapper les champs' });
+      await expect(mapping).toBeVisible({ timeout: 30_000 });
+      await expect(mapping).toBeFocused();
+      const select = mapping.getByRole('combobox', { name: 'last_name', exact: true });
+      await select.selectOption('Nom');
+      await expect(select).toHaveValue('Nom');
+      await page.keyboard.press('Escape');
+      await expect(mapping).toHaveCount(0);
+      await expect(importButton).toBeFocused();
+      await page.locator('#file-upload').setInputFiles(csv);
+      await expect(mapping).toBeVisible();
+      await expect(mapping.getByRole('combobox', { name: 'last_name', exact: true })).toHaveValue('');
+      await mapping.getByRole('button', { name: 'Annuler' }).click();
+      await expect(mapping).toHaveCount(0);
+      await expect(importButton).toBeFocused();
+      expect(writes).toEqual([]);
+    });
+
   });
 }
