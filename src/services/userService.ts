@@ -96,6 +96,20 @@ export const resetUserMfa = async (id: string): Promise<{ removed: number; email
   return { removed: Number(body?.removed) || 0, emailSent: !!body?.emailSent };
 };
 
+export interface ResendInviteResult { emailSent: boolean; emailError: string | null; inviteLink: string | null }
+
+/** Renvoie l'invitation d'un membre jamais connecté ; le lien revient pour être transmis à la main. */
+export const resendUserInvite = async (id: string): Promise<ResendInviteResult> => {
+  const res = await fetch(`/api/team/${id}/resend-invite`, { method: 'POST' });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err: any = new Error(body?.error || 'Failed to resend invite');
+    err.code = body?.code;
+    throw err;
+  }
+  return { emailSent: !!body?.emailSent, emailError: body?.emailError ?? null, inviteLink: body?.inviteLink ?? null };
+};
+
 export const resetUserPassword = async (id: string): Promise<{ emailSent: boolean; emailError: string | null }> => {
   const res = await fetch(`/api/team/${id}/reset-password`, { method: 'POST' });
   const body = await res.json().catch(() => null);

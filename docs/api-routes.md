@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1005 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1006 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -423,7 +423,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/mcp/authorize` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:96](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L96) |
 | GET | `/api/mcp/connections` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:148](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L148) |
 | DELETE | `/api/mcp/connections/:id` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:155](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L155) |
-| GET | `/api/me` | [server/routes/team.ts:73](../server/routes/team.ts#L73) |
+| GET | `/api/me` | [server/routes/team.ts:139](../server/routes/team.ts#L139) |
 | POST | `/api/meeting-notes/generate` | [server/routes/meetingNotesAi.ts:21](../server/routes/meetingNotesAi.ts#L21) |
 | GET | `/api/meetings` | [server/routes/meetings.ts:36](../server/routes/meetings.ts#L36) |
 | POST | `/api/meetings` | [server/routes/meetings.ts:64](../server/routes/meetings.ts#L64) |
@@ -849,17 +849,18 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/tasks` | [server/routes/tasks.ts:123](../server/routes/tasks.ts#L123) |
 | DELETE | `/api/tasks/:id` | [server/routes/tasks.ts:197](../server/routes/tasks.ts#L197) |
 | PUT | `/api/tasks/:id` | [server/routes/tasks.ts:158](../server/routes/tasks.ts#L158) |
-| GET | `/api/team` | [server/routes/team.ts:42](../server/routes/team.ts#L42) |
-| POST | `/api/team` | [server/routes/team.ts:193](../server/routes/team.ts#L193) |
-| PUT | `/api/team/:id` | [server/routes/team.ts:134](../server/routes/team.ts#L134) |
-| PUT | `/api/team/:id/manager` | [server/routes/team.ts:356](../server/routes/team.ts#L356) |
-| POST | `/api/team/:id/reset-mfa` | [server/routes/team.ts:476](../server/routes/team.ts#L476) |
-| POST | `/api/team/:id/reset-password` | [server/routes/team.ts:423](../server/routes/team.ts#L423) |
-| POST | `/api/team/:id/revoke` | [server/routes/team.ts:383](../server/routes/team.ts#L383) |
-| PUT | `/api/team/:id/role` | [server/routes/team.ts:321](../server/routes/team.ts#L321) |
-| GET | `/api/team/join-requests` | [server/routes/team.ts:548](../server/routes/team.ts#L548) |
-| POST | `/api/team/join-requests/:id/approve` | [server/routes/team.ts:563](../server/routes/team.ts#L563) |
-| POST | `/api/team/join-requests/:id/reject` | [server/routes/team.ts:602](../server/routes/team.ts#L602) |
+| GET | `/api/team` | [server/routes/team.ts:108](../server/routes/team.ts#L108) |
+| POST | `/api/team` | [server/routes/team.ts:259](../server/routes/team.ts#L259) |
+| PUT | `/api/team/:id` | [server/routes/team.ts:200](../server/routes/team.ts#L200) |
+| PUT | `/api/team/:id/manager` | [server/routes/team.ts:369](../server/routes/team.ts#L369) |
+| POST | `/api/team/:id/resend-invite` | [server/routes/team.ts:481](../server/routes/team.ts#L481) |
+| POST | `/api/team/:id/reset-mfa` | [server/routes/team.ts:545](../server/routes/team.ts#L545) |
+| POST | `/api/team/:id/reset-password` | [server/routes/team.ts:436](../server/routes/team.ts#L436) |
+| POST | `/api/team/:id/revoke` | [server/routes/team.ts:396](../server/routes/team.ts#L396) |
+| PUT | `/api/team/:id/role` | [server/routes/team.ts:334](../server/routes/team.ts#L334) |
+| GET | `/api/team/join-requests` | [server/routes/team.ts:617](../server/routes/team.ts#L617) |
+| POST | `/api/team/join-requests/:id/approve` | [server/routes/team.ts:632](../server/routes/team.ts#L632) |
+| POST | `/api/team/join-requests/:id/reject` | [server/routes/team.ts:671](../server/routes/team.ts#L671) |
 | GET | `/api/telegram/connections` | [server/routes/telegram.ts:97](../server/routes/telegram.ts#L97) |
 | DELETE | `/api/telegram/connections/:id` | [server/routes/telegram.ts:104](../server/routes/telegram.ts#L104) |
 | POST | `/api/telegram/link-code` | [server/routes/telegram.ts:85](../server/routes/telegram.ts#L85) |

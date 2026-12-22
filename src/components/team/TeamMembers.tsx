@@ -17,9 +17,9 @@ function YouBadge() {
   return <span className="tblr-badge shrink-0" style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }}>{t('team_you')}</span>;
 }
 
-function MemberActions({ member, currentUserId, onRevoke, onResetPassword, onResetMfa }: {
+function MemberActions({ member, currentUserId, onRevoke, onResetPassword, onResendInvite, onResetMfa }: {
   member: UserProfile; currentUserId?: string; onRevoke: (id: string) => void; onResetPassword: (id: string) => void;
-  onResetMfa: (id: string) => void;
+  onResendInvite: (id: string) => void; onResetMfa: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const btn = cn('whitespace-nowrap text-[0.8125rem] font-medium hover:underline', FOCUS_RING);
@@ -28,6 +28,11 @@ function MemberActions({ member, currentUserId, onRevoke, onResetPassword, onRes
       <button type="button" onClick={() => onResetPassword(member.id)} className={cn(btn, 'text-[var(--tblr-text)]')}>
         {t('team_reset_password', 'Réinitialiser le mot de passe')}
       </button>
+      {member.id !== currentUserId && (
+        <button type="button" onClick={() => onResendInvite(member.id)} className={cn(btn, 'text-[var(--tblr-text)]')}>
+          {t('team_resend_invite', 'Renvoyer l\'invitation')}
+        </button>
+      )}
       {member.id !== currentUserId && (
         <button type="button" onClick={() => onResetMfa(member.id)} className={cn(btn, 'text-[var(--tblr-text)]')}>
           {t('team_reset_mfa', 'Réinitialiser la double authentification')}
@@ -44,7 +49,7 @@ function MemberActions({ member, currentUserId, onRevoke, onResetPassword, onRes
 
 function Table({ members, ...rest }: MemberViewProps) {
   const { t } = useTranslation();
-  const { team, isAdmin, highlightId, currentUserId, memberRefs, onRoleChange, onManagerChange, onRevoke, onResetPassword, onResetMfa } = rest;
+  const { team, isAdmin, highlightId, currentUserId, memberRefs, onRoleChange, onManagerChange, onRevoke, onResetPassword, onResendInvite, onResetMfa } = rest;
   const th = cn(MONO_LABEL, 'bg-[var(--tblr-surface-2)] px-4 py-2.5 text-left');
 
   return (
@@ -101,7 +106,7 @@ function Table({ members, ...rest }: MemberViewProps) {
                   >
                     {t('team_view_profile')}
                   </Link>
-                  {isAdmin && <MemberActions member={member} currentUserId={currentUserId} onRevoke={onRevoke} onResetPassword={onResetPassword} onResetMfa={onResetMfa} />}
+                  {isAdmin && <MemberActions member={member} currentUserId={currentUserId} onRevoke={onRevoke} onResetPassword={onResetPassword} onResendInvite={onResendInvite} onResetMfa={onResetMfa} />}
                 </td>
               </tr>
             );
@@ -113,7 +118,7 @@ function Table({ members, ...rest }: MemberViewProps) {
 }
 
 /** Une ligne de synthèse qui se déplie sur les réglages : une seule carte pour toute l'équipe. */
-function Row({ member, team, isAdmin, highlightId, currentUserId, memberRefs, onRoleChange, onManagerChange, onRevoke, onResetPassword, onResetMfa }: RowProps) {
+function Row({ member, team, isAdmin, highlightId, currentUserId, memberRefs, onRoleChange, onManagerChange, onRevoke, onResetPassword, onResendInvite, onResetMfa }: RowProps) {
   const { t } = useTranslation();
   const highlighted = member.id === highlightId;
   const [open, setOpen] = useState(highlighted);
@@ -168,7 +173,7 @@ function Row({ member, team, isAdmin, highlightId, currentUserId, memberRefs, on
               <Link to={`/profile/${member.id}`} className={cn('font-medium text-[var(--tblr-primary)] hover:underline', FOCUS_RING)}>
                 {t('team_view_profile')}
               </Link>
-              {isAdmin && <MemberActions member={member} currentUserId={currentUserId} onRevoke={onRevoke} onResetPassword={onResetPassword} onResetMfa={onResetMfa} />}
+              {isAdmin && <MemberActions member={member} currentUserId={currentUserId} onRevoke={onRevoke} onResetPassword={onResetPassword} onResendInvite={onResendInvite} onResetMfa={onResetMfa} />}
             </div>
           </motion.div>
         )}
