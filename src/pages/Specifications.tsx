@@ -275,10 +275,12 @@ export default function Specifications() {
   };
 
   return (
-    <div className="flex flex-col lg:flex-row gap-4 h-full">
+    <div className="@container w-full min-w-0 h-full">
+    {/* Les seuils suivent la largeur réellement disponible, après la barre latérale. */}
+    <div className="grid grid-cols-1 gap-4 @min-[700px]:grid-cols-2 @min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,2fr)] @min-[1100px]:h-full">
       {/* ── Colonne 1 : nomenclature des corps d'état ── */}
       <aside
-        className="lg:w-72 flex-shrink-0 rounded-lg overflow-hidden flex flex-col"
+        className="min-w-0 min-h-0 max-h-64 @min-[1100px]:max-h-none rounded-lg overflow-hidden flex flex-col"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         <div className="p-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
@@ -293,7 +295,7 @@ export default function Specifications() {
           </p>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-2">
+        <nav aria-label={t('library_trade')} tabIndex={0} className="flex-1 min-h-0 overflow-y-auto py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
           <button
             onClick={() => { setDossierClauses(true); setCorpsEtatActif(null); setDtuActif(''); setOrigineActive(''); }}
             className="w-full flex items-center justify-between gap-2 px-4 py-2 text-[0.8125rem] font-medium text-left transition-colors"
@@ -320,6 +322,7 @@ export default function Specifications() {
               <div key={famille}>
                 <button
                   onClick={() => setFamillesOuvertes(p => ({ ...p, [famille]: !ouverte }))}
+                  aria-expanded={ouverte}
                   className="w-full flex items-center gap-2 px-3 py-2 text-[0.6875rem] font-bold uppercase tracking-wider transition-colors"
                   style={{ color: 'var(--tblr-muted)' }}
                 >
@@ -351,16 +354,17 @@ export default function Specifications() {
 
       {/* ── Colonne 2 : liste des articles ── */}
       <section
-        className="lg:w-96 flex-shrink-0 rounded-lg overflow-hidden flex flex-col"
+        className="min-w-0 min-h-0 max-h-96 @min-[1100px]:max-h-none rounded-lg overflow-hidden flex flex-col"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         <div className="p-3 space-y-2" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
+          <div className="flex flex-wrap gap-2">
+            <div className="relative flex-1 min-w-[120px]">
               <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={16} style={{ color: 'var(--tblr-muted)' }} />
               <input
                 type="text"
                 placeholder={t('library_search')}
+                aria-label={t('library_search')}
                 value={recherche}
                 onChange={e => setRecherche(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -377,6 +381,7 @@ export default function Specifications() {
           </div>
           {!dossierClauses && <div className="flex gap-2">
             <select
+              aria-label={t('library_dtu')}
               value={dtuActif}
               onChange={e => setDtuActif(e.target.value)}
               className="flex-1 min-w-0 px-2 py-1.5 rounded-lg text-[0.8125rem] outline-none"
@@ -388,9 +393,10 @@ export default function Specifications() {
               ))}
             </select>
             <select
+              aria-label={t('library_provenance')}
               value={origineActive}
               onChange={e => setOrigineActive(e.target.value)}
-              className="px-2 py-1.5 rounded-lg text-[0.8125rem] outline-none"
+              className="min-w-0 max-w-[50%] px-2 py-1.5 rounded-lg text-[0.8125rem] outline-none"
               style={styleChamp}
             >
               <option value="">{t('library_all_origins')}</option>
@@ -402,7 +408,7 @@ export default function Specifications() {
           </div>}
         </div>
 
-        <div className="flex-1 overflow-y-auto">
+        <div role="region" aria-label={t('library_articles_region')} tabIndex={0} className="flex-1 min-h-0 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
           {chargement ? (
             <p className="p-4 text-sm" style={{ color: 'var(--tblr-muted)' }}>Chargement...</p>
           ) : articles.length === 0 ? (
@@ -418,22 +424,22 @@ export default function Specifications() {
             return (
               <div
                 key={article.id}
-                onClick={() => selectionner(article)}
-                className="group px-3 py-2.5 cursor-pointer transition-colors"
+                className="group flex items-center transition-colors"
                 style={{
                   borderBottom: '1px solid var(--tblr-border)',
                   background: actif ? 'var(--tblr-primary-lt)' : undefined,
                 }}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[0.8125rem] font-medium truncate" style={{ color: 'var(--tblr-text)' }}>
+                <button type="button" onClick={() => selectionner(article)} aria-current={actif ? 'true' : undefined}
+                  className="flex-1 min-w-0 px-3 py-2.5 flex items-start justify-between gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.8125rem] font-medium [overflow-wrap:anywhere]" style={{ color: 'var(--tblr-text)' }}>
                       {article.designation}
-                    </p>
+                    </span>
                     {estClause(article) && article.description && (
-                      <p className="text-[0.6875rem] mt-0.5 line-clamp-2" style={{ color: 'var(--tblr-muted)' }}>{article.description}</p>
+                      <span className="text-[0.6875rem] mt-0.5 line-clamp-2" style={{ color: 'var(--tblr-muted)' }}>{article.description}</span>
                     )}
-                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                    <span className="flex items-center gap-2 mt-1 flex-wrap">
                       <BadgeOrigine origine={article.origine} />
                       {article.dtu_code && (
                         <span className="text-[0.6875rem] font-mono" style={{ color: 'var(--tblr-muted)' }}>
@@ -443,23 +449,22 @@ export default function Specifications() {
                       {article.unite && (
                         <span className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{article.unite}</span>
                       )}
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                    {!estClause(article) && (
-                      <span className="text-[0.8125rem] font-semibold tabular-nums" style={{ color: 'var(--tblr-text)' }}>
-                        {formatCurrency(Number(article.prix_unitaire) || 0)}
-                      </span>
-                    )}
-                    <button
-                      onClick={e => { e.stopPropagation(); basculerFavori(article); }}
-                      style={{ color: article.favori ? '#f59f00' : 'var(--tblr-muted)' }}
-                      title="Favori"
-                    >
-                      {article.favori ? <IconStarFilled size={13} /> : <IconStar size={13} />}
-                    </button>
-                  </div>
-                </div>
+                    </span>
+                  </span>
+                  {!estClause(article) && (
+                    <span className="text-[0.8125rem] font-semibold tabular-nums shrink-0" style={{ color: 'var(--tblr-text)' }}>
+                      {formatCurrency(Number(article.prix_unitaire) || 0)}
+                    </span>
+                  )}
+                </button>
+                <button type="button"
+                  onClick={() => basculerFavori(article)}
+                  aria-pressed={article.favori}
+                  aria-label={t('library_article_favorite', { name: article.designation })}
+                  className="shrink-0 mr-2 p-2 rounded focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
+                  style={{ color: article.favori ? '#f59f00' : 'var(--tblr-muted)' }}>
+                  {article.favori ? <IconStarFilled size={13} aria-hidden /> : <IconStar size={13} aria-hidden />}
+                </button>
               </div>
             );
           })}
@@ -468,7 +473,8 @@ export default function Specifications() {
 
       {/* ── Colonne 3 : fiche de l'article ── */}
       <section
-        className="flex-1 min-w-0 rounded-lg overflow-y-auto"
+        aria-label={t('library_detail_region')} tabIndex={0}
+        className="min-w-0 min-h-0 rounded-lg overflow-y-auto @min-[700px]:col-span-2 @min-[1100px]:col-span-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}
       >
         {erreur && (
@@ -480,7 +486,7 @@ export default function Specifications() {
         )}
 
         {!brouillon ? (
-          <div className="h-full flex flex-col items-center justify-center gap-3 p-8 text-center" style={{ color: 'var(--tblr-muted)' }}>
+          <div className="min-h-48 h-full flex flex-col items-center justify-center gap-3 p-8 text-center" style={{ color: 'var(--tblr-muted)' }}>
             <IconFileText size={48} className="opacity-20" />
             <p className="text-sm">{t('library_select_hint')}</p>
             <p className="text-xs max-w-md">{t('library_select_detail')}</p>
@@ -488,12 +494,12 @@ export default function Specifications() {
         ) : (
           <div className="p-5 max-w-3xl space-y-6">
             {/* En-tête */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-lg font-semibold truncate" style={{ color: 'var(--tblr-text)' }}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1 basis-[200px]">
+                <h3 className="text-lg font-semibold [overflow-wrap:anywhere]" style={{ color: 'var(--tblr-text)' }}>
                   {selection ? selection.designation : estClause(brouillon) ? t('library_new_clause_title') : t('library_new_article_title')}
                 </h3>
-                <div className="flex items-center gap-2 mt-1">
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   {selection && <BadgeOrigine origine={selection.origine} />}
                   {selection?.usage_count ? (
                     <span className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
@@ -779,6 +785,7 @@ export default function Specifications() {
           </div>
         )}
       </section>
+    </div>
     </div>
   );
 }
