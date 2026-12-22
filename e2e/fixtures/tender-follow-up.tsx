@@ -1,3 +1,4 @@
+import { BidCosts, BidBalance } from '../../src/components/BidCosts';
 import { DceReviewPanel } from '../../src/components/DceReviewPanel';
 import { ResourceAttachments } from '../../src/components/ResourceAttachments';
 import { CommercialStats, FacetFields } from '../../src/components/TenderAnalysis';
@@ -13,6 +14,8 @@ import '../../src/index.css';
 function Fixture() {
   const [category, setCategory] = useState('');
   const [filters, setFilters] = useState<Facets>({});
+  const [bid, update] = useState({ id: "demo", status: "Lost" } as Tender);
+  if (location.search === "?cost") return <main><BidCosts tender={bid} saved={bid_costs => update({ ...bid, bid_costs })} /><BidBalance rows={[bid]} /></main>;
   if (location.search === '?dce') return <main className="p-4">
     <ResourceAttachments resourceType="tenders" resourceId="demo" category="DCE" />
     <DceReviewPanel review={{

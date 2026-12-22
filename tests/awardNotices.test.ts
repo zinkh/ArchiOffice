@@ -293,3 +293,16 @@ it('croise les critères du cabinet et limite la fiche aux avis visibles sans do
   await save({}).expect(200);
   expect((await stats(a.token, { works: 'extension' })).body.totals.notices).toBe(1);
 });
+
+it('isole le bilan de candidature par cabinet et refuse les frais négatifs', async () => {
+  const a = enterpriseUser();
+  const b = enterpriseUser();
+  fakeSupabaseAdmin.seed('tenders', [{ id: 'cost-test', tenant_id: a.tenantId, title: 'Projet' }]);
+  const url = '/api/tenders/cost-test/bid-costs';
+  const data = { hours: 2, rate: 45, expenses: 0, fees: null, reason: 'price' };
+  await request(app).put(url).set(authHeader(b.token)).send(data).expect(404);
+  await request(app).put(url).set(authHeader(a.token)).send({ ...data, expenses: -1 }).expect(400);
+  await request(app).put(url).set(authHeader(a.token)).send(data).expect(200);
+  const saved = await request(app).get('/api/tenders/cost-test').set(authHeader(a.token)).expect(200);
+  expect(saved.body).toMatchObject({ title: 'Projet', bid_costs: data });
+});

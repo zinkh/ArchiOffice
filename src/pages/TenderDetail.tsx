@@ -1,3 +1,4 @@
+import { BidCosts } from '../components/BidCosts';
 import { DceReviewPanel } from '../components/DceReviewPanel';
 import { FacetFields } from '../components/TenderAnalysis';
 import { TenderDeadlineFields } from '../components/TenderDeadlineFields';
@@ -1072,6 +1073,7 @@ export default function TenderDetail() {
 
           {/* Notes de suivi */}
           <ActivityNotes key={tender.id} tenderId={tender.id} />
+          <BidCosts key={"cost-" + tender.id} tender={tender} saved={bid_costs => setTender(prev => prev?.id === tender.id ? { ...prev, bid_costs } : prev)} />
         </div>
       )}
 

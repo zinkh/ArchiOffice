@@ -6,6 +6,7 @@ import { validFacets } from '../../shared/tenderFacets';
 // CRM-like domain, not part of the invoices/proposals/auth/billing group
 // deliberately deferred to last.
 import { awardCategories } from '../../shared/awardCategories';
+import { validCosts } from '../../shared/bidCosts';
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
@@ -132,6 +133,21 @@ export function registerTenderRoutes(app: Express, { supabaseAdmin, getTenantId,
       logActivity(tenantId, req.user.id, userName, `Suppression de l'appel d'offres "${title}"`, title, id, 'tender', 'Appels d\'offres');
       res.json({ success: true });
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to delete tender" }); }
+  });
+
+  app.put("/api/tenders/:id/bid-costs", async (req: any, res: any) => {
+    if (!validCosts(req.body)) return res.status(400).json({ error: 'Bilan invalide.' });
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
+        .update({ bid_costs: req.body }).eq('id', req.params.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: 'Dossier introuvable.' });
+      res.json({ success: true });
+    } catch (e) {
+      captureWithContext(e, { route: 'PUT /api/tenders/:id/bid-costs', userId: req.user?.id });
+      res.status(500).json({ error: 'Enregistrement impossible.' });
+    }
   });
 
   app.put("/api/tenders/:id/category", async (req: any, res: any) => {
