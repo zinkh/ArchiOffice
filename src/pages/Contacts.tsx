@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent, useMemo, ChangeEvent } from 'react';
+import { useState, useEffect, FormEvent, useMemo, ChangeEvent, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { IconPlus, IconSearch, IconUser, IconBuilding, IconSettings, IconTrash, IconFileText, IconEdit, IconChevronUp, IconChevronDown, IconFilter, IconAlertTriangle, IconRefresh, IconCloud, IconGitMerge, IconTable, IconLayoutSidebar, IconUpload, IconDownload } from '@tabler/icons-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -13,6 +13,7 @@ import { ensureContactCategory } from '../lib/contactCategories';
 import { legacyPhoneSlot, PHONE_SLOTS } from '../lib/contactPhones';
 import CorrespondenceTab from '../components/CorrespondenceTab';
 import { Pagination } from '../components/ui/Pagination';
+import { ModalShell } from '../components/ui/ModalShell';
 import { usePagination } from '../hooks/usePagination';
 import { useUser } from '../UserContext';
 import { ContactsDetailView } from '../components/contacts/ContactsDetailView';
@@ -26,10 +27,32 @@ type SortOrder = 'asc' | 'desc';
 
 export { isContactIncomplete };
 
+const contactActionName = (c: Contact) => [[c.first_name, c.last_name].filter(Boolean).join(' '), c.company_name].filter(Boolean).join(' · ') || contactName(c);
+
+function SortHeader({ field, label, sort, onSort, right = false }: {
+  field: SortField; label: string; sort: { field: SortField; order: SortOrder }; onSort: (field: SortField) => void; right?: boolean;
+}) {
+  const active = sort.field === field;
+  return (
+    <th scope="col" aria-sort={active ? (sort.order === 'asc' ? 'ascending' : 'descending') : undefined}
+      className="px-4 py-1 font-medium" style={{ color: 'var(--tblr-muted)' }}>
+      <button type="button" onClick={() => onSort(field)}
+        className={`w-full min-h-11 flex items-center gap-1 px-2 py-1 rounded hover:bg-[var(--tblr-surface)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)] ${right ? 'justify-end text-right' : 'text-left'}`}>
+        {label}
+        {active && (sort.order === 'asc' ? <IconChevronUp size={14} aria-hidden="true" /> : <IconChevronDown size={14} aria-hidden="true" />)}
+      </button>
+    </th>
+  );
+}
+
 export default function Contacts() {
-  const { t } = useTranslation();
   const { currentUser } = useUser();
-  const canMerge = currentUser?.system_role === 'admin' || currentUser?.system_role === 'manager';
+  return <ContactsView canMerge={currentUser?.system_role === 'admin' || currentUser?.system_role === 'manager'} />;
+}
+
+// Même rendu en production et dans la recette synthétique ; le rôle reste calculé par la page.
+export function ContactsView({ canMerge }: { canMerge: boolean }) {
+  const { t } = useTranslation();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [categories, setCategories] = useState<ContactCategory[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -39,6 +62,8 @@ export default function Contacts() {
   const [importData, setImportData] = useState<{ headers: string[], data: any[] } | null>(null);
   const [isMappingModalOpen, setIsMappingModalOpen] = useState(false);
   const [newContact, setNewContact] = useState<Partial<Contact>>({});
+  const initialContact = useRef('{}');
+  const [savingContact, setSavingContact] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [syncingGoogle, setSyncingGoogle] = useState(false);
@@ -187,6 +212,7 @@ export default function Contacts() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingContact) return;
 
     const contactData = isEditing ? newContact : {
       ...newContact,
@@ -212,6 +238,7 @@ export default function Contacts() {
       country: newContact.address_work_country || newContact.country || '',
     };
 
+    setSavingContact(true);
     try {
       const url = isEditing ? `/api/contacts/${editingId}` : '/api/contacts';
       const method = isEditing ? 'PUT' : 'POST';
@@ -231,7 +258,14 @@ export default function Contacts() {
     } catch (err: any) {
       console.error('Failed to save contact:', err);
       showToast(err?.message || 'Erreur lors de la sauvegarde du contact', 'error');
-    }
+    } finally { setSavingContact(false); }
+  };
+
+  const closeContact = () => {
+    if (savingContact) return;
+    setIsModalOpen(false);
+    setIsEditing(false);
+    setEditingId(null);
   };
 
   const handleAddCategory = async (e: FormEvent) => {
@@ -269,12 +303,14 @@ export default function Contacts() {
     // rien n'est écrit tant qu'on n'enregistre pas, et `email` reste égal à `email_work`.
     const legacyOnly = !!contact.email?.trim() && !contact.email_work && !contact.email_home && !contact.email_other;
     const legacyPhoneOnly = !!contact.phone?.trim() && PHONE_SLOTS.every(slot => !contact[slot]);
-    setNewContact({
+    const openedContact = {
       ...contact,
       ...(legacyOnly ? { email_work: contact.email } : {}),
       // Même chose pour le téléphone : mobile ou fixe selon la forme du numéro (06/07 ou non).
       ...(legacyPhoneOnly ? { [legacyPhoneSlot(contact.phone)]: contact.phone } : {}),
-    });
+    };
+    initialContact.current = JSON.stringify(openedContact);
+    setNewContact(openedContact);
     setIsEditing(true);
     setEditingId(contact.id);
     setIsModalOpen(true);
@@ -485,7 +521,7 @@ export default function Contacts() {
             </button>
             <button
               className="px-4 py-2 rounded"
-              style={{ background: 'var(--tblr-primary)', color: '#fff' }}
+              style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
               onClick={handleConfirm}
             >
               {t('contacts_import_btn')}
@@ -679,7 +715,7 @@ export default function Contacts() {
           <button
             aria-label={t('contacts_import_label')}
             onClick={() => document.getElementById('file-upload')?.click()}
-            className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
+            className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
           >
             <IconUpload size={14} className="md:size-[18px]" />
@@ -689,7 +725,7 @@ export default function Contacts() {
           <button
             aria-label={t('contacts_export_label')}
             onClick={handleExport}
-            className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
+            className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
           >
             <IconDownload size={14} className="md:size-[18px]" />
@@ -698,16 +734,17 @@ export default function Contacts() {
           <button
             aria-label={t('contacts_categories_label')}
             onClick={() => setIsCategoryModalOpen(true)}
-            className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
+            className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
           >
             <IconSettings size={14} className="md:size-[18px]" />
             <span className="hidden md:inline">{t('contacts_categories_label')}</span>
           </button>
           <button
+            type="button" aria-label={t('contacts_sync_google')}
             onClick={handleGoogleSync}
             disabled={syncingGoogle}
-            className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
+            className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
             title="Synchroniser avec Google Contacts"
           >
@@ -715,8 +752,9 @@ export default function Contacts() {
             <span className="hidden md:inline">Google Contacts</span>
           </button>
           <button
+            type="button" aria-label={t('contacts_sync_carddav')}
             onClick={() => setCardDavModal(true)}
-            className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
+            className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
             title="Synchroniser via CardDAV (Nextcloud)"
           >
@@ -726,7 +764,7 @@ export default function Contacts() {
           <div role="group" aria-label={t('contacts_view_label')} className="inline-flex rounded-md overflow-hidden shadow-sm" style={{ border: '1px solid var(--tblr-border)' }}>
             {([['table', IconTable, 'contacts_view_table'], ['detail', IconLayoutSidebar, 'contacts_view_detail']] as const).map(([k, Icon, label]) => (
               <button key={k} type="button" aria-label={t(label)} aria-pressed={view === k} onClick={() => chooseView(k)}
-                className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-3 md:py-2 text-xs md:text-sm font-medium pointer-coarse:min-h-11"
+                className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-3 md:py-2 text-xs md:text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
                 style={{ background: view === k ? 'var(--tblr-primary-lt)' : 'var(--tblr-surface-2)', color: view === k ? 'var(--tblr-primary)' : 'var(--tblr-text)' }}>
                 <Icon size={14} className="md:size-[18px]" />
                 <span className="hidden md:inline">{t(label)}</span>
@@ -738,7 +776,7 @@ export default function Contacts() {
               aria-label={t('contacts_merge_button', { count: selectedIds.length })}
               onClick={() => setMergeIds(selectedIds)}
               disabled={selectedIds.length < 2 || selectedIds.length > MERGE_MAX_CONTACTS}
-              className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm disabled:opacity-50"
+              className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)] disabled:opacity-50"
               style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}
               title={t('contacts_merge_button_hint')}
             >
@@ -751,11 +789,12 @@ export default function Contacts() {
             onClick={() => {
               setIsEditing(false);
               setEditingId(null);
+              initialContact.current = '{}';
               setNewContact({});
               setIsModalOpen(true);
             }}
-            className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm"
-            style={{ background: 'var(--tblr-primary)', color: '#fff' }}
+            className="flex items-center justify-center min-h-11 min-w-11 gap-1 md:gap-2 px-2 py-1 md:px-4 md:py-2 rounded-md text-xs md:text-sm font-medium transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
+            style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
           >
             <IconPlus size={14} className="md:size-[18px]" />
             <span className="hidden md:inline">{t('add_contact')}</span>
@@ -769,6 +808,7 @@ export default function Contacts() {
           <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={18} style={{ color: 'var(--tblr-muted)' }} />
           <input
             type="text"
+            aria-label={t('contacts_search_label')}
             placeholder={t('contacts_search_placeholder')}
             className="w-full pl-10 pr-4 py-2 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20"
             style={inputStyle}
@@ -873,7 +913,7 @@ export default function Contacts() {
           {showDuplicates && (
             <div className="mt-3">
               <button type="button" onClick={() => setShowSafeMerge(true)}
-                className="px-3 py-1 rounded-md text-xs font-medium" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
+                className="px-3 py-1 rounded-md text-xs font-medium" style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}>
                 {t('contacts_safe_merge_button')}
               </button>
             </div>
@@ -942,62 +982,39 @@ export default function Contacts() {
               { label: t('email'), render: c => c.email || '---' },
               { label: t('city'), render: c => c.city || '---' },
               { label: t('ca_amount'), render: c => <span className="font-mono">{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(c.ca_amount)}</span> },
+              // Les actions sont dans le détail, pas dans le bouton de dépliage
+              // du composant partagé (sa refonte reste dans la PR indépendante #883).
+              { label: t('contacts_col_actions'), render: (contact: Contact) => (
+                <span className="inline-flex gap-2">
+                  <button type="button" aria-label={t('contacts_action_edit', { name: contactActionName(contact) })} onClick={() => handleEdit(contact)} className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconEdit size={15} aria-hidden="true" /></button>
+                  <button type="button" aria-label={t('contacts_action_delete', { name: contactActionName(contact) })} onClick={() => handleDeleteContact(contact.id)} className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" style={{ color: 'var(--tblr-danger)', background: 'var(--tblr-surface)' }}><IconTrash size={15} aria-hidden="true" /></button>
+                </span>
+              )},
             ]}
-            actions={contact => (
-              <div className="flex gap-2">
-                <button onClick={() => handleEdit(contact)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconEdit size={15} /></button>
-                <button onClick={() => handleDeleteContact(contact.id)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: '#ffe3e3' }}><IconTrash size={15} /></button>
-              </div>
-            )}
           />
         </div>
 
         {/* Desktop table */}
-        <div className="hidden md:block overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]" role="region" aria-label={t('contacts_table_region')} tabIndex={0}>
           <table className="min-w-full text-sm text-left">
             <thead style={{ background: 'var(--tblr-surface-2)', borderBottom: '1px solid var(--tblr-border)' }}>
               <tr>
                 {canMerge && (
-                  <th className="pl-4 py-4 w-8">
+                  <th scope="col" className="pl-4 py-4 w-8">
                     <input type="checkbox" aria-label={t('contacts_merge_select_all')} checked={allPageSelected}
                       onChange={() => setSelectedIds(prev => allPageSelected ? prev.filter(id => !pageIds.includes(id)) : [...new Set([...prev, ...pageIds])])} />
                   </th>
                 )}
-                <th className="px-6 py-4 cursor-pointer transition-colors font-medium" style={{ color: 'var(--tblr-muted)' }} onClick={() => handleSort('prefix')}>
-                  <div className="flex items-center gap-1">
-                    {t('contacts_col_prefix')}
-                    {sortConfig.field === 'prefix' && (sortConfig.order === 'asc' ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />)}
-                  </div>
-                </th>
-                <th className="px-6 py-4 cursor-pointer transition-colors font-medium" style={{ color: 'var(--tblr-muted)' }} onClick={() => handleSort('last_name')}>
-                  <div className="flex items-center gap-1">
-                    {t('last_name')}
-                    {sortConfig.field === 'last_name' && (sortConfig.order === 'asc' ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />)}
-                  </div>
-                </th>
-                <th className="px-6 py-4 font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('first_name')}</th>
-                <th className="px-6 py-4 cursor-pointer transition-colors font-medium" style={{ color: 'var(--tblr-muted)' }} onClick={() => handleSort('company_name')}>
-                  <div className="flex items-center gap-1">
-                    {t('contacts_col_company')}
-                    {sortConfig.field === 'company_name' && (sortConfig.order === 'asc' ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />)}
-                  </div>
-                </th>
-                <th className="px-6 py-4 font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_col_category')}</th>
-                <th className="px-6 py-4 font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('phone')}</th>
-                <th className="px-6 py-4 font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('email')}</th>
-                <th className="px-6 py-4 cursor-pointer transition-colors font-medium" style={{ color: 'var(--tblr-muted)' }} onClick={() => handleSort('city')}>
-                  <div className="flex items-center gap-1">
-                    {t('city')}
-                    {sortConfig.field === 'city' && (sortConfig.order === 'asc' ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />)}
-                  </div>
-                </th>
-                <th className="px-6 py-4 cursor-pointer transition-colors text-right font-medium" style={{ color: 'var(--tblr-muted)' }} onClick={() => handleSort('ca_amount')}>
-                  <div className="flex items-center justify-end gap-1">
-                    {t('ca_amount')}
-                    {sortConfig.field === 'ca_amount' && (sortConfig.order === 'asc' ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />)}
-                  </div>
-                </th>
-                <th className="px-6 py-4 text-right font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_col_actions')}</th>
+                <SortHeader field="prefix" label={t('contacts_col_prefix')} sort={sortConfig} onSort={handleSort} />
+                <SortHeader field="last_name" label={t('last_name')} sort={sortConfig} onSort={handleSort} />
+                <th scope="col" className="px-6 py-4 font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('first_name')}</th>
+                <SortHeader field="company_name" label={t('contacts_col_company')} sort={sortConfig} onSort={handleSort} />
+                <th scope="col" className="px-6 py-4 font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_col_category')}</th>
+                <th scope="col" className="px-6 py-4 font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('phone')}</th>
+                <th scope="col" className="px-6 py-4 font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('email')}</th>
+                <SortHeader field="city" label={t('city')} sort={sortConfig} onSort={handleSort} />
+                <SortHeader field="ca_amount" label={t('ca_amount')} sort={sortConfig} onSort={handleSort} right />
+                <th scope="col" className="px-6 py-4 text-right font-medium" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_col_actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -1005,7 +1022,7 @@ export default function Contacts() {
                 <tr key={contact.id} className="transition-colors" style={{ borderTop: '1px solid var(--tblr-border)' }}>
                   {canMerge && (
                     <td className="pl-4 py-4 w-8">
-                      <input type="checkbox" aria-label={t('contacts_merge_select_one', { name: contactName(contact) })}
+                      <input type="checkbox" aria-label={t('contacts_merge_select_one', { name: contactActionName(contact) })}
                         checked={selectedIds.includes(contact.id)} onChange={() => toggleSelected(contact.id)} />
                     </td>
                   )}
@@ -1034,7 +1051,7 @@ export default function Contacts() {
                       <button
                         type="button"
                         onClick={() => setFilterCompany(contact.company_name || '')}
-                        className="inline-flex items-center gap-1.5 text-left hover:underline"
+                        className="inline-flex items-center gap-1.5 text-left hover:underline rounded focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
                         style={{ color: 'var(--tblr-text)' }}
                         title={t('contacts_filter_by_company')}
                       >
@@ -1068,24 +1085,26 @@ export default function Contacts() {
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <button
+                        type="button" aria-label={t('contacts_action_edit', { name: contactActionName(contact) })}
                         onClick={() => handleEdit(contact)}
-                        className="p-1.5 rounded-lg transition-colors"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
                         style={{ color: 'var(--tblr-muted)' }}
                         onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--tblr-primary)'; (e.currentTarget as HTMLButtonElement).style.background = 'var(--tblr-primary-lt)'; }}
                         onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--tblr-muted)'; (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
-                        title="Edit"
+                        title={t('contacts_action_edit', { name: contactActionName(contact) })}
                       >
-                        <IconEdit size={16} />
+                        <IconEdit size={16} aria-hidden="true" />
                       </button>
                       <button
+                        type="button" aria-label={t('contacts_action_delete', { name: contactActionName(contact) })}
                         onClick={() => handleDeleteContact(contact.id)}
-                        className="p-1.5 rounded-lg transition-colors"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
                         style={{ color: 'var(--tblr-muted)' }}
                         onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--tblr-danger)'; (e.currentTarget as HTMLButtonElement).style.background = '#ffe3e3'; }}
                         onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--tblr-muted)'; (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
-                        title="Delete"
+                        title={t('contacts_action_delete', { name: contactActionName(contact) })}
                       >
-                        <IconTrash size={16} />
+                        <IconTrash size={16} aria-hidden="true" />
                       </button>
                     </div>
                   </td>
@@ -1093,7 +1112,7 @@ export default function Contacts() {
               ))}
               {filteredAndSortedContacts.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="px-6 py-12 text-center" style={{ color: 'var(--tblr-muted)' }}>
+                  <td colSpan={canMerge ? 11 : 10} className="px-6 py-12 text-center" style={{ color: 'var(--tblr-muted)' }}>
                     <div className="flex flex-col items-center gap-2">
                       <IconUser size={32} className="opacity-20" />
                       <p>{searchQuery || filterCategory || filterCompany ? t('contacts_no_contacts_filter') : t('no_contacts')}</p>
@@ -1142,31 +1161,9 @@ export default function Contacts() {
       {/* Add/Edit Contact Modal */}
       <AnimatePresence>
         {isModalOpen && (
-          <motion.div key="contact-edit-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-            <motion.div
-              ref={launchOriginRef}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="rounded-xl shadow-xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto"
-              style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
-            >
-              <div className="p-6 flex justify-between items-center" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-                <h3 className="text-xl font-bold" style={{ color: 'var(--tblr-text)' }}>
-                  {isEditing ? t('contacts_edit_title') : t('add_contact')}
-                </h3>
-                <button
-                  onClick={() => {
-                    setIsModalOpen(false);
-                    setIsEditing(false);
-                    setEditingId(null);
-                  }}
-                  style={{ color: 'var(--tblr-muted)' }}
-                >
-                  ✕
-                </button>
-              </div>
-              <form onSubmit={handleSubmit} className="p-6 space-y-8">
+          <ModalShell key="contact-edit-modal" size="lg" title={isEditing ? t('contacts_edit_title') : t('add_contact')}
+            onClose={closeContact} dirty={JSON.stringify(newContact) !== initialContact.current} busy={savingContact}>
+              <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-8">
                 <ContactFormFields
                   contact={newContact}
                   categories={categories}
@@ -1224,20 +1221,17 @@ export default function Contacts() {
                 <div className="flex justify-end gap-4 pt-4" style={{ borderTop: '1px solid var(--tblr-border)' }}>
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsModalOpen(false);
-                      setIsEditing(false);
-                      setEditingId(null);
-                    }}
-                    className="px-4 py-2 rounded-lg transition-colors"
+                    onClick={closeContact}
+                    disabled={savingContact}
+                    className="px-4 py-2 min-h-11 rounded-lg transition-colors disabled:opacity-50"
                     style={{ color: 'var(--tblr-text)' }}
                   >
                     {t('btn_cancel')}
                   </button>
                   <button
-                    type="submit"
-                    className="px-4 py-2 rounded-lg transition-colors"
-                    style={{ background: 'var(--tblr-primary)', color: '#fff' }}
+                    type="submit" disabled={savingContact}
+                    className="px-4 py-2 min-h-11 rounded-lg transition-colors disabled:opacity-50"
+                    style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
                   >
                     {isEditing ? t('contacts_update_btn') : t('contacts_save_btn')}
                   </button>
@@ -1249,8 +1243,7 @@ export default function Contacts() {
                   <CorrespondenceTab localType="contact" localId={editingId} contactEmail={newContact.email || newContact.email_work || newContact.email_home} />
                 </div>
               )}
-            </motion.div>
-          </motion.div>
+          </ModalShell>
         )}
       </AnimatePresence>
 
@@ -1284,7 +1277,7 @@ export default function Contacts() {
                   <button
                     type="submit"
                     className="px-4 py-2 rounded-lg transition-colors"
-                    style={{ background: 'var(--tblr-primary)', color: '#fff' }}
+                    style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
                   >
                     {t('contacts_add_category_btn')}
                   </button>
@@ -1374,7 +1367,7 @@ export default function Contacts() {
                   onClick={handleCardDavSync}
                   disabled={syncingCardDav}
                   className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2"
-                  style={{ background: 'var(--tblr-primary)', color: '#fff' }}
+                  style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
                 >
                   {syncingCardDav && <IconRefresh size={14} className="animate-spin" />}
                   Synchroniser
