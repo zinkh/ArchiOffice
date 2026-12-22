@@ -15,7 +15,7 @@ import { useProToolbar, type ToolbarMenuEntry } from './toolbar/toolbarState';
 import { SelectionBar, type SelectionAction } from './toolbar/SelectionBar';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { formatCurrency } from '../../lib/utils';
-import { sansGlisserPendantSaisie } from './EditableCell';
+import { EditableCell, sansGlisserPendantSaisie } from './EditableCell';
 import { formatQuantite } from '../../lib/quantiteFormat';
 import { useCibleRecherche } from '../../hooks/useCibleRecherche';
 import type { CibleRecherche } from '../../lib/proRecherche';
@@ -297,36 +297,12 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
   const showMarge = colSet === 'marge';
 
   // ── Editable number cell ──────────────────────────────────────────────────────
-  const EditNum = ({ rowId, field, value, pm = false, readOnly = false, hint }: { rowId: string; field: string; value: number; pm?: boolean; readOnly?: boolean; hint?: string }) => {
-    const affiche = field === 'quantite' ? formatQuantite : field === 'tauxMarge' ? fmtTaux : fmt2;
-    const isEditing = editCell?.rowId === rowId && editCell?.field === field;
-    if (isEditing) {
-      return (
-        <input
-          autoFocus
-          defaultValue={editCell!.value}
-          onMouseEnter={sansGlisserPendantSaisie.onMouseEnter}
-          onMouseLeave={sansGlisserPendantSaisie.onMouseLeave}
-          onFocus={sansGlisserPendantSaisie.onFocus}
-          onBlur={e => { sansGlisserPendantSaisie.onBlur(e); commitCell(e.target.value); }}
-          onKeyDown={e => {
-            if (e.key === 'Enter') commitCell((e.target as HTMLInputElement).value);
-            if (e.key === 'Escape') setEditCell(null);
-          }}
-          className="w-full px-1 py-0 rounded text-right font-mono text-sm outline-none border border-[var(--tblr-primary)] bg-[var(--tblr-surface)]"
-        />
-      );
-    }
-    return (
-      <div
-        className="text-right font-mono text-sm px-1 cursor-text hover:bg-blue-50 rounded min-h-[22px]"
-        onDoubleClick={readOnly ? undefined : () => startEdit(rowId, field, pm ? 'PM' : value)}
-        title={readOnly ? hint : 'Double-clic pour éditer'}
-      >
-        {pm ? 'PM' : value > 0 ? affiche(value) : ''}
-      </div>
-    );
+  const numericCellProps = {
+    editingCell: editCell ? { rowKey: editCell.rowId, field: editCell.field, value: editCell.value } : null,
+    onStartEdit: startEdit, onCommit: commitCell, onCancel: () => setEditCell(null), numeric: true,
   };
+  const displayNumber = (field: string, value: number, pm = false) =>
+    pm ? 'PM' : !(value > 0) ? '' : field === 'quantite' ? formatQuantite(value) : field === 'tauxMarge' ? fmtTaux(value) : fmt2(value);
 
   // ── Grand totals ──────────────────────────────────────────────────────────────
   // Recalculés depuis les articles, comme dans le DPGF.
@@ -340,7 +316,7 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
 
         {/* ── Left tree ──────────────────────────────────────────────────── */}
         {showTree && (
-          <nav aria-label={t('pro_structure')} className="w-56 shrink-0 border-r overflow-y-auto text-sm" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
+          <nav aria-label={t('pro_structure')} tabIndex={0} className="w-56 shrink-0 border-r overflow-y-auto text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
             <div className="flex items-center gap-0.5 pl-3 pr-1 py-1.5 border-b" style={{ borderColor: 'var(--tblr-border)' }}>
               <span className="flex-1 text-xs font-semibold" style={{ color: 'var(--tblr-muted)' }}>{t('pro_structure')}</span>
               {[
@@ -357,20 +333,20 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
             </div>
             {dpgf.lots.map((lot, li) => (
               <div key={lot.id}>
-                <button
-                  className={`w-full flex items-center justify-between gap-1 px-2 py-1.5 text-left text-xs font-medium hover:bg-[var(--tblr-surface)]
-                    ${selectedLotId === lot.id ? 'bg-[var(--tblr-primary-lt)] font-semibold' : ''}`}
-                  onClick={() => scrollToLot(lot.id)}
-                >
-                  <span className="flex items-center gap-1 min-w-0">
-                    <span className="shrink-0" onClick={e => { e.stopPropagation(); toggleLot(lot.id); }}>
-                      {expandedLots.has(lot.id) ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
+                <div className={`flex items-center text-xs font-medium ${selectedLotId === lot.id ? 'bg-[var(--tblr-primary-lt)] font-semibold' : ''}`}>
+                  <button type="button" aria-expanded={expandedLots.has(lot.id)} aria-label={t('pro_toggle_lot', { numero: lot.numero })}
+                    onClick={() => toggleLot(lot.id)} className="shrink-0 w-7 h-8 inline-flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
+                    {expandedLots.has(lot.id) ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
+                  </button>
+                  <button type="button" onClick={() => scrollToLot(lot.id)}
+                    className="min-w-0 flex-1 flex items-center justify-between gap-1 pr-2 py-1.5 text-left hover:bg-[var(--tblr-surface)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
+                    <span className="flex items-center gap-1 min-w-0">
+                      <span className="font-mono" style={{ color: 'var(--tblr-muted)' }}>{lot.numero}</span>
+                      <span className="truncate">{lot.titre}</span>
                     </span>
-                    <span className="font-mono" style={{ color: 'var(--tblr-muted)' }}>{lot.numero}</span>
-                    <span className="truncate">{lot.titre}</span>
-                  </span>
-                  <span className="font-mono tabular-nums shrink-0 ml-1">{formatCurrency(totaux.sousTotaux[li])}</span>
-                </button>
+                    <span className="font-mono tabular-nums shrink-0 ml-1">{formatCurrency(totaux.sousTotaux[li])}</span>
+                  </button>
+                </div>
                 {expandedLots.has(lot.id) && lot.chapitres.filter(chap => !chap.cctpOnly).map(chap => (
                   <div key={chap.id} className="pl-6 pr-2 py-0.5 text-[0.6875rem] flex items-center justify-between" style={{ color: 'var(--tblr-muted)' }}>
                     <span className="truncate">{chap.numero} {chap.titre}</span>
@@ -410,19 +386,20 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
             isMobile={isMobile}
           />
         )}
-        <div ref={tableRef} className={`flex-1 overflow-auto ${selectedRow ? 'pb-20' : ''}`}>
+        <div ref={tableRef} role="region" aria-label={t('pro_estimation_table')} tabIndex={0}
+          className={`flex-1 overflow-auto scroll-pt-12 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)] ${selectedRow ? 'pb-20' : ''}`}>
           <table className="w-full border-collapse text-sm" style={{ minWidth: showMarge ? 900 : 700 }}>
             <thead className="sticky top-0 z-10">
               <tr className="text-xs" style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)', boxShadow: 'inset 0 -1px 0 var(--tblr-border)' }}>
-                <th className="px-2 py-2 text-left w-24">N°</th>
-                <th className="px-2 py-2 text-left">Désignation</th>
-                <th className="px-2 py-2 text-center w-16">Unité</th>
-                {showQtyPU && <th className="px-2 py-2 text-right w-24">Quantité</th>}
-                {showQtyPU && <th className="px-2 py-2 text-right w-28">P.U. HT (€)</th>}
-                <th className="px-2 py-2 text-right w-28">Total HT (€)</th>
-                <th className="px-2 py-2 text-right w-28">Total TTC (€)</th>
-                {showMarge && <th className="px-2 py-2 text-right w-24" title={t('pro_margin_hint')}>{t('pro_margin_col')}</th>}
-                <th className="w-8"></th>
+                <th scope="col" className="px-2 py-2 text-left w-24">N°</th>
+                <th scope="col" className="px-2 py-2 text-left">Désignation</th>
+                <th scope="col" className="px-2 py-2 text-center w-16">Unité</th>
+                {showQtyPU && <th scope="col" className="px-2 py-2 text-right w-24">Quantité</th>}
+                {showQtyPU && <th scope="col" className="px-2 py-2 text-right w-28">P.U. HT (€)</th>}
+                <th scope="col" className="px-2 py-2 text-right w-28">Total HT (€)</th>
+                <th scope="col" className="px-2 py-2 text-right w-28">Total TTC (€)</th>
+                {showMarge && <th scope="col" className="px-2 py-2 text-right w-24" title={t('pro_margin_hint')}>{t('pro_margin_col')}</th>}
+                <th scope="col" className="w-8"><span className="sr-only">{t('pro_col_actions')}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -439,7 +416,7 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
                     onDragLeave={() => setDropTarget(null)}
                   >
                     <td className="px-2 py-2">
-                      <button onClick={() => toggleLot(lot.id)} className="flex items-center gap-1 text-zinc-600">
+                      <button type="button" aria-expanded={expandedLots.has(lot.id)} aria-label={t('pro_toggle_lot', { numero: lot.numero })} onClick={() => toggleLot(lot.id)} className="flex items-center gap-1 text-[var(--tblr-muted)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                         {expandedLots.has(lot.id) ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
                         <span className="text-xs">{lot.numero}</span>
                       </button>
@@ -466,7 +443,7 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
                         onDragLeave={() => setDropTarget(null)}
                       >
                         <td className="px-2 py-1 pl-6 text-xs text-zinc-500">
-                          <button onClick={() => toggleChap(chap.id)} className="flex items-center gap-1">
+                          <button type="button" aria-expanded={expandedChaps.has(chap.id)} aria-label={t('pro_toggle_chapter', { numero: chap.numero })} onClick={() => toggleChap(chap.id)} className="flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                             {expandedChaps.has(chap.id) ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
                             {chap.numero}
                           </button>
@@ -502,7 +479,12 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
                             `}
                             style={{ borderColor: 'var(--tblr-border)', ...(ligne.type !== 'ouvrage' ? { color: 'var(--tblr-muted)' } : {}) }}
                           >
-                            <td className="px-2 py-0.5 text-xs text-zinc-400" style={{ paddingLeft: `${2 + depth * 1.25}rem` }}>{ligne.numero}</td>
+                            <td className="px-2 py-0.5 text-xs text-[var(--tblr-muted)]" style={{ paddingLeft: `${2 + depth * 1.25}rem` }}>
+                               <button type="button" aria-label={t('pro_select_row', { numero: ligne.numero })}
+                                 aria-pressed={!!selectedRow && selectedRow.lotIdx === li && selectedRow.chapIdx === ci && selectedRow.path.join('.') === path.join('.')}
+                                 onClick={e => { e.stopPropagation(); setSelectedRow({ lotIdx: li, chapIdx: ci, path }); }}
+                                 className="block rounded px-1 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">{ligne.numero}</button>
+                             </td>
                             <td className="px-2 py-0.5 text-sm">
                               <div className="flex items-center gap-1.5">
                                 <input {...sansGlisserPendantSaisie} aria-label="Nom de l’article" className="w-full bg-transparent" value={ligne.designation} onChange={e => mutateLigne(li, ci, path, { designation: e.target.value })} />
@@ -513,18 +495,18 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
                             {showQtyPU && (
                               <td className="px-1 py-0.5">
                                 {ligne.quantitesBatiments !== undefined ? <span title="Modifier les quantités dans Articles et bâtiments">{formatQuantite(ligne.quantite)}</span> : (<div className="flex items-center gap-1">
-                                  <div className="flex-1"><EditNum rowId={rowId} field="quantite" value={ligne.quantite} /></div>
+                                  <div className="flex-1"><EditableCell {...numericCellProps} rKey={rowId} field="quantite" value={ligne.quantite} displayValue={displayNumber('quantite', ligne.quantite)} /></div>
                                   <button title="Détailler le métré" aria-label="Détailler le métré" className={ligne.quantiteDetails?.length ? 'text-blue-600' : 'text-zinc-300 hover:text-blue-500'} onClick={() => setBreakdown({ lotIdx: li, chapIdx: ci, ligneIdx: path[0] })}><IconMapPin size={13} /></button>
                                 </div>)}
                               </td>
                             )}
                             {showQtyPU && (
                               <td className="px-1 py-0.5">
-                                <EditNum rowId={rowId} field="prixUnitaire" value={lv.prixUnitaire} pm={!!ligne.pourMemoire} readOnly={avecMarge} hint={t('pro_prices_final_readonly')} />
+                                <EditableCell {...numericCellProps} rKey={rowId} field="prixUnitaire" value={lv.prixUnitaire} pm={!!ligne.pourMemoire} readOnly={avecMarge} titleHint={avecMarge ? t('pro_prices_final_readonly') : undefined} displayValue={displayNumber('prixUnitaire', lv.prixUnitaire, !!ligne.pourMemoire)} />
                               </td>
                             )}
                             <td className="px-1 py-0.5">
-                              {ligne.quantitesBatiments !== undefined && !ligne.pourMemoire ? <span>{fmt2(lv.prixTotal)}</span> : <EditNum rowId={rowId} field="prixTotal" value={lv.prixTotal} pm={!!ligne.pourMemoire} readOnly={avecMarge} hint={t('pro_prices_final_readonly')} />}
+                              {ligne.quantitesBatiments !== undefined && !ligne.pourMemoire ? <span>{fmt2(lv.prixTotal)}</span> : <EditableCell {...numericCellProps} rKey={rowId} field="prixTotal" value={lv.prixTotal} pm={!!ligne.pourMemoire} readOnly={avecMarge} titleHint={avecMarge ? t('pro_prices_final_readonly') : undefined} displayValue={displayNumber('prixTotal', lv.prixTotal, !!ligne.pourMemoire)} />}
                             </td>
                             <td className="px-2 py-0.5 text-right font-mono text-xs text-zinc-500">
                               {ligne.pourMemoire ? 'PM' : ttc > 0 ? fmt2(ttc) : ''}
@@ -532,7 +514,7 @@ export const EstimationEditor: React.FC<EstimationEditorProps> = ({
                             {showMarge && (
                               <td className="px-1 py-0.5">
                                 {/* Un article à sous-articles n'a pas de taux propre : la marge se pose sur les sous-articles. */}
-                                <EditNum rowId={rowId} field="tauxMarge" value={tauxMargeDe(ligne)} readOnly={aSousArticles || !!ligne.pourMemoire} hint={t('pro_margin_hint')} />
+                                <EditableCell {...numericCellProps} rKey={rowId} field="tauxMarge" value={tauxMargeDe(ligne)} readOnly={aSousArticles || !!ligne.pourMemoire} titleHint={t('pro_margin_hint')} displayValue={displayNumber('tauxMarge', tauxMargeDe(ligne))} />
                               </td>
                             )}
                             <td className="px-1 py-0.5">

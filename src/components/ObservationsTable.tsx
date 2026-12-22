@@ -916,7 +916,8 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto border border-zinc-200 dark:border-zinc-700 rounded-xl">
+      <div role="region" aria-label={t('observations_table_region')} tabIndex={0}
+        className="min-w-0 overflow-x-auto border border-zinc-200 dark:border-zinc-700 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
         <table className="text-sm border-collapse" style={{ tableLayout: 'fixed', width: table.getTotalSize(), minWidth: '100%' }}>
           <thead>
             {table.getHeaderGroups().map(hg => (
@@ -924,17 +925,37 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
                 {hg.headers.map(header => (
                   <th
                     key={header.id}
+                    scope="col"
                     style={{ width: header.getSize() }}
                     className="relative p-2 text-left text-[0.6875rem] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
                   >
                     {flexRender(header.column.columnDef.header, header.getContext())}
                     {header.column.getCanResize() && (
                       <div
+                        role="separator" aria-orientation="vertical" tabIndex={0}
+                        aria-label={t('observations_resize_column', { column: COLUMN_LABELS[header.column.id] || (header.column.id === 'expand' ? t('observations_response') : t('pro_col_actions')) })}
+                        aria-valuemin={header.column.columnDef.minSize ?? 40}
+                        aria-valuemax={header.column.columnDef.maxSize ?? Number.MAX_SAFE_INTEGER}
+                        aria-valuenow={Math.round(header.getSize())}
+                        aria-valuetext={`${Math.round(header.getSize())} px`}
+                        aria-keyshortcuts="ArrowLeft ArrowRight Home"
+                        onKeyDown={e => {
+                          if (e.key === 'Home') {
+                            e.preventDefault(); e.stopPropagation(); header.column.resetSize(); return;
+                          }
+                          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                          e.preventDefault(); e.stopPropagation();
+                          const col = header.column;
+                          const delta = e.key === 'ArrowRight' ? 20 : -20;
+                          const width = Math.min(col.columnDef.maxSize ?? Number.MAX_SAFE_INTEGER,
+                            Math.max(col.columnDef.minSize ?? 40, col.getSize() + delta));
+                          setColumnSizing(prev => ({ ...prev, [col.id]: width }));
+                        }}
                         onMouseDown={header.getResizeHandler()}
                         onTouchStart={header.getResizeHandler()}
                         onDoubleClick={() => header.column.resetSize()}
-                        title="Glisser pour régler la largeur (double clic : réinitialiser)"
-                        className={`absolute right-0 top-0 h-full w-1.5 cursor-col-resize select-none touch-none hover:bg-[var(--tblr-primary)] ${header.column.getIsResizing() ? 'bg-[var(--tblr-primary)]' : ''}`}
+                        title={t('observations_resize_hint')}
+                        className={`absolute right-0 top-0 h-full w-1.5 cursor-col-resize select-none touch-none hover:bg-[var(--tblr-primary)] focus-visible:bg-[var(--tblr-primary)] focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)] ${header.column.getIsResizing() ? 'bg-[var(--tblr-primary)]' : ''}`}
                       />
                     )}
                   </th>
