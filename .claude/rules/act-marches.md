@@ -277,6 +277,19 @@ La fenêtre « Importer une offre » (`OffreImportDialog`, appelée depuis l'ACT
 - **Pas encore fait** : choix du lot par pièce (elles reprennent les lots de l'entreprise), interface non vérifiée dans
   un navigateur réel.
 
+### Import d'une offre limité au lot chiffré
+
+Le rapprochement ne porte que sur le ou les lots de l'offre (`src/lib/porteeImport.ts`, testé), jamais sur tout le document :
+
+- **Portée par défaut** (`porteeParDefaut`) : le lot d'où part l'import (bouton « Importer » d'une ligne, lot de la remise du
+  portail), sinon le ou les lots de l'entreprise (`lots_ids` via `Lot.projectLotId`), sinon tout le document. Modifiable par
+  « Lot chiffré par ce fichier » et « Changer de lot » (retour à l'étape 1, l'analyse est relancée).
+- **Tout suit la portée** (`docPortee`) : menu « Rattacher à… », rapprochement automatique, « Créer un poste » (rangé dans ce
+  lot même si l'entreprise numérote « 4.12.5 »), articles non chiffrés et écart à l'estimation.
+- **Lignes d'un autre lot** (`ResultatImport.horsPortee`) : même référence, ou même numéro ET même désignation qu'un article
+  d'un lot écarté ; annoncées, jamais importées ni proposées en postes. Le numéro seul ne suffit pas.
+- Le mode « document » (remplir un DPGF vierge) n'est pas limité.
+
 ### Postes ajoutés par une entreprise et import dans un document vierge
 
 Une ligne du fichier d'une offre qui ne correspond à aucun article du marché

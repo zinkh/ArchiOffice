@@ -915,7 +915,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
       : !docs.document ? `Le document de référence de la consultation est le ${libelleDocument}, mais cette affaire n’a pas de ${libelleDocument} renseigné (onglet PRO), ou il ne contient aucun lot.`
         : null;
   const [saisieOuverte, setSaisieOuverte] = useState<{ lotId: string; entreprise: EntrepriseConsultee } | null>(null);
-  const [importOuvert, setImportOuvert] = useState<{ entreprise?: EntrepriseConsultee } | null>(null);
+  const [importOuvert, setImportOuvert] = useState<{ entreprise?: EntrepriseConsultee; lotId?: string } | null>(null);
 
   const lotDocumentDe = useCallback(
     (lotId: string) => lotsDocument.find(l => l.projectLotId === lotId),
@@ -2138,7 +2138,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                                   <div className="flex justify-end gap-1.5 mt-1.5">
                                     <button type="button" onClick={() => setSaisieOuverte({ lotId: lot.id, entreprise })}
                                       className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[var(--tblr-primary)] text-white hover:opacity-90">Saisir les postes</button>
-                                    <button type="button" onClick={() => setImportOuvert({ entreprise })}
+                                    <button type="button" onClick={() => setImportOuvert({ entreprise, lotId: lot.id })}
                                       className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700">Importer</button>
                                   </div>
                                 </div>
@@ -2862,7 +2862,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
         <OffreImportDialog
           doc={docs.document}
           docLabel={libelleDocument}
-          entreprises={consultation.entreprises.map(e => ({ id: e.id, nom: e.nom }))}
+          entreprises={consultation.entreprises.map(e => ({ id: e.id, nom: e.nom, lots_ids: e.lots_ids }))}
+          lotProjetInitial={importOuvert.lotId}
           entrepriseInitiale={importOuvert.entreprise ? { id: importOuvert.entreprise.id, nom: importOuvert.entreprise.nom } : undefined}
           onClose={() => setImportOuvert(null)}
           onConfirm={confirmerImport}
