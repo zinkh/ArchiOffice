@@ -37,8 +37,8 @@ interface Contexte {
     liens?: Array<{ libelle: string; url: string }>;
   }>;
   depots: Array<{ id: string; lot_id: string | null; kind: DepotKind; version: number; nom: string | null; taille: number | null; hors_delai: boolean; recu_le: string }>;
-  /** Visite de site : le créneau de l'entreprise, à défaut les créneaux proposés (dates du chantier, sans fuseau). */
-  visite?: { creneau: string | null; propositions: string[]; lieu: string | null; consignes: string | null; confirmee_le?: string | null } | null;
+  /** Visite de site : le créneau de l'entreprise, à défaut les créneaux proposés (jamais une visite échue ; `confirmable` : pas encore commencée). */
+  visite?: { creneau: string | null; propositions: string[]; lieu: string | null; consignes: string | null; confirmable?: boolean; confirmee_le?: string | null } | null;
   /** Questions de l'entreprise (avec la réponse du cabinet quand elle existe) et réponses rendues publiques. */
   questions?: {
     date_limite: string | null; ouvertes: boolean;
@@ -63,7 +63,8 @@ interface Recu { recu_le: string; hors_delai: boolean; accuse_envoye: boolean; e
 
 const CHAMP = 'w-full text-sm px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-zinc-500';
 const CHAMP_STYLE = { background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' } as const;
-const BOUTON = 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold disabled:opacity-50 min-h-11';
+/** Bouton d'action de la page : bleu, seule couleur qui dit « action » (DESIGN.md), et assez haut pour le doigt. */
+const BOUTON = 'btn btn-primary justify-center gap-2 px-4 py-2.5 font-bold whitespace-normal disabled:opacity-50 min-h-11';
 
 const appelPublic = (url: string, init?: RequestInit) => ((window as any)._originalFetch || window.fetch)(url, init);
 
@@ -79,6 +80,26 @@ function nomFichierReponse(res: Response): string {
   const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(entete)?.[1];
   if (utf8) { try { return decodeURIComponent(utf8); } catch { /* repli ci-dessous */ } }
   return /filename="([^"]+)"/i.exec(entete)?.[1] || 'Dossier de consultation.zip';
+}
+
+/**
+ * Ligne de téléchargement (ou de lien externe). Le nom est un lien bleu souligné et l'action est écrite en toutes
+ * lettres : sur téléphone, sans survol, un simple nom de fichier ne se lisait pas comme un lien.
+ */
+function LigneLien({ href, nom, detail, externe = false }: { href: string; nom: string; detail?: string | null; externe?: boolean }) {
+  const Icone = externe ? IconExternalLink : IconDownload;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="press flex items-center gap-3 px-3 py-2.5 text-sm min-h-11">
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold underline underline-offset-2 break-words" style={{ color: 'var(--tblr-primary)' }}>{nom}</span>
+        {detail && <span className="block text-xs break-all" style={{ color: 'var(--tblr-muted)' }}>{detail}</span>}
+      </span>
+      <span className="shrink-0 inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-bold"
+        style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)', border: '1px solid var(--tblr-primary)' }}>
+        <Icone size={15} aria-hidden /> {externe ? 'Ouvrir' : 'Télécharger'}
+      </span>
+    </a>
+  );
 }
 
 /**
@@ -109,7 +130,7 @@ function TelechargerDossier({ base, zip }: { base: string; zip: NonNullable<Cont
   return (
     <section aria-label="Tout le dossier de consultation" className="space-y-2">
       <button type="button" onClick={telecharger} disabled={etat === 'prepare'}
-        className={`${BOUTON} border w-full sm:w-auto`} style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)', color: 'var(--tblr-text)' }}>
+        className={`${BOUTON} w-full sm:w-auto`}>
         {etat === 'prepare' ? <IconLoader2 size={16} className="animate-spin" aria-hidden /> : <IconDownload size={16} aria-hidden />}
         {etat === 'prepare' ? 'Préparation de l’archive…' : 'Télécharger tout le dossier en une fois (zip)'}
       </button>
@@ -146,8 +167,8 @@ function VisiteDeSite({ visite, base, onChange }: { visite: NonNullable<Contexte
         {visite.consignes && <p className="whitespace-pre-line">Consignes : {visite.consignes}</p>}
         {visite.creneau && (visite.confirmee_le
           ? <p className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-200"><IconCheck size={15} aria-hidden /> Présence confirmée le {formaterDateHeure(visite.confirmee_le)}.</p>
-          : (
-            <button type="button" onClick={confirmer} disabled={envoi} className={`${BOUTON} border mt-1`} style={{ borderColor: 'var(--tblr-border)' }}>
+          : visite.confirmable && (
+            <button type="button" onClick={confirmer} disabled={envoi} className={`${BOUTON} mt-1`}>
               {envoi ? <IconLoader2 size={16} className="animate-spin" aria-hidden /> : <IconCheck size={16} aria-hidden />} Confirmer ma présence
             </button>
           ))}
@@ -233,7 +254,7 @@ function QuantitesAConfirmer({ base, quantites, onEnvoyee }: { base: string; qua
             </ul>
           </div>
         ))}
-        <button type="submit" disabled={envoi} className={`${BOUTON} border`} style={{ borderColor: 'var(--tblr-border)' }}>
+        <button type="submit" disabled={envoi} className={BOUTON}>
           {envoi ? <IconLoader2 size={16} className="animate-spin" aria-hidden /> : <IconCheck size={16} aria-hidden />} Envoyer ma réponse
         </button>
         {ok && <p role="status" className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-200 text-sm"><IconCheck size={15} aria-hidden /> Votre réponse a été transmise au cabinet.</p>}
@@ -289,7 +310,7 @@ function QuestionsEntreprise({ base, ctx, onEnvoyee }: { base: string; ctx: Cont
           )}
           <textarea className={CHAMP} style={CHAMP_STYLE} rows={4} value={texte} maxLength={MAX_QUESTION_CARACTERES} placeholder="Votre question" aria-label="Votre question" onChange={e => setTexte(e.target.value)} />
           <div className="flex items-center gap-3">
-            <button type="submit" disabled={envoi || !texte.trim()} className={`${BOUTON} bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900`}>
+            <button type="submit" disabled={envoi || !texte.trim()} className={BOUTON}>
               {envoi ? <IconLoader2 size={16} className="animate-spin" aria-hidden /> : null} Envoyer la question
             </button>
             <span className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{texte.length} / {MAX_QUESTION_CARACTERES}</span>
@@ -306,7 +327,7 @@ function QuestionsEntreprise({ base, ctx, onEnvoyee }: { base: string; ctx: Cont
       {q.mes_questions.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>Vos questions</h3>
-          <ul className="rounded-lg divide-y" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+          <ul className="rounded-lg divide-y divide-[var(--tblr-border)]" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
             {q.mes_questions.map(m => (
               <li key={m.id} className="px-3 py-2.5 text-sm space-y-1">
                 <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>
@@ -325,7 +346,7 @@ function QuestionsEntreprise({ base, ctx, onEnvoyee }: { base: string; ctx: Cont
       {q.reponses_publiques.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>Réponses communiquées à toutes les entreprises</h3>
-          <ul className="rounded-lg divide-y" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+          <ul className="rounded-lg divide-y divide-[var(--tblr-border)]" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
             {q.reponses_publiques.map(r => (
               <li key={r.id} className="px-3 py-2.5 text-sm space-y-1">
                 {r.objet && <p className="font-semibold">{r.objet}</p>}
@@ -394,7 +415,7 @@ export default function DepotOffres() {
     <main className="min-h-dvh pb-16" style={{ background: 'var(--tblr-bg, var(--tblr-surface))', color: 'var(--tblr-text)' }}>
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 py-6 space-y-6">
         <header className="flex items-center gap-4 pb-4" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-          {ctx.cabinet.logo && <img src={ctx.cabinet.logo} alt="" className="h-12 w-auto max-w-[8rem] object-contain" />}
+          {ctx.cabinet.logo && <img src={ctx.cabinet.logo} alt="" className="h-12 w-auto max-w-[8rem] object-contain dark:bg-white dark:rounded dark:p-1" />}
           <div className="min-w-0">
             <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{ctx.cabinet.nom || 'Maîtrise d’œuvre'}</p>
             <h1 className="text-xl font-bold break-words">{ctx.operation || 'Consultation des entreprises'}</h1>
@@ -421,7 +442,7 @@ export default function DepotOffres() {
           <section aria-label="Modifications du dossier de consultation" className="space-y-2">
             <h2 className="text-sm font-bold uppercase tracking-wider">Modifications du dossier</h2>
             <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>Les pièces ci-dessous ont été modifiées : les versions proposées plus bas sont les dernières.</p>
-            <ul className="rounded-lg divide-y" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+            <ul className="rounded-lg divide-y divide-[var(--tblr-border)]" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
               {ctx.additifs!.map(a => (
                 <li key={a.id} className="px-3 py-2.5 text-sm space-y-1">
                   <p className="font-semibold">Additif n° {a.numero} du {formaterDate(a.date)}</p>
@@ -451,21 +472,15 @@ export default function DepotOffres() {
                   <p className="px-3 pb-1 text-xs" style={{ color: 'var(--tblr-muted)' }}>
                     {piece.type_doc}{piece.lots === null ? ' · tous les lots' : piece.lots.length ? ` · ${piece.lots.join(' ; ')}` : ''}
                   </p>
-                  <ul className="divide-y" style={{ borderTop: '1px solid var(--tblr-border)' }}>
+                  <ul className="divide-y divide-[var(--tblr-border)]" style={{ borderTop: '1px solid var(--tblr-border)' }}>
                     {piece.fichiers.map(f => (
                       <li key={f.id}>
-                        <a href={`${base}/pieces/${encodeURIComponent(f.id)}`} className="flex items-center gap-2 px-3 py-2.5 text-sm hover:underline min-h-11" target="_blank" rel="noopener noreferrer">
-                          <IconDownload size={15} aria-hidden /> <span className="flex-1 min-w-0 break-words">{f.nom}</span>
-                          {f.taille ? <span className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{formatOctets(f.taille)}</span> : null}
-                        </a>
+                        <LigneLien href={`${base}/pieces/${encodeURIComponent(f.id)}`} nom={f.nom} detail={f.taille ? formatOctets(f.taille) : null} />
                       </li>
                     ))}
                     {(piece.liens ?? []).map(l => (
                       <li key={l.url}>
-                        <a href={l.url} className="flex items-center gap-2 px-3 py-2.5 text-sm hover:underline min-h-11" target="_blank" rel="noopener noreferrer">
-                          <IconExternalLink size={15} aria-hidden /> <span className="flex-1 min-w-0 break-words">{l.libelle}</span>
-                          <span className="text-xs break-all" style={{ color: 'var(--tblr-muted)' }}>{new URL(l.url).hostname}</span>
-                        </a>
+                        <LigneLien href={l.url} nom={l.libelle} detail={new URL(l.url).hostname} externe />
                       </li>
                     ))}
                   </ul>
@@ -478,13 +493,10 @@ export default function DepotOffres() {
         {ctx.pieces.length > 0 && (
           <section aria-label="Documents de la consultation" className="space-y-2">
             <h2 className="text-sm font-bold uppercase tracking-wider">Documents de la consultation</h2>
-            <ul className="rounded-lg divide-y" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+            <ul className="rounded-lg divide-y divide-[var(--tblr-border)]" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
               {ctx.pieces.map(p => (
                 <li key={p.id}>
-                  <a href={`${base}/pieces/${encodeURIComponent(p.id)}`} className="flex items-center gap-2 px-3 py-2.5 text-sm hover:underline min-h-11" target="_blank" rel="noopener noreferrer">
-                    <IconDownload size={15} aria-hidden /> <span className="flex-1 min-w-0 break-words">{p.nom}</span>
-                    {p.taille ? <span className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{formatOctets(p.taille)}</span> : null}
-                  </a>
+                  <LigneLien href={`${base}/pieces/${encodeURIComponent(p.id)}`} nom={p.nom} detail={p.taille ? formatOctets(p.taille) : null} />
                 </li>
               ))}
             </ul>
@@ -511,7 +523,7 @@ export default function DepotOffres() {
           <section aria-label="Vos remises" className="space-y-2">
             <h2 className="text-sm font-bold uppercase tracking-wider">Vos remises</h2>
             {erreurRetrait && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{erreurRetrait}</p>}
-            <ul className="rounded-lg divide-y" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
+            <ul className="rounded-lg divide-y divide-[var(--tblr-border)]" style={{ border: '1px solid var(--tblr-border)', background: 'var(--tblr-surface)' }}>
               {ctx.depots.map(d => (
                 <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
                   <span className="font-semibold">{DEPOT_KIND_LABELS[d.kind]}</span>
@@ -624,7 +636,7 @@ function SaisieEnLigne({ base, ctx, onRecu }: { base: string; ctx: Contexte; onR
           </label>
 
           {erreur && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{erreur}</p>}
-          <button type="submit" disabled={enCours} className={`${BOUTON} bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900`}>
+          <button type="submit" disabled={enCours} className={BOUTON}>
             {enCours ? <IconLoader2 size={15} className="animate-spin" aria-hidden /> : <IconCheck size={15} aria-hidden />} Envoyer mon offre
           </button>
         </form>
@@ -739,7 +751,7 @@ function DepotFichiers({ base, ctx, onRecu }: { base: string; ctx: Contexte; onR
       </div>
 
       {fichiers.length > 0 && (
-        <ul className="text-sm divide-y rounded-lg" style={{ border: '1px solid var(--tblr-border)' }}>
+        <ul className="text-sm divide-y divide-[var(--tblr-border)] rounded-lg" style={{ border: '1px solid var(--tblr-border)' }}>
           {fichiers.map((f, i) => (
             <li key={`${f.name}-${i}`} className="flex items-center gap-2 px-3 py-2">
               <span className="flex-1 min-w-0 break-words">{f.name}</span>
@@ -759,7 +771,7 @@ function DepotFichiers({ base, ctx, onRecu }: { base: string; ctx: Contexte; onR
       )}
       {erreur && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{erreur}</p>}
 
-      <button type="button" disabled={enCours || fichiers.length === 0} onClick={envoyer} className={`${BOUTON} bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900`}>
+      <button type="button" disabled={enCours || fichiers.length === 0} onClick={envoyer} className={BOUTON}>
         {enCours ? <IconLoader2 size={15} className="animate-spin" aria-hidden /> : <IconUpload size={15} aria-hidden />} Envoyer {fichiers.length > 1 ? `les ${fichiers.length} fichiers` : 'le fichier'}
       </button>
     </section>
