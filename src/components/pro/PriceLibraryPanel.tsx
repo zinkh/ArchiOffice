@@ -4,7 +4,7 @@
 // ligne de DPGF (avec quantité), une ligne de BPU (sans quantité, avec nature)
 // ou un article de CCTP (dont la description technique amorce le texte). Faire
 // la conversion ici obligerait le panneau à connaître les trois formes.
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react';
 import {
   IconX, IconSearch, IconPlus, IconStar, IconStarFilled, IconLoader2,
 } from '@tabler/icons-react';
@@ -14,6 +14,9 @@ import type { ArticleBibliotheque, Referentiels } from '../../types/library';
 import { estClause, type DossierBibliotheque } from '../../lib/bibliothequeClauses';
 import { idsAssocies } from '../../lib/postesAssocies';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
+import { useTranslation } from 'react-i18next';
+import { navigateTabList } from '../../lib/tabListNavigation';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 /** Conservé pour les appelants existants ; c'est la ligne d'articles_type. */
 export type ArticleType = ArticleBibliotheque;
@@ -32,6 +35,23 @@ interface Props {
 }
 
 export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInsert, hintCible, targetSelector, avecClauses }) => {
+  const { t } = useTranslation();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const tabId = useId();
+  const contentId = useId();
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(width < 48rem)').matches);
+  const [inserting, setInserting] = useState(false);
+  const insertingRef = useRef(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(width < 48rem)');
+    const change = () => setMobile(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const close = () => { if (!insertingRef.current) onClose(); };
+  useDialogFocus({ active: mobile, panelRef, onEscape: close });
   const [dossier, setDossier] = useState<DossierBibliotheque>('ouvrages');
   const clauses = !!avecClauses && dossier === 'clauses';
   const [q, setQ] = useState('');
@@ -42,6 +62,7 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [coches, setCoches] = useState<Set<string>>(new Set());
+  const request = useRef(0);
 
   useEffect(() => {
     fetchJson<Referentiels>('/api/referentiels')
@@ -51,7 +72,7 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
 
   // La recherche est côté serveur : une bibliothèque mûre fait des milliers de
   // lignes, on ne les charge pas toutes à chaque frappe.
-  const rechercher = useCallback(async () => {
+  const rechercher = useCallback(async (version: number) => {
     setChargement(true); setErreur(null);
     try {
       const params = new URLSearchParams();
@@ -61,18 +82,23 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
       if (!clauses && corpsEtat) params.set('corps_etat_code', corpsEtat);
       if (!clauses && dtu) params.set('dtu_code', dtu);
       params.set('limit', '80');
-      setItems(await apiFetch<ArticleBibliotheque[]>(`/api/price-library?${params}`));
+      const result = await apiFetch<ArticleBibliotheque[]>(`/api/price-library?${params}`);
+      if (request.current === version) setItems(result);
     } catch (e: any) {
-      setErreur(e?.message || 'La bibliothèque est indisponible.');
+      if (request.current === version) setErreur(e?.message || 'La bibliothèque est indisponible.');
     } finally {
-      setChargement(false);
+      if (request.current === version) setChargement(false);
     }
   }, [q, corpsEtat, dtu, clauses]);
 
   // Débounce court : la frappe ne doit pas déclencher un appel par caractère.
   useEffect(() => {
-    const t = setTimeout(rechercher, 250);
-    return () => clearTimeout(t);
+    const version = ++request.current;
+    setItems([]);
+    setChargement(true);
+    setErreur(null);
+    const timer = setTimeout(() => rechercher(version), 250);
+    return () => { clearTimeout(timer); request.current++; };
   }, [rechercher]);
 
   const selection = useMemo(() => items.filter(i => coches.has(i.id)), [items, coches]);
@@ -112,7 +138,10 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
   };
 
   const inserer = async () => {
-    if (!canInsert || !selection.length) return;
+    if (!canInsert || !selection.length || chargement || insertingRef.current) return;
+    insertingRef.current = true;
+    setInserting(true);
+    try {
     let aInserer = selection;
     const associes = clauses ? [] : await associesAProposer(selection);
     if (associes.length) {
@@ -134,6 +163,7 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
       void apiFetch(`/api/price-library/${a.id}/used`, { method: 'POST' }).catch(() => {});
     }
     setCoches(new Set());
+    } finally { insertingRef.current = false; setInserting(false); }
   };
 
   const basculerFavori = async (a: ArticleBibliotheque) => {
@@ -146,37 +176,43 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
     }
   };
 
-  const champ = 'px-2 py-1 text-xs border border-zinc-300 rounded focus:ring-1 focus:ring-blue-400 outline-none';
+  const champ = 'min-h-11 px-2 py-1 text-xs border border-[var(--tblr-border)] bg-[var(--tblr-surface)] text-[var(--tblr-text)] rounded focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] outline-none';
+  const changerDossier = (id: DossierBibliotheque) => {
+    if (id === dossier || insertingRef.current) return;
+    setItems([]); setDossier(id); setCoches(new Set());
+  };
 
   return (
-    <div className="w-80 shrink-0 border-l border-zinc-200 dark:border-zinc-700 bg-[#f9fafb] dark:bg-zinc-800/30 flex flex-col overflow-hidden max-md:fixed max-md:inset-0 max-md:z-50 max-md:w-full max-md:border-l-0">
+    <div ref={panelRef} role={mobile ? 'dialog' : 'region'} aria-modal={mobile || undefined} aria-labelledby={titleId} tabIndex={mobile ? -1 : undefined}
+      className="w-80 shrink-0 border-l border-[var(--tblr-border)] bg-[var(--tblr-surface-2)] flex flex-col min-h-0 overflow-hidden max-md:fixed max-md:inset-0 max-md:z-50 max-md:w-full max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]">
       <div className="flex items-center justify-between px-3 py-2 border-b border-zinc-200 dark:border-zinc-700">
-        <h3 className="text-[0.6875rem] font-semibold uppercase tracking-wider text-zinc-500">Bibliothèque d’ouvrages</h3>
-        <button onClick={onClose} className="text-zinc-400 hover:text-zinc-700"><IconX size={14} /></button>
+        <h3 id={titleId} className="text-sm font-semibold text-[var(--tblr-text)]">{t('specifications')}</h3>
+        <button type="button" onClick={close} aria-label={t('modal_close')} aria-disabled={inserting} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-[var(--tblr-muted)] focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"><IconX size={18} aria-hidden="true" /></button>
       </div>
 
       {avecClauses && (
-        <div role="tablist" aria-label="Dossier de la bibliothèque" className="flex border-b border-zinc-200 dark:border-zinc-700">
-          {([['ouvrages', 'Ouvrages'], ['clauses', 'Clauses générales']] as const).map(([id, libelle]) => (
+        <div role="tablist" aria-label={t('library_folder')} onKeyDown={e => navigateTabList(e, ['ouvrages', 'clauses'], dossier, id => changerDossier(id as DossierBibliotheque))} className="flex border-b border-zinc-200 dark:border-zinc-700">
+          {([['ouvrages', t('library_works')], ['clauses', t('library_clauses')]] as const).map(([id, libelle]) => (
             <button
-              key={id} type="button" role="tab" aria-selected={dossier === id}
-              onClick={() => { setDossier(id); setCoches(new Set()); }}
-              className={`flex-1 px-2 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${dossier === id ? 'border-b-2 border-blue-600 text-blue-700' : 'text-zinc-500 hover:text-zinc-700'}`}
+              key={id} id={`${tabId}-${id}`} type="button" role="tab" aria-selected={dossier === id} aria-controls={contentId} tabIndex={dossier === id ? 0 : -1}
+              onClick={() => changerDossier(id)}
+              className={`flex-1 min-h-11 px-2 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] ${dossier === id ? 'border-b-2 border-[var(--tblr-primary)] text-[var(--tblr-primary)]' : 'text-[var(--tblr-muted)]'}`}
             >
               {libelle}
             </button>
           ))}
         </div>
       )}
+      <div id={contentId} role={avecClauses ? 'tabpanel' : undefined} aria-labelledby={avecClauses ? `${tabId}-${dossier}` : undefined} className="flex-1 min-h-0 flex flex-col">
       {targetSelector && <div className="p-2 border-b">{targetSelector}</div>}
-      {!canInsert && <p role="status" className="px-2 text-xs text-amber-700">{hintCible ?? "Sélectionnez une destination pour insérer."}</p>}
+      {!canInsert && <p role="status" className="px-2 text-xs text-[var(--tblr-warning-ink)]">{hintCible ?? "Sélectionnez une destination pour insérer."}</p>}
       <div className="p-2 space-y-2 border-b border-zinc-200 dark:border-zinc-700">
         <div className="relative">
           <IconSearch size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input className={`${champ} w-full pl-7`} placeholder="Rechercher une désignation…"
+          <input className={`${champ} w-full pl-7`} aria-label={t('library_panel_search')} placeholder={t('library_panel_search')}
                  value={q} onChange={e => setQ(e.target.value)} />
         </div>
-        {!clauses && <select className={`${champ} w-full`} value={corpsEtat}
+        {!clauses && <select aria-label={t('library_trade')} className={`${champ} w-full`} value={corpsEtat}
                 onChange={e => { setCorpsEtat(e.target.value); setDtu(''); }}>
           <option value="">Tous corps d’état</option>
           {familles.map(({ famille, metiers }) => (
@@ -185,21 +221,21 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
             </optgroup>
           ))}
         </select>}
-        {!clauses && <select className={`${champ} w-full`} value={dtu} onChange={e => setDtu(e.target.value)}>
+        {!clauses && <select aria-label={t('library_dtu')} className={`${champ} w-full`} value={dtu} onChange={e => setDtu(e.target.value)}>
           <option value="">Tous les NF DTU</option>
           {dtuDisponibles.map(d => <option key={d.code} value={d.code}>{d.code} — {d.titre}</option>)}
         </select>}
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div role="region" aria-label={t('library_results_region')} tabIndex={0} aria-busy={chargement} className="flex-1 min-h-0 overflow-y-auto focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]">
         {chargement && (
-          <div className="flex items-center justify-center gap-2 p-6 text-xs text-zinc-400">
+          <div role="status" className="flex items-center justify-center gap-2 p-6 text-xs text-[var(--tblr-muted)]">
             <IconLoader2 size={14} className="animate-spin" /> Recherche…
           </div>
         )}
-        {erreur && <div className="p-4 text-xs text-red-600">{erreur}</div>}
+        {erreur && <div role="alert" className="p-4 text-xs text-[var(--tblr-danger-ink)]">{erreur}</div>}
         {!chargement && !erreur && items.length === 0 && (
-          <div className="p-4 text-xs text-zinc-400">
+          <div role="status" className="p-4 text-xs text-[var(--tblr-muted)]">
             {clauses
               ? (q ? 'Aucune clause ne correspond.' : "Aucune clause générale. Exportez un lot ou un chapitre depuis le CCTP, ou créez-en depuis la page « Bibliothèque d’ouvrages ».")
               : q || corpsEtat || dtu
@@ -210,30 +246,31 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
 
         {items.map(a => (
           <div key={a.id}
-               className={`px-2 py-1.5 border-b border-zinc-100 dark:border-zinc-800 text-xs cursor-pointer
-                 ${coches.has(a.id) ? 'bg-blue-50 dark:bg-blue-900/20' : 'hover:bg-white dark:hover:bg-zinc-800/60'}`}
-               onClick={() => setCoches(prev => {
-                 const s = new Set(prev); s.has(a.id) ? s.delete(a.id) : s.add(a.id); return s;
-               })}>
+               className={`px-2 py-1.5 border-b border-zinc-100 dark:border-zinc-800 text-xs
+                 ${coches.has(a.id) ? 'bg-[var(--tblr-primary-lt)]' : 'hover:bg-[var(--tblr-surface)]'}`}>
             <div className="flex items-start gap-1.5">
-              <input type="checkbox" className="mt-0.5" checked={coches.has(a.id)} readOnly />
-              <div className="flex-1 min-w-0">
-                <div className="truncate font-medium text-zinc-700 dark:text-zinc-300">{a.designation}</div>
+              <label className="flex flex-1 min-w-0 min-h-11 items-start gap-2 cursor-pointer rounded focus-within:ring-2 focus-within:ring-[var(--tblr-primary)]">
+              <input type="checkbox" aria-label={a.designation} className="mt-1 shrink-0" checked={coches.has(a.id)} onChange={() => setCoches(prev => {
+                const next = new Set(prev); next.has(a.id) ? next.delete(a.id) : next.add(a.id); return next;
+              })} />
+              <span className="flex-1 min-w-0">
+                <span className="block break-words font-medium text-[var(--tblr-text)]">{a.designation}</span>
                 {estClause(a) && a.description && (
-                  <div className="text-[0.6875rem] text-zinc-500 line-clamp-2">{a.description}</div>
+                  <span className="block text-[0.6875rem] text-[var(--tblr-muted)] line-clamp-2">{a.description}</span>
                 )}
-                <div className="flex items-center gap-2 text-[0.6875rem] text-zinc-400">
+                <span className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--tblr-muted)]">
                   {!estClause(a) && <span>{a.unite}</span>}
-                  {!estClause(a) && <span className="font-mono text-[#1e5090]">{formatCurrency(Number(a.prix_unitaire) || 0)}</span>}
+                  {!estClause(a) && <span className="font-mono text-[var(--tblr-text)]">{formatCurrency(Number(a.prix_unitaire) || 0)}</span>}
                   {a.dtu_code && <span className="truncate">{a.dtu_code}</span>}
                   {/* Sans date, impossible de juger la fraîcheur d'un prix. */}
                   {a.date_prix && <span>{new Date(a.date_prix).getFullYear()}</span>}
                   {!!a.usage_count && <span>· {a.usage_count}×</span>}
-                </div>
-              </div>
-              <button onClick={e => { e.stopPropagation(); void basculerFavori(a); }}
-                      className="text-amber-400 hover:text-amber-500 shrink-0">
-                {a.favori ? <IconStarFilled size={12} /> : <IconStar size={12} />}
+                </span>
+              </span>
+              </label>
+              <button type="button" aria-label={t('library_favorite_label', { name: a.designation })} aria-pressed={a.favori} onClick={() => void basculerFavori(a)}
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded shrink-0 text-[var(--tblr-muted)] focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]">
+                {a.favori ? <IconStarFilled size={16} aria-hidden="true" /> : <IconStar size={16} aria-hidden="true" />}
               </button>
             </div>
           </div>
@@ -243,13 +280,14 @@ export const PriceLibraryPanel: React.FC<Props> = ({ onClose, onInsert, canInser
       <div className="p-2 border-t border-zinc-200 dark:border-zinc-700">
         <button
           onClick={inserer}
-          disabled={!selection.length || !canInsert}
+          disabled={!selection.length || !canInsert || chargement} aria-disabled={inserting || !selection.length || !canInsert || chargement}
           title={canInsert ? undefined : (hintCible ?? 'Sélectionnez d’abord une cible')}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40"
+          className="btn btn-primary min-h-11 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs rounded disabled:opacity-40"
         >
           <IconPlus size={13} />
-          Insérer {selection.length > 0 && `(${selection.length})`}
+          {inserting ? t('library_inserting') : t('library_insert_count', { count: selection.length })}
         </button>
+      </div>
       </div>
       {dialogAssocies}
     </div>
