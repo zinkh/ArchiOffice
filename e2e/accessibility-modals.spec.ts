@@ -99,6 +99,58 @@ for (const theme of ['light','dark'] as const) {
       await expect(trigger).toBeFocused();
     });
 
+    test('dessin : Échap reste disponible, portail enfant prioritaire', async ({page}) => {
+      const trigger = page.getByRole('button', {name:'Ouvrir dessin fictif'});
+      await trigger.focus();
+      await trigger.press('Enter');
+      const drawing = page.getByRole('dialog', {name:'Dessin synthétique'});
+      await expect(drawing).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      const opener = drawing.getByRole('button', {name:'Ouvrir fond fictif'});
+      await expect(opener).toBeFocused();
+      await page.keyboard.press('Enter');
+      const nested = page.getByRole('dialog', {name:'Fond fictif'});
+      await expect(nested).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(nested).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect(drawing.getByText('Sélection active')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(drawing.getByText('Sélection vide')).toBeVisible();
+      await expect(drawing).toBeVisible();
+      await page.keyboard.press('Tab');
+      const close = drawing.getByRole('button', {name:'Fermer dessin'});
+      await expect(close).toBeFocused();
+      await close.press('Enter');
+      await expect(trigger).toBeFocused();
+    });
+
+    test('photo tactile : choix, annulation et fichier synthétique', async ({page}) => {
+      await page.evaluate(() => {
+        const original = window.matchMedia.bind(window);
+        window.matchMedia = query => query === '(pointer: coarse)'
+          ? new Proxy(original(query), { get: (target, key) => key === 'matches' ? true : Reflect.get(target, key, target) }) : original(query);
+      });
+      const trigger = page.getByRole('button', {name:'Ouvrir photo fictive'});
+      await trigger.focus();
+      await trigger.press('Enter');
+      const sheet = page.getByRole('dialog', {name:'Ajouter une photo'});
+      await expect(sheet).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      const gallery = sheet.getByRole('button', {name:'Choisir dans la pellicule'});
+      await expect(gallery).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await trigger.press('Enter');
+      const chooserPromise = page.waitForEvent('filechooser');
+      await gallery.click();
+      const chooser = await chooserPromise;
+      await chooser.setFiles({name:'photo-fictive.png',mimeType:'image/png',buffer:Buffer.from('synthetic')});
+      await expect(page.getByText('photo-fictive.png', {exact:true})).toBeVisible();
+      await expect(sheet).toHaveCount(0);
+    });
+
     test('enregistrement : Échap et Tab ne quittent pas la modale occupée',async ({page})=>{
       const trigger=page.getByRole('button',{name:'Ouvrir la fiche occupée'});
       await trigger.focus();
