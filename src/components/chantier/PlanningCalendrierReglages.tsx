@@ -66,8 +66,8 @@ export function PlanningCalendrierPeriodes({ calendrier = CALENDRIER_PLANNING, d
       {calendrier.periodes.map(p => <li key={p.id} className="flex flex-wrap gap-2 items-center justify-between border-b border-[var(--tblr-border)]">
         <span>{p.libelle} · {t(`planning_calendar_type_${p.type}`)} · {p.debut} – {p.fin}</span>
         <span className="inline-flex gap-1">
-          <button type="button" className="btn btn-ghost min-h-8 pointer-coarse:min-h-11" aria-label={t('planning_calendar_edit', { name: p.libelle })} onClick={() => { setBrouillon(p); setTouche(false); }}><IconPencil size={16} aria-hidden="true" /></button>
-          <button type="button" className="btn btn-ghost min-h-8 pointer-coarse:min-h-11" aria-label={t('planning_calendar_delete', { name: p.libelle })} onClick={() => { onChange({ ...calendrier, periodes: calendrier.periodes.filter(x => x.id !== p.id) }); if (brouillon.id === p.id) setBrouillon(vide()); }}><IconTrash size={16} aria-hidden="true" /></button>
+          <button type="button" className="btn btn-ghost min-h-8 min-w-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={t('planning_calendar_edit', { name: p.libelle })} onClick={() => { setBrouillon(p); setTouche(false); }}><IconPencil size={16} aria-hidden="true" /></button>
+          <button type="button" className="btn btn-ghost min-h-8 min-w-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={t('planning_calendar_delete', { name: p.libelle })} onClick={() => { onChange({ ...calendrier, periodes: calendrier.periodes.filter(x => x.id !== p.id) }); if (brouillon.id === p.id) setBrouillon(vide()); }}><IconTrash size={16} aria-hidden="true" /></button>
         </span>
       </li>)}
     </ul>}
@@ -78,8 +78,8 @@ export function PlanningCalendrierPeriodes({ calendrier = CALENDRIER_PLANNING, d
         <label className="col-span-2 lg:col-span-1">{t('planning_calendar_period_type')}<select className={champ} value={brouillon.type} onChange={e => set({ type: e.target.value as PeriodeCalendrierPlanning['type'] })}><option value="conge">{t('planning_calendar_type_conge')}</option><option value="ferie">{t('planning_calendar_type_ferie')}</option></select></label>
         <label>{t('planning_calendar_period_start')}<input type="date" className={champ} value={brouillon.debut} onChange={e => set({ debut: e.target.value })} /></label>
         <label>{t('planning_calendar_period_end')}<input type="date" className={champ} value={brouillon.fin} min={brouillon.debut || undefined} onChange={e => set({ fin: e.target.value })} /></label>
-        <div className="flex flex-wrap gap-2 col-span-2 lg:col-span-1"><button type="button" className="btn btn-secondary" onClick={sauver} disabled={limite}>{t(brouillon.id ? 'planning_calendar_save_period' : 'planning_calendar_add_period')}</button>
-          {brouillon.id && <button type="button" className="btn btn-ghost" onClick={() => { setBrouillon(vide()); setTouche(false); }}>{t('planning_calendar_cancel_edit')}</button>}
+        <div className="flex flex-wrap gap-2 col-span-2 lg:col-span-1"><button type="button" className="btn btn-secondary min-h-11" onClick={sauver} disabled={limite}>{t(brouillon.id ? 'planning_calendar_save_period' : 'planning_calendar_add_period')}</button>
+          {brouillon.id && <button type="button" className="btn btn-ghost min-h-11" onClick={() => { setBrouillon(vide()); setTouche(false); }}>{t('planning_calendar_cancel_edit')}</button>}
         </div>
       </div>
       {touche && !valide && <p role="alert" className="text-xs text-[var(--tblr-danger)]">{t('planning_calendar_invalid_period')}</p>}
