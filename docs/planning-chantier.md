@@ -6,6 +6,8 @@ Ce planning appartient à l’affaire et reste indépendant des tâches internes
 
 « Affichage et exports » permet de choisir les semaines ou les mois, les dates calendaires ou relatives, les numéros ISO et la visibilité des tâches générales. Chaque groupe se replie ; les deux actions globales sont disponibles. Les préférences sont locales à l’appareil, indexées par cabinet, utilisateur et affaire. Aucun réglage d’affichage ne modifie le planning partagé.
 
+Les commandes de dépliage, d’ajout de tâche et d’export PDF par lot visent une cible de 44 × 44 px, y compris au pointeur fin. La hauteur de l’en-tête du lot est commune au dessin des lignes et des liaisons. Au clavier, le séparateur de libellés se règle par les flèches gauche/droite (8 px), Origine (140 px) ou Fin (560 px) ; ces valeurs sont des préférences locales, plafonnées visuellement selon la largeur disponible. Une tâche peut être ouverte depuis le libellé ou le Gantt sans geste de glisser ; une nouvelle tâche de lot conserve son lot présélectionné.
+
 S1 et M1 commencent au premier jour du planning complet, y compris si cette tâche est masquée. Les semaines relatives durent sept jours à partir de cette date, sans alignement implicite au lundi. Les mois relatifs conservent le jour de référence, rabattu au dernier jour des mois courts (31 janvier → 28/29 février → 31 mars). Les semaines calendaires utilisent le lundi et l’année ISO, qui peut différer de l’année civile. Tous les calculs des dates AAAA-MM-JJ utilisent UTC. Les dates des interventions restent réelles en base.
 
 ## Couleurs et dépendances
