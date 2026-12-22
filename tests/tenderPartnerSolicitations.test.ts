@@ -137,3 +137,36 @@ describe('tender partner solicitations', () => {
     expect(fakeSupabaseAdmin.getTable('tender_partner_solicitations').find((s: any) => s.id === 'sol-victim')).toBeDefined();
   });
 });
+
+it('enregistre la déclaration seule et refuse les écritures hors cabinet', async () => {
+  const tenantId = makeTenant();
+  const { token } = makeUser(tenantId);
+  const other = makeUser(makeTenant());
+  const url = '/api/tender-partner-solicitations/sol-declaration';
+  fakeSupabaseAdmin.seed('tender_partner_solicitations', [{ id: 'sol-declaration', tenant_id: tenantId, status: 'sollicite', response_notes: 'Rappel lundi' }]);
+  await request(app).put(url).set(authHeader(token)).send({ other_team: 'invalid' }).expect(400);
+  await request(app).put(url).set(authHeader(other.token)).send({ other_team: 'free' }).expect(404);
+  await request(app).put(url).set(authHeader(token)).send({ other_team: 'other_lot' }).expect(200);
+  expect(fakeSupabaseAdmin.getTable('tender_partner_solicitations').find((s: any) => s.id === 'sol-declaration'))
+    .toMatchObject({ status: 'sollicite', response_notes: 'Rappel lundi', other_team: 'other_lot' });
+});
+
+it('limite les collaborations au cabinet de la consultation', async () => {
+  const tenant = makeTenant();
+  const other = makeTenant();
+  const { token } = makeUser(tenant);
+  const base = { title: 'Piscine', client: 'Ville', status: 'Won' };
+  fakeSupabaseAdmin.seed('tenders', [
+    { ...base, id: 'current-bet', tenant_id: tenant },
+    { ...base, id: 'past-bet', tenant_id: tenant },
+    { ...base, id: 'private-bet', tenant_id: other },
+  ]);
+  fakeSupabaseAdmin.seed('tender_specialties', [
+    { id: 's1', tender_id: 'past-bet', tenant_id: tenant, contact_id: 'c1', specialty_name: 'Fluides' },
+    { id: 's2', tender_id: 'private-bet', tenant_id: other, contact_id: 'c2', specialty_name: 'Secret' },
+  ]);
+  const get = (id: string) => request(app).get('/api/tender-partner-solicitations').query({ tender_id: id, view: 'history' }).set(authHeader(token));
+  await get('private-bet').expect(404);
+  const res = await get('current-bet').expect(200);
+  expect(res.body).toEqual([{ contact: 'c1', specialty: 'fluides', total: 1, buyer: 1, similar: 1, won: 1 }]);
+});

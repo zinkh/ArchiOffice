@@ -8,6 +8,7 @@
 // d'honoraires) — cette route ne fait que consigner qu'un envoi a eu lieu,
 // jamais l'envoi lui-même, pour ne pas dupliquer la résolution du compte
 // mail (personnel puis SMTP du cabinet) que /api/send-email fait déjà.
+import { declarations, historyFor } from '../../shared/partnerMatch';
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
@@ -24,7 +25,11 @@ export function registerTenderPartnerSolicitationRoutes(app: Express, { supabase
     try {
       const tenantId = await getTenantId(req.user.id);
       const { tender_id } = req.query;
-      if (!tender_id) return res.status(400).json({ error: "tender_id requis" });
+      if (typeof tender_id !== 'string' || !tender_id) return res.status(400).json({ error: "tender_id requis" });
+      if (req.query.view === 'history') {
+        await sendHistory(tenantId, tender_id, res);
+        return;
+      }
       const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tender_partner_solicitations').select('*').eq('tender_id', tender_id as string).order('created_at', { ascending: true });
       if (error) throw error;
       res.json(data || []);
@@ -58,13 +63,18 @@ export function registerTenderPartnerSolicitationRoutes(app: Express, { supabase
     try {
       const tenantId = await getTenantId(req.user.id);
       const { id } = req.params;
-      const { status, response_notes } = req.body;
+      const { status, response_notes, other_team } = req.body;
+      if (other_team !== undefined && !declarations.includes(other_team)) {
+        return res.status(400).json({ error: 'Déclaration invalide.' });
+      }
       if (status && !STATUSES.includes(status)) return res.status(400).json({ error: "Statut invalide." });
-      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tender_partner_solicitations').update({
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tender_partner_solicitations').update({
+        ...(other_team !== undefined ? { other_team } : {}),
         ...(status ? { status } : {}),
         ...(response_notes !== undefined ? { response_notes: response_notes || null } : {}),
-      }).eq('id', id);
+      }).eq('id', id).select('id').maybeSingle();
       if (error) throw error;
+      if (!data) return res.status(404).json({ error: 'Sollicitation introuvable.' });
       res.json({ success: true });
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to update tender partner solicitation: " + e.message }); }
   });
@@ -110,4 +120,27 @@ export function registerTenderPartnerSolicitationRoutes(app: Express, { supabase
       res.json({ success: true });
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to delete tender partner solicitation: " + e.message }); }
   });
+
+  async function sendHistory(tenantId: string, tenderId: string, res: any) {
+    const fields = 'id, title, client, project_category, status';
+    const { data: target, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
+      .select(fields).eq('id', tenderId).maybeSingle();
+    if (error) throw error;
+    if (!target) return res.status(404).json({ error: "Appel d'offres introuvable." });
+    async function read(table: string, columns: string) {
+      const rows: any[] = [];
+      for (;;) {
+        const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, table)
+          .select(columns).order('id').range(rows.length, rows.length + 999);
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < 1000) return rows;
+      }
+    }
+    const [tenders, assignments] = await Promise.all([
+      read('tenders', fields),
+      read('tender_specialties', 'tender_id, contact_id, specialty_name'),
+    ]);
+    res.json(historyFor(target, tenders, assignments));
+  }
 }

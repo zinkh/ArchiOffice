@@ -129,6 +129,10 @@ components:
     textColor: "{colors.ink}"
     rounded: "6px"
     padding: "8px 16px"
+  underline-tab-active:
+    textColor: "{colors.primary}"
+    borderBottom: "2px solid {colors.primary}"
+    padding: "8px 16px"
 ---
 
 # Design System: ArchiOffice
@@ -293,6 +297,23 @@ Sobres et précis : chaque composant se reconnaît à son trait, pas à sa coule
 
 ### Pill Tabs
 - Piste en surface en retrait, rayon 8 px, 4 px de marge intérieure ; onglet actif en surface, texte encre en 600, souffle ; onglets inactifs atténués.
+- Composant `PillTabs` (`src/components/ui/PillTabs.tsx`).
+
+### Underline Tabs
+- Barre posée sur un trait inférieur (`--tblr-border`), sans piste ni fond ; onglets de 8 × 16 px, texte 14 px en 500, icône de 16 px ; onglet actif en bleu Tabler (`--tblr-primary`) avec un soulignement de 2 px de la même couleur, icône comprise ; onglets inactifs atténués, encre au survol.
+- Composant `UnderlineTabs` (`src/components/ui/UnderlineTabs.tsx`), mêmes entrées que `PillTabs`.
+- **Mouvement** (inspiré de `react-native-underline-tabbar`, adapté au web) :
+  - **Indicateur** : un seul soulignement de 2 px en `--tblr-primary`, posé en absolu sous la barre ; au changement d'onglet il glisse (`transform: translateX`) et prend la largeur du nouvel onglet (`width`), 200 ms, `ease-out`. Position relue quand la barre ou un onglet change de taille.
+  - **Libellé et icône** : la couleur passe d'atténué à bleu Tabler en fondu, 200 ms (`transition-colors`).
+  - **Défilement** : sur écran étroit, la barre défile en douceur (`scroll-behavior: smooth`) pour centrer l'onglet choisi.
+  - **Premier affichage** : l'indicateur est posé directement sous l'onglet actif, sans glisser depuis le bord.
+  - **Réduction des animations** (`prefers-reduced-motion: reduce`) : plus aucune transition, l'indicateur et la couleur changent d'un coup, le défilement est instantané.
+
+### Choisir entre Underline Tabs et Pill Tabs
+- **Underline Tabs** : navigation de premier niveau d'une page, juste sous son titre, quand chaque onglet ouvre une vue à part entière (ex. page Appels d'offres : appels d'offres, propositions IA, annonces sélectionnées, veille, attributions). Un seul niveau par page.
+- **Pill Tabs** : bascule à l'intérieur d'une vue ou d'une carte, ou second niveau sous des Underline Tabs (ex. onglets de la fiche affaire, sous-vues du chantier, filtres de l'onglet Tâches).
+- Ne jamais empiler deux barres du même type : Underline au-dessus, Pill en dessous.
+- **Mobile (les deux)** : une seule ligne qui défile au doigt, bord estompé tant qu'il reste des onglets cachés (`.scroll-fade-x`), onglet actif ramené dans la partie visible (`useHorizontalScrollHints`). Jamais de libellé coupé sur deux lignes.
 
 ### Badges
 - Libellé 11 px en petites capitales, rayon de contrôle, 3 × 8 px ; couleur d'état en fond pâle et texte soutenu.
@@ -319,7 +340,7 @@ Exception assumée à « Cards / Containers », « Inputs / Fields » et « Tabl
 
 ### Do:
 - **Do** écrire chaque couleur en `var(--tblr-*)` ; les deux thèmes suivent alors sans rien ajouter.
-- **Do** utiliser les classes `.btn-*`, `.tblr-input`, `.tblr-table` et les composants `Card`, `PillTabs`, `StatTile` avant d'écrire un style à la main.
+- **Do** utiliser les classes `.btn-*`, `.tblr-input`, `.tblr-table` et les composants `Card`, `PillTabs`, `UnderlineTabs`, `StatTile` avant d'écrire un style à la main.
 - **Do** séparer par un trait de 1 px (`--tblr-border`) plutôt que par une ombre ou un fond coloré.
 - **Do** garder un seul bouton principal bleu par zone d'action ; les autres en secondaire ou ghost.
 - **Do** mettre les survols sous `@media (hover: hover)` et donner à chaque contrôle un retour à l'appui.

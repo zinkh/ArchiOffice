@@ -241,7 +241,8 @@ CREATE TABLE IF NOT EXISTS tenders (
   mandatory_visit BOOLEAN DEFAULT false, visit_date TEXT,
   withdrawal_deadline TEXT, archived BOOLEAN DEFAULT false,
   ville_execution TEXT, description TEXT,
-  adresse_terrain TEXT, site_lat DOUBLE PRECISION, site_lon DOUBLE PRECISION
+  adresse_terrain TEXT, site_lat DOUBLE PRECISION, site_lon DOUBLE PRECISION,
+  resultat_consultation JSONB -- courrier de non-retenue : voir migrate_tender_resultat_consultation.sql
 );
 
 CREATE TABLE IF NOT EXISTS tender_specialties (
@@ -2323,6 +2324,27 @@ ALTER TABLE honoraires_echeances ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON honoraires_echeances;
 CREATE POLICY tenant_isolation ON honoraires_echeances USING (tenant_id = my_tenant_id());
 
+-- ── Modèles de documents (voir supabase/migrate_document_models.sql) ─────────
+CREATE TABLE IF NOT EXISTS document_models (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id   UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  type        TEXT NOT NULL,
+  nom         TEXT NOT NULL,
+  base        TEXT NOT NULL DEFAULT 'classique',
+  config      JSONB NOT NULL DEFAULT '{}'::jsonb,
+  est_defaut  BOOLEAN NOT NULL DEFAULT false,
+  revision    INT NOT NULL DEFAULT 1,
+  created_by  UUID,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_document_models_tenant_type ON document_models(tenant_id, type);
+CREATE UNIQUE INDEX IF NOT EXISTS document_models_defaut_idx ON document_models(tenant_id, type) WHERE est_defaut;
+ALTER TABLE document_models ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON document_models;
+CREATE POLICY tenant_isolation ON document_models USING (tenant_id = my_tenant_id());
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS document_model_id UUID REFERENCES document_models(id) ON DELETE SET NULL;
+
 -- ── Annulation des factures, avoirs et rectificatives (migrate_invoice_cancellation.sql) ──
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancelled_source TEXT;
@@ -2351,7 +2373,7 @@ CREATE TABLE IF NOT EXISTS invoice_status_events (
   invoice_id   TEXT NOT NULL,
   from_status  TEXT,
   to_status    TEXT NOT NULL,
-  source       TEXT NOT NULL CHECK (source IN ('zoho_invoice', 'zoho_books', 'archioffice')),
+  source       TEXT NOT NULL CHECK (source IN ('zoho_invoice', 'zoho_books', 'odoo', 'archioffice')),
   kind         TEXT NOT NULL DEFAULT 'status' CHECK (kind IN ('status', 'cancelled', 'restored', 'avoir', 'rectificative')),
   related_invoice_id TEXT,
   detail       TEXT,

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { IconLoader2, IconX } from '@tabler/icons-react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useCroquisSession } from '../../hooks/useCroquisSession';
 import type { Croquis } from '../../types';
 import CroquisEditor from './CroquisEditor';
@@ -29,15 +30,14 @@ export default function CroquisDialog({ row, readOnly = false, onClose }: Croqui
   const session = useCroquisSession(row);
   const [closing, setClosing] = useState(false);
 
-  // Le focus entre dans la fenêtre et revient au déclencheur ; la page derrière ne défile plus.
+  useDialogFocus({ active: true, panelRef: rootRef, onEscape: null });
+
+  // La page derrière ne défile plus.
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    rootRef.current?.focus({ preventScroll: true });
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = overflow;
-      previous?.focus?.({ preventScroll: true });
     };
   }, []);
 

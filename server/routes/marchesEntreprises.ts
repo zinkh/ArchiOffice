@@ -9,6 +9,7 @@ import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { buildCertificatPdfBuffer } from '../etatAcompte';
+import { lireFormule, validerFormule } from '../../src/lib/revisionPrix';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -29,6 +30,23 @@ const COLONNES_ACT = [
   'montant_mini_ht', 'montant_maxi_ht', 'date_fin_accord_cadre',
   'objet', 'lignes_commande', 'date_notification',
 ] as const;
+
+/**
+ * Formule de révision ou d'actualisation (src/lib/revisionPrix.ts), normalisée.
+ * Sans index, elle n'est pas contrôlée : le coefficient se saisit alors à la
+ * main sur chaque situation, comme avant.
+ */
+function formuleRevision(body: any): { formule?: unknown; error?: string } {
+  if (!body || !('revision_formule' in body)) return {};
+  if (body.revision_formule === null) return { formule: null };
+  const f = lireFormule(body.revision_formule);
+  if (!f) return { error: 'Formule de révision illisible.' };
+  if (f.indices.length) {
+    const erreurs = validerFormule(f);
+    if (erreurs.length) return { error: erreurs[0] };
+  }
+  return { formule: f };
+}
 
 function sansColonnesAct(body: any): Record<string, unknown> {
   const copie = { ...(body ?? {}) };
@@ -63,8 +81,12 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
       if (req.body?.project_id && !(await assertTenantEntity(supabaseAdmin, 'projects', req.body.project_id, tenantId))) {
         return res.status(400).json({ error: "Projet introuvable pour ce cabinet." });
       }
+      const { formule, error: formuleInvalide } = formuleRevision(req.body);
+      if (formuleInvalide) return res.status(400).json({ error: formuleInvalide });
+      const nouveau = sansColonnesAct(req.body);
+      if (formule !== undefined) nouveau.revision_formule = formule;
       const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-        .insert(sansColonnesAct(req.body))
+        .insert(nouveau)
         .select()
         .single();
       if (error) throw error;
@@ -79,7 +101,10 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
       if (req.body?.project_id && !(await assertTenantEntity(supabaseAdmin, 'projects', req.body.project_id, tenantId))) {
         return res.status(400).json({ error: "Projet introuvable pour ce cabinet." });
       }
+      const { formule, error: formuleInvalide } = formuleRevision(req.body);
+      if (formuleInvalide) return res.status(400).json({ error: formuleInvalide });
       const contenu = sansColonnesAct(req.body);
+      if (formule !== undefined) contenu.revision_formule = formule;
       // Le montant d'un subséquent se déduit de ses lignes et se contrôle contre le
       // plafond : il ne se modifie que par PUT .../subsequents/:subId.
       const { data: existant } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
@@ -132,7 +157,14 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
           }
           snapshot = e.offre_snapshot;
         }
+        const { formule, error: formuleInvalide } = formuleRevision(e);
+        if (formuleInvalide) return res.status(400).json({ error: formuleInvalide });
+        // Forme du prix de la consultation (prix ferme, actualisable ou révisable) : reprise telle quelle.
+        const variation: Record<string, unknown> = {};
+        if (formule !== undefined) variation.revision_formule = formule;
+        if (typeof e?.revision_active === 'boolean') variation.revision_active = e.revision_active;
         lignes.push({
+          _variation: variation,
           act_lot_id: actLotId,
           act_entreprise_id: texte(e?.act_entreprise_id, 100) || null,
           contact_id: contactId,
@@ -146,25 +178,27 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
       }
 
       const { data: existants, error: errLecture } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-        .select('id, act_lot_id, statut_signature')
+        .select('id, act_lot_id, statut_signature, revision_active, revision_formule')
         .eq('project_id', projectId);
       if (errLecture) throw errLecture;
       const parLot = new Map<string, any>((existants ?? []).filter((m: any) => m.act_lot_id).map((m: any) => [m.act_lot_id, m]));
 
       let crees = 0, misAJour = 0, ignores = 0;
       const maintenant = new Date().toISOString();
-      for (const ligne of lignes) {
+      for (const { _variation, ...ligne } of lignes) {
         const deja = parLot.get(ligne.act_lot_id as string);
         if (deja?.statut_signature === 'signe') { ignores++; continue; }
         if (deja) {
+          // Une formule déjà réglée sur le marché (index saisis à la main) n'est pas écrasée par la consultation.
+          const formuleReglee = !!deja.revision_active && (deja.revision_formule?.indices?.length ?? 0) > 0;
           const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-            .update({ ...ligne, updated_at: maintenant })
+            .update({ ...ligne, ...(formuleReglee ? {} : (_variation as Record<string, unknown>)), updated_at: maintenant })
             .eq('id', deja.id);
           if (error) throw error;
           misAJour++;
         } else {
           const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-            .insert({ ...ligne, project_id: projectId, statut_signature: 'a_signer' });
+            .insert({ ...ligne, ...(_variation as Record<string, unknown>), project_id: projectId, statut_signature: 'a_signer' });
           if (error) throw error;
           crees++;
         }

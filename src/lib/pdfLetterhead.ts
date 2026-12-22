@@ -8,7 +8,7 @@
 // désormais par ici.
 import { appliquerProprietesPdf, proprietesDocument, setActiveAgencySettings } from './documentProperties';
 import type { AgencySettings } from './proposalExport';
-import { accentOu, eclaircir, fondEnteteTableau, getActiveDocumentTheme, policePdf, setActiveDocumentTheme, themeDe } from './documentTheme';
+import { accentOu, eclaircir, fondEnteteTableau, getActiveDocumentTheme, policePdf, setActiveDocumentTheme, themeDe, type DocumentTheme } from './documentTheme';
 
 export interface LogoImage {
   dataUrl: string;
@@ -586,8 +586,7 @@ export const TABLEAU_GRIS = {
  * alternées, pied de page libre en bas. Le cabinet peut choisir à la place un
  * entête blanc sous filet, ou un entête de sa couleur d'accent (documentTheme.ts).
  */
-export function tableauGris(margin = 14): Record<string, any> {
-  const theme = getActiveDocumentTheme();
+export function tableauGris(margin = 14, theme: DocumentTheme = getActiveDocumentTheme()): Record<string, any> {
   const base = {
     margin: { left: margin, right: margin, top: 17, bottom: 18 },
     styles: { fontSize: 8, textColor: TABLEAU_GRIS.texte, cellPadding: 2, font: policePdf(theme) },

@@ -164,3 +164,12 @@ les colonnes `architect_name` et `oa_number` de `settings` existaient.
 - **Cabinet et affaire actifs** : `setActiveAgencySettings` (`useSettings`, `fetchAgencySettings`) et
   `useActiveAffaire` (fiche affaire avec sa phase en cours, page Réunions), retirée au démontage.
 - **Agents** : `fileProperties` (`agencyIdentity.ts`) pour les DOCX, PDF et Excel de `artifacts.ts`.
+
+## Modèles de documents (façon Zoho, déc. 2026)
+
+- Table `document_models` (`supabase/migrate_document_models.sql`) : un modèle par cabinet et par type (`facture` pour l'instant ; CR de chantier, CR de réunion et rapports viendront), base de galerie (`classique`, `moderne`, `compact`), `config` jsonb, `est_defaut` (un seul par type, index unique partiel), `revision` (409 `DOC_STALE`). RLS `tenant_isolation`.
+- Logique pure : `src/lib/documentModels.ts` (`normaliserConfig` ne lève jamais, colonnes obligatoires forcées visibles, conditions de paiement jamais vides ; `choisirModele` : modèle du document, puis défaut, puis « Standard »). Le modèle complète le thème du cabinet (`themeAvecModele`), il ne le remplace pas.
+- Routes : `server/routes/documentModels.ts` (lecture pour tous les membres, écriture réservée aux administrateurs, 50 modèles par type au plus).
+- Écran : Paramètres > Modèles (`src/components/documents/`), aperçu en direct = vrai PDF jsPDF (`PdfPreviewFrame`), jamais une imitation HTML.
+- La numérotation reste hors du modèle (séquences du cabinet).
+- **Base « Épuré »** (`epure`, déc. 2026) : reprise de la facture F-2026-24 que le cabinet émettait depuis Zoho Invoice. `config.disposition = 'epure'` fait passer `construireFacturePdf` par `src/lib/invoicePdfEpure.ts` (titre « FACTURE » et solde exigible en tête, logo et cabinet à droite, « Facturer à » / « Expédier à », montants des lignes en TTC, sous-total, total et solde sur fond gris clair, synthèse des taxes, coordonnées bancaires puis conditions ; montants « 1.982,00 » / « €2.378,40 », dates « 18.12.2026 »). Cotes relevées sur l'original, testées dans `invoicePdfEpure.test.ts`. Pied de page sur deux lignes centrées (SIRET, APE, OA, puis `piedDePageTexte` du modèle) et pagination « P1|2 » conservée. Les bases à bandeau ont `disposition: 'bandeau'` ; un modèle enregistré avant reste à bandeau. La ligne « (NF525) … Zoho Invoice » de l'original n'est volontairement pas reprise (certification du logiciel Zoho, fausse pour ArchiOffice). Aucune migration : `base` est un texte libre et `config` du jsonb.

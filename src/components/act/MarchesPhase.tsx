@@ -17,7 +17,7 @@ import { filtrerPourExport } from '../../lib/exportPerimetre';
 import { livrer, telecharger, type FichierExporte, type Sortie } from '../../lib/exportSortie';
 import { PARAMETRES_DEFAUT, parametresDe, type DonneesNegociation } from '../../lib/actNegociation';
 import {
-  LIBELLE_STATUT, aConstituer, dpgfDuMarche, lignesMarches, marcheACreer, nomPiece, snapshotOffre,
+  LIBELLE_STATUT, aConstituer, dpgfDuMarche, lignesMarches, marcheACreer, nomPiece, snapshotOffre, variationPrixMarche,
   trouverLotDocument, trouverOffre, valeursActe,
   type AttributionLue, type EntrepriseConsultee, type LigneMarche, type MarcheActLu, type ModeSignature, type StatutSignature,
 } from '../../lib/marcheAct';
@@ -131,7 +131,7 @@ export default function MarchesPhase({ projectId, projectName, projectImageUrl, 
     const payload = cibles.map(l => {
       const offre = trouverOffre(offres, l.entreprise);
       const lotDoc = trouverLotDocument(dpgf, l.lot);
-      return marcheACreer(l, snapshotOffre(offre, lotDoc, l.entreprise, l.montant), tvaPct);
+      return { ...marcheACreer(l, snapshotOffre(offre, lotDoc, l.entreprise, l.montant), tvaPct), ...variationPrixMarche(consultation.marche, l.lot.id) };
     });
     const res = await apiFetch<{ marches: MarcheActLu[]; crees: number; misAJour: number; ignores: number }>(
       `/api/projects/${encodeURIComponent(projectId)}/marches-act`,

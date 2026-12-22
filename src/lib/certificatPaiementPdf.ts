@@ -9,6 +9,17 @@
 // les obtiennent pas de la même façon.
 import type { AgencySettings } from './proposalExport';
 import { drawAgencyHeader, drawAgencyFooters, tableauGris, TABLEAU_GRIS, type LetterheadOptions } from './pdfLetterhead';
+import { libellePeriode, lireFormule, lireIndicesAppliques, lireRegularisation, resumeIndices } from './revisionPrix';
+
+/** « Révision des prix » ou « Actualisation des prix », selon la formule du marché. */
+function libelleRevision(marche: MarcheTravaux): string {
+  return lireFormule(marche.revision_formule)?.type === 'actualisation' ? 'Actualisation des prix' : 'Révision des prix';
+}
+
+/** Coefficient calculé avec au moins un index provisoire ou le dernier connu. */
+function coefficientProvisoire(situation: SituationTravaux): boolean {
+  return lireIndicesAppliques(situation.revision_indices).some((i) => i.statut !== 'definitif');
+}
 import {
   calculerCertificat, calculerDecompteCloture, estCertifiee, situationsDuMarche,
   type MarcheTravaux, type SituationTravaux,
@@ -181,7 +192,12 @@ export function rendreCertificatPaiement(
   y = tableauMontants(r, y, 'Montant de la période', [
     ['Travaux de la période HT', signe(c.periodeHt)],
     ...(c.revisionHt !== 0 ? [
-      [`Révision des prix (coefficient ${c.revisionCoeff.toLocaleString('fr-FR', { maximumFractionDigits: 6 })})`, signe(c.revisionHt)] as [string, string],
+      [`${libelleRevision(marche)} (coefficient ${c.revisionCoeff.toLocaleString('fr-FR', { maximumFractionDigits: 6 })}${coefficientProvisoire(situation) ? ', provisoire' : ''})`, signe(c.revisionHt)] as [string, string],
+    ] : []),
+    ...(c.regularisationHt !== 0 ? [
+      [`Régularisation des révisions provisoires (situations ${lireRegularisation(situation.revision_regularisation).map((l) => `n° ${l.numero}`).join(', ')})`, signe(c.regularisationHt)] as [string, string],
+    ] : []),
+    ...(c.revisionHt !== 0 || c.regularisationHt !== 0 ? [
       ['Total HT révisé', signe(c.periodeHtRevise), true] as [string, string, boolean],
     ] : []),
     [`TVA ${c.tvaRate.toLocaleString('fr-FR')} %`, signe(c.tva)],
@@ -197,6 +213,18 @@ export function rendreCertificatPaiement(
       ['Certificats antérieurs (nets cumulés)', euros(c.cumulNetPrecedent)],
       ['Total certifié, ce certificat compris', euros(c.cumulNetPrecedent + c.netAPayer), true],
     ]);
+  }
+  const indices = lireIndicesAppliques(situation.revision_indices);
+  if (c.revisionHt !== 0 && indices.length) {
+    const formule = lireFormule(marche.revision_formule);
+    const texte = [
+      formule ? `Formule : C = ${formule.fixe.toLocaleString('fr-FR')} + ${formule.indices.map((i) => `${i.poids.toLocaleString('fr-FR')} × ${i.code}/${i.code}0`).join(' + ')}, mois zéro ${formule.mois_zero ? libellePeriode(formule.mois_zero) : ''}.` : '',
+      `Index retenus (INSEE, base 2010) : ${resumeIndices(indices)}.`,
+      coefficientProvisoire(situation)
+        ? 'Coefficient provisoire : il sera régularisé sur une situation ultérieure dès la publication des valeurs définitives.'
+        : '',
+    ].filter(Boolean).join(' ');
+    y = paragraphe(r, y, libelleRevision(marche), texte);
   }
   if (situation.penalites_notes) y = paragraphe(r, y, 'Pénalités', situation.penalites_notes);
   if (situation.notes_moe) y = paragraphe(r, y, "Observations de l'architecte", situation.notes_moe);

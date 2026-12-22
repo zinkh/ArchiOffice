@@ -24,6 +24,8 @@ import { registerBpuRoutes } from "./server/routes/bpu";
 import { registerBlockSnapshotRoutes } from "./server/routes/blockSnapshots";
 import { registerPriceLibraryRoutes } from "./server/routes/priceLibrary";
 import { registerReferentielRoutes } from "./server/routes/referentiels";
+import { registerIndexBtpRoutes } from "./server/routes/indexBtp";
+import { startIndexBtpSync } from "./server/indexBtpInsee";
 import { registerSituationRoutes } from "./server/routes/situations";
 import { registerCustomReferenceRoutes } from "./server/routes/customReferences";
 import { registerReferencesDossierRoutes } from "./server/routes/referencesDossier";
@@ -54,6 +56,7 @@ import { registerMeetingAttendeeRoutes } from "./server/routes/meetingAttendees"
 import { registerMeetingTaskAssigneeRoutes } from "./server/routes/meetingTaskAssignees";
 import { registerDocumentTemplateRoutes } from "./server/routes/documentTemplates";
 import { registerEmailTemplateRoutes } from "./server/routes/emailTemplates";
+import { registerDocumentModelRoutes } from "./server/routes/documentModels";
 import { registerContratsMoeRoutes } from "./server/routes/contratsMoe";
 import { registerNotesHonorairesRoutes } from "./server/routes/notesHonoraires";
 import { registerProfileRoutes } from "./server/routes/profile";
@@ -70,6 +73,7 @@ import { registerTenderRoutes } from "./server/routes/tenders";
 import { registerTenderRssRoutes } from "./server/routes/tenderRss";
 import { registerTenderCompetitorRoutes } from "./server/routes/tenderCompetitors";
 import { registerAwardNoticeRoutes } from "./server/routes/awardNotices";
+import { registerTenderRejectionLetterRoutes } from "./server/routes/tenderRejectionLetter";
 import { registerAwardBoampRoutes } from "./server/routes/awardNoticesBoamp";
 import { registerAwardGroupArgumentRoutes } from "./server/routes/awardGroupArgument";
 import { registerTenderPieceRoutes } from "./server/routes/tenderPieces";
@@ -141,6 +145,8 @@ import { registerOrdresDeServiceRoutes } from "./server/routes/ordresDeService";
 import { registerAvenantsMoeRoutes } from "./server/routes/avenantsMoe";
 import { registerVisaRoutes } from "./server/routes/visas";
 import { registerVisaSuiviRoutes } from "./server/routes/visaSuivi";
+import { registerValidationCircuitRoutes } from "./server/routes/validationCircuits";
+import { startValidationReminders } from "./server/validationCircuits";
 import { registerHonorairesEcheancesRoutes } from "./server/routes/honorairesEcheances";
 import { registerReceptionRoutes } from "./server/routes/receptions";
 import { registerDoeAtelierRoutes } from "./server/routes/doeAtelier";
@@ -1284,6 +1290,7 @@ export async function createApp() {
   registerBlockSnapshotRoutes(app, { supabaseAdmin, getTenantId });
   registerPriceLibraryRoutes(app, { supabaseAdmin, getTenantId });
   registerReferentielRoutes(app, { supabaseAdmin });
+  registerIndexBtpRoutes(app, { supabaseAdmin });
   registerSituationRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerCustomReferenceRoutes(app, { supabaseAdmin, getTenantId });
   registerReferencesDossierRoutes(app, { supabaseAdmin, getTenantId });
@@ -1312,6 +1319,7 @@ export async function createApp() {
   registerMeetingTaskAssigneeRoutes(app, { supabaseAdmin, getTenantId });
   registerDocumentTemplateRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerEmailTemplateRoutes(app, { supabaseAdmin, getTenantId });
+  registerDocumentModelRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   registerContratsMoeRoutes(app, { supabaseAdmin, getTenantId, captureWithContext });
   registerNotesHonorairesRoutes(app, { supabaseAdmin, getTenantId, captureWithContext, getNextDocNumber, getNextAffaireInvoiceNumber, getUserName, logActivity });
   registerProfileRoutes(app, { supabaseAdmin, getTenantId, uploadToStorage, deleteFromStorage });
@@ -1328,6 +1336,7 @@ export async function createApp() {
   registerTenderRssRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerTenderCompetitorRoutes(app, { supabaseAdmin, getTenantId });
   registerAwardNoticeRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan });
+  registerTenderRejectionLetterRoutes(app, { supabaseAdmin, getTenantId });
   registerAwardBoampRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan });
   registerAwardGroupArgumentRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerTenderPieceRoutes(app, { supabaseAdmin, getTenantId });
@@ -1398,6 +1407,7 @@ export async function createApp() {
   registerAvenantsMoeRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerVisaRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile });
   registerVisaSuiviRoutes(app, { supabaseAdmin, getTenantId });
+  registerValidationCircuitRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, isAdmin });
   registerHonorairesEcheancesRoutes(app, { supabaseAdmin, getTenantId });
   registerReceptionRoutes(app, { supabaseAdmin, getTenantId });
   registerDoeAtelierRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
@@ -1673,6 +1683,9 @@ async function startServer() {
     // Rétention de sync_log (30 jours par défaut, server/syncLogRetention.ts) : le déclencheur y recopie la
     // ligne entière à chaque écriture. Cloud ET Postgres local d'Electron (même remède, voir le module).
     startSyncLogRetention(supabaseAdmin);
+    // Index BTP de l'INSEE (révision et actualisation des prix) : relus une fois par mois après la
+    // parution (server/indexBtpInsee.ts, INDEX_BTP_SYNC_JOUR, 15 par défaut, 0 la coupe).
+    startIndexBtpSync(supabaseAdmin);
     // Durée de conservation de l'historique des échanges avec les agents (réglage du cabinet, sans limite par
     // défaut ; server/agentHistoryRetention.ts).
     startAgentHistoryRetention(supabaseAdmin);
@@ -1688,6 +1701,9 @@ async function startServer() {
     // Relances automatiques des entreprises qui n'ont pas remis leur DOE
     // (atelier DOE de l'onglet AOR, server/doe/relances.ts).
     startDoeReminders(supabaseAdmin);
+    // Relances des circuits de validation dont une étape a dépassé son délai
+    // (server/validationCircuits.ts).
+    startValidationReminders(supabaseAdmin);
     startReserveReminders(supabaseAdmin);
     // Rappel téléphonique des propositions sans réponse après un mois : appel sortant + tâche
     // (server/proposalCallbacks.ts).

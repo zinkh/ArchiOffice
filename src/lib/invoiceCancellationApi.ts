@@ -21,7 +21,7 @@ export interface InvoiceStatusEvent {
   invoice_id: string;
   from_status: string | null;
   to_status: string;
-  source: 'zoho_invoice' | 'zoho_books' | 'archioffice';
+  source: 'zoho_invoice' | 'zoho_books' | 'odoo' | 'archioffice';
   kind: 'status' | 'cancelled' | 'restored' | 'avoir' | 'rectificative';
   related_invoice_id: string | null;
   detail: string | null;
@@ -58,5 +58,6 @@ export const fetchInvoiceHistory = (id: string) => call<InvoiceHistory>(`/api/in
 export function sourceLabel(source: string | null | undefined): string {
   if (source === 'zoho_invoice') return 'Zoho Invoice';
   if (source === 'zoho_books') return 'Zoho Books';
+  if (source === 'odoo') return 'Odoo';
   return 'ArchiOffice';
 }

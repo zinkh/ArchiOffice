@@ -6,6 +6,8 @@
 // Le logo est enregistré en data URL dans `settings.logo_url` : il part en pièce jointe
 // « inline » (cid), seul format que Gmail et Outlook affichent ; une URL https est citée telle quelle.
 
+import { texteMailEnHtml } from '../src/lib/mailTexteHtml';
+
 export const CARTOUCHE_CID = 'cartouche-agence-logo';
 const LOGO_MAX_OCTETS = 500 * 1024;
 
@@ -57,15 +59,13 @@ export function cartoucheAgence(settings: any): Cartouche | null {
   return { html, text: texte, inline: logo?.inline ? [logo.inline] : [] };
 }
 
-const texteEnHtml = (t: string): string => `<p>${echapper(t).replace(/\r?\n/g, '<br>')}</p>`;
-
 /**
  * Ajoute le cartouche à un message : sous le texte, et sous le HTML (créé depuis le texte quand
  * l'appelant n'en fournit pas, pour que le logo s'affiche). Ne l'ajoute pas deux fois.
  */
 export function appliquerCartouche<T extends { text?: string; html?: string }>(mail: T, cartouche: Cartouche | null): T & { html?: string; inline: PieceInline[] } {
   if (!cartouche) return { ...mail, inline: [] };
-  const html = mail.html ?? (typeof mail.text === 'string' ? texteEnHtml(mail.text) : '');
+  const html = mail.html ?? (typeof mail.text === 'string' ? texteMailEnHtml(mail.text) : '');
   if (html.includes('class="cartouche-agence"')) return { ...mail, inline: [] };
   return {
     ...mail,

@@ -813,6 +813,7 @@ export interface TenderGroupementMembre {
 
 export interface Tender {
   bid_costs?: import("../shared/bidCosts").Costs | null;
+  dce_review?: import('../shared/dceReview').DceReview | null;
   partner_analysis?: {
     specialties: string[];
     exclusivity: 'totale' | 'partielle' | 'aucune' | 'indeterminee';
@@ -820,6 +821,7 @@ export interface Tender {
   } | null;
   project_category?: string | null;
   project_facets?: Record<string, string> | null;
+  bid_assessment?: import('../shared/tenderDecision').Assessment | null;
   consultation_summary?: string | null;
   id: string;
   title: string;
@@ -859,6 +861,8 @@ export interface Tender {
   enveloppe_previsionnelle?: number | null;
   groupement_retenu_list?: TenderGroupementMembre[];
   honoraires_retenus_montant?: number | null;
+  /** Courrier de non-retenue lu et honoraires des concurrents estimés (PUT /api/tenders/:id/rejection-letter). */
+  resultat_consultation?: import('./components/RejectionLetterAnalysis').RejectionTender['resultat_consultation'];
   // Onglet Honoraires (MAPA uniquement, src/pages/TenderDetail.tsx) : calcul
   // des honoraires et répartition entre cotraitants, exactement comme dans
   // une proposition (src/components/HonorairesSection.tsx). `value` porte
@@ -881,6 +885,7 @@ export interface Tender {
 // retenir une. Voir GET/POST /api/tender-partner-solicitations
 // (server/routes/tenderPartnerSolicitations.ts).
 export interface TenderPartnerSolicitation {
+  other_team?: import('../shared/partnerMatch').Declaration;
   id: string;
   tender_id: string;
   specialty_name: string;
@@ -1442,6 +1447,9 @@ export interface Invoice {
   // miroir, une facture déjà numérotée doit rester dans la séquence légale.
   zoho_invoice_id?: string;
   accounting_deleted_at?: string | null;
+  // Modèle de document retenu (Paramètres > Modèles, voir src/lib/documentModels.ts) ;
+  // null = modèle par défaut du cabinet. Figé une fois la facture envoyée.
+  document_model_id?: string | null;
 }
 
 export interface InvoiceItem {
