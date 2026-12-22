@@ -793,6 +793,7 @@ export default function Invoices() {
         <div className="flex items-center gap-2 p-1 rounded-lg" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
           <button
             onClick={() => setIsGroupedByProject(true)}
+            aria-pressed={isGroupedByProject}
             className="flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition"
             style={isGroupedByProject
               ? { background: 'var(--tblr-surface)', color: 'var(--tblr-primary)', boxShadow: 'var(--tblr-shadow)' }
@@ -803,6 +804,7 @@ export default function Invoices() {
           </button>
           <button
             onClick={() => setIsGroupedByProject(false)}
+            aria-pressed={!isGroupedByProject}
             className="flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition"
             style={!isGroupedByProject
               ? { background: 'var(--tblr-surface)', color: 'var(--tblr-primary)', boxShadow: 'var(--tblr-shadow)' }
@@ -844,8 +846,8 @@ export default function Invoices() {
             ]}
             actions={inv => (
               <div className="flex gap-2">
-                <button onClick={() => handleOpenGenerator(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconEye size={15} /></button>
-                {inv.status !== 'Paid' && inv.status !== 'Cancelled' && <button onClick={() => handleUpdateStatus(inv, 'Paid')} className="p-1.5 rounded-lg" style={{ color: '#2f9e44', background: '#d3f9d8' }}><IconCircleCheck size={15} /></button>}
+                <button type="button" aria-label={t('invoices_generate_factur_x')} onClick={() => handleOpenGenerator(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconEye size={15} /></button>
+                {inv.status !== 'Paid' && inv.status !== 'Cancelled' && <button type="button" aria-label={t('invoices_mark_as_paid')} onClick={() => handleUpdateStatus(inv, 'Paid')} className="p-1.5 rounded-lg" style={{ color: '#2f9e44', background: '#d3f9d8' }}><IconCircleCheck size={15} /></button>}
                 {canWrite && inv.status === 'Draft' && <button onClick={() => handleDeleteInvoice(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: '#ffe0e0' }} title="Supprimer"><IconTrash size={15} /></button>}
                 {canCancel(inv) && <button onClick={() => handleCancelInvoice(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: 'var(--tblr-surface-2)' }} title={t('invoice_cancel_action')} aria-label={t('invoice_cancel_action')}><IconBan size={15} /></button>}
               </div>
@@ -863,51 +865,59 @@ export default function Invoices() {
         </div>
 
         {/* Desktop table */}
-        <div className="hidden md:block overflow-x-auto">
+        <div role="region" aria-label={t('invoices')} tabIndex={0} className="hidden md:block overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
           <table className="min-w-full text-left border-collapse">
             <thead>
               <tr style={{ background: 'var(--tblr-surface-2)', borderBottom: '1px solid var(--tblr-border)' }}>
                 <th
-                  className="px-6 py-4 text-xs font-bold uppercase tracking-wider cursor-pointer group"
+                  scope="col"
+                  aria-sort={sortConfig?.key === 'project_name' ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                  className="text-xs font-bold uppercase tracking-wider"
                   style={{ color: 'var(--tblr-muted)' }}
-                  onClick={() => handleSort('project_name')}
                 >
-                  <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => handleSort('project_name')}
+                    className="w-full px-6 py-4 flex items-center gap-2 text-left uppercase tracking-wider group focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                     {t('invoices_col_invoice_project')}
                     <SortIcon column="project_name" />
-                  </div>
+                  </button>
                 </th>
                 <th
-                  className="px-6 py-4 text-xs font-bold uppercase tracking-wider cursor-pointer group"
+                  scope="col"
+                  aria-sort={sortConfig?.key === 'amount' ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                  className="text-xs font-bold uppercase tracking-wider"
                   style={{ color: 'var(--tblr-muted)' }}
-                  onClick={() => handleSort('amount')}
                 >
-                  <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => handleSort('amount')}
+                    className="w-full px-6 py-4 flex items-center gap-2 text-left uppercase tracking-wider group focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                     {t('invoices_col_amount')}
                     <SortIcon column="amount" />
-                  </div>
+                  </button>
                 </th>
                 <th
-                  className="px-6 py-4 text-xs font-bold uppercase tracking-wider cursor-pointer group"
+                  scope="col"
+                  aria-sort={sortConfig?.key === 'due_date' ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                  className="text-xs font-bold uppercase tracking-wider"
                   style={{ color: 'var(--tblr-muted)' }}
-                  onClick={() => handleSort('due_date')}
                 >
-                  <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => handleSort('due_date')}
+                    className="w-full px-6 py-4 flex items-center gap-2 text-left uppercase tracking-wider group focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                     {t('invoices_col_due_date')}
                     <SortIcon column="due_date" />
-                  </div>
+                  </button>
                 </th>
                 <th
-                  className="px-6 py-4 text-xs font-bold uppercase tracking-wider cursor-pointer group"
+                  scope="col"
+                  aria-sort={sortConfig?.key === 'status' ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                  className="text-xs font-bold uppercase tracking-wider"
                   style={{ color: 'var(--tblr-muted)' }}
-                  onClick={() => handleSort('status')}
                 >
-                  <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => handleSort('status')}
+                    className="w-full px-6 py-4 flex items-center gap-2 text-left uppercase tracking-wider group focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
                     {t('invoices_col_status')}
                     <SortIcon column="status" />
-                  </div>
+                  </button>
                 </th>
-                <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-right" style={{ color: 'var(--tblr-muted)' }}>{t('invoices_col_actions')}</th>
+                <th scope="col" className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-right" style={{ color: 'var(--tblr-muted)' }}>{t('invoices_col_actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -915,22 +925,22 @@ export default function Invoices() {
                 groupsPagination.pageItems.map(([projectId, group]) => (
                   <React.Fragment key={projectId}>
                     <tr
-                      className="cursor-pointer transition-colors group/header"
+                      className="transition-colors"
                       style={{ background: 'var(--tblr-surface-2)', borderTop: '1px solid var(--tblr-border)', borderBottom: '1px solid var(--tblr-border)' }}
-                      onClick={() => toggleProjectExpansion(projectId)}
                     >
-                      <td colSpan={5} className="px-6 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="p-1 rounded shadow-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
+                      <td colSpan={5}>
+                        <button type="button" aria-expanded={expandedProjects.has(projectId)} onClick={() => toggleProjectExpansion(projectId)}
+                          className="w-full px-6 py-3 flex items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]">
+                          <span aria-hidden="true" className="p-1 rounded shadow-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
                             {expandedProjects.has(projectId)
                               ? <IconChevronDown size={16} style={{ color: 'var(--tblr-primary)' }} />
                               : <IconChevronRight size={16} style={{ color: 'var(--tblr-muted)' }} />}
-                          </div>
+                          </span>
                           <span className="font-bold text-sm transition-colors" style={{ color: 'var(--tblr-text)' }}>{group.name}</span>
                           <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-bold" style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }}>
                             {group.invoices.length > 1 ? t('invoices_count_invoices_plural', { count: group.invoices.length }) : t('invoices_count_invoices', { count: group.invoices.length })}
                           </span>
-                        </div>
+                        </button>
                       </td>
                     </tr>
                     {expandedProjects.has(projectId) && group.invoices.map((invoice) => (
