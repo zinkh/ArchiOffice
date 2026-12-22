@@ -209,6 +209,8 @@ export interface ResultatImport {
   rapprochements: Rapprochement[];
   /** Lignes du fichier qui n'ont pas trouvé d'article. */
   nonAppariees: LigneImportee[];
+  /** Import limité à un lot : lignes du fichier qui chiffrent un article d'un AUTRE lot, laissées de côté. */
+  horsPortee: LigneImportee[];
   /** Articles du bordereau qu'aucune ligne ne chiffre. */
   nonChiffres: { id: string; numero: string; designation: string }[];
   /** Montant total de l'offre, quantités du DQE à l'appui. */
@@ -224,7 +226,7 @@ interface ArticleRef {
   refBpu?: string;
 }
 
-function indexArticles(document: DocumentAvecArticles): ArticleRef[] {
+function indexArticles(document: Pick<DocumentAvecArticles, 'lots'>): ArticleRef[] {
   const out: ArticleRef[] = [];
   // `refBpu` n'existe que sur BPULigne ; l'intersection le lit sans forcer
   // Ligne (le type de base, partagé avec le DPGF) à le porter.
@@ -240,6 +242,40 @@ function indexArticles(document: DocumentAvecArticles): ArticleRef[] {
   return out;
 }
 
+/** Clé « numéro + désignation » d'un article, vide si l'un des deux manque. */
+function cleArticle(numero: string, designation: string): string {
+  const n = normalizeNumero(numero);
+  const d = normalizeText(designation);
+  return n && d ? `${n}|${d}` : '';
+}
+
+/**
+ * Écarte les lignes qui chiffrent sans ambiguïté un article d'un autre lot :
+ * même référence, ou même numéro ET même désignation. Le numéro seul ne suffit
+ * pas, une entreprise renumérotant souvent son bordereau (« 4.12.5 » pour le lot 10).
+ */
+function separerHorsPortee(
+  lignes: LigneImportee[], articles: ArticleRef[], autresLots: Lot[],
+): { retenues: LigneImportee[]; horsPortee: LigneImportee[] } {
+  if (autresLots.length === 0) return { retenues: lignes, horsPortee: [] };
+  const index = (liste: ArticleRef[]) => ({
+    refs: new Set(liste.map(a => a.refBpu?.trim().toUpperCase()).filter(Boolean)),
+    cles: new Set(liste.map(a => cleArticle(a.numero, a.designation)).filter(Boolean)),
+  });
+  const ici = index(articles);
+  const ailleurs = index(indexArticles({ lots: autresLots }));
+  const estAilleurs = (l: LigneImportee) => {
+    const ref = l.ref.trim().toUpperCase();
+    const cle = cleArticle(l.numero, l.designation);
+    if (ici.refs.has(ref) || ici.cles.has(cle)) return false;
+    return ailleurs.refs.has(ref) || ailleurs.cles.has(cle);
+  };
+  return {
+    retenues: lignes.filter(l => !estAilleurs(l)),
+    horsPortee: lignes.filter(estAilleurs),
+  };
+}
+
 /**
  * Rapproche les lignes lues des articles du bordereau.
  *
@@ -247,9 +283,16 @@ function indexArticles(document: DocumentAvecArticles): ArticleRef[] {
  * normalisée unique, puis similarité approximative sous condition stricte.
  * Un article déjà pris par un rapprochement plus sûr ne peut pas être
  * revendiqué une seconde fois.
+ *
+ * `autresLots` : lots écartés quand `document` est limité au lot de l'offre
+ * (porteeImport.ts). Leurs articles ne sont jamais proposés ; ils servent
+ * seulement à reconnaître les lignes du fichier qui ne concernent pas ce lot.
  */
-export function rapprocher(lignes: LigneImportee[], document: DocumentAvecArticles): Omit<ResultatImport, 'meta'> {
+export function rapprocher(
+  toutesLignes: LigneImportee[], document: DocumentAvecArticles, autresLots: Lot[] = [],
+): Omit<ResultatImport, 'meta'> {
   const articles = indexArticles(document);
+  const { retenues: lignes, horsPortee } = separerHorsPortee(toutesLignes, articles, autresLots);
   const parRef = new Map<string, ArticleRef>();
   const parNumero = new Map<string, ArticleRef[]>();
   const parDesignation = new Map<string, ArticleRef[]>();
@@ -348,7 +391,7 @@ export function rapprocher(lignes: LigneImportee[], document: DocumentAvecArticl
     return s + (r.prixUnitaire != null && a ? r.prixUnitaire * a.quantite : 0);
   }, 0);
 
-  return { rapprochements, nonAppariees: restantes, nonChiffres, totalOffreHT };
+  return { rapprochements, nonAppariees: restantes, horsPortee, nonChiffres, totalOffreHT };
 }
 
 // ── Lecture du classeur ───────────────────────────────────────────────────────
@@ -386,9 +429,15 @@ export interface FeuilleBrute {
   merges?: any[];
 }
 
+export interface OptionsImport {
+  prixOptionnel?: boolean;
+  /** Lots du document écartés de l'import (voir `rapprocher`). */
+  autresLots?: Lot[];
+}
+
 /** Analyse un classeur déjà lu. Séparé de la lecture pour rester testable. */
 export function analyserClasseur(
-  feuilles: FeuilleBrute[], document: DocumentAvecArticles, options: { prixOptionnel?: boolean } = {},
+  feuilles: FeuilleBrute[], document: DocumentAvecArticles, options: OptionsImport = {},
 ): ResultatImport {
   const meta: ResultatImport['meta'] = { correspond: true };
 
@@ -434,12 +483,12 @@ export function analyserClasseur(
     }
   }
 
-  return { meta, ...rapprocher(lignes, document) };
+  return { meta, ...rapprocher(lignes, document, options.autresLots) };
 }
 
 /** Lit un fichier renvoyé par une entreprise et le rapproche du bordereau. */
 export async function parseOffreFile(
-  file: File, document: DocumentAvecArticles, options: { prixOptionnel?: boolean } = {},
+  file: File, document: DocumentAvecArticles, options: OptionsImport = {},
 ): Promise<ResultatImport> {
   const XLSX = await import('xlsx');
   const buffer = await file.arrayBuffer();
