@@ -1009,7 +1009,7 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                 const isDropTarget = dropTarget === rKey;
 
                 if (row.kind === 'lot') {
-                  const t = row.lot.trancheId ? trancheById.get(row.lot.trancheId) : undefined;
+                  const tranche = row.lot.trancheId ? trancheById.get(row.lot.trancheId) : undefined;
                   return (
                     <tr key={rKey} data-lot-id={row.lot.id} data-search-id={row.lot.id}
                         onClick={() => { setSelectedRowKeys(new Set([rKey])); setSelectedLotId(row.lot.id); }}
@@ -1024,7 +1024,7 @@ export const BPUWorkspace: React.FC<BPUWorkspaceProps> = ({
                       <td className="px-2 py-2">
                         <div className="flex items-center gap-2">
                           <CelluleArticle {...cellProps} rKey={rKey} field="titre" value={row.lot.titre} />
-                          {t && <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-semibold bg-zinc-200 text-zinc-700">{t.code}</span>}
+                          {tranche && <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-semibold bg-zinc-200 text-zinc-700">{tranche.code}</span>}
                           {projectLots.length > 0 && (
                             <select
                               value={row.lot.projectLotId ?? ''}
