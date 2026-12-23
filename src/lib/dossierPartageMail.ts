@@ -4,6 +4,8 @@
 // le corps du message les cite, et ce module tient ce bloc de texte à jour quand la
 // personne ajoute ou retire un élément (le corps reste un texte libre qu'elle peut modifier).
 
+import { texteMailEnHtml } from './mailTexteHtml';
+
 /** Élément partagé, tel qu'il est cité dans le message. */
 export interface ElementDossierPartage {
   /** Identifiant de la pièce du DCE qui le porte. */
@@ -94,4 +96,54 @@ export function retirerDuCorps(corps: string, entete: string, el: ElementDossier
     lignes.splice(iEntete, lignes[iEntete + 1] === '' ? 2 : 1);
   }
   return lignes.join('\n');
+}
+
+// ── Même bloc dans un corps HTML (fenêtre de rédaction) ─────────────────────
+// En-tête dans un paragraphe, éléments dans la liste qui le suit. Navigateur seulement (DOMParser).
+
+const texteDe = (n: Element | null): string => (n?.textContent || '').replace(/\s+/g, ' ').trim();
+const lireCorps = (html: string): HTMLElement => new DOMParser().parseFromString(html, 'text/html').body;
+const elementsDepuis = (doc: Document, texte: string): Element[] => {
+  const boite = doc.createElement('div');
+  boite.innerHTML = texteMailEnHtml(texte);
+  return Array.from(boite.children);
+};
+const trouverEntete = (corps: HTMLElement, entete: string): Element | undefined =>
+  Array.from(corps.querySelectorAll('p')).find(p => texteDe(p) === entete);
+const trouverLigne = (corps: HTMLElement, el: ElementDossierPartage): Element | undefined => {
+  const attendu = ligneDossier(el).slice(2).replace(/\s+/g, ' ').trim();
+  return Array.from(corps.querySelectorAll('li')).find(li => texteDe(li) === attendu);
+};
+
+/** `ajouterAuCorps` sur un corps HTML : l'ancre désigne le paragraphe avant lequel insérer le bloc. */
+export function ajouterAuCorpsHtml(html: string, entete: string, el: ElementDossierPartage, ancre?: string): string {
+  const corps = lireCorps(html);
+  const doc = corps.ownerDocument;
+  if (trouverLigne(corps, el)) return html;
+
+  const liste = trouverEntete(corps, entete)?.nextElementSibling;
+  if (liste?.tagName === 'UL') {
+    liste.append(...elementsDepuis(doc, ligneDossier(el))[0].children);
+    return corps.innerHTML;
+  }
+  const repere = ancre ? Array.from(corps.querySelectorAll('p')).find(p => texteDe(p).includes(ancre)) : undefined;
+  if (repere) repere.before(...elementsDepuis(doc, `${entete}\n${ligneDossier(el)}`), doc.createElement('p'));
+  else corps.append(doc.createElement('p'), ...elementsDepuis(doc, `${entete}\n${ligneDossier(el)}`));
+  return corps.innerHTML;
+}
+
+/** `retirerDuCorps` sur un corps HTML : l'en-tête part avec le dernier élément. */
+export function retirerDuCorpsHtml(html: string, entete: string, el: ElementDossierPartage): string {
+  const corps = lireCorps(html);
+  const ligne = trouverLigne(corps, el);
+  if (!ligne) return html;
+  const liste = ligne.parentElement;
+  ligne.remove();
+  if (liste && !liste.children.length) {
+    const suivant = liste.nextElementSibling;
+    if (suivant?.tagName === 'P' && !texteDe(suivant)) suivant.remove();
+    liste.remove();
+    trouverEntete(corps, entete)?.remove();
+  }
+  return corps.innerHTML;
 }

@@ -51,7 +51,7 @@ export function registerMailDraftRoutes(app: Express, { supabaseAdmin, getTenant
   // l'envoie jamais : c'est la même prudence que POST ci-dessous.
   app.put('/api/mail/drafts/:id', sendEmailLimiter, async (req: any, res: any) => {
     try {
-      const { to, cc, subject, text, account_id } = req.body || {};
+      const { to, cc, subject, text, html, account_id } = req.body || {};
       const hasCrlf = (v: unknown) => typeof v === 'string' && /[\r\n]/.test(v);
       if (hasCrlf(to) || hasCrlf(subject) || hasCrlf(cc)) {
         return res.status(400).json({ error: 'Caractères invalides (retour à la ligne).' });
@@ -59,7 +59,7 @@ export function registerMailDraftRoutes(app: Express, { supabaseAdmin, getTenant
       if (!to || !subject) return res.status(400).json({ error: 'to et subject sont requis.' });
       const account = await loadAccount(req, account_id);
       if (!account) return res.status(400).json({ error: 'Compte de messagerie introuvable.' });
-      const result = await updateDraftViaAccount(supabaseAdmin, account, req.params.id, { to, cc, subject, text });
+      const result = await updateDraftViaAccount(supabaseAdmin, account, req.params.id, { to, cc, subject, text, html });
       res.json({ success: true, id: result.id });
     } catch (e: any) {
       res.status(500).json({ error: e.message || 'Échec de la mise à jour du brouillon.' });
@@ -73,7 +73,7 @@ export function registerMailDraftRoutes(app: Express, { supabaseAdmin, getTenant
   // Limiteur propre : enregistrer un brouillon ne doit pas consommer le quota d'envoi.
   app.post('/api/mail/drafts', mailDraftLimiter, async (req: any, res: any) => {
     try {
-      const { to, cc, subject, text, account_id, in_reply_to, references, thread_id, reply_to_message_id, replaces_id } = req.body || {};
+      const { to, cc, subject, text, html, account_id, in_reply_to, references, thread_id, reply_to_message_id, replaces_id } = req.body || {};
       const hasCrlf = (v: unknown) => typeof v === 'string' && /[\r\n]/.test(v);
       if ([to, subject, cc, in_reply_to, references, thread_id, reply_to_message_id, replaces_id].some(hasCrlf)) {
         return res.status(400).json({ error: 'Caractères invalides (retour à la ligne).' });
@@ -94,7 +94,7 @@ export function registerMailDraftRoutes(app: Express, { supabaseAdmin, getTenant
       }
 
       const params = {
-        to, cc, subject, text,
+        to, cc, subject, text, html,
         attachments: safe.attachments,
         inReplyTo: str(in_reply_to),
         references: str(references),

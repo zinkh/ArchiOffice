@@ -1,8 +1,8 @@
 // Compose/reply/forward window — sends via the connected account's own API (Gmail
 // messages.send, Outlook sendMail/reply), or via /api/send-email for an IMAP
 // account that has its own SMTP configured (Réglages → Mes boîtes mail).
-// Kept deliberately simple — a plain <textarea>, no rich-text editor —
-// consistent with "minimal but useful".
+// Le corps s'écrit en texte enrichi (RichTextEditor) et part en HTML avec sa version texte
+// (src/lib/mailTexteHtml.ts) ; les textes de départ (modèle, signature, citation) y sont convertis.
 //
 // Depuis le support multi-comptes, le sélecteur liste des ADRESSES (une par
 // compte connecté), pas des fournisseurs : deux comptes Gmail se
@@ -18,7 +18,7 @@ import { IconX, IconPaperclip, IconSend, IconBrandGoogle, IconBrandWindows, Icon
 import { apiFetch } from '../lib/api';
 import { useSettings } from '../hooks/useSettings';
 import { signatureEffective } from '../lib/mailSignatureCabinet';
-import { ajouterAuCorps, retirerDuCorps, type ElementDossierPartage } from '../lib/dossierPartageMail';
+import { ajouterAuCorpsHtml, retirerDuCorpsHtml, type ElementDossierPartage } from '../lib/dossierPartageMail';
 import { getAccessToken } from '../lib/authToken';
 import { applyTenantHeader } from '../lib/activeTenant';
 import { fileToEmailAttachment, MAX_EMAIL_TOTAL_BYTES, type EmailAttachment } from '../lib/emailAttachments';
@@ -27,7 +27,8 @@ import type { MailAccount, MailProvider } from '../hooks/useMailAccounts';
 import { useUser } from '../UserContext';
 import { RecipientField, useContactOptions } from './mail/RecipientField';
 import { sameAddress, splitAddresses } from '../lib/mailAdresses';
-import { texteMailEnHtml } from '../lib/mailTexteHtml';
+import { mailHtmlEnTexte, stylerMailHtml, texteMailEnHtml } from '../lib/mailTexteHtml';
+import { RichTextEditor } from './RichTextEditor';
 
 export interface MailReplyContext {
   accountId: string;
@@ -47,6 +48,8 @@ export interface MailComposeInitial {
   cc?: string;
   subject?: string;
   body?: string;
+  /** Corps déjà en HTML (brouillon repris) ; prime sur `body`. */
+  bodyHtml?: string;
   /** Texte cité ou transféré, posé SOUS la signature. */
   quote?: string;
 }
@@ -195,7 +198,15 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
   }), [reglagesCabinet, currentUser?.name]);
   // Un brouillon repris porte déjà sa signature : on n'en ajoute pas une seconde.
   const signatureInitiale = resumeDraft ? '' : signatureEffective(currentUser?.mailSignature, identiteSignature);
-  const [body, setBody] = useState(`${initial?.body || ''}${signatureInitiale ? `\n\n${signatureInitiale}` : ''}${initial?.quote || ''}`);
+  // Corps en HTML. L'éditeur ne lit sa valeur qu'au montage : une modification faite par le programme
+  // (signature, dossier partagé) passe par `reecrireCorps`, qui le remonte.
+  const [body, setBody] = useState(() => initial?.bodyHtml
+    || texteMailEnHtml(`${initial?.body || ''}${signatureInitiale ? `\n\n${signatureInitiale}` : ''}${initial?.quote || ''}`));
+  const [versionCorps, setVersionCorps] = useState(0);
+  const reecrireCorps = (modifier: (html: string) => string) => {
+    setBody(modifier);
+    setVersionCorps(v => v + 1);
+  };
   // Les réglages du cabinet peuvent n'arriver qu'après l'ouverture de la fenêtre : la signature
   // de repli est alors posée à leur arrivée, une seule fois, sans toucher à ce qui a été saisi.
   const [signaturePosee, setSignaturePosee] = useState(!!signatureInitiale || !!resumeDraft);
@@ -204,10 +215,11 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
     const signature = signatureEffective(currentUser?.mailSignature, identiteSignature);
     if (!signature) return;
     setSignaturePosee(true);
-    setBody(prev => {
-      const citation = initial?.quote || '';
-      if (citation && prev.endsWith(citation)) return `${prev.slice(0, prev.length - citation.length)}\n\n${signature}${citation}`;
-      return `${prev.replace(/\s+$/, '')}\n\n${signature}`;
+    reecrireCorps(prev => {
+      const bloc = texteMailEnHtml(`\n\n${signature}`);
+      const citation = initial?.quote ? texteMailEnHtml(initial.quote) : '';
+      if (citation && prev.endsWith(citation)) return `${prev.slice(0, prev.length - citation.length)}${bloc}${citation}`;
+      return `${prev}${bloc}`;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [identiteSignature, signaturePosee]);
@@ -218,15 +230,19 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
   useEffect(() => {
     if (!dossierPartage) return;
     const actuels = new Map((elementsPartages ?? []).map(e => [e.id, e]));
-    setBody(prev => {
+    if (actuels.size === 0 && partagesCites.current.size === 0) return;
+    // Lu avant l'écriture : React exécute la fonction de mise à jour après la ligne qui remplace la référence.
+    const cites = partagesCites.current;
+    reecrireCorps(prev => {
       let suivant = prev;
-      for (const [id, el] of partagesCites.current) if (!actuels.has(id)) suivant = retirerDuCorps(suivant, dossierPartage.entete, el);
-      for (const [id, el] of actuels) if (!partagesCites.current.has(id)) suivant = ajouterAuCorps(suivant, dossierPartage.entete, el, dossierPartage.ancre);
+      for (const [id, el] of cites) if (!actuels.has(id)) suivant = retirerDuCorpsHtml(suivant, dossierPartage.entete, el);
+      for (const [id, el] of actuels) if (!cites.has(id)) suivant = ajouterAuCorpsHtml(suivant, dossierPartage.entete, el, dossierPartage.ancre);
       return suivant;
     });
     partagesCites.current = actuels;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elementsPartages]);
+  const corpsTexte = useMemo(() => mailHtmlEnTexte(body), [body]);
   const [files, setFiles] = useState<File[]>(() => initialFiles ?? []);
   const [forwardIds, setForwardIds] = useState<Set<string>>(() => new Set(resumeDraft ? (forwardAttachments || []).map(a => a.id) : []));
   // Brouillon enregistré depuis cette fenêtre (ou repris) : un nouvel enregistrement le remplace.
@@ -257,7 +273,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
   // on demande confirmation dès qu'il y a quelque chose à perdre.
   const snapshot = () => JSON.stringify([to, cc, subject, body, files.map(f => `${f.name}:${f.size}:${f.lastModified}`), [...forwardIds].sort()]);
   const requestClose = () => {
-    const hasContent = !!(to.trim() || subject.trim() || body.trim()) || files.length > 0;
+    const hasContent = !!(to.trim() || subject.trim() || corpsTexte.trim()) || files.length > 0;
     const unchangedSinceSave = savedSnapshot !== null && savedSnapshot === snapshot();
     if (hasContent && !unchangedSinceSave && !window.confirm(t('mail_compose_discard_confirm') as string)) return;
     onClose();
@@ -276,6 +292,8 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     if (!to.trim() || !subject.trim() || overLimit) return;
+    if (!corpsTexte.trim()) { setDraftStatus({ kind: 'error', text: t('mail_compose_body_missing') as string }); return; }
+    const html = stylerMailHtml(body);
     const aTelecharger = (forwardAttachments || []).filter(a => forwardIds.has(a.id));
     const joint = [...files];
     const brouillon = savedDraft;
@@ -318,14 +336,15 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
         envoi();
         await apiFetch('/api/send-email', {
           method: 'POST',
-          body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: body, html: texteMailEnHtml(body), attachments }),
+          body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: corpsTexte, html, attachments }),
         });
       } else if (account.provider === 'google') {
         const fd = new FormData();
         fd.set('to', to);
         if (cc.trim()) fd.set('cc', cc);
         fd.set('subject', subject);
-        fd.set('text', body);
+        fd.set('text', corpsTexte);
+        fd.set('html', html);
         fd.set('accountId', account.id);
         if (isNativeReply && replyTo?.threadId) fd.set('threadId', replyTo.threadId);
         if (isNativeReply && replyTo?.messageIdHeader) {
@@ -337,7 +356,8 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
         await postForm('/api/gmail/send', fd);
       } else if (nativeOutlookReply) {
         const fd = new FormData();
-        fd.set('comment', body);
+        fd.set('comment', corpsTexte);
+        fd.set('html', html);
         fd.set('accountId', account.id);
         // Destinataires et objet modifiés dans la fenêtre : appliqués à la réponse native.
         fd.set('to', to);
@@ -352,7 +372,8 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
         fd.set('to', to);
         if (cc.trim()) fd.set('cc', cc);
         fd.set('subject', subject);
-        fd.set('text', body);
+        fd.set('text', corpsTexte);
+        fd.set('html', html);
         fd.set('accountId', account.id);
         allFiles.forEach(f => fd.append('attachments', f));
         envoi();
@@ -364,7 +385,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
         envoi();
         await apiFetch('/api/send-email', {
           method: 'POST',
-          body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: body, html: texteMailEnHtml(body), accountId: account.id, attachments }),
+          body: JSON.stringify({ to, cc: cc.trim() || undefined, subject, text: corpsTexte, html, accountId: account.id, attachments }),
         });
       }
       // Le message est parti : son brouillon n'a plus lieu d'être. Un échec ici n'annule pas l'envoi.
@@ -409,7 +430,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
       const result = await apiFetch<{ id: string | null; account_id: string }>('/api/mail/drafts', {
         method: 'POST',
         body: JSON.stringify({
-          to, cc: cc.trim() || undefined, subject, text: body,
+          to, cc: cc.trim() || undefined, subject, text: corpsTexte, html: stylerMailHtml(body),
           account_id: draftAccountId,
           attachments: attachments.length ? attachments : undefined,
           in_reply_to: reponse?.messageIdHeader || undefined,
@@ -435,7 +456,7 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={requestClose}>
       <form
         onSubmit={send}
-        className="rounded-xl shadow-xl w-full max-w-lg max-h-[85dvh] flex flex-col"
+        className="rounded-xl shadow-xl w-full max-w-2xl max-h-[85dvh] flex flex-col"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
         onClick={e => e.stopPropagation()}
       >
@@ -488,15 +509,14 @@ export default function MailComposeModal({ accounts, replyTo, initial, forwardAt
             className="w-full p-2 rounded-lg text-sm disabled:opacity-60"
             style={{ background: 'var(--tblr-bg)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
           />
-          <textarea
-            required
-            rows={10}
-            aria-label={t('mailbox_compose_body') as string}
-            placeholder={t('mailbox_compose_body') as string}
+          <RichTextEditor
+            key={versionCorps}
+            mail
             value={body}
-            onChange={e => setBody(e.target.value)}
-            className="w-full p-2 rounded-lg text-sm resize-none"
-            style={{ background: 'var(--tblr-bg)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
+            onChange={setBody}
+            minHeight={220}
+            ariaLabel={t('mailbox_compose_body') as string}
+            placeholder={t('mailbox_compose_body') as string}
           />
 
           {forwardAttachments && forwardAttachments.length > 0 && (

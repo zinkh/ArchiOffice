@@ -496,10 +496,9 @@ export default function Invoices() {
     setIsSending(true);
     setSendResult(null);
     try {
-      const html = `<p>${sendForm.message.replace(/\n/g, '<br/>')}</p>`;
       await fetchJson('/api/send-email', {
         method: 'POST',
-        body: JSON.stringify({ to: sendForm.to, subject: sendForm.subject, text: sendForm.message, html, attachments: sendAttachments })
+        body: JSON.stringify({ to: sendForm.to, subject: sendForm.subject, text: sendForm.message, attachments: sendAttachments })
       });
       if (sendingInvoice.status === 'Draft') {
         const updated = await fetchJson<Invoice>(`/api/invoices/${sendingInvoice.id}`, {

@@ -31,6 +31,20 @@ au plus. Tout le reste est retiré, et une pièce jointe sans contenu base64 est
 400. Tout nouveau chemin qui envoie des pièces jointes venues d'un client doit passer par là,
 ou par un fichier téléversé (`multer`), jamais par un objet nodemailer construit côté client.
 
+### Corps des messages : toujours en HTML enrichi
+
+Tout envoi, réponse et brouillon part en HTML avec sa version texte. `server/mailCorps.ts::corpsMail({ text, html })`
+est le point de passage de chaque chemin (`mailSend`, `mailDraft`, `/api/send-email`, routes Gmail et Outlook) : HTML
+fourni gardé, sinon composé depuis le texte par `src/lib/mailTexteHtml.ts` (`texteMailEnHtml` : paragraphes, listes,
+titres, `**gras**`, `*italique*`, citations `>`, liens ; `stylerMailHtml` : styles en ligne ; `mailHtmlEnTexte` :
+l'inverse). Les agents écrivent donc du texte, jamais de balises.
+
+- **Réponse Outlook** : jamais par `comment` (texte simple). `createReply`, puis `corpsReponseOutlook` pose la réponse
+  AU-DESSUS de la citation ; citation illisible = erreur, rien n'est réécrit ni envoyé.
+- **Fenêtres de rédaction** (`MailComposeModal`, `MailDraftEditModal`) : `RichTextEditor` avec `mail`. Il ne lit sa
+  valeur qu'au montage, une modification par le programme passe par `reecrireCorps`. Un brouillon est repris depuis
+  son HTML ; tableaux et images d'un brouillon étranger ne survivent pas à une modification du corps dans l'éditeur.
+
 ### Expéditeur d'un e-mail : adresse de l'agence ou adresse personnelle par cabinet
 
 Un même compte (contact@aazs.fr) exerce dans plusieurs agences et n'y écrit pas avec la même
@@ -163,7 +177,7 @@ boîte du fournisseur et n'est **jamais copié en base** : `GET /api/mail/drafts
 account_id=` (20 récents), `GET /api/mail/drafts/:id?account_id=` (À, Cc, objet,
 corps) et `PUT /api/mail/drafts/:id` (réécrit, n'envoie jamais). `account_id` est
 toujours relu parmi les comptes de l'utilisateur. Gmail : `drafts.update` ; Outlook :
-`PATCH /me/messages/:id` (le corps repasse en texte brut) ; IMAP : pas de mise à
+`PATCH /me/messages/:id` (corps HTML) ; IMAP : pas de mise à
 jour possible, donc APPEND de la nouvelle version PUIS suppression de l'ancienne
 (un échec entre les deux laisse un doublon, jamais un brouillon perdu) et l'uid
 change. Aucun lien brouillon → opération n'est stocké (aucune migration) :
@@ -185,8 +199,8 @@ du cabinet (nom de la personne, `agency_name`, `address`, `phone`, `email`), cha
 nom ni agence = aucune signature. Rien n'est écrit en dur. `MailComposeModal` la pose (à l'arrivée des
 réglages si ceux-ci ne sont pas encore lus, une seule fois) et `POST /api/send-email` applique le même repli
 côté serveur (`applyMailSignature` ne la double jamais). Réglages > Mon profil l'affiche en aperçu et propose
-« Utiliser la signature du cabinet ». Texte brut seulement : les routes Gmail et Outlook ne reçoivent que
-`text`, donc pas de logo en signature tant qu'elles n'acceptent pas de `html`.
+« Utiliser la signature du cabinet ». La signature est un texte, mis en HTML avec le reste du
+corps ; elle ne porte pas de logo (le cartouche, `server/mailCartouche.ts`, reste réservé aux envois groupés).
 
 **Rattacher un email à une opération le classe dans sa boîte d'origine**
 (`server/mailFiling.ts`, appelé par `POST /api/mail/links`). Uniquement pour

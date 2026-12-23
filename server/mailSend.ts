@@ -17,6 +17,7 @@ import nodemailer from 'nodemailer';
 import { getGmailAccessToken, getOutlookAccessToken } from './mailOAuthTokens';
 import { decryptSecret } from './secretsCrypto';
 import type { MailAccountRow } from './mailAccounts';
+import { corpsMail } from './mailCorps';
 
 export interface SendViaAccountParams {
   to: string;
@@ -48,7 +49,8 @@ export interface SendViaAccountResult {
  * du cabinet dans ce cas, comme /api/send-email le fait déjà.
  */
 export async function sendViaAccount(supabaseAdmin: any, account: MailAccountRow, params: SendViaAccountParams): Promise<SendViaAccountResult> {
-  const { to, cc, subject, text, html, attachments } = params;
+  const { to, cc, subject, attachments } = params;
+  const { text, html } = corpsMail(params);
 
   if (account.provider === 'google') {
     const composer = new MailComposer({
@@ -94,7 +96,7 @@ export async function sendViaAccount(supabaseAdmin: any, account: MailAccountRow
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        message: { subject, body: { contentType: html ? 'HTML' : 'Text', content: html || text || '' }, toRecipients, ccRecipients, attachments: fileAttachments },
+        message: { subject, body: { contentType: 'HTML', content: html }, toRecipients, ccRecipients, attachments: fileAttachments },
         saveToSentItems: true,
       }),
     });

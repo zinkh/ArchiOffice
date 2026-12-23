@@ -5824,6 +5824,7 @@ export default {
       "mail_compose_add_contact": "Ajouter un contact…",
       "mail_draft_saved_at": "Brouillon enregistré à {{time}} dans le dossier Brouillons.",
       "mail_draft_save_error": "Échec de l'enregistrement du brouillon.",
+      "mail_compose_body_missing": "Écrivez le message avant de l'envoyer.",
       "mail_draft_save_missing": "Renseignez au moins un destinataire et l'objet pour enregistrer le brouillon.",
       "mail_draft_save_no_account": "Aucune boîte mail connectée pour y ranger le brouillon (Réglages, Mes boîtes mail).",
       "mail_draft_resume": "Reprendre le brouillon",

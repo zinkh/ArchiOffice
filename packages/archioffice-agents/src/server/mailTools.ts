@@ -102,6 +102,10 @@ function normalizeList(provider: MailProviderId, rows: any[]): NormalizedMail[] 
   }));
 }
 
+/** Le serveur met ce corps en HTML enrichi (src/lib/mailTexteHtml.ts) ; aucune balise HTML n'est attendue du modèle. */
+const BODY_FORMAT =
+  "Mis en forme en HTML enrichi par ArchiOffice : ligne vide entre deux paragraphes, listes avec « - » ou « 1. », **gras** pour les points importants, liens [texte](https://...). N'écris aucune balise HTML et reste sobre.";
+
 const COMPTE_PARAM_DESCRIPTION =
   "Adresse ou nom du compte à utiliser (utile seulement si l'utilisateur a plusieurs boîtes connectées et en a nommé une) — sinon le compte par défaut de l'utilisateur est utilisé.";
 
@@ -163,7 +167,7 @@ export function buildMailTools(canSend: boolean): FunctionDeclarationLike[] {
           to: { type: 'string', description: 'Destinataire(s), séparés par des virgules' },
           cc: { type: 'string', description: 'Optionnel' },
           subject: { type: 'string' },
-          body: { type: 'string', description: 'Corps du message, texte brut' },
+          body: { type: 'string', description: `Corps du message. ${BODY_FORMAT}` },
           document_ids: { type: 'array', items: { type: 'string' }, description: DOCUMENT_IDS_DESCRIPTION },
           compte: { type: 'string', description: COMPTE_PARAM_DESCRIPTION },
         },
@@ -194,7 +198,7 @@ export function buildMailTools(canSend: boolean): FunctionDeclarationLike[] {
           to: { type: 'string', description: 'Nouveau(x) destinataire(s), séparés par des virgules (remplace les précédents)' },
           cc: { type: 'string', description: 'Nouvelle copie (remplace la précédente ; chaîne vide pour la retirer)' },
           subject: { type: 'string', description: 'Nouvel objet' },
-          body: { type: 'string', description: 'Nouveau corps du message, texte brut (remplace le précédent en entier)' },
+          body: { type: 'string', description: `Nouveau corps du message (remplace le précédent en entier). ${BODY_FORMAT}` },
           document_ids: { type: 'array', items: { type: 'string' }, description: DOCUMENT_IDS_DESCRIPTION + ' Remplace TOUTES les pièces jointes actuelles du brouillon.' },
           compte: { type: 'string', description: "Le même compte que celui du brouillon (list_drafts rend le compte utilisé)." },
         },
@@ -215,7 +219,7 @@ export function buildMailTools(canSend: boolean): FunctionDeclarationLike[] {
           to: { type: 'string', description: 'Destinataire(s), séparés par des virgules' },
           cc: { type: 'string', description: 'Copie(s), séparées par des virgules' },
           subject: { type: 'string', description: "Objet du message" },
-          body: { type: 'string', description: 'Corps du message en texte brut' },
+          body: { type: 'string', description: `Corps du message. ${BODY_FORMAT}` },
           compte: { type: 'string', description: "Adresse depuis laquelle envoyer, si l'utilisateur en a désigné une explicitement — sinon son compte par défaut." },
           confirm: {
             type: 'boolean',
@@ -447,6 +451,8 @@ export async function executeMailTool(
     const cc = args.cc !== undefined ? String(args.cc).trim() : String(current.cc || '').trim();
     const subject = args.subject !== undefined ? String(args.subject).trim() : String(current.subject || '').trim();
     const bodyText = args.body !== undefined ? String(args.body) : String(current.text || '');
+    // Corps non modifié : sa mise en forme est reprise. Nouveau corps : le serveur compose le HTML depuis le texte.
+    const bodyHtml = args.body === undefined && current.html ? String(current.html) : undefined;
     if (!to || !subject) return { response: { error: 'Le brouillon doit garder un destinataire et un objet.' } };
     if (/[\r\n]/.test(to) || /[\r\n]/.test(subject) || /[\r\n]/.test(cc)) {
       return { response: { error: "Caractères invalides (retour à la ligne) dans le destinataire, la copie ou l'objet." } };
@@ -474,12 +480,12 @@ export async function executeMailTool(
         ? await fetch(`${baseUrl}/api/mail/drafts`, {
             method: 'POST',
             headers: internalHeaders(auth, { 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, account_id: account.id, replaces_id: id, attachments: outgoing?.ok ? outgoing.attachments : [] }),
+            body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, html: bodyHtml, account_id: account.id, replaces_id: id, attachments: outgoing?.ok ? outgoing.attachments : [] }),
           })
         : await fetch(`${baseUrl}/api/mail/drafts/${encodeURIComponent(id)}`, {
             method: 'PUT',
             headers: internalHeaders(auth, { 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, account_id: account.id }),
+            body: JSON.stringify({ to, cc: cc || undefined, subject, text: bodyText, html: bodyHtml, account_id: account.id }),
           });
       const json: any = await res.json().catch(() => ({}));
       if (!res.ok) return { response: { error: json?.error || `Échec de la modification du brouillon (HTTP ${res.status}).` } };

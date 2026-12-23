@@ -34,6 +34,7 @@ import { isInsufficientScopeError } from '../mailProviderErrors';
 import { mailAttachmentUpload, ATTACHMENT_MAX_FILE_BYTES } from '../mailAttachmentUpload';
 import { encryptSecret } from '../secretsCrypto';
 import { appliquerCartouche, cartoucheDemande, chargerCartouche, type PieceInline } from '../mailCartouche';
+import { corpsMail } from '../mailCorps';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -412,8 +413,8 @@ export function registerGmailSyncRoutes(app: Express, { supabaseAdmin, getTenant
 
       // Envois groupés (DCE, convocations) : logo et coordonnées de l'agence sous le message.
       const corps = cartoucheDemande(req.body?.cartouche)
-        ? appliquerCartouche({ text, html }, await chargerCartouche(supabaseAdmin, tenantId))
-        : { text, html, inline: [] as PieceInline[] };
+        ? appliquerCartouche(corpsMail({ text, html }), await chargerCartouche(supabaseAdmin, tenantId))
+        : { ...corpsMail({ text, html }), inline: [] as PieceInline[] };
       const composer = new MailComposer({
         from: connection.external_account_email || undefined,
         to, cc: cc || undefined, subject, text: corps.text, html: corps.html,
