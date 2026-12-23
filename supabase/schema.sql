@@ -793,7 +793,7 @@ CREATE INDEX IF NOT EXISTS idx_inspiration_boards_tenant_project ON inspiration_
 CREATE TABLE IF NOT EXISTS inspiration_items (
   id TEXT PRIMARY KEY,
   tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE NOT NULL,
-  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE NOT NULL,
+  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
   title TEXT,
   caption TEXT,
   phase TEXT NOT NULL DEFAULT 'ESQ',
@@ -801,6 +801,7 @@ CREATE TABLE IF NOT EXISTS inspiration_items (
   file_url TEXT,
   source_url TEXT,
   storage_backend TEXT,
+  origin_item_id TEXT,
   created_by TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),

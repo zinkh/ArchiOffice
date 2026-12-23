@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1019 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1021 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1629](../server.ts#L1629) |
+| GET | `*` | [server.ts:1631](../server.ts#L1631) |
 | GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
 | GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
@@ -304,7 +304,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1166](../server.ts#L1166) |
+| GET | `/api/health` | [server.ts:1167](../server.ts#L1167) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/honoraires-previsionnel` | [server/routes/honorairesPrevisionnel.ts:37](../server/routes/honorairesPrevisionnel.ts#L37) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
@@ -313,16 +313,18 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/index-btp/sync` | [server/routes/indexBtp.ts:75](../server/routes/indexBtp.ts#L75) |
 | GET | `/api/index-btp/valeurs` | [server/routes/indexBtp.ts:46](../server/routes/indexBtp.ts#L46) |
 | PUT | `/api/index-btp/valeurs` | [server/routes/indexBtp.ts:94](../server/routes/indexBtp.ts#L94) |
-| GET | `/api/inspiration-boards` | [server/routes/inspirations.ts:105](../server/routes/inspirations.ts#L105) |
-| POST | `/api/inspiration-boards` | [server/routes/inspirations.ts:139](../server/routes/inspirations.ts#L139) |
-| DELETE | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:206](../server/routes/inspirations.ts#L206) |
-| PUT | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:178](../server/routes/inspirations.ts#L178) |
-| POST | `/api/inspiration-boards/:id/items` | [server/routes/inspirations.ts:361](../server/routes/inspirations.ts#L361) |
-| DELETE | `/api/inspiration-boards/:id/items/:itemId` | [server/routes/inspirations.ts:406](../server/routes/inspirations.ts#L406) |
-| PUT | `/api/inspiration-boards/:id/items/:itemId` | [server/routes/inspirations.ts:385](../server/routes/inspirations.ts#L385) |
-| POST | `/api/inspiration-items` | [server/routes/inspirations.ts:219](../server/routes/inspirations.ts#L219) |
-| DELETE | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:342](../server/routes/inspirations.ts#L342) |
-| PUT | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:318](../server/routes/inspirations.ts#L318) |
+| GET | `/api/inspiration-boards` | [server/routes/inspirations.ts:36](../server/routes/inspirations.ts#L36) |
+| POST | `/api/inspiration-boards` | [server/routes/inspirations.ts:70](../server/routes/inspirations.ts#L70) |
+| DELETE | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:137](../server/routes/inspirations.ts#L137) |
+| PUT | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:109](../server/routes/inspirations.ts#L109) |
+| POST | `/api/inspiration-boards/:id/items` | [server/routes/inspirations.ts:299](../server/routes/inspirations.ts#L299) |
+| DELETE | `/api/inspiration-boards/:id/items/:itemId` | [server/routes/inspirations.ts:344](../server/routes/inspirations.ts#L344) |
+| PUT | `/api/inspiration-boards/:id/items/:itemId` | [server/routes/inspirations.ts:323](../server/routes/inspirations.ts#L323) |
+| GET | `/api/inspiration-catalogue` | [server/routes/inspirationCatalogue.ts:36](../server/routes/inspirationCatalogue.ts#L36) |
+| POST | `/api/inspiration-items` | [server/routes/inspirations.ts:150](../server/routes/inspirations.ts#L150) |
+| DELETE | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:280](../server/routes/inspirations.ts#L280) |
+| PUT | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:256](../server/routes/inspirations.ts#L256) |
+| POST | `/api/inspiration-items/:id/copy` | [server/routes/inspirationCatalogue.ts:65](../server/routes/inspirationCatalogue.ts#L65) |
 | GET | `/api/invoices` | [server/routes/invoices.ts:71](../server/routes/invoices.ts#L71) |
 | POST | `/api/invoices` | [server/routes/invoices.ts:134](../server/routes/invoices.ts#L134) |
 | DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:483](../server/routes/invoices.ts#L483) |
@@ -1010,7 +1012,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1606](../server.ts#L1606) |
+| GET | `/manifest.webmanifest` | [server.ts:1608](../server.ts#L1608) |
 | DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
 | GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
 | POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |

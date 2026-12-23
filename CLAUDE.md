@@ -231,6 +231,7 @@ Le détail des conventions de chaque domaine a été déplacé hors de ce fichie
 | Exports PDF, Excel, Word : charte du cabinet | `.claude/rules/exports-charte.md` | automatique, selon les fichiers lus |
 | Courrier postal : registre, recommandés AR | `.claude/rules/courrier.md` | automatique, selon les fichiers lus |
 | Interface : fiche affaire, tableaux de bord, mouvement | `.claude/rules/ui-fiche-affaire.md` | automatique, selon les fichiers lus |
+| Inspirations, planches, catalogue du cabinet | `.claude/rules/inspiration.md` | automatique, selon les fichiers lus |
 | Équipe, cabinets, contacts, archivage, sécurité | `.claude/rules/equipe-tenants.md` | automatique, selon les fichiers lus |
 | Plateforme : PWA et client Electron | `.claude/rules/plateforme-pwa-electron.md` | automatique, selon les fichiers lus |
 | Stockage des fichiers ArchiOffice  | skill `archioffice-stockage-fichiers` | sur demande (Skill) |

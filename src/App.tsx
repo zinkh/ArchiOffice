@@ -65,6 +65,7 @@ const Mailbox = lazy(() => import('./pages/Mailbox'));
 const ProjectTemplates = lazy(() => import('./pages/ProjectTemplates'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
 const References = lazy(() => import('./pages/References'));
+const InspirationCatalogue = lazy(() => import('./pages/InspirationCatalogue'));
 const BaseDeDonnees = lazy(() => import('./pages/BaseDeDonnees'));
 const Documents = lazy(() => import('./pages/Ged'));
 const ShareTarget = lazy(() => import('./pages/ShareTarget'));
@@ -759,6 +760,7 @@ export default function App() {
               <Route path="/projects" element={<Projects />} />
               <Route path="/projects/:id" element={<ProjectDetail />} />
               <Route path="/references" element={<References />} />
+              <Route path="/inspirations" element={<InspirationCatalogue />} />
               <Route path="/documents" element={<Documents />} />
               <Route path="/share-target" element={<ShareTarget />} />
               <Route path="/proposals" element={<Proposals />} />
