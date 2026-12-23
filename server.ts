@@ -148,6 +148,7 @@ import { registerVisaSuiviRoutes } from "./server/routes/visaSuivi";
 import { registerValidationCircuitRoutes } from "./server/routes/validationCircuits";
 import { startValidationReminders } from "./server/validationCircuits";
 import { registerHonorairesEcheancesRoutes } from "./server/routes/honorairesEcheances";
+import { registerHonorairesPrevisionnelRoutes } from "./server/routes/honorairesPrevisionnel";
 import { registerReceptionRoutes } from "./server/routes/receptions";
 import { registerDoeAtelierRoutes } from "./server/routes/doeAtelier";
 import { registerDoeAtelierPublicRoutes } from "./server/routes/doeAtelierPublic";
@@ -1412,6 +1413,7 @@ export async function createApp() {
   registerVisaSuiviRoutes(app, { supabaseAdmin, getTenantId });
   registerValidationCircuitRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, isAdmin });
   registerHonorairesEcheancesRoutes(app, { supabaseAdmin, getTenantId });
+  registerHonorairesPrevisionnelRoutes(app, { supabaseAdmin, getTenantId });
   registerReceptionRoutes(app, { supabaseAdmin, getTenantId });
   registerDoeAtelierRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
   registerDoeAtelierPublicRoutes(app, { supabaseAdmin, checkQuota, storeBusinessFile, removeBusinessFile });

@@ -1,6 +1,7 @@
 // Client de l'échéancier des honoraires (server/routes/honorairesEcheances.ts).
 import { apiFetch } from './api';
 import type { AffaireLue, StatutEcheance } from './honorairesPlanning';
+import type { AffairePrevue } from './previsionnelMissions';
 
 export interface EcheanceHonoraires {
   id: string;
@@ -20,6 +21,10 @@ const URL = '/api/honoraires-echeances';
 
 export const listerEcheances = (from: string, to: string) =>
   apiFetch<{ echeances: EcheanceHonoraires[]; projets: ProjetResume[] }>(`${URL}?from=${from}&to=${to}`);
+
+/** Prévisionnel calculé depuis le planning et la répartition par mission de chaque affaire. */
+export const lirePrevisionnel = () =>
+  apiFetch<{ affaires: AffairePrevue[]; projets: ProjetResume[] }>('/api/honoraires-previsionnel');
 
 export const creerEcheance = (corps: Partial<EcheanceHonoraires>) =>
   apiFetch<EcheanceHonoraires>(URL, { method: 'POST', body: JSON.stringify(corps) });
