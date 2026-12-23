@@ -13,6 +13,9 @@ paths:
   - "server/routes/reserves.ts"
   - "server/routes/gpaReserves.ts"
   - "server/routes/plans.ts"
+  - "server/routes/planQr.ts"
+  - "server/planQr/**"
+  - "src/pages/PlanPublic.tsx"
   - "server/reservePhotos.ts"
 ---
 
@@ -102,6 +105,19 @@ Un procès-verbal des opérations préalables à la réception **par lot**, en d
 - **Export groupé** : « Tout exporter (ZIP) » rassemble un PDF par formulaire et par lot (`telechargerArchivePv`, qui réutilise `livrer` : un seul fichier part tel quel, plusieurs en ZIP) ; le formulaire propose les PDF et Word de chaque formulaire que le PV porte.
 - **Points ouverts** : « CCAG applicable » (2009 ou 2021) est porté par le PV et non par le marché (liste blanche de `marches_entreprises` non modifiée) ; les formulaires 2019 citent le CCAG 2009, leur validité avec le CCAG 2021 est à confirmer sur le site de la DAJ. Pas de lecture hors ligne de ces PV.
 - Tests : `src/lib/__tests__/oprPv.test.ts`, `oprPvDocument.test.ts`, `oprPvExe.test.ts`, `tests/oprPvReceptions.test.ts`, `tests/oprPvUi.test.ts`, `tests/reserveNature.test.ts`.
+
+### QR code des plans
+
+Bouton QR code de chaque plan AOR (`PlanQrDialog`) : copie PDF timbrée (coin et taille au choix) ou étiquette à coller,
+`POST /api/plans/:id/qr/pdf`. Le fichier déposé n'est jamais modifié. Le QR code ouvre `/plan/:token` (`PlanPublic`,
+sans compte) : à jour, périmé ou retiré, avec ouverture de l'indice en vigueur seulement.
+
+- **Ne jamais annoncer « à jour » un plan remplacé** : la suite d'indices (`parent_id`) se lit par `etatDuPlan`
+  (`server/planQr/suite.ts`) ; à la suppression d'un plan, `recoudreSuite` rattache les indices suivants et les liens.
+- **Lien** : table `plan_qr_links` (`supabase/migrate_plan_qr_links.sql`), jeton aléatoire, un seul actif par plan,
+  révocable (`DELETE /api/plans/:id/qr`). Instance non migrée : 503. Poste local (`OFFLINE_MODE`) : 409.
+- Un nouvel indice déposé comme un NOUVEAU plan n'est pas relié : seul « Déposer un nouvel indice » l'est.
+- Tests : `tests/planQr.test.ts`.
 
 ### Import de plans AOR en lot et renommage
 

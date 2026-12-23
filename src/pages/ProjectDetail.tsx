@@ -19,6 +19,7 @@ import {
   IconFileInvoice, 
   IconUpload,
   IconExternalLink,
+  IconQrcode,
   IconFileCode,
   IconChevronRight,
   IconChevronDown,
@@ -75,6 +76,7 @@ import { DoeAtelier } from '../components/aor/DoeAtelier';
 import { RESERVE_STATUSES, reserveStatusKey, isReserveClosed } from '../components/pro/reserveShared';
 import { AorLayout } from '../components/aor/AorLayout';
 import { OprPvSection } from '../components/aor/OprPvSection';
+import { PlanQrDialog } from '../components/aor/PlanQrDialog';
 import { PlansDropZone, PlansImportDialog, PlanName, PlanGrip } from '../components/aor/PlansImport';
 import { usePlanReorder } from '../hooks/usePlanReorder';
 import { appliquerOrdre, idsTriesParNom, sensProchainTri, trierPlans } from '../lib/planOrder';
@@ -489,6 +491,7 @@ export default function ProjectDetail() {
   const [planUploading, setPlanUploading] = useState(false);
   // Fichiers en attente dans la fenêtre d'import en lot des plans AOR (null = fenêtre fermée).
   const [planImportFiles, setPlanImportFiles] = useState<File[] | null>(null);
+  const [planQr, setPlanQr] = useState<Plan | null>(null);
   const planBulkInputRef = useRef<HTMLInputElement>(null);
   const planInputRef = useRef<HTMLInputElement>(null);
   const [doeATraiter, setDoeATraiter] = useState<number | null>(null);
@@ -5885,6 +5888,8 @@ export default function ProjectDetail() {
                               <button type="button" onClick={() => { setUpdatingPlanId(plan.id); planInputRef.current?.click(); }} disabled={planUploading}
                                 aria-label={t('projectdetail_plans_new_index_named', { name: plan.name })}
                                 className="flex items-center justify-center min-h-11 min-w-11 text-[var(--tblr-muted)] disabled:opacity-50"><IconRefresh size={18} /></button>
+                              <button type="button" onClick={() => setPlanQr(plan)} aria-label={t('plan_qr_action_named', { name: plan.name })}
+                                className="flex items-center justify-center min-h-11 min-w-11 text-[var(--tblr-muted)]"><IconQrcode size={18} /></button>
                               <button type="button" onClick={() => openSignedUrl(plan.file_url)} aria-label={t('projectdetail_plans_open_named', { name: plan.name })}
                                 className="flex items-center justify-center min-h-11 min-w-11 text-[var(--tblr-muted)]"><IconExternalLink size={18} /></button>
                               <button type="button" aria-label={t('projectdetail_plans_delete_named', { name: plan.name })}
@@ -5937,6 +5942,9 @@ export default function ProjectDetail() {
                                     >
                                       <IconRefresh size={16} />
                                     </button>
+                                    <button title={t('plan_qr_action')} aria-label={t('plan_qr_action_named', { name: plan.name })} type="button" onClick={() => setPlanQr(plan)} className="p-2 text-[var(--tblr-muted)] hover:text-blue-600 transition-colors">
+                                      <IconQrcode size={16} />
+                                    </button>
                                     <button title={t('projectdetail_plans_open')} aria-label={t('projectdetail_plans_open_named', { name: plan.name })} type="button" onClick={() => openSignedUrl(plan.file_url)} className="p-2 text-[var(--tblr-muted)] hover:text-blue-600 transition-colors">
                                       <IconExternalLink size={16} />
                                     </button>
@@ -5981,6 +5989,7 @@ export default function ProjectDetail() {
           </div>
         )}
       </div>
+      {planQr && <PlanQrDialog plan={planQr} onClose={() => setPlanQr(null)} />}
       {planImportFiles && (
         <PlansImportDialog
           projectId={id!}

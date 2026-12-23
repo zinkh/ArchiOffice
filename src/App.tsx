@@ -46,6 +46,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const AgentMissions = lazy(() => import('./pages/AgentMissions'));
 const DepotOffres = lazy(() => import('./pages/DepotOffres'));
 const DepotDoe = lazy(() => import('./pages/DepotDoe'));
+const PlanPublic = lazy(() => import('./pages/PlanPublic'));
 const ChantierPublic = lazy(() => import('./pages/ChantierPublic'));
 const Projects = lazy(() => import('./pages/Projects'));
 const Proposals = lazy(() => import('./pages/Proposals'));
@@ -749,6 +750,8 @@ export default function App() {
             <Route path="/doe/:token" element={<DepotDoe />} />
             {/* Liste des entreprises d'un chantier, cible du QR code du panneau : publique, sans compte. */}
             <Route path="/chantier/:token" element={<ChantierPublic />} />
+            {/* Vérification de l'indice d'un plan imprimé, cible de son QR code : publique, sans compte. */}
+            <Route path="/plan/:token" element={<PlanPublic />} />
             <Route element={<ProtectedLayout />}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/projects" element={<Projects />} />
