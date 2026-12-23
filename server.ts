@@ -170,6 +170,7 @@ import { registerDesktopSyncRoutes } from "./server/routes/desktopSync";
 import { registerDesktopAiRoutes } from "./server/routes/desktopAi";
 import { registerKnowledgeSharingRoutes } from "./server/routes/knowledgeSharing";
 import { registerInspirationRoutes } from "./server/routes/inspirations";
+import { registerInspirationCatalogueRoutes } from "./server/routes/inspirationCatalogue";
 import { registerTaskRoutes } from "./server/routes/tasks";
 import { registerPhoneCallRoutes } from "./server/routes/phoneCalls";
 import { registerProjectStudyRequestRoutes } from "./server/routes/projectStudyRequests";
@@ -1439,6 +1440,7 @@ export async function createApp() {
   });
   registerKnowledgeSharingRoutes(app, { supabaseAdmin, requireTenantAdmin });
   registerInspirationRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
+  registerInspirationCatalogueRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
   registerTaskRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerPhoneCallRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerProjectStudyRequestRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });

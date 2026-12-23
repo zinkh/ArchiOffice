@@ -258,6 +258,8 @@ Des angles à peine adoucis : l'outil est précis, pas moelleux.
 
 **The Two Radii Rule.** Deux rayons seulement : 4 px pour ce qu'on actionne, 8 px pour ce qui contient. `rounded-xl` et `rounded-2xl` sortent du système.
 
+**Exception : les images d'inspiration.** Dans la vue Inspiration d'une affaire et dans le catalogue du cabinet, les images et la fiche qui en agrandit une ont un rayon de 16 px, par les classes `.inspiration-image` et `.inspiration-sheet` seulement. Les boutons, champs, menus et fenêtres de ces écrans gardent 4 et 8 px.
+
 ### Adaptation native Windows
 
 Arbre, tableau et champ de propriétés gardent les formes fournies par Windows. Les rayons web ne sont pas redessinés sur ces contrôles. Les boutons de la barre d'actions (Actualiser, Ouvrir, Ouvrir dans ArchiOffice, Propriétés, Présentation par défaut, Effacer) sont dessinés à plat, à la manière des commandes d'Outlook : pictogramme Segoe Fluent Icons (Segoe MDL2 Assets sur Windows 10), texte d'accent bleu (#005FB8 en clair, #63A8FF en sombre), grisé quand ils sont inactifs, sans fond ni relief, avec le rectangle de focus Windows. La vue suit le thème clair ou sombre de Windows.
@@ -348,7 +350,7 @@ Exception assumée à « Cards / Containers », « Inputs / Fields » et « Tabl
 
 ### Don't:
 - **Don't** introduire `bg-blue-600`, `bg-zinc-*`, `text-gray-*` ni un hex en dur dans du code neuf : c'est la dette que ce système résorbe.
-- **Don't** utiliser `rounded-xl`, `rounded-2xl` ou un troisième rayon.
+- **Don't** utiliser `rounded-xl`, `rounded-2xl` ou un troisième rayon, hors des images d'inspiration (16 px, classes `.inspiration-image` et `.inspiration-sheet`).
 - **Don't** poser `shadow-lg`/`shadow-xl` sur une carte posée dans la page.
 - **Don't** écrire un texte sous 11 px ni une taille en `px`.
 - **Don't** employer vert, orange ou rouge pour décorer ; ils signalent un état.
