@@ -10,7 +10,7 @@ import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
 import { TenderDceLink } from '../components/TenderDceLink';
 import { TenderDecision } from '../components/TenderDecision';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   IconArrowLeft, IconBuildingSkyscraper, IconUsers, IconCalendar, IconCurrencyEuro,
@@ -19,7 +19,11 @@ import {
 } from '@tabler/icons-react';
 import { fetchJson, apiFetch } from '../lib/api';
 import { fetchEmailTemplate, fillTemplate } from '../lib/emailTemplates';
-import { type EmailAttachment } from '../lib/emailAttachments';
+import { documentToEmailAttachment, totalAttachmentsBytes, type EmailAttachment } from '../lib/emailAttachments';
+import { completerMessage, poidsPieces, tropPourUnMessage } from '../lib/tenderSolicitationMail';
+import { adressesInvalides, copieEnvoi } from '../lib/mailAdresses';
+import { CopieCcField } from '../components/mail/CopieCcField';
+import { CHOIX_DCE_INITIAL, TenderSolicitationPieces, type ChoixDce } from '../components/TenderSolicitationPieces';
 import EmailAttachmentsField from '../components/EmailAttachmentsField';
 import type {
   Tender, Contact, TenderCompetitor, TenderPieceRequise, TenderReference,
@@ -183,6 +187,10 @@ export default function TenderDetail() {
   const [solicitationBusyId, setSolicitationBusyId] = useState<string | null>(null);
   const [solicitationError, setSolicitationError] = useState<string | null>(null);
   const [solicitationAttachments, setSolicitationAttachments] = useState<EmailAttachment[]>([]);
+  const [solicitationDce, setSolicitationDce] = useState<ChoixDce>(CHOIX_DCE_INITIAL);
+  const [solicitationCc, setSolicitationCc] = useState('');
+  // Pièces déjà téléchargées : la même demande part souvent à plusieurs bureaux d'études.
+  const dceTelecharge = useRef(new Map<string, EmailAttachment>());
 
   // ── Honoraires (MAPA uniquement) — calcul et répartition identiques à
   // une proposition (src/components/HonorairesSection.tsx) : brouillon local
@@ -541,15 +549,40 @@ export default function TenderDetail() {
       return { subject: fallbackSubject, text: fallbackText };
     }
   };
+  const solicitationTropLourde = tropPourUnMessage(
+    poidsPieces(solicitationDce.pieces) + totalAttachmentsBytes(solicitationAttachments),
+    solicitationDce.pieces.length + solicitationAttachments.length,
+  );
+  const solicitationBloquee = !solicitationDce.pret || solicitationTropLourde || adressesInvalides(solicitationCc).length > 0;
+  /** Pièces du DCE cochées puis fichiers ajoutés à la main, sans joindre deux fois le même nom. */
+  const solicitationPiecesJointes = async (): Promise<EmailAttachment[]> => {
+    const dce: EmailAttachment[] = [];
+    for (const piece of solicitationDce.pieces) {
+      const connue = dceTelecharge.current.get(piece.id) ?? await documentToEmailAttachment(piece);
+      dceTelecharge.current.set(piece.id, connue);
+      dce.push(connue);
+    }
+    const noms = new Set(dce.map(a => a.filename));
+    return [...dce, ...solicitationAttachments.filter(a => !noms.has(a.filename))];
+  };
   const sendSolicitation = async (sol: TenderPartnerSolicitation, isRelance: boolean) => {
     const contact = solicitationContact(sol);
     const to = contact?.email || contact?.email_work;
     if (!to) { setSolicitationError(t('tender_detail_solicitation_no_email')); return; }
+    if (solicitationBloquee) return;
     setSolicitationBusyId(sol.id);
     setSolicitationError(null);
     try {
       const { subject, text } = await solicitationEmailBody(sol, isRelance);
-      await apiFetch('/api/send-email', { method: 'POST', body: JSON.stringify({ to, subject, text, attachments: solicitationAttachments }) });
+      const attachments = await solicitationPiecesJointes();
+      if (tropPourUnMessage(totalAttachmentsBytes(attachments), attachments.length)) throw new Error(t('tender_sol_too_big'));
+      await apiFetch('/api/send-email', {
+        method: 'POST',
+        body: JSON.stringify({
+          to, cc: copieEnvoi(solicitationCc, [to]), subject, attachments,
+          text: completerMessage(text, solicitationDce.pieces, solicitationDce.lien),
+        }),
+      });
       const updated = await apiFetch<TenderPartnerSolicitation>(`/api/tender-partner-solicitations/${sol.id}/${isRelance ? 'mark-relance' : 'mark-sent'}`, { method: 'POST' });
       setSolicitations(prev => prev.map(s => s.id === sol.id ? updated : s));
     } catch (err: any) {
@@ -1282,14 +1315,21 @@ export default function TenderDetail() {
           <h3 className="text-sm font-bold" style={{ color: 'var(--tblr-text)' }}>{t('tender_detail_solicitations_title')}</h3>
           <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('tender_detail_solicitations_hint')}</p>
 
+          <TenderSolicitationPieces key={'pieces-' + tender.id} tenderId={tender.id} dceUrl={tender.dce_url} onChange={setSolicitationDce} />
+
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('email_attachments_label')}</label>
+            <label className="block text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('tender_sol_other_files')}</label>
             <EmailAttachmentsField
               attachments={solicitationAttachments}
               onChange={setSolicitationAttachments}
               documentsQuery={{ resource_type: 'tenders', resource_id: tender.id }}
             />
           </div>
+          {solicitationTropLourde && (
+            <p role="alert" className="text-xs flex items-center gap-1" style={{ color: 'var(--tblr-danger)' }}><IconAlertTriangle size={12} /> {t('tender_sol_too_big')}</p>
+          )}
+
+          <CopieCcField value={solicitationCc} onChange={setSolicitationCc} disabled={solicitationBusyId !== null} aide={t('tender_sol_cc_hint')} />
 
           <div className="flex items-center gap-2 flex-wrap">
             <input
@@ -1353,7 +1393,7 @@ export default function TenderDetail() {
                     </select>
                     <button
                       onClick={() => sendSolicitation(sol, sol.status !== 'a_solliciter')}
-                      disabled={isBusy}
+                      disabled={solicitationBusyId !== null || solicitationBloquee}
                       className="flex items-center gap-1 text-[0.6875rem] font-bold uppercase px-2 py-1 rounded-lg disabled:opacity-60"
                       style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }}
                     >

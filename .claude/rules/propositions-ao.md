@@ -480,3 +480,13 @@ ne la donne pas : `server/tenderDceBackfill.ts` la complète, à chaque relève,
 remplacer une adresse présente. `PUT /api/tenders/:id` ne l'écrit pas. Toute adresse passe par `normalizeWebLink` (`shared/webLink.ts`, http(s)
 seulement). `isPlatformHome` (`shared/dceUrl.ts`) change le libellé quand l'avis ne donne que l'accueil de la plateforme.
 Aucun téléchargement automatique du DCE : c'est l'architecte qui le retire. Tests : `tests/tenderDceUrl.test.ts`.
+
+### RC, DCE et copies dans les demandes de collaboration
+
+Onglet Partenaires, « Suivi des sollicitations » : `TenderSolicitationPieces.tsx` liste les pièces du DCE de l'appel d'offres (documents
+`resource_type = 'tenders'`, catégorie DCE, ou RC reconnu à son nom). Tout est coché si cela tient dans un message (25 Mo, 20 fichiers), sinon
+le RC seul ; au-delà du plafond l'envoi est bloqué. Le lien `dce_url` est ajouté au texte (case à décocher). `completerMessage`
+(`src/lib/tenderSolicitationMail.ts`, pur) insère ces phrases avant la formule de politesse, quel que soit le modèle du cabinet. Une pièce
+qui ne se télécharge pas annule l'envoi. `CopieCcField` : adresses en copie de chaque demande et relance, transmises en `cc` à
+`POST /api/send-email`. Les choix valent pour la visite en cours, ils ne sont pas enregistrés.
+Tests : `src/lib/__tests__/tenderSolicitationMail.test.ts`.
