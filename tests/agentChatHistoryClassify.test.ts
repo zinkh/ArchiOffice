@@ -66,3 +66,53 @@ describe('chat : historique et classement par affaire', () => {
     expect(conversations(tenantId)[0].project_id ?? null).toBeNull();
   });
 });
+
+describe('plusieurs discussions en parallèle avec le même agent', () => {
+  const ask = (token: string, body: object) => request(app).post('/api/agents/agent-h/chat').set(authHeader(token)).send(body);
+  const texts = (id: string) => fakeSupabaseAdmin.getTable('agent_messages').filter(m => m.conversation_id === id).map(m => m.content);
+
+  it("range la réponse dans la discussion d'origine, même si une autre a été ouverte pendant le travail de l'agent", async () => {
+    const { tenantId, token } = seed();
+    let answer!: (value: unknown) => void;
+    generateContent.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    const first = (await request(app).get('/api/agents/agent-h/conversation').set(authHeader(token))).body.conversation.id;
+    const pending = ask(token, { message: 'Première demande', conversation_id: first }).then(r => r);
+    await vi.waitFor(() => expect(generateContent).toHaveBeenCalledTimes(1));
+
+    // Nouvelle discussion ouverte et servie pendant que la première attend.
+    await request(app).post('/api/agents/agent-h/conversation/new').set(authHeader(token));
+    const second = (await request(app).get('/api/agents/agent-h/conversation').set(authHeader(token))).body.conversation.id;
+    expect(second).not.toBe(first);
+    reply('Réponse deux');
+    expect((await ask(token, { message: 'Seconde demande', conversation_id: second })).status).toBe(200);
+
+    answer({ text: 'Réponse une', functionCalls: [], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } });
+    const res = await pending;
+    expect(res.body).toMatchObject({ reply: 'Réponse une', conversation_id: first });
+    expect(res.body.user_message_id).toBeTruthy();
+    expect(res.body.assistant_message_id).toBeTruthy();
+    expect(texts(first)).toEqual(['Première demande', 'Réponse une']);
+    expect(texts(second)).toEqual(['Seconde demande', 'Réponse deux']);
+    expect(conversations(tenantId).find(c => c.id === first)).toMatchObject({ title: 'Première demande', message_count: 2 });
+  });
+
+  it("refuse une discussion d'une autre personne ou d'un autre agent, sans appeler le modèle", async () => {
+    const { tenantId, token } = seed();
+    fakeSupabaseAdmin.seed('agent_conversations', [
+      { id: 'conv-autre-personne', tenant_id: tenantId, agent_id: 'agent-h', user_id: 'quelqu-un', archived_at: null },
+    ]);
+    for (const conversation_id of ['conv-autre-personne', 'inconnue', 42]) {
+      const res = await ask(token, { message: 'Bonjour', conversation_id });
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('CONVERSATION_NOT_FOUND');
+    }
+    expect(generateContent).not.toHaveBeenCalled();
+  });
+
+  it("retire le titre provisoire quand aucune réponse n'a été enregistrée", async () => {
+    const { tenantId, token } = seed();
+    generateContent.mockRejectedValue(new Error('panne'));
+    expect((await ask(token, { message: 'Bonjour' })).status).toBe(500);
+    expect(conversations(tenantId)[0].title).toBeNull();
+  });
+});

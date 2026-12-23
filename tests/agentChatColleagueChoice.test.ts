@@ -22,7 +22,7 @@ it('does not switch the floating chat automatically after a colleague consultati
   localStorage.clear();
   mocks.request.mockImplementation(async (url: string) => {
     if (url === '/api/agents') return [{ id: 'a1', name: 'Alex', is_active: true }, { id: 'a2', name: 'Sophie', is_active: true }];
-    if (url.endsWith('/conversation')) return { messages: [{ id: url, role: 'assistant', content: url.includes('a1') ? 'Historique Alex' : 'Historique Sophie', created_at: '2026-10-01' }] };
+    if (url.endsWith('/conversation')) return { conversation: { id: url.includes('a1') ? 'c1' : 'c2' }, messages: [{ id: url, role: 'assistant', content: url.includes('a1') ? 'Historique Alex' : 'Historique Sophie', created_at: '2026-10-01' }] };
     if (url.endsWith('/chat')) return { reply: 'Réponse Alex', consulted: [{ id: 'a2', name: 'Sophie' }] };
     if (url.endsWith('token-balance')) return { balance: 100 };
     return [];

@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef, createContext, useContext, useCallb
 import { useLocation, useNavigate } from 'react-router-dom';
 import { projectIdFromPath, useOpenProjectTabs } from '@/src/lib/openProjectTabs';
 import { motion, AnimatePresence } from 'motion/react';
-import { IconRobot, IconX, IconSend, IconChevronDown, IconAlertTriangle, IconPaperclip, IconFileSpreadsheet, IconFileText, IconFileTypeCsv, IconFileTypePdf, IconDownload, IconX as IconClose, IconUpload, IconArrowsMaximize, IconArrowsMinimize, IconMicrophone, IconPlayerStopFilled, IconVolume, IconExternalLink, IconNote, IconPencil, IconBulb, IconCamera, IconFolderOpen, IconMessagePlus, IconArrowLeft } from '@tabler/icons-react';
+import { IconRobot, IconX, IconSend, IconChevronDown, IconAlertTriangle, IconPaperclip, IconFileSpreadsheet, IconFileText, IconFileTypeCsv, IconFileTypePdf, IconDownload, IconX as IconClose, IconUpload, IconArrowsMaximize, IconArrowsMinimize, IconMicrophone, IconPlayerStopFilled, IconVolume, IconExternalLink, IconNote, IconPencil, IconBulb, IconCamera, IconFolderOpen, IconMessagePlus, IconArrowLeft, IconHistory } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch } from '@/src/lib/api';
 import { useEscapeKey } from '@/src/hooks/useEscapeKey';
@@ -14,16 +14,24 @@ import { formatCopilotSuggestion } from '@/src/lib/copilotSuggestions';
 import { useAgentPending } from '@/src/hooks/useAgentPending';
 import { badgeLabel } from '@/src/lib/agentPending';
 import { useAgentChanges } from '@/src/hooks/useAgentChanges';
-import { refreshChanges } from '@/src/lib/agentChangesStore';
 import { useDictation } from './useDictation.js';
 import { useSpeech } from './useSpeech.js';
 import { ChatMarkdown } from './ChatMarkdown.js';
 import { isYesNoQuestion } from './confirmationQuestion.js';
 import { QuickReplyButtons } from './QuickReplyButtons.js';
 import { markdownToPlainText } from './chatMarkdownParser.js';
+import { AgentHistorySidebar } from './AgentHistorySidebar.js';
+import { ThreadLoadError, chatErrorText } from './ThreadLoadError.js';
+import { discussionPath } from './discussionPath.js';
+import { useAgentThread } from './useAgentThread.js';
+import {
+  attachDocs, detachDoc, refocusComposer, resetChatThreads, sendInThread, setDraft, setThreadError, stopThread, useChatThreads, type ChatMessage,
+} from './chatThreads.js';
 import type { Speech } from './useSpeech.js';
 import type { CopilotSuggestion, CopilotSuggestionRaw } from '@/src/lib/copilotSuggestions';
 import type { Agent, AgentMessage, AgentArtifact } from '../types.js';
+
+const NO_MESSAGES: ChatMessage[] = [];
 
 // ── Context ──────────────────────────────────────────────────────────────────
 
@@ -532,32 +540,6 @@ export function DocumentPicker({ attached, onAttach, onDetach, onUploading, onEr
   );
 }
 
-// ── Draft persistence ────────────────────────────────────────────────────────
-// Keeps an in-progress message in localStorage (per agent) so it survives a
-// hung/failed request, an accidental panel close, or a page reload — the
-// user should never have to retype a request because the agent stalled.
-
-function draftStorageKey(agentId: string): string {
-  return `agent_chat_draft_${agentId}`;
-}
-
-export function loadDraft(agentId: string): string {
-  try {
-    return localStorage.getItem(draftStorageKey(agentId)) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveDraft(agentId: string, value: string): void {
-  try {
-    if (value) localStorage.setItem(draftStorageKey(agentId), value);
-    else localStorage.removeItem(draftStorageKey(agentId));
-  } catch {
-    // localStorage unavailable (private browsing, quota) — draft just won't persist.
-  }
-}
-
 export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -571,14 +553,26 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [activeAgentId, setActiveAgentId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<(AgentMessage & { artifact?: AgentArtifact; consulted?: AgentConsultation[] })[]>([]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [loadingHistory, setLoadingHistory] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [tokenBalance, setTokenBalance] = useState<number | null>(null);
+  // Discussion choisie dans la liste ; null = la discussion courante de l'agent.
+  const [chosenConversationId, setChosenConversationId] = useState<string | null>(null);
+  const [discussionsOpen, setDiscussionsOpen] = useState(false);
+  const { thread, loading: loadingHistory, loadError, reload } = useAgentThread(activeAgentId, chosenConversationId, isOpen);
+  const { threads, balance: tokenBalance } = useChatThreads();
+  const threadId = thread?.id ?? null;
+  const messages = thread?.messages ?? NO_MESSAGES;
+  const pending = thread?.pending ?? null;
+  const loading = !!pending;
+  const input = thread?.draft ?? '';
+  const attachedDocs = thread?.docs ?? [];
+  const errorMsg = thread?.error ?? null;
+  const showError = (message: string | null) => { if (threadId) setThreadError(threadId, message); };
+  // Ailleurs qu'ici : un agent travaille, ou une réponse attend d'être lue.
+  const otherThreads = [...threads.values()].filter(other => other.id !== threadId);
+  const othersUnread = otherThreads.some(other => other.unread);
+  const othersWorking = otherThreads.some(other => other.pending);
+  // Message et documents fournis par l'écran qui ouvre le panneau, déposés dès que la discussion est lue.
+  const [incoming, setIncoming] = useState<{ draft?: string; docs?: { id: string; name: string }[] } | null>(null);
   const [agentSelectorOpen, setAgentSelectorOpen] = useState(false);
-  const [attachedDocs, setAttachedDocs] = useState<{ id: string; name: string }[]>([]);
   // Optional project context supplied by external entry points such as the
   // Android Web Share Target. On regular in-app opens, the route-derived
   // project remains authoritative.
@@ -610,8 +604,6 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   const dragCounterRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const abortReasonRef = useRef<'user' | 'timeout' | null>(null);
 
   const activeAgent: Agent | null = agents.find(a => a.id === activeAgentId) ?? null;
 
@@ -619,15 +611,13 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   // arrête : c'est l'utilisateur qui relit et envoie. Voir useDictation.ts
   // pour les deux moteurs (reconnaissance du navigateur, ou enregistrement
   // transcrit par le serveur là où elle n'existe pas).
+  // Discussion où la dictée a commencé : un texte transcrit après un changement de discussion y retourne.
+  const dictationThread = useRef<string | null>(null);
   const dictation = useDictation({
     language: i18n.language?.startsWith('en') ? 'en-US' : 'fr-FR',
     agentId: activeAgentId,
     onTranscript: (text: string) => {
-      setInput(prev => {
-        const next = appendDictated(prev, text);
-        if (activeAgentId) saveDraft(activeAgentId, next);
-        return next;
-      });
+      if (dictationThread.current) setDraft(dictationThread.current, current => appendDictated(current, text));
       setTimeout(() => textareaRef.current?.focus(), 0);
     },
   });
@@ -644,6 +634,10 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (dictation.status !== 'idle') speech.stop();
   }, [dictation.status, speech]);
+  useEffect(() => { if (dictation.status === 'idle') dictationThread.current = threadId; }, [dictation.status, threadId]);
+
+  // Le fournisseur se démonte à la déconnexion : les discussions de la personne quittent la mémoire.
+  useEffect(() => resetChatThreads, []);
 
 
   useEffect(() => {
@@ -673,31 +667,13 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
-  const loadConversation = useCallback(async (agentId: string) => {
-    setLoadingHistory(true);
-    setMessages([]);
-    setErrorMsg(null);
-    // Restore a message left over from a failed/hung send (or the panel
-    // simply being closed mid-draft) — but never clobber something the
-    // user is actively typing (e.g. a suggestion draft just prefilled).
-    setInput(prev => prev || loadDraft(agentId));
-    try {
-      const data = await apiFetch(`/api/agents/${agentId}/conversation`);
-      setMessages(data.messages || []);
-    } catch {
-      setMessages([]);
-    } finally {
-      setLoadingHistory(false);
-    }
-    try {
-      const bal = await apiFetch('/api/agents/token-balance');
-      setTokenBalance(bal.balance_eur_cents ?? bal.balance ?? null);
-    } catch {}
-  }, []);
-
   useEffect(() => {
-    if (isOpen && activeAgentId) loadConversation(activeAgentId);
-  }, [isOpen, activeAgentId, loadConversation]);
+    if (!incoming || !threadId) return;
+    if (incoming.draft) setDraft(threadId, incoming.draft);
+    if (incoming.docs?.length) attachDocs(threadId, incoming.docs);
+    setIncoming(null);
+    if (incoming.draft) setTimeout(() => textareaRef.current?.focus(), 50);
+  }, [incoming, threadId]);
 
   const openChat = useCallback((
     agentId?: string,
@@ -707,24 +683,18 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   ): void => {
     if (agentId) {
       setActiveAgentId(agentId);
-      if (!draftMessage) setInput(loadDraft(agentId));
+      setChosenConversationId(null);
     }
-    if (draftMessage) setInput(draftMessage);
-    if (documents?.length) {
-      setAttachedDocs(prev => {
-        const byId = new Map(prev.map(doc => [doc.id, doc]));
-        documents.forEach(doc => byId.set(doc.id, doc));
-        return Array.from(byId.values());
-      });
-    }
+    if (draftMessage || documents?.length) setIncoming({ draft: draftMessage, docs: documents });
+    setDiscussionsOpen(false);
     setContextProjectId(projectId || null);
     setIsOpen(true);
-    if (draftMessage) setTimeout(() => textareaRef.current?.focus(), 50);
   }, []);
 
   const closeChat = useCallback((): void => {
     setIsOpen(false);
     setAgentSelectorOpen(false);
+    setDiscussionsOpen(false);
     setExpanded(false);
     setContextProjectId(null);
     // Une réponse ne continue pas à se lire derrière un panneau refermé.
@@ -732,123 +702,27 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   }, [speech]);
 
   const sendMessage = async (quickReply?: string) => {
-    const fromQuickReply = typeof quickReply === 'string';
-    const text = fromQuickReply ? quickReply : input;
-    if (!text.trim() || !activeAgentId || loading || loadingHistory || resetBusy) return;
+    if (!threadId || loading || loadingHistory || resetBusy) return;
     // Le micro ne reste pas ouvert par-dessus un envoi : la suite de la
     // dictée arriverait dans une zone que l'on vient de vider. Une lecture en
     // cours n'a pas non plus sa place pendant qu'une nouvelle réponse arrive.
     if (dictation.status !== 'idle') dictation.stop();
     speech.stop();
-    const agentId = activeAgentId;
-    const rawInput = text.trim();
-    const userMsg: AgentMessage = {
-      id: crypto.randomUUID(),
-      conversation_id: '',
-      tenant_id: '',
-      role: 'user',
-      content: rawInput + (attachedDocs.length > 0 ? `\n\n📎 Documents joints : ${attachedDocs.map(d => d.name).join(', ')}` : ''),
-      created_at: new Date().toISOString(),
-    };
-    setMessages(prev => [...prev, userMsg]);
-    if (!fromQuickReply) setInput('');
-    const docsToSend = [...attachedDocs];
-    setAttachedDocs([]);
-    setLoading(true);
-    setErrorMsg(null);
-    // Keep the draft in storage while the request is in flight (rather than
-    // clearing it immediately) — if the tab crashes or reloads during a hang,
-    // the message is still recoverable when the panel reopens.
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    abortReasonRef.current = null;
-    // Safety net so a hung Gemini call (or dropped connection) doesn't leave
-    // the user staring at the "thinking" indicator forever — the server's own
-    // per-call timeout (routes.ts's AGENT_CHAT_TIMEOUT_MS, 100s) is meant to
-    // fire first with an explicit message. That budget wraps each individual
-    // Gemini call — a multi-round function-calling exchange chains several,
-    // so the total request can legitimately run well past 100s even with no
-    // single round anywhere near stuck. This backstop needs enough margin
-    // above that for those to still surface the server's own message instead
-    // of racing it.
-    const hardTimeout = setTimeout(() => {
-      abortReasonRef.current = 'timeout';
-      controller.abort();
-    }, 130000);
-
-    try {
-      const res = await apiFetch(`/api/agents/${activeAgentId}/chat`, {
-        method: 'POST',
-        body: JSON.stringify({
-          message: rawInput,
-          document_ids: docsToSend.map(d => d.id),
-          active_project_id: contextProjectId ?? activeProjectId ?? undefined,
-        }),
-        signal: controller.signal,
-      });
-      const assistantMsg: AgentMessage & { artifact?: AgentArtifact; consulted?: AgentConsultation[] } = {
-        id: crypto.randomUUID(),
-        conversation_id: '',
-        tenant_id: '',
-        role: 'assistant',
-        content: res.reply,
-        artifact: res.artifact,
-        consulted: res.consulted,
-        created_at: new Date().toISOString(),
-      };
-      setMessages(prev => [...prev, assistantMsg]);
-      if (res.remaining_balance !== undefined) setTokenBalance(res.remaining_balance);
-      saveDraft(agentId, '');
-      // L'agent a peut-être écrit dans le CCTP ou le DPGF : le toast de validation doit arriver tout de suite.
-      void refreshChanges();
-
-    } catch (e: any) {
-      const errText: string = e?.message ?? t('agent_chat_error');
-      if (e?.name === 'AbortError') {
-        setErrorMsg(abortReasonRef.current === 'user' ? t('agent_chat_cancelled') : t('agent_chat_timeout'));
-      } else if (e?.status === 504 || errText.includes('AGENT_TIMEOUT')) {
-        setErrorMsg(t('agent_chat_timeout'));
-      } else if (errText.includes('Enterprise') || errText.includes('ENTERPRISE_REQUIRED')) {
-        setErrorMsg('enterprise');
-      } else if (errText.includes('token') || errText.includes('NO_TOKENS')) {
-        setErrorMsg('tokens');
-      } else {
-        setErrorMsg(errText);
-      }
-      // Whatever failed — timeout, cancel, or a real error — the request is
-      // reset, not lost: put the message and its attachments back so the
-      // user can just hit send again instead of retyping everything.
-      setMessages(prev => prev.filter(m => m.id !== userMsg.id));
-      if (!fromQuickReply) {
-        setInput(rawInput);
-        saveDraft(agentId, rawInput);
-      }
-      setAttachedDocs(docsToSend);
-    } finally {
-      clearTimeout(hardTimeout);
-      abortControllerRef.current = null;
-      setLoading(false);
-      setTimeout(() => textareaRef.current?.focus(), 50);
-    }
-  };
-
-  const cancelRequest = () => {
-    abortReasonRef.current = 'user';
-    abortControllerRef.current?.abort();
+    await sendInThread(threadId, { quickReply, agentName: activeAgent?.name, projectId: contextProjectId ?? activeProjectId ?? undefined });
+    refocusComposer(textareaRef);
   };
 
   // Uploads a new file straight from the chat (drag-and-drop or otherwise)
   // and attaches the resulting document, instead of requiring it to already
   // exist in the Documents module before it can be picked.
   const uploadAndAttach = async (file: File) => {
+    if (!threadId) return;
     setUploadingFile(file.name);
-    setErrorMsg(null);
+    setThreadError(threadId, null);
     try {
-      const doc = await uploadChatDocument(file);
-      setAttachedDocs(prev => prev.some(d => d.id === doc.id) ? prev : [...prev, doc]);
+      attachDocs(threadId, [await uploadChatDocument(file)]);
     } catch {
-      setErrorMsg(t('agent_chat_upload_error'));
+      setThreadError(threadId, t('agent_chat_upload_error') as string);
     } finally {
       setUploadingFile(null);
     }
@@ -892,12 +766,25 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
     if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); sendMessage(); }
   };
 
-  const { resetConversation, resetBusy, clearing, resetDialog } = useConversationReset(activeAgentId, loading || loadingHistory, () => {
+  const { resetConversation, resetBusy } = useConversationReset(activeAgentId, loadingHistory, () => {
     speech.stop();
-    setMessages([]);
-    setErrorMsg(null);
-    setAttachedDocs([]);
-  }, setErrorMsg);
+    setChosenConversationId(null);
+    reload();
+  }, showError);
+
+  const startNewDiscussion = () => {
+    setDiscussionsOpen(false);
+    // Déjà sur une discussion vierge : rien à ouvrir de plus.
+    if (thread && messages.length === 0 && !loading) { textareaRef.current?.focus(); return; }
+    void resetConversation();
+  };
+
+  const openDiscussion = (agentId: string, conversationId: string) => {
+    speech.stop();
+    setActiveAgentId(agentId);
+    setChosenConversationId(conversationId);
+    setDiscussionsOpen(false);
+  };
 
   // Le message de confirmation disparaît seul
   useEffect(() => {
@@ -935,7 +822,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
       setFeedbackNotice(true);
     } catch (e: any) {
       console.error('Feedback submission failed:', e);
-      setErrorMsg(e?.message || t('agent_feedback_error'));
+      showError(e?.message || t('agent_feedback_error'));
     } finally {
       setFeedbackSubmitting(false);
     }
@@ -951,14 +838,13 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   const switchAgent = (agentId: string): void => {
     speech.stop();
     setActiveAgentId(agentId);
+    setChosenConversationId(null);
     setAgentSelectorOpen(false);
-    setAttachedDocs([]);
-    setInput(loadDraft(agentId));
+    setDiscussionsOpen(false);
   };
 
   return (
     <AgentChatContext.Provider value={{ openChat, closeChat, refreshCopilotSuggestions: loadCopilotSuggestions }}>
-      {resetDialog}
       {children}
 
       {/* Floating trigger — desktop only : sur mobile, l'icône Agents de la
@@ -1060,7 +946,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
               <div className="flex-1 min-w-0">
                 {agents.length > 1 ? (
                   <button
-                    onClick={() => setAgentSelectorOpen(o => !o)}
+                    onClick={() => { setAgentSelectorOpen(o => !o); setDiscussionsOpen(false); }}
                     className="flex items-center gap-1 font-semibold text-[14px] hover:opacity-70 transition-opacity"
                     style={{ color: 'var(--tblr-text)' }}
                   >
@@ -1079,21 +965,35 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                   ].filter(Boolean).join(' · ')}
                 </div>
               </div>
-              {/* « Nouvelle discussion » supprime la conversation en cours, après confirmation. */}
+              {/* Toutes les discussions, sans quitter l'écran : on passe de l'une à l'autre pendant que les agents travaillent. */}
               <button
                 type="button"
-                onClick={resetConversation}
-                disabled={loading || loadingHistory || resetBusy}
+                onClick={() => { setDiscussionsOpen(open => !open); setAgentSelectorOpen(false); }}
+                aria-expanded={discussionsOpen}
+                className="relative shrink-0 inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg hover:bg-[var(--tblr-surface-2)] transition-colors"
+                title={t(othersUnread ? 'agent_threads_unread' : othersWorking ? 'agent_threads_working' : 'agent_history_title') as string}
+                aria-label={t(othersUnread ? 'agent_threads_unread' : othersWorking ? 'agent_threads_working' : 'agent_history_title') as string}
+              >
+                <IconHistory size={18} style={{ color: discussionsOpen ? 'var(--tblr-primary)' : 'var(--tblr-muted)' }} />
+                {(othersUnread || othersWorking) && (
+                  <span aria-hidden="true" className={`absolute top-2 right-2 w-2 h-2 rounded-full ${othersUnread ? '' : 'animate-pulse'}`} style={{ background: othersUnread ? 'var(--tblr-danger)' : 'var(--tblr-primary)' }} />
+                )}
+              </button>
+              {/* « Nouvelle discussion » : la précédente rejoint l'historique et peut continuer. */}
+              <button
+                type="button"
+                onClick={startNewDiscussion}
+                disabled={loadingHistory || resetBusy}
                 className="shrink-0 inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg hover:bg-[var(--tblr-surface-2)] disabled:opacity-50 disabled:cursor-wait transition-colors"
-                title={t(clearing ? 'agent_chat_clearing' : 'agent_chat_clear') as string}
-                aria-label={t(clearing ? 'agent_chat_clearing' : 'agent_chat_clear') as string}
+                title={t(resetBusy ? 'agent_chat_clearing' : 'agent_chat_clear') as string}
+                aria-label={t(resetBusy ? 'agent_chat_clearing' : 'agent_chat_clear') as string}
               >
                 <IconMessagePlus size={18} style={{ color: 'var(--tblr-primary)' }} />
               </button>
               {/* Dédié au poste de bureau : sur téléphone le panneau occupe déjà la largeur de l'écran. */}
               {activeAgent && (
                 <button
-                  onClick={() => { closeChat(); navigate(`/agents/${activeAgent.id}/chat`); }}
+                  onClick={() => { closeChat(); navigate(threadId ? discussionPath(activeAgent.id, threadId) : `/agents/${activeAgent.id}/chat`); }}
                   className="hidden md:inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg hover:bg-[var(--tblr-surface-2)] transition-colors"
                   title={t('agent_chat_open_page') as string}
                   aria-label={t('agent_chat_open_page')}
@@ -1116,6 +1016,11 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
+            {discussionsOpen && (
+              <AgentHistorySidebar variant="panel" currentConversationId={threadId} onOpen={openDiscussion} />
+            )}
+            {/* Masquée, pas démontée, pendant que la liste est ouverte : la saisie en cours et le défilement sont gardés. */}
+            <div className={discussionsOpen ? 'hidden' : 'flex flex-col flex-1 min-h-0'}>
             {/* Standing AI-content disclosure (EU AI Act, art. 50) — kept
                 short and always visible rather than repeated per message,
                 since every reply and tool action in this panel is AI-generated. */}
@@ -1204,7 +1109,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                             <div className="flex-1 min-w-0">
                               <p className="text-[0.75rem]" style={{ color: 'var(--tblr-text)' }}>{s.text}</p>
                               <button
-                                onClick={() => { setInput(s.draft); setSuggestionsOpenRemembered(false); setTimeout(() => textareaRef.current?.focus(), 50); }}
+                                onClick={() => { if (threadId) setDraft(threadId, s.draft); setSuggestionsOpenRemembered(false); setTimeout(() => textareaRef.current?.focus(), 50); }}
                                 className="mt-1 min-h-8 text-[0.75rem] font-semibold hover:underline"
                                 style={{ color: 'var(--tblr-primary)' }}
                               >
@@ -1227,7 +1132,8 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                   <div className="w-5 h-5 border-2 border-t-transparent rounded-full animate-spin" style={{ borderColor: 'var(--tblr-primary) transparent transparent transparent' }} />
                 </div>
               )}
-              {!loadingHistory && messages.length === 0 && !errorMsg && (
+              {loadError && <ThreadLoadError onRetry={reload} />}
+              {thread && messages.length === 0 && !pending && !errorMsg && (
                 <div className="flex flex-col items-center justify-center h-full gap-3 py-12">
                   {activeAgent && <AgentAvatar agent={activeAgent} size={48} />}
                   <p className="text-[13px] text-center" style={{ color: 'var(--tblr-muted)' }}>{t('agent_chat_empty')}</p>
@@ -1239,13 +1145,14 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
               {messages.map(msg => (
                 <React.Fragment key={msg.id}>
                   <MessageBubble msg={msg} agentColor={activeAgent?.avatar_color ?? '#206bc4'} speech={speech} onFeedback={activeAgent?.learning_enabled ? handleFeedback : undefined} />
-                  <ConsultedAgentLinks agents={msg.consulted} onOpen={switchAgent} disabled={loading || resetBusy} />
+                  <ConsultedAgentLinks agents={msg.consulted} onOpen={switchAgent} disabled={resetBusy} />
                 </React.Fragment>
               ))}
+              {pending && <MessageBubble key={pending.message.id} msg={pending.message} agentColor={activeAgent?.avatar_color ?? '#206bc4'} speech={speech} />}
               {!loading && !loadingHistory && !resetBusy && messages.length > 0 && messages[messages.length - 1].role === 'assistant' && isYesNoQuestion(messages[messages.length - 1].content) && (
                 <QuickReplyButtons onReply={sendMessage} />
               )}
-              {loading && <ChatRequestStatus onStop={cancelRequest} />}
+              {pending && threadId && <ChatRequestStatus startedAt={pending.startedAt} onStop={() => stopThread(threadId)} />}
               {errorMsg === 'enterprise' && (
                 <div className="mx-2 p-3 rounded-lg border text-[12px]" style={{ background: '#fff4e6', borderColor: '#ffd8a8', color: '#f76707' }}>
                   <div className="flex items-center gap-2 font-semibold mb-1"><IconAlertTriangle size={14} /> {t('enterprise_required')}</div>
@@ -1260,7 +1167,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
               )}
               {errorMsg && errorMsg !== 'enterprise' && errorMsg !== 'tokens' && (
                 <div className="mx-2 p-3 rounded-lg border text-[12px]" style={{ background: '#fff5f5', borderColor: '#ffc9c9', color: '#c92a2a' }}>
-                  {errorMsg}
+                  {chatErrorText(errorMsg, t)}
                 </div>
               )}
               {feedbackNotice && (
@@ -1313,14 +1220,14 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                     : t('agent_speech_error')}
                 </div>
               )}
-              <AttachedDocChips attached={attachedDocs} onDetach={id => setAttachedDocs(prev => prev.filter(d => d.id !== id))} />
+              <AttachedDocChips attached={attachedDocs} onDetach={id => { if (threadId) detachDoc(threadId, id); }} />
               <div className="flex gap-1 items-end">
                 <DocumentPicker
                   attached={attachedDocs}
-                  onAttach={doc => setAttachedDocs(prev => prev.some(d => d.id === doc.id) ? prev : [...prev, doc])}
-                  onDetach={id => setAttachedDocs(prev => prev.filter(d => d.id !== id))}
+                  onAttach={doc => { if (threadId) attachDocs(threadId, [doc]); }}
+                  onDetach={id => { if (threadId) detachDoc(threadId, id); }}
                   onUploading={setUploadingFile}
-                  onError={setErrorMsg}
+                  onError={showError}
                 />
                 {/* Rien à afficher sur un poste qui ne sait ni reconnaître ni
                     enregistrer : un bouton inerte vaut moins que pas de
@@ -1345,9 +1252,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                   rows={1}
                   value={input}
                   onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
-                    const value = e.target.value;
-                    setInput(value);
-                    if (activeAgentId) saveDraft(activeAgentId, value);
+                    if (threadId) setDraft(threadId, e.target.value);
                   }}
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
@@ -1366,7 +1271,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                     el.style.height = 'auto';
                     el.style.height = Math.min(el.scrollHeight, 100) + 'px';
                   }}
-                  disabled={loading || resetBusy}
+                  disabled={!thread || loading || resetBusy}
                 />
                 <button
                   onClick={() => sendMessage()}
@@ -1379,6 +1284,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
                   <IconSend size={20} />
                 </button>
               </div>
+            </div>
             </div>
           </motion.div>
         )}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useChatThreads, type ChatThread } from './chatThreads.js';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { IconHistory, IconSearch } from '@tabler/icons-react';
@@ -33,25 +34,44 @@ function bucketOf(value: string, now: number): Bucket {
   return 'older';
 }
 
+/** Ce qu'une discussion a de particulier : l'agent y travaille, ou une issue y attend d'être lue. */
+function ThreadState({ thread }: { thread: ChatThread | undefined }) {
+  const { t } = useTranslation();
+  if (thread?.pending) {
+    return (
+      <span className="flex items-center gap-1.5 text-[0.6875rem] font-medium" style={{ color: 'var(--tblr-primary)' }}>
+        <span aria-hidden="true" className="w-2.5 h-2.5 shrink-0 border-2 rounded-full animate-spin" style={{ borderColor: 'var(--tblr-primary) transparent transparent transparent' }} />
+        {t('agent_thread_working')}
+      </span>
+    );
+  }
+  if (!thread?.unread) return null;
+  const color = thread.unread === 'failed' ? 'var(--tblr-danger)' : 'var(--tblr-primary)';
+  return (
+    <span className="flex items-center gap-1.5 text-[0.6875rem] font-semibold" style={{ color }}>
+      <span aria-hidden="true" className="w-2 h-2 shrink-0 rounded-full" style={{ background: color }} />
+      {t(thread.unread === 'failed' ? 'agent_thread_failed' : 'agent_thread_new_reply')}
+    </span>
+  );
+}
+
 /**
- * Colonne de gauche de la page de chat : les discussions de la personne avec tous les agents,
- * regroupées par date. Cliquer sur une ligne la rouvre (une archive devient la discussion en cours).
- * `refreshKey` change quand la discussion affichée bouge (message envoyé, nouvelle discussion).
+ * Les discussions de la personne avec tous les agents, regroupées par date : colonne de gauche de la
+ * page de chat, ou liste déroulée dans le panneau flottant (`variant="panel"`). Cliquer sur une ligne
+ * l'ouvre ; les autres continuent, et la ligne dit laquelle attend une réponse ou vient d'en recevoir une.
  */
-export function AgentHistorySidebar({ currentAgentId, refreshKey, onOpen }: {
-  currentAgentId: string;
-  refreshKey: number;
-  /** Appelé après la reprise d'une archive : le chat doit relire la discussion de cet agent. */
-  onOpen: (agentId: string, wasCurrentAgent: boolean) => void;
+export function AgentHistorySidebar({ currentConversationId, onOpen, variant = 'column' }: {
+  currentConversationId: string | null;
+  onOpen: (agentId: string, conversationId: string) => void;
+  variant?: 'column' | 'panel';
 }) {
   const { t } = useTranslation();
+  const { threads } = useChatThreads();
   const [rows, setRows] = useState<SidebarRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [actionError, setActionError] = useState(false);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
@@ -73,38 +93,35 @@ export function AgentHistorySidebar({ currentAgentId, refreshKey, onOpen }: {
     }
   }, [query]);
 
-  useEffect(() => { void load(); }, [load, refreshKey]);
+  // Relue quand un échange se termine, dans n'importe quelle discussion.
+  const exchanges = [...threads.values()].reduce((total, thread) => total + thread.messages.length, 0);
+  useEffect(() => { void load(); }, [load, exchanges]);
 
-  const open = async (row: SidebarRow) => {
-    if (busyId) return;
-    setActionError(false);
-    // La discussion en cours de cet agent est déjà affichée : rien à reprendre.
-    if (!row.archived && row.agent_id === currentAgentId) return;
-    setBusyId(row.id);
-    try {
-      if (row.archived) await apiFetch(`/api/agent-conversations/${encodeURIComponent(row.id)}/resume`, { method: 'POST' });
-      onOpen(row.agent_id, row.agent_id === currentAgentId);
-      void load();
-    } catch {
-      setActionError(true);
-    } finally {
-      setBusyId(null);
-    }
-  };
+  // Une discussion dont la première question vient de partir n'est pas encore dans la liste lue.
+  const allRows = useMemo(() => {
+    if (query) return rows;
+    const listed = new Set(rows.map(row => row.id));
+    const starting = [...threads.values()].filter(thread => thread.pending && !listed.has(thread.id)).map((thread): SidebarRow => ({
+      id: thread.id, agent_id: thread.agentId, agent_name: thread.agentName,
+      project_name: null, project_code: null, title: thread.pending!.message.content, last_message_preview: null,
+      archived: false, updated_at: new Date(thread.pending!.startedAt).toISOString(),
+    }));
+    return [...starting, ...rows];
+  }, [rows, threads, query]);
 
   const groups = useMemo(() => {
     const now = Date.now();
     const byBucket = new Map<Bucket, SidebarRow[]>();
-    for (const row of rows) {
+    for (const row of allRows) {
       const bucket = bucketOf(row.updated_at, now);
       byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), row]);
     }
     return BUCKETS.filter(b => byBucket.has(b)).map(b => ({ bucket: b, rows: byBucket.get(b)! }));
-  }, [rows]);
+  }, [allRows]);
 
   return (
     <aside
-      className="hidden lg:flex flex-col w-72 shrink-0 border-r min-h-0"
+      className={variant === 'panel' ? 'flex flex-col flex-1 min-h-0' : 'hidden lg:flex flex-col w-72 shrink-0 border-r min-h-0'}
       style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}
       aria-label={t('agent_history_title') as string}
     >
@@ -133,7 +150,6 @@ export function AgentHistorySidebar({ currentAgentId, refreshKey, onOpen }: {
             <button onClick={() => void load()} className="btn btn-outline-primary btn-sm self-start">{t('agent_history_retry')}</button>
           </div>
         )}
-        {actionError && <p role="alert" className="text-[0.75rem] p-2" style={{ color: '#c92a2a' }}>{t('agent_history_action_failed')}</p>}
         {!loadError && !loading && groups.length === 0 && (
           <p className="text-[0.75rem] p-2" style={{ color: 'var(--tblr-muted)' }}>{t('agent_history_sidebar_empty')}</p>
         )}
@@ -144,21 +160,21 @@ export function AgentHistorySidebar({ currentAgentId, refreshKey, onOpen }: {
             </h3>
             <ul className="flex flex-col gap-0.5">
               {group.rows.map(row => {
-                const active = !row.archived && row.agent_id === currentAgentId;
+                const active = row.id === currentConversationId;
                 const label = row.title || row.last_message_preview || t('agent_history_untitled');
                 return (
                   <li key={row.id}>
                     <button
-                      onClick={() => void open(row)}
-                      disabled={busyId === row.id}
+                      onClick={() => { if (!active || variant === 'panel') onOpen(row.agent_id, row.id); }}
                       aria-current={active ? 'true' : undefined}
-                      className="w-full text-left rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--tblr-surface-2)] disabled:opacity-60"
+                      className="w-full text-left rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--tblr-surface-2)]"
                       style={active ? { background: 'var(--tblr-surface-2)' } : undefined}
                     >
                       <span className="block text-[0.8125rem] truncate" style={{ color: 'var(--tblr-text)', fontWeight: active ? 600 : 400 }}>{label}</span>
                       <span className="block text-[0.6875rem] truncate" style={{ color: 'var(--tblr-muted)' }}>
                         {[row.agent_name, row.project_code || row.project_name].filter(Boolean).join(' · ')}
                       </span>
+                      <ThreadState thread={threads.get(row.id)} />
                     </button>
                   </li>
                 );

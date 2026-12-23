@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { IconArrowLeft, IconHistory, IconSearch, IconTrash, IconPlayerPlay, IconFolder } from '@tabler/icons-react';
 import { apiFetch } from '@/src/lib/api';
+import { discussionPath } from './discussionPath.js';
 import { useConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { useUser } from '@/src/UserContext';
 
@@ -116,13 +117,8 @@ export default function AgentHistory() {
     }
   };
 
-  const resume = async (row: HistoryRow) => {
-    setActionError('');
-    try {
-      await apiFetch(`/api/agent-conversations/${encodeURIComponent(row.id)}/resume`, { method: 'POST' });
-      navigate(`/agents/${row.agent_id}/chat`);
-    } catch { setActionError(t('agent_history_action_failed')); }
-  };
+  // La page de chat rouvre elle-même la discussion nommée dans l'adresse (et sait dire si elle échoue).
+  const resume = (row: HistoryRow) => navigate(discussionPath(row.agent_id, row.id));
 
   const classify = (row: HistoryRow, projectId: string) => run(() =>
     apiFetch(`/api/agent-conversations/${encodeURIComponent(row.id)}`, {
@@ -272,7 +268,7 @@ export default function AgentHistory() {
                         <option value="">{t('agent_history_no_project')}</option>
                         {projects.map(p => <option key={p.id} value={p.id}>{projectLabel(p)}</option>)}
                       </select>
-                      <button onClick={() => void resume(row)} className="btn btn-outline-primary btn-sm inline-flex items-center gap-1">
+                      <button onClick={() => resume(row)} className="btn btn-outline-primary btn-sm inline-flex items-center gap-1">
                         <IconPlayerPlay size={13} /> {t('agent_history_resume')}
                       </button>
                       <button onClick={() => void remove(row)} className="btn btn-outline-danger btn-sm" title={t('agent_history_delete') as string} aria-label={t('agent_history_delete') as string}>
