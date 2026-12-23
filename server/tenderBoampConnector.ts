@@ -13,6 +13,7 @@
 // retentée avec le filtre minimal avant d'abandonner.
 import axios from 'axios';
 import { randomUUID } from 'node:crypto';
+import { firstDceUrl } from '../shared/dceUrl';
 
 export const BOAMP_API_URL = 'https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records';
 
@@ -187,6 +188,28 @@ export function lieuExecutionOf(record: BoampRecord): string | null {
   return villeOf(record);
 }
 
+/** Toutes les valeurs portées par une clé, dans l'ordre de l'avis (un avis eForms répète la rubrique par lot). */
+function valuesByKey(obj: unknown, keyRe: RegExp, depth = 0): unknown[] {
+  if (!obj || typeof obj !== 'object' || depth > 12) return [];
+  return Object.entries(obj as Record<string, unknown>)
+    .flatMap(([k, v]) => (keyRe.test(k) ? [v] : valuesByKey(v, keyRe, depth + 1)));
+}
+
+/**
+ * Adresse du DCE : celle des documents de la consultation (eForms BT-15, « urlDocConsul »
+ * des avis nationaux), à défaut celle du profil d'acheteur, seule donnée par certains avis.
+ */
+export function dceUrlOf(record: BoampRecord): string | null {
+  const donnees = parseDonnees(record);
+  const references = valuesByKey(donnees, /^cac:CallForTendersDocumentReference$/);
+  return firstDceUrl([
+    ...references.flatMap(r => valuesByKey(r, /^cbc:URI$/)),
+    ...valuesByKey(donnees, /^urlDocConsul$/i),
+    ...valuesByKey(donnees, /^urlProfilAch(eteur)?$/i),
+    ...valuesByKey(donnees, /^cbc:BuyerProfileURI$/),
+  ].flat());
+}
+
 export interface BoampMatchRow {
   id: string;
   tenant_id: string;
@@ -201,6 +224,7 @@ export interface BoampMatchRow {
   pouvoir_adjudicateur: string | null;
   montant_travaux: number | null;
   date_limite_reponse: string | null;
+  dce_url: string | null;
 }
 
 export function mapBoampRecord(record: BoampRecord, source: { id: string; tenant_id: string }): BoampMatchRow {
@@ -239,6 +263,7 @@ export function mapBoampRecord(record: BoampRecord, source: { id: string; tenant
     pouvoir_adjudicateur: acheteur,
     montant_travaux: null,
     date_limite_reponse: dateLimite,
+    dce_url: dceUrlOf(record),
   };
 }
 
