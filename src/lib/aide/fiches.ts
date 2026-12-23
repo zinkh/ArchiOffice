@@ -24,6 +24,24 @@ export interface FicheAide {
 
 export const FICHES_AIDE: FicheAide[] = [
   {
+    cle: 'appels-offres',
+    titre: "Appels d'offres",
+    resume: "Les consultations auxquelles l'agence répond : échéances à tenir, dossiers à compléter, veille des annonces et de la concurrence.",
+    routes: ['/tenders'],
+    lien: '/tenders',
+    etapes: [
+      "Cliquez sur « Créer une offre » et renseignez la date limite. Un dossier sans date limite ne peut pas être rappelé : « Renseigner les dates » liste ces dossiers.",
+      "« Échéances à venir » rappelle les 30 prochains jours : remise de l'offre, retrait du dossier, visite obligatoire et jalons non terminés. À 7 jours ou moins, l'échéance est en couleur.",
+      "« Consultations échues » liste les dossiers restés en brouillon après leur date limite : « Marquer déposée » si l'offre est partie, « Archiver » sinon.",
+      "« Candidatures sans sollicitation » liste les dossiers en cours sans bureau d'études sollicité ni cotraitant nommé. « Solliciter un bureau d'études » ouvre l'onglet Partenaires de la fiche.",
+      "L'onglet « Appels d'offres » donne la liste complète. Un dossier archivé, ou que le cabinet a décidé de ne pas présenter, n'apparaît plus dans le tableau de bord.",
+      "Dans « Veille RSS », utilisez « Surveiller » pour garder une annonce : elle passe dans « Annonces sélectionnées ».",
+    ],
+    visuels: [
+      { src: '/aide/appels-offres/tableau-de-bord.webp', legende: "Le tableau de bord des appels d'offres", alt: "Tableau de bord : échéances à venir, consultations échues et candidatures sans sollicitation" },
+    ],
+  },
+  {
     cle: 'courrier',
     titre: 'Courrier',
     resume: "Le registre du courrier postal entrant et sortant, avec le suivi des recommandés jusqu'à l'accusé de réception.",

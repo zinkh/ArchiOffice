@@ -8,7 +8,7 @@ const racine = path.resolve(__dirname, '../../..');
 const dossierVisuels = path.join(racine, 'public/aide');
 const TAILLE_MAX_VISUEL = 400 * 1024;
 /** À baisser à chaque fiche écrite pour un écran existant, jamais à augmenter. */
-const PLAFOND_A_DOCUMENTER = 44;
+const PLAFOND_A_DOCUMENTER = 43;
 
 /** Routes déclarées dans App.tsx, sans les simples redirections. */
 function lireRoutes(source: string): string[] {

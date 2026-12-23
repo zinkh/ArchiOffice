@@ -37,7 +37,6 @@ export const ECRANS_A_DOCUMENTER: string[] = [
   '/documents',
   '/proposals',
   '/invoices',
-  '/tenders',
   '/tenders/:id',
   '/specifications',
   '/specifications/:specId',
