@@ -88,6 +88,8 @@ const Notifications = lazy(() => import('./pages/Notifications'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Messages = lazy(() => import('./pages/Messages'));
 const Reunions = lazy(() => import('./pages/Reunions'));
+const Courriers = lazy(() => import('./pages/Courriers'));
+const CourrierDetail = lazy(() => import('./pages/CourrierDetail'));
 const PhoneCalls = lazy(() => import('./pages/PhoneCalls'));
 const OrdresDeService = lazy(() => import('./pages/OrdresDeService'));
 const Contrats = lazy(() => import('./pages/Contrats'));
@@ -788,6 +790,8 @@ export default function App() {
               <Route path="/messages" element={<Messages />} />
               <Route path="/reunions" element={<Reunions />} />
               <Route path="/appels" element={<PhoneCalls />} />
+              <Route path="/courrier" element={<Courriers />} />
+              <Route path="/courrier/:id" element={<CourrierDetail />} />
               <Route path="/ordres-de-service" element={<OrdresDeService />} />
               <Route path="/contrats" element={<Contrats />} />
               <Route path="/document_templates" element={<DocumentTemplates />} />

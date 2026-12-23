@@ -293,6 +293,38 @@ export interface PhoneCall {
   pendingSync?: boolean;
 }
 
+/** Un courrier postal du registre (table `courriers`, server/routes/courriers.ts). Dates en YYYY-MM-DD. */
+export interface Courrier {
+  id: string;
+  sens: 'entrant' | 'sortant';
+  annee: number;
+  numero: number;
+  date_courrier: string;
+  objet: string;
+  notes?: string | null;
+  correspondant_nom?: string | null;
+  correspondant_societe?: string | null;
+  contact_id?: string | null;
+  project_id?: string | null;
+  responsable_id?: string | null;
+  statut: 'a_traiter' | 'en_cours' | 'traite';
+  reponse_avant?: string | null;
+  mode_envoi: 'simple' | 'suivi' | 'recommande_ar' | 'main_propre' | 'autre';
+  numero_suivi?: string | null;
+  affranchissement?: number | null;
+  date_depot?: string | null;
+  date_presentation?: string | null;
+  issue?: 'distribue' | 'refuse' | 'non_reclame' | null;
+  date_issue?: string | null;
+  /** Retour de l'avis de réception, ou signature de la décharge. */
+  date_ar?: string | null;
+  rappel_ar_at?: string | null;
+  task_id?: string | null;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface ProjectCotraitant {
   id: string;
   project_id: string;
