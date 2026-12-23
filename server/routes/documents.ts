@@ -243,7 +243,7 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
         }
       }
       logActivity(tenantId, req.user.id, uploaded_by, `Ajout du document "${name}"`, name, id, 'document', 'Documents');
-      res.status(201).json({ id, file_url, size_bytes: stored.sizeBytes, uploaded_at });
+      res.status(201).json({ id, file_url, size_bytes: stored.sizeBytes, uploaded_at, project_id: projectIdVal || null, phase: phaseVal });
     } catch (e: any) { console.error(e); res.status(e.status || 500).json({ error: e.message || "Failed to upload document", ...(e.code === 'EXTERNAL_STORAGE_REQUIRED' ? { code: e.code } : {}) }); }
   });
 
@@ -390,6 +390,10 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
           const newProjectId = req.body.project_id || null;
           if (newProjectId && !(await assertTenantEntity(supabaseAdmin, 'projects', newProjectId, tenantId))) {
             return res.status(400).json({ error: "Affaire introuvable pour ce cabinet." });
+          }
+          // Le garde général (server/archivedProjectGuard.ts) ne regarde que l'affaire ACTUELLE du document.
+          if (newProjectId && await isProjectArchived(supabaseAdmin, tenantId, String(newProjectId))) {
+            return res.status(409).json({ error: 'Affaire archivée : rouvrez-la pour la modifier.', code: 'PROJECT_ARCHIVED' });
           }
           updateFields.project_id = newProjectId;
           if (newProjectId) { updateFields.resource_type = 'projects'; updateFields.resource_id = newProjectId; }
