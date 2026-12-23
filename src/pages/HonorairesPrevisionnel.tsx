@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconFileImport, IconPlus, IconTrash } from '@tabler/icons-react';
-import { Bar, CartesianGrid, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts';
 import { apiFetch } from '../lib/api';
 import {
   agregerParMois, estEnRetard, totauxParAffaire, STATUTS_ECHEANCE, type AffaireLue, type StatutEcheance,
@@ -13,6 +12,7 @@ import {
   type ApercuImport, type EcheanceHonoraires, type ProjetResume,
 } from '../lib/honorairesApi';
 import { lireClasseurHonorairesFichier } from '../lib/honorairesImportXlsx';
+import HonorairesParMois from '../components/charts/HonorairesParMois';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 
 const euros = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })} €`;
@@ -158,25 +158,7 @@ export default function HonorairesPrevisionnel() {
           ))}
         </div>
 
-        <div className="card">
-          <div className="subheader mb-2">{t('honoraires_par_mois', 'Honoraires HT par mois')}</div>
-          <div style={{ width: '100%', height: 280 }}>
-            <ResponsiveContainer>
-              <ComposedChart data={mois.map(m => ({ ...m, nom: libelleMois(m.mois) }))}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--tblr-border)" />
-                <XAxis dataKey="nom" tick={{ fontSize: 12 }} />
-                <YAxis yAxisId="g" tick={{ fontSize: 12 }} tickFormatter={v => `${Math.round(v / 1000)} k`} />
-                <YAxis yAxisId="d" orientation="right" tick={{ fontSize: 12 }} tickFormatter={v => `${Math.round(v / 1000)} k`} />
-                <Tooltip formatter={(v: number) => euros(v)} />
-                <Legend />
-                <Bar yAxisId="g" stackId="a" dataKey="paye" name={libStatut.paye} fill={COULEURS.paye} />
-                <Bar yAxisId="g" stackId="a" dataKey="facture" name={libStatut.facture} fill={COULEURS.facture} />
-                <Bar yAxisId="g" stackId="a" dataKey="prevu" name={libStatut.prevu} fill={COULEURS.prevu} />
-                <Line yAxisId="d" type="monotone" dataKey="cumul" name={t('honoraires_cumul', 'Cumul')} stroke="var(--tblr-text)" dot={false} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        <HonorairesParMois lignes={mois} libelles={libStatut} couleurs={COULEURS} libelleMois={libelleMois} formatMontant={euros} />
 
         <div className="card overflow-x-auto">
           <div className="subheader mb-2">{t('honoraires_par_affaire', 'Par affaire')}</div>
