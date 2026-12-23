@@ -3,43 +3,45 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../lib/utils';
 import {
-  IconLayoutDashboard,
-  IconBriefcase,
-  IconBooks,
-  IconUsers,
-  IconUsersGroup,
-  IconChartBar,
-  IconCoinEuro,
-  IconCalendarStats,
-  IconClipboardCheck,
-  IconAddressBook,
-  IconFileInvoice,
-  IconFileSpreadsheet,
-  IconFiles,
-  IconSettings,
-  IconArchive,
-  IconCreditCard,
-  IconLayoutKanban,
-  IconMessages,
-  IconAlertTriangle,
-  IconChevronDown,
-  IconChevronRight,
-  IconChevronLeft,
-  IconClipboardList,
-  IconCalendarWeek,
-  IconContract,
-  IconShieldLock,
-  IconShieldCheck,
-  IconCloudUpload,
-  IconBuildingBank,
-  IconFileDescription,
-  IconMessageCircle,
-  IconMail,
-  IconPhone,
-  IconMailbox,
-  IconDatabase,
-  IconPhoto,
-} from '@tabler/icons-react';
+  NavBilling,
+  NavCalendar,
+  NavChevronDown,
+  NavChevronLeft,
+  NavChevronRight,
+  NavChorusPro,
+  NavContacts,
+  NavContracts,
+  NavDashboard,
+  NavDatabase,
+  NavDocumentTemplates,
+  NavDocuments,
+  NavFeeForecast,
+  NavGantt,
+  NavInspiration,
+  NavInsurance,
+  NavInvoicePortal,
+  NavInvoices,
+  NavKanban,
+  NavMailbox,
+  NavMeetings,
+  NavPhoneCalls,
+  NavPostalMail,
+  NavProjects,
+  NavProposals,
+  NavReferences,
+  NavSettings,
+  NavSharedProjects,
+  NavSpecifications,
+  NavSuperAdmin,
+  NavSupport,
+  NavTeam,
+  NavTemplates,
+  NavTenders,
+  NavWarning,
+  NavWorkOrders,
+  NavWorkload,
+  type NavIcon,
+} from './navIcons';
 import { BrandLogo } from './ArchiOfficeLogo';
 import { StorageCartouche } from './StorageCartouche';
 import { useUser } from '../UserContext';
@@ -49,35 +51,35 @@ import { usePanelCollapsed, usePanelShortcuts, narrowByDefault, SIDEBAR_PANEL_KE
 
 // ── All nav items (still exported for Header mobile menu)
 export const NAV_ITEMS = [
-  { name: 'dashboard',      path: '/',              icon: IconLayoutDashboard },
-  { name: 'projects',       path: '/projects',       icon: IconBriefcase },
-  { name: 'references',     path: '/references',     icon: IconArchive },
-  { name: 'inspiration_nav', path: '/inspirations',  icon: IconPhoto },
-  { name: 'documents',      path: '/documents',      icon: IconFiles },
-  { name: 'proposals',      path: '/proposals',      icon: IconFileSpreadsheet },
-  { name: 'invoices',       path: '/invoices',       icon: IconFileInvoice },
-  { name: 'tenders',        path: '/tenders',        icon: IconClipboardCheck },
-  { name: 'specifications', path: '/specifications', icon: IconBooks },
-  { name: 'kb_nav',         path: '/base-de-donnees', icon: IconDatabase },
-  { name: 'gantt',          path: '/gantt',          icon: IconChartBar },
-  { name: 'honoraires_previsionnel', path: '/previsionnel-honoraires', icon: IconCoinEuro },
-  { name: 'plan_de_charge', path: '/plan-de-charge', icon: IconCalendarStats },
-  { name: 'calendar',       path: '/calendar',       icon: IconCalendarWeek },
-  { name: 'kanban',         path: '/kanban',         icon: IconLayoutKanban },
-  { name: 'reunions',       path: '/reunions',        icon: IconMessages },
-  { name: 'phone_calls',    path: '/appels',          icon: IconPhone },
-  { name: 'courrier',       path: '/courrier',        icon: IconMailbox },
-  { name: 'ordres_de_service', path: '/ordres-de-service', icon: IconClipboardList },
-  { name: 'team_hr',        path: '/team',           icon: IconUsers },
-  { name: 'contacts',       path: '/contacts',       icon: IconAddressBook },
-  { name: 'mailbox',        path: '/mailbox',        icon: IconMail },
-  { name: 'templates',      path: '/templates',      icon: IconFileSpreadsheet },
-  { name: 'settings',       path: '/settings',       icon: IconSettings },
-  { name: 'billing',        path: '/billing',        icon: IconCreditCard },
-  { name: 'contrats',       path: '/contrats',       icon: IconContract },
-  { name: 'maf_declaration', path: '/maf-declaration', icon: IconShieldCheck },
-  { name: 'document_templates', path: '/document_templates', icon: IconFileDescription },
-  { name: 'support',        path: '/support',        icon: IconMessageCircle },
+  { name: 'dashboard',      path: '/',              icon: NavDashboard },
+  { name: 'projects',       path: '/projects',       icon: NavProjects },
+  { name: 'references',     path: '/references',     icon: NavReferences },
+  { name: 'inspiration_nav', path: '/inspirations',  icon: NavInspiration },
+  { name: 'documents',      path: '/documents',      icon: NavDocuments },
+  { name: 'proposals',      path: '/proposals',      icon: NavProposals },
+  { name: 'invoices',       path: '/invoices',       icon: NavInvoices },
+  { name: 'tenders',        path: '/tenders',        icon: NavTenders },
+  { name: 'specifications', path: '/specifications', icon: NavSpecifications },
+  { name: 'kb_nav',         path: '/base-de-donnees', icon: NavDatabase },
+  { name: 'gantt',          path: '/gantt',          icon: NavGantt },
+  { name: 'honoraires_previsionnel', path: '/previsionnel-honoraires', icon: NavFeeForecast },
+  { name: 'plan_de_charge', path: '/plan-de-charge', icon: NavWorkload },
+  { name: 'calendar',       path: '/calendar',       icon: NavCalendar },
+  { name: 'kanban',         path: '/kanban',         icon: NavKanban },
+  { name: 'reunions',       path: '/reunions',        icon: NavMeetings },
+  { name: 'phone_calls',    path: '/appels',          icon: NavPhoneCalls },
+  { name: 'courrier',       path: '/courrier',        icon: NavPostalMail },
+  { name: 'ordres_de_service', path: '/ordres-de-service', icon: NavWorkOrders },
+  { name: 'team_hr',        path: '/team',           icon: NavTeam },
+  { name: 'contacts',       path: '/contacts',       icon: NavContacts },
+  { name: 'mailbox',        path: '/mailbox',        icon: NavMailbox },
+  { name: 'templates',      path: '/templates',      icon: NavTemplates },
+  { name: 'settings',       path: '/settings',       icon: NavSettings },
+  { name: 'billing',        path: '/billing',        icon: NavBilling },
+  { name: 'contrats',       path: '/contrats',       icon: NavContracts },
+  { name: 'maf_declaration', path: '/maf-declaration', icon: NavInsurance },
+  { name: 'document_templates', path: '/document_templates', icon: NavDocumentTemplates },
+  { name: 'support',        path: '/support',        icon: NavSupport },
 ];
 
 export const NAV_SECTIONS = [
@@ -85,59 +87,59 @@ export const NAV_SECTIONS = [
     key: 'gestion',
     label: 'Gestion',
     items: [
-      { name: 'dashboard',  path: '/',          icon: IconLayoutDashboard },
-      { name: 'team_hr',    path: '/team',      icon: IconUsers },
+      { name: 'dashboard',  path: '/',          icon: NavDashboard },
+      { name: 'team_hr',    path: '/team',      icon: NavTeam },
     ],
   },
   {
     key: 'affaires',
     label: 'Affaires',
     items: [
-      { name: 'projects',  path: '/projects',  icon: IconBriefcase },
-      { name: 'shared_projects', path: '/partages', icon: IconUsersGroup },
-      { name: 'tenders',   path: '/tenders',   icon: IconClipboardCheck },
-      { name: 'proposals', path: '/proposals', icon: IconFileSpreadsheet },
-      { name: 'contrats',  path: '/contrats',  icon: IconContract },
-      { name: 'invoices',  path: '/invoices',  icon: IconFileInvoice },
+      { name: 'projects',  path: '/projects',  icon: NavProjects },
+      { name: 'shared_projects', path: '/partages', icon: NavSharedProjects },
+      { name: 'tenders',   path: '/tenders',   icon: NavTenders },
+      { name: 'proposals', path: '/proposals', icon: NavProposals },
+      { name: 'contrats',  path: '/contrats',  icon: NavContracts },
+      { name: 'invoices',  path: '/invoices',  icon: NavInvoices },
     ],
   },
   {
     key: 'outils',
     label: 'Outils',
     items: [
-      { name: 'gantt',          path: '/gantt',          icon: IconChartBar },
-      { name: 'honoraires_previsionnel', path: '/previsionnel-honoraires', icon: IconCoinEuro },
-      { name: 'plan_de_charge', path: '/plan-de-charge', icon: IconCalendarStats },
-      { name: 'kanban',         path: '/kanban',         icon: IconLayoutKanban },
-      { name: 'calendar',       path: '/calendar',       icon: IconCalendarWeek },
-      { name: 'reunions',       path: '/reunions',        icon: IconMessages },
-      { name: 'ordres_de_service', path: '/ordres-de-service', icon: IconClipboardList },
-      { name: 'phone_calls',    path: '/appels',          icon: IconPhone },
-      { name: 'courrier',       path: '/courrier',        icon: IconMailbox },
-      { name: 'mailbox',        path: '/mailbox',        icon: IconMail },
+      { name: 'gantt',          path: '/gantt',          icon: NavGantt },
+      { name: 'honoraires_previsionnel', path: '/previsionnel-honoraires', icon: NavFeeForecast },
+      { name: 'plan_de_charge', path: '/plan-de-charge', icon: NavWorkload },
+      { name: 'kanban',         path: '/kanban',         icon: NavKanban },
+      { name: 'calendar',       path: '/calendar',       icon: NavCalendar },
+      { name: 'reunions',       path: '/reunions',        icon: NavMeetings },
+      { name: 'ordres_de_service', path: '/ordres-de-service', icon: NavWorkOrders },
+      { name: 'phone_calls',    path: '/appels',          icon: NavPhoneCalls },
+      { name: 'courrier',       path: '/courrier',        icon: NavPostalMail },
+      { name: 'mailbox',        path: '/mailbox',        icon: NavMailbox },
     ],
   },
   {
     key: 'ressources',
     label: 'Ressources',
     items: [
-      { name: 'documents',      path: '/documents',      icon: IconFiles },
-      { name: 'specifications', path: '/specifications', icon: IconBooks },
-      { name: 'kb_nav',         path: '/base-de-donnees', icon: IconDatabase },
-      { name: 'templates',      path: '/templates',      icon: IconFileSpreadsheet },
-      { name: 'document_templates', path: '/document_templates', icon: IconFileDescription },
-      { name: 'references',     path: '/references',     icon: IconArchive },
-      { name: 'inspiration_nav', path: '/inspirations',  icon: IconPhoto },
-      { name: 'contacts',       path: '/contacts',       icon: IconAddressBook },
+      { name: 'documents',      path: '/documents',      icon: NavDocuments },
+      { name: 'specifications', path: '/specifications', icon: NavSpecifications },
+      { name: 'kb_nav',         path: '/base-de-donnees', icon: NavDatabase },
+      { name: 'templates',      path: '/templates',      icon: NavTemplates },
+      { name: 'document_templates', path: '/document_templates', icon: NavDocumentTemplates },
+      { name: 'references',     path: '/references',     icon: NavReferences },
+      { name: 'inspiration_nav', path: '/inspirations',  icon: NavInspiration },
+      { name: 'contacts',       path: '/contacts',       icon: NavContacts },
     ],
   },
   {
     key: 'administration',
     label: 'Administration',
     items: [
-      { name: 'settings',  path: '/settings',  icon: IconSettings },
-      { name: 'billing',   path: '/billing',   icon: IconCreditCard },
-      { name: 'support',   path: '/support',   icon: IconMessageCircle },
+      { name: 'settings',  path: '/settings',  icon: NavSettings },
+      { name: 'billing',   path: '/billing',   icon: NavBilling },
+      { name: 'support',   path: '/support',   icon: NavSupport },
     ],
   },
 ];
@@ -250,7 +252,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
       : 'text-[var(--tblr-muted)] hover:text-[var(--tblr-text)] hover:bg-[var(--tblr-surface-2)]'
   );
 
-  const navLink = (to: string, Icon: typeof IconSettings, label: string, isActive: boolean, badge?: number) => (
+  const navLink = (to: string, Icon: NavIcon, label: string, isActive: boolean, badge?: number) => (
     <Link
       key={to}
       to={to}
@@ -340,8 +342,8 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
                 <span>{section.label}</span>
                 <span className="opacity-50 group-hover:opacity-100 transition-opacity">
                   {isCollapsed
-                    ? <IconChevronRight size={11} />
-                    : <IconChevronDown size={11} />}
+                    ? <NavChevronRight size={11} />
+                    : <NavChevronDown size={11} />}
                 </span>
               </button>
               )}
@@ -359,13 +361,13 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
                   })}
                   {/* Super PDP portal — shown only when connected */}
                   {section.key === 'affaires' && superpdpConnected &&
-                    navLink('/superpdp', IconCloudUpload, 'Portail PDP', location.pathname === '/superpdp')}
+                    navLink('/superpdp', NavInvoicePortal, 'Portail PDP', location.pathname === '/superpdp')}
                   {/* Chorus Pro portal — shown only when connected */}
                   {section.key === 'affaires' && chorusProConnected &&
-                    navLink('/chorus-pro', IconBuildingBank, 'Portail Chorus Pro', location.pathname === '/chorus-pro')}
+                    navLink('/chorus-pro', NavChorusPro, 'Portail Chorus Pro', location.pathname === '/chorus-pro')}
                   {/* MAF declaration — shown only when plugin is enabled */}
                   {section.key === 'affaires' && mafEnabled &&
-                    navLink('/maf-declaration', IconShieldCheck, t('maf_declaration') as string, location.pathname === '/maf-declaration')}
+                    navLink('/maf-declaration', NavInsurance, t('maf_declaration') as string, location.pathname === '/maf-declaration')}
                 </div>
               )}
             </div>
@@ -392,7 +394,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
       {/* Super-admin link */}
       {isSuperAdmin && (
         <div className={cn('pb-1 border-t pt-2', collapsed ? 'px-1.5' : 'px-2')} style={{ borderColor: 'var(--tblr-border)' }}>
-          {navLink('/admin', IconShieldLock, 'Super Admin', location.pathname === '/admin')}
+          {navLink('/admin', NavSuperAdmin, 'Super Admin', location.pathname === '/admin')}
         </div>
       )}
 
@@ -412,7 +414,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
                 : 'bg-yellow-50 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-800'
             )}
           >
-            <IconAlertTriangle size={14} />
+            <NavWarning size={14} />
             {!collapsed && (isTrialExpired
               ? 'Essai expiré — Mettre à niveau'
               : `Essai : ${daysLeft}j restant${daysLeft !== 1 ? 's' : ''}`)}
@@ -449,7 +451,7 @@ export function Sidebar() {
       title={label}
       className="shrink-0 inline-flex items-center justify-center w-8 h-8 pointer-coarse:w-11 pointer-coarse:h-11 rounded transition-colors text-[var(--tblr-muted)] hover:text-[var(--tblr-text)] hover:bg-[var(--tblr-surface-2)]"
     >
-      {collapsed ? <IconChevronRight size={16} /> : <IconChevronLeft size={16} />}
+      {collapsed ? <NavChevronRight size={16} /> : <NavChevronLeft size={16} />}
     </button>
   );
 

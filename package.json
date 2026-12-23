@@ -89,6 +89,7 @@
     "http-proxy-middleware": "^4.2.2",
     "i18next": "^26.4.4",
     "i18next-browser-languagedetector": "^8.3.1",
+    "iconoir-react": "^7.12.2",
     "iconv-lite": "^0.7.3",
     "imapflow": "^2.15.0",
     "jimp": "^1.6.1",

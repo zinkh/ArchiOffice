@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  IconLayoutDashboard,
-  IconBriefcase,
-  IconMessageCircle,
-  IconCalendarWeek,
-  IconHelmet,
-  IconRobot,
-} from '@tabler/icons-react';
+  NavAgents,
+  NavCalendar,
+  NavDashboard,
+  NavMessages,
+  NavProjects,
+  NavSiteReports,
+} from './navIcons';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../lib/api';
 import { useUser } from '../UserContext';
@@ -19,11 +19,11 @@ import { useAgentChat } from '@zinkh/archioffice-agents/client';
 // réunion et la page Réunions pour son compte rendu — donc deux entrées
 // séparées plutôt qu'une seule qui forcerait à choisir.
 const SHORTCUTS = [
-  { path: '/', label: 'Accueil', icon: IconLayoutDashboard, exact: true },
-  { path: '/projects', label: 'Projets', icon: IconBriefcase, exact: false },
-  { path: '/messages', label: 'Messagerie', icon: IconMessageCircle, exact: false },
-  { path: '/calendar', label: 'Réunions', icon: IconCalendarWeek, exact: false },
-  { path: '/reunions', label: 'Chantier', icon: IconHelmet, exact: false },
+  { path: '/', label: 'Accueil', icon: NavDashboard, exact: true },
+  { path: '/projects', label: 'Projets', icon: NavProjects, exact: false },
+  { path: '/messages', label: 'Messagerie', icon: NavMessages, exact: false },
+  { path: '/calendar', label: 'Réunions', icon: NavCalendar, exact: false },
+  { path: '/reunions', label: 'Chantier', icon: NavSiteReports, exact: false },
 ] as const;
 
 /**
@@ -89,7 +89,7 @@ export function MobileShortcutBar() {
           );
         })}
         <button type="button" onClick={() => openChat()} aria-label="Agents" className={itemClass(false)}>
-          <IconRobot size={24} />
+          <NavAgents size={24} />
         </button>
       </div>
     </nav>
