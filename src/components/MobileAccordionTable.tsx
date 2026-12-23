@@ -44,26 +44,29 @@ export function MobileAccordionTable({ columns, data, keyField, emptyText = 'Auc
         return (
           <div key={key} style={{ borderBottom: '1px solid var(--tblr-border)' }}>
             {/* Row header — always visible */}
-            <button
-              className="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
-              style={{ background: isOpen ? 'var(--tblr-surface-2)' : undefined }}
-              onClick={() => toggle(key)}
-            >
-              <span
-                className="w-5 h-5 rounded flex items-center justify-center shrink-0"
-                style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }}
+            <div className="flex items-center" style={{ background: isOpen ? 'var(--tblr-surface-2)' : undefined }}>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                className="flex-1 min-w-0 flex items-center gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
+                onClick={() => toggle(key)}
               >
-                {isOpen ? <IconMinus size={11} /> : <IconPlus size={11} />}
-              </span>
-              <span className="flex-1 min-w-0 text-sm font-medium" style={{ color: 'var(--tblr-text)' }}>
-                {primaryCol.render(row)}
-              </span>
-              {actions && !isOpen && (
-                <span onClick={e => e.stopPropagation()}>
-                  {actions(row)}
+                <span aria-hidden="true"
+                  className="w-5 h-5 rounded flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }}
+                >
+                  {isOpen ? <IconMinus size={11} /> : <IconPlus size={11} />}
                 </span>
+                <span className="flex-1 min-w-0 text-sm font-medium [overflow-wrap:anywhere]" style={{ color: 'var(--tblr-text)' }}>
+                  {primaryCol.render(row)}
+                </span>
+              </button>
+              {actions && !isOpen && (
+                <div className="shrink-0 pr-4">
+                  {actions(row)}
+                </div>
               )}
-            </button>
+            </div>
 
             {/* Expanded detail */}
             {isOpen && (
