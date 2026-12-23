@@ -161,6 +161,7 @@ import { registerPermitRoutes } from "./server/routes/permits";
 import { registerRfiRoutes } from "./server/routes/rfis";
 import { registerProjectRoutes } from "./server/routes/projects";
 import { registerPlanRoutes } from "./server/routes/plans";
+import { registerPlanQrRoutes } from "./server/routes/planQr";
 import { registerDocumentRoutes } from "./server/routes/documents";
 import { registerDocumentFolderRoutes } from "./server/routes/documentFolders";
 import { registerKnowledgeBaseRoutes } from "./server/routes/knowledgeBase";
@@ -1418,6 +1419,7 @@ export async function createApp() {
   registerPermitRoutes(app, { supabaseAdmin, getTenantId });
   registerRfiRoutes(app, { supabaseAdmin, getTenantId });
   registerProjectRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, captureWithContext, requireRole });
+  registerPlanQrRoutes(app, { supabaseAdmin, getTenantId });
   registerPlanRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
   registerDocumentRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, checkQuota, storeBusinessFile, removeBusinessFile, relocateBusinessFile, requireRole, getSystemRole });
   registerDocumentFolderRoutes(app, { supabaseAdmin, getTenantId, relocateBusinessFile });
