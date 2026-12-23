@@ -90,22 +90,23 @@ export default function Kanban() {
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
+                aria-label={t('kanban_search_placeholder') as string}
                 placeholder={t('kanban_search_placeholder') as string}
-                className="w-full sm:w-44 pl-9 pr-3 py-2 text-sm rounded-lg outline-none"
+                className="w-full sm:w-44 min-h-11 pl-9 pr-3 py-2 text-sm rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
                 style={inputStyle}
               />
             </div>
-            <select value={filterProject} onChange={e => setFilterProject(e.target.value)} className="px-3 py-2 text-sm rounded-lg outline-none" style={inputStyle}>
+            <select aria-label={t('kanban_all_projects') as string} value={filterProject} onChange={e => setFilterProject(e.target.value)} className="min-h-11 px-3 py-2 text-sm rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" style={inputStyle}>
               <option value="all">{t('kanban_all_projects')}</option>
               <option value="none">{t('task_no_project')}</option>
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <select value={filterAssignee} onChange={e => setFilterAssignee(e.target.value)} className="px-3 py-2 text-sm rounded-lg outline-none" style={inputStyle}>
+            <select aria-label={t('kanban_all_assignees') as string} value={filterAssignee} onChange={e => setFilterAssignee(e.target.value)} className="min-h-11 px-3 py-2 text-sm rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" style={inputStyle}>
               <option value="all">{t('kanban_all_assignees')}</option>
               <option value="none">{t('task_unassigned')}</option>
               {team.map(m => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
             </select>
-            <select value={filterPriority} onChange={e => setFilterPriority(e.target.value)} className="px-3 py-2 text-sm rounded-lg outline-none" style={inputStyle}>
+            <select aria-label={t('kanban_all_priorities') as string} value={filterPriority} onChange={e => setFilterPriority(e.target.value)} className="min-h-11 px-3 py-2 text-sm rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" style={inputStyle}>
               <option value="all">{t('kanban_all_priorities')}</option>
               {TASK_PRIORITIES.map(p => <option key={p} value={p}>{t(`task_priority_${p}`)}</option>)}
             </select>

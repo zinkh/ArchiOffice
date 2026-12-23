@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,6 +13,7 @@ import { getAccessToken } from '../lib/authToken';
 import { supabase } from '../lib/supabase';
 import { cn } from '../lib/utils';
 import { useUser } from '../UserContext';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { renderTextWithMentions, insertLinkInto, insertQuoteInto } from '../lib/mentions';
 
 interface Participant {
@@ -80,7 +81,7 @@ function Avatar({ name, avatar, size = 40, isGroup = false }: { name: string; av
   );
 }
 
-function NewConversationModal({ teamMembers, onClose, onCreated }: {
+export function NewConversationModal({ teamMembers, onClose, onCreated }: {
   teamMembers: TeamMemberLite[];
   onClose: () => void;
   onCreated: (conversationId: string) => void;
@@ -89,6 +90,10 @@ function NewConversationModal({ teamMembers, onClose, onCreated }: {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [groupName, setGroupName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  useDialogFocus({ active: true, panelRef, onEscape: onClose, initialFocus: () => searchRef.current });
 
   const filtered = teamMembers.filter(m => m.name?.toLowerCase().includes(search.toLowerCase()));
   const isGroup = selected.size > 1;
@@ -119,10 +124,10 @@ function NewConversationModal({ teamMembers, onClose, onCreated }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl w-full max-w-md overflow-hidden flex flex-col max-h-[80dvh]">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl w-full max-w-md overflow-hidden flex flex-col max-h-[80dvh]">
         <div className="p-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
-          <h3 className="text-lg font-bold text-zinc-900 dark:text-white">Nouvelle conversation</h3>
-          <button onClick={onClose} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200">
+          <h3 id={titleId} className="text-lg font-bold text-zinc-900 dark:text-white">Nouvelle conversation</h3>
+          <button onClick={onClose} aria-label="Fermer" className="min-h-11 min-w-11 inline-flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200">
             <IconX size={20} />
           </button>
         </div>
@@ -130,7 +135,8 @@ function NewConversationModal({ teamMembers, onClose, onCreated }: {
           <div className="relative">
             <IconSearch size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
             <input
-              autoFocus
+              ref={searchRef}
+              aria-label="Rechercher une personne"
               className="w-full pl-9 pr-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm text-zinc-900 dark:text-white"
               placeholder="Rechercher une personne..."
               value={search}
@@ -140,6 +146,7 @@ function NewConversationModal({ teamMembers, onClose, onCreated }: {
           {isGroup && (
             <input
               className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm text-zinc-900 dark:text-white"
+              aria-label="Nom du groupe"
               placeholder="Nom du groupe"
               value={groupName}
               onChange={e => setGroupName(e.target.value)}
@@ -150,6 +157,7 @@ function NewConversationModal({ teamMembers, onClose, onCreated }: {
           {filtered.map(m => (
             <button
               key={m.id}
+              aria-pressed={selected.has(m.id)}
               onClick={() => toggle(m.id)}
               className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors text-left"
             >
@@ -347,7 +355,7 @@ export default function Messages() {
           <button
             onClick={() => setShowNewConversation(true)}
             className="p-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
-            title="Nouvelle conversation"
+            aria-label="Nouvelle conversation" title="Nouvelle conversation"
           >
             <IconPlus size={18} />
           </button>
@@ -362,6 +370,7 @@ export default function Messages() {
           {conversations.map(conv => (
             <button
               key={conv.id}
+              aria-current={conv.id === selectedId ? 'true' : undefined}
               onClick={() => openConversation(conv.id)}
               className={cn(
                 "w-full flex items-center gap-3 px-4 py-3 text-left transition-colors border-b border-zinc-50 dark:border-zinc-700/30",
@@ -400,7 +409,7 @@ export default function Messages() {
         ) : (
           <>
             <div className="p-4 border-b border-zinc-100 dark:border-zinc-700/50 flex items-center gap-3">
-              <button onClick={() => setShowMobileList(true)} className="sm:hidden text-zinc-400 hover:text-zinc-600">
+              <button onClick={() => setShowMobileList(true)} aria-label="Retour aux conversations" className="min-h-11 min-w-11 sm:hidden text-zinc-400 hover:text-zinc-600">
                 <IconArrowLeft size={18} />
               </button>
               <Avatar name={selectedConversation.name} avatar={selectedConversation.avatar} isGroup={selectedConversation.is_group} size={34} />
@@ -411,7 +420,7 @@ export default function Messages() {
                 )}
               </div>
               {selectedConversation.is_group && (
-                <button onClick={leaveConversation} className="text-zinc-400 hover:text-red-500 transition-colors" title="Quitter le groupe">
+                <button onClick={leaveConversation} className="text-zinc-400 hover:text-red-500 transition-colors" aria-label="Quitter le groupe" title="Quitter le groupe">
                   <IconLogout size={16} />
                 </button>
               )}
@@ -454,24 +463,25 @@ export default function Messages() {
               {attachment && (
                 <div className="flex items-center gap-2 mb-2 px-3 py-1.5 bg-zinc-100 dark:bg-zinc-700 rounded-lg text-xs text-zinc-600 dark:text-zinc-300 w-fit">
                   <IconFile size={13} /> {attachment.name}
-                  <button onClick={() => setAttachment(null)} className="text-zinc-400 hover:text-red-500"><IconX size={12} /></button>
+                  <button onClick={() => setAttachment(null)} aria-label="Retirer la pièce jointe" className="text-zinc-400 hover:text-red-500"><IconX size={12} /></button>
                 </div>
               )}
-              <div className="flex items-end gap-2">
+              <div className="flex flex-wrap items-end gap-2">
                 <input type="file" ref={fileInputRef} className="hidden" onChange={e => setAttachment(e.target.files?.[0] || null)} />
-                <button onClick={() => fileInputRef.current?.click()} className="p-2 text-zinc-400 hover:text-blue-600 transition-colors shrink-0" title="Joindre un fichier">
+                <button onClick={() => fileInputRef.current?.click()} className="min-h-11 min-w-11 inline-flex items-center justify-center p-2 text-zinc-400 hover:text-blue-600 transition-colors shrink-0" aria-label="Joindre un fichier" title="Joindre un fichier">
                   <IconPaperclip size={18} />
                 </button>
-                <button onClick={() => insertLinkInto({ value: draft, setValue: setDraft, ref: messageInputRef })} className="p-2 text-zinc-400 hover:text-blue-600 transition-colors shrink-0" title="Insérer un lien">
+                <button onClick={() => insertLinkInto({ value: draft, setValue: setDraft, ref: messageInputRef })} className="min-h-11 min-w-11 inline-flex items-center justify-center p-2 text-zinc-400 hover:text-blue-600 transition-colors shrink-0" aria-label="Insérer un lien" title="Insérer un lien">
                   <IconLink size={18} />
                 </button>
-                <button onClick={() => insertQuoteInto({ value: draft, setValue: setDraft, ref: messageInputRef })} className="p-2 text-zinc-400 hover:text-blue-600 transition-colors shrink-0" title="Citation">
+                <button onClick={() => insertQuoteInto({ value: draft, setValue: setDraft, ref: messageInputRef })} className="min-h-11 min-w-11 inline-flex items-center justify-center p-2 text-zinc-400 hover:text-blue-600 transition-colors shrink-0" aria-label="Citation" title="Citation">
                   <IconQuote size={18} />
                 </button>
                 <textarea
                   ref={messageInputRef}
                   rows={1}
-                  className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm text-zinc-900 dark:text-white resize-none"
+                  className="min-w-0 flex-1 basis-32 px-3 py-2 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm text-zinc-900 dark:text-white resize-none"
+                  aria-label="Écrire un message"
                   placeholder="Écrire un message..."
                   value={draft}
                   onChange={e => setDraft(e.target.value)}
@@ -479,8 +489,9 @@ export default function Messages() {
                 />
                 <button
                   onClick={send}
+                  aria-label="Envoyer le message"
                   disabled={(!draft.trim() && !attachment) || isSending}
-                  className="p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-40 shrink-0"
+                  className="min-h-11 min-w-11 inline-flex items-center justify-center p-2 bg-[var(--tblr-primary)] text-[var(--tblr-on-primary)] rounded-lg transition-colors disabled:opacity-40 shrink-0"
                 >
                   <IconSend size={16} />
                 </button>

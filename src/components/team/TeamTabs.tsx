@@ -44,7 +44,7 @@ export default function TeamTabs({ tab, onTab, pendingLeave, canSeeStagiaires = 
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onTab(item.id)}
                 className={cn(
-                  'press -mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium',
+                  'press -mb-px inline-flex min-h-11 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium',
                   active
                     ? 'border-[var(--tblr-primary)] text-[var(--tblr-primary)]'
                     : 'border-transparent text-[var(--tblr-muted)] [@media(hover:hover)]:hover:text-[var(--tblr-text)]',
@@ -54,7 +54,7 @@ export default function TeamTabs({ tab, onTab, pendingLeave, canSeeStagiaires = 
               >
                 {t(item.label)}
                 {item.id === 'leave' && pendingLeave > 0 && (
-                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--tblr-warning)] px-1 text-[0.6875rem] font-bold leading-none text-white tabular-nums">
+                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--tblr-warning-bg)] px-1 text-[0.6875rem] font-bold leading-none text-[var(--tblr-warning-ink)] tabular-nums">
                     {pendingLeave}
                   </span>
                 )}
