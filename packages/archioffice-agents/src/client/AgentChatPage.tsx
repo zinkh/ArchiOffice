@@ -11,11 +11,11 @@
 // mise en page en colonnes avec défilement propre à chacune).
 import { isYesNoQuestion } from './confirmationQuestion.js';
 import { QuickReplyButtons } from './QuickReplyButtons.js';
-import { ChatRequestStatus, ConsultedAgentLinks, type AgentConsultation } from './ChatRequestStatus.js';
+import { ChatRequestStatus, ConsultedAgentLinks } from './ChatRequestStatus.js';
 import { useConversationReset } from './useConversationReset.js';
 import { AgentHistorySidebar } from './AgentHistorySidebar.js';
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   IconArrowLeft, IconRobot, IconChevronDown, IconAlertTriangle, IconSend, IconDownload,
@@ -26,13 +26,20 @@ import { AttachedDocChips } from './AttachedDocChips.js';
 import { apiFetch } from '@/src/lib/api';
 import {
   AgentAvatar, MessageBubble, DocumentPicker, downloadArtifact, ARTIFACT_TYPE_LABELS,
-  loadDraft, saveDraft, appendDictated,
+  appendDictated,
 } from './AgentChat.js';
-import type { DocMeta } from './AgentChat.js';
+import { ThreadLoadError, chatErrorText } from './ThreadLoadError.js';
+import { DISCUSSION_PARAM, discussionPath } from './discussionPath.js';
+import { useAgentThread } from './useAgentThread.js';
+import {
+  attachDocs, detachDoc, refocusComposer, sendInThread, setDraft, setThreadError, stopThread, useChatThreads, type ChatMessage,
+} from './chatThreads.js';
 import { uploadChatDocument, imagesFromClipboard } from './chatUpload.js';
 import { useDictation } from './useDictation.js';
 import { useSpeech } from './useSpeech.js';
-import type { Agent, AgentMessage, AgentArtifact } from '../types.js';
+import type { Agent, AgentArtifact } from '../types.js';
+
+const NO_MESSAGES: ChatMessage[] = [];
 
 const ARTIFACT_ICONS: Record<string, React.ReactNode> = {
   excel: <IconFileSpreadsheet size={40} color="#217346" />,
@@ -142,47 +149,38 @@ export default function AgentChatPage() {
 
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentSelectorOpen, setAgentSelectorOpen] = useState(false);
-  const [messages, setMessages] = useState<(AgentMessage & { artifact?: AgentArtifact; consulted?: AgentConsultation[] })[]>([]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [loadingHistory, setLoadingHistory] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState<string | null>(null);
-  const [tokenBalance, setTokenBalance] = useState<number | null>(null);
-  const [attachedDocs, setAttachedDocs] = useState<DocMeta[]>([]);
   const [selectedArtifact, setSelectedArtifact] = useState<AgentArtifact | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const requestController = useRef<AbortController | null>(null);
-  const requestSequence = useRef(0);
-  const historySequence = useRef(0);
-  const abortReason = useRef<'user' | 'timeout' | null>(null);
-  useEffect(() => {
-    setLoading(false);
-    return () => {
-      requestSequence.current++;
-      historySequence.current++;
-      requestController.current?.abort();
-      requestController.current = null;
-    };
-  }, [agentId]);
+
+  // La discussion affichée est dans l'adresse : retour arrière, rechargement et deuxième onglet la retrouvent.
+  const [searchParams] = useSearchParams();
+  const { thread, loading: loadingHistory, loadError, reload } = useAgentThread(agentId, searchParams.get(DISCUSSION_PARAM));
+  const { balance: tokenBalance } = useChatThreads();
+  const threadId = thread?.id ?? null;
+  const messages = thread?.messages ?? NO_MESSAGES;
+  const pending = thread?.pending ?? null;
+  const loading = !!pending;
+  const input = thread?.draft ?? '';
+  const attachedDocs = thread?.docs ?? [];
+  const errorMsg = thread?.error ?? null;
 
   const activeAgent: Agent | null = agents.find(a => a.id === agentId) ?? null;
 
+  // Discussion où la dictée a commencé : un texte transcrit après un changement de discussion y retourne.
+  const dictationThread = useRef<string | null>(null);
   const dictation = useDictation({
     language: i18n.language?.startsWith('en') ? 'en-US' : 'fr-FR',
     agentId: agentId ?? null,
     onTranscript: (text: string) => {
-      setInput(prev => {
-        const next = appendDictated(prev, text);
-        if (agentId) saveDraft(agentId, next);
-        return next;
-      });
+      if (dictationThread.current) setDraft(dictationThread.current, current => appendDictated(current, text));
       setTimeout(() => textareaRef.current?.focus(), 0);
     },
   });
   const speech = useSpeech({ language: i18n.language?.startsWith('en') ? 'en-US' : 'fr-FR', agentId: agentId ?? null });
   useEffect(() => { if (dictation.status !== 'idle') speech.stop(); }, [dictation.status, speech]);
+  useEffect(() => { if (dictation.status === 'idle') dictationThread.current = threadId; }, [dictation.status, threadId]);
 
   useEffect(() => {
     apiFetch('/api/agents')
@@ -190,108 +188,38 @@ export default function AgentChatPage() {
       .catch(() => {});
   }, []);
 
-  const loadConversation = useCallback(async (id: string) => {
-    const sequence = ++historySequence.current;
-    setLoadingHistory(true);
-    setMessages([]);
-    setSelectedArtifact(null);
-    setErrorMsg(null);
-    setInput(loadDraft(id));
-    try {
-      const data = await apiFetch(`/api/agents/${id}/conversation`);
-      if (sequence !== historySequence.current) return;
-      const msgs: (AgentMessage & { artifact?: AgentArtifact; consulted?: AgentConsultation[] })[] = data.messages || [];
-      setMessages(msgs);
-      // Rouvrir la page sur le dernier document produit plutôt que de
-      // forcer l'utilisateur à remonter toute la conversation pour le
-      // retrouver — c'est justement ce que la page à deux volets sert à
-      // garder sous les yeux.
-      for (let i = msgs.length - 1; i >= 0; i--) {
-        if (msgs[i].artifact) { setSelectedArtifact(msgs[i].artifact!); break; }
-      }
-    } catch {
-      if (sequence === historySequence.current) setMessages([]);
-    } finally {
-      if (sequence === historySequence.current) setLoadingHistory(false);
-    }
-    if (sequence !== historySequence.current) return;
-    try {
-      const bal = await apiFetch('/api/agents/token-balance');
-      if (sequence === historySequence.current) setTokenBalance(bal.balance_eur_cents ?? bal.balance ?? null);
-    } catch {}
-  }, []);
-
-  useEffect(() => { if (agentId) loadConversation(agentId); }, [agentId, loadConversation]);
+  // Le dernier document produit dans la discussion s'ouvre à côté : à l'ouverture de la discussion et à
+  // l'arrivée d'un nouveau document. Le refermer tient jusqu'au suivant.
+  const lastArtifactMessage = useMemo(() => [...messages].reverse().find(m => m.artifact) ?? null, [messages]);
+  const lastArtifactRef = useRef(lastArtifactMessage);
+  lastArtifactRef.current = lastArtifactMessage;
+  useEffect(() => { setSelectedArtifact(lastArtifactRef.current?.artifact ?? null); }, [threadId, lastArtifactMessage?.id]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, loading]);
 
   const sendMessage = async (quickReply?: string) => {
-    const fromQuickReply = typeof quickReply === 'string';
-    const text = fromQuickReply ? quickReply : input;
-    if (!text.trim() || !agentId || loading || loadingHistory || resetBusy || requestController.current) return;
-    const sequence = ++requestSequence.current;
+    if (!threadId || loading || loadingHistory || resetBusy) return;
     if (dictation.status !== 'idle') dictation.stop();
     speech.stop();
-    const rawInput = text.trim();
-    const userMsg: AgentMessage = {
-      id: crypto.randomUUID(), conversation_id: '', tenant_id: '', role: 'user',
-      content: rawInput + (attachedDocs.length > 0 ? `\n\n📎 Documents joints : ${attachedDocs.map(d => d.name).join(', ')}` : ''),
-      created_at: new Date().toISOString(),
-    };
-    setMessages(prev => [...prev, userMsg]);
-    if (!fromQuickReply) setInput('');
-    const docsToSend = [...attachedDocs];
-    setAttachedDocs([]);
-    setLoading(true);
-    setErrorMsg(null);
-
-    const controller = new AbortController();
-    requestController.current = controller;
-    abortReason.current = null;
-    const hardTimeout = setTimeout(() => { abortReason.current = 'timeout'; controller.abort(); }, 130000);
-    try {
-      const res = await apiFetch(`/api/agents/${agentId}/chat`, {
-        method: 'POST',
-        body: JSON.stringify({ message: rawInput, document_ids: docsToSend.map(d => d.id) }),
-        signal: controller.signal,
-      });
-      if (sequence !== requestSequence.current) return;
-      const assistantMsg: AgentMessage & { artifact?: AgentArtifact; consulted?: AgentConsultation[] } = {
-        id: crypto.randomUUID(), conversation_id: '', tenant_id: '', role: 'assistant',
-        content: res.reply, artifact: res.artifact, consulted: res.consulted, created_at: new Date().toISOString(),
-      };
-      setMessages(prev => [...prev, assistantMsg]);
-      if (res.artifact) setSelectedArtifact(res.artifact);
-      if (res.remaining_balance !== undefined) setTokenBalance(res.remaining_balance);
-      saveDraft(agentId, '');
-    } catch (e: any) {
-      if (sequence !== requestSequence.current) { if (!fromQuickReply) saveDraft(agentId, rawInput); return; }
-      const errText: string = e?.message ?? t('agent_chat_error');
-      if (e?.name === 'AbortError') setErrorMsg(t(abortReason.current === 'user' ? 'agent_chat_cancelled' : 'agent_chat_timeout'));
-      else if (errText.includes('token') || errText.includes('NO_TOKENS')) setErrorMsg('tokens');
-      else setErrorMsg(errText);
-      setMessages(prev => prev.filter(m => m.id !== userMsg.id));
-      if (!fromQuickReply) {
-        setInput(rawInput);
-        saveDraft(agentId, rawInput);
-      }
-      setAttachedDocs(docsToSend);
-    } finally {
-      clearTimeout(hardTimeout);
-      if (sequence === requestSequence.current) {
-        requestController.current = null;
-        setLoading(false);
-        setTimeout(() => textareaRef.current?.focus(), 50);
-      }
-    }
+    await sendInThread(threadId, { quickReply, agentName: activeAgent?.name });
+    refocusComposer(textareaRef);
   };
 
-  const { resetConversation, resetBusy, clearing, resetDialog } = useConversationReset(agentId, loading || loadingHistory, () => {
+  const { resetConversation, resetBusy } = useConversationReset(agentId, loadingHistory, () => {
     speech.stop();
-    setMessages([]);
-    setErrorMsg(null);
-    setAttachedDocs([]);
-    setSelectedArtifact(null);
-  }, setErrorMsg);
+    if (searchParams.has(DISCUSSION_PARAM)) navigate(`/agents/${agentId}/chat`);
+    else reload();
+  }, message => { if (threadId) setThreadError(threadId, message); });
+
+  const startNewDiscussion = () => {
+    // Déjà sur une discussion vierge : rien à ouvrir de plus.
+    if (thread && messages.length === 0 && !loading) { textareaRef.current?.focus(); return; }
+    void resetConversation();
+  };
+
+  const openDiscussion = (id: string, conversationId: string) => {
+    speech.stop();
+    navigate(discussionPath(id, conversationId));
+  };
 
   const switchAgent = (id: string) => {
     speech.stop();
@@ -301,13 +229,13 @@ export default function AgentChatPage() {
 
   // Ctrl+V d'une image (capture d'écran...) : elle part en pièce jointe, le texte collé reste intact.
   const attachPastedImage = async (file: File) => {
+    if (!threadId) return;
     setUploadingFile(file.name);
-    setErrorMsg(null);
+    setThreadError(threadId, null);
     try {
-      const doc = await uploadChatDocument(file);
-      setAttachedDocs(prev => prev.some(d => d.id === doc.id) ? prev : [...prev, doc]);
+      attachDocs(threadId, [await uploadChatDocument(file)]);
     } catch {
-      setErrorMsg(t('agent_chat_upload_error') as string);
+      setThreadError(threadId, t('agent_chat_upload_error') as string);
     } finally {
       setUploadingFile(null);
     }
@@ -329,12 +257,10 @@ export default function AgentChatPage() {
   return (
     <div className="flex lg:h-full">
       <AgentHistorySidebar
-        currentAgentId={agentId}
-        refreshKey={messages.length}
-        onOpen={(id, sameAgent) => { if (sameAgent) void loadConversation(id); else navigate(`/agents/${id}/chat`); }}
+        currentConversationId={threadId}
+        onOpen={openDiscussion}
       />
     <div className="flex flex-col lg:h-full flex-1 min-w-0">
-      {resetDialog}
       {/* Topbar — même traitement que ProjectDetail.tsx (bouton retour, identité, actions) */}
       <div
         className="shrink-0 flex items-center gap-3 px-4 py-2.5 border-b"
@@ -403,12 +329,12 @@ export default function AgentChatPage() {
           <IconHistory size={15} /> <span className="hidden sm:inline">{t('agent_history_link')}</span>
         </Link>
         <button
-          onClick={resetConversation}
-          disabled={loading || loadingHistory || resetBusy}
+          onClick={startNewDiscussion}
+          disabled={loadingHistory || resetBusy}
           className="min-h-11 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[0.75rem] shrink-0 hover:bg-[var(--tblr-surface-2)] disabled:opacity-50 disabled:cursor-wait transition-colors"
           style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-muted)' }}
         >
-          <IconMessagePlus size={15} style={{ color: 'var(--tblr-primary)' }} /> {t(clearing ? 'agent_chat_clearing' : 'agent_chat_clear')}
+          <IconMessagePlus size={15} style={{ color: 'var(--tblr-primary)' }} /> {t(resetBusy ? 'agent_chat_clearing' : 'agent_chat_clear')}
         </button>
       </div>
 
@@ -429,7 +355,8 @@ export default function AgentChatPage() {
                 <div className="w-5 h-5 border-2 border-t-transparent rounded-full animate-spin" style={{ borderColor: 'var(--tblr-primary) transparent transparent transparent' }} />
               </div>
             )}
-            {!loadingHistory && messages.length === 0 && !errorMsg && (
+            {loadError && <ThreadLoadError onRetry={reload} />}
+            {thread && messages.length === 0 && !pending && !errorMsg && (
               <div className="flex flex-col items-center justify-center h-full gap-3 py-12">
                 {activeAgent && <AgentAvatar agent={activeAgent} size={48} />}
                 <p className="text-[13px] text-center" style={{ color: 'var(--tblr-muted)' }}>{t('agent_chat_empty')}</p>
@@ -438,13 +365,14 @@ export default function AgentChatPage() {
             {messages.map(msg => (
               <React.Fragment key={msg.id}>
                 <MessageBubble msg={msg} agentColor={activeAgent?.avatar_color ?? '#206bc4'} speech={speech} onPreviewArtifact={setSelectedArtifact} />
-                <ConsultedAgentLinks agents={msg.consulted} onOpen={switchAgent} disabled={loading || resetBusy} />
+                <ConsultedAgentLinks agents={msg.consulted} onOpen={switchAgent} disabled={resetBusy} />
               </React.Fragment>
             ))}
+            {pending && <MessageBubble key={pending.message.id} msg={pending.message} agentColor={activeAgent?.avatar_color ?? '#206bc4'} speech={speech} />}
             {!loading && !loadingHistory && !resetBusy && messages.length > 0 && messages[messages.length - 1].role === 'assistant' && isYesNoQuestion(messages[messages.length - 1].content) && (
               <QuickReplyButtons onReply={sendMessage} />
             )}
-            {loading && <ChatRequestStatus onStop={() => { abortReason.current = 'user'; requestController.current?.abort(); }} />}
+            {pending && threadId && <ChatRequestStatus startedAt={pending.startedAt} onStop={() => stopThread(threadId)} />}
             {errorMsg === 'tokens' ? (
               <div className="mx-2 p-3 rounded-lg border text-[12px]" style={{ background: '#fff4e6', borderColor: '#ffd8a8', color: '#f76707' }}>
                 <div className="flex items-center gap-2 font-semibold mb-1"><IconAlertTriangle size={14} /> {t('agent_tokens_exhausted')}</div>
@@ -452,7 +380,7 @@ export default function AgentChatPage() {
               </div>
             ) : errorMsg ? (
               <div className="mx-2 p-3 rounded-lg border text-[12px]" style={{ background: '#fff5f5', borderColor: '#ffc9c9', color: '#c92a2a' }}>
-                {errorMsg}
+                {chatErrorText(errorMsg, t)}
               </div>
             ) : null}
             <div ref={bottomRef} />
@@ -472,14 +400,14 @@ export default function AgentChatPage() {
                 {t('agent_chat_uploading', { name: uploadingFile })}
               </div>
             )}
-            <AttachedDocChips attached={attachedDocs} onDetach={id => setAttachedDocs(prev => prev.filter(d => d.id !== id))} />
+            <AttachedDocChips attached={attachedDocs} onDetach={id => { if (threadId) detachDoc(threadId, id); }} />
             <div className="flex gap-1 items-end">
               <DocumentPicker
                 attached={attachedDocs}
-                onAttach={doc => setAttachedDocs(prev => prev.some(d => d.id === doc.id) ? prev : [...prev, doc])}
-                onDetach={id => setAttachedDocs(prev => prev.filter(d => d.id !== id))}
+                onAttach={doc => { if (threadId) attachDocs(threadId, [doc]); }}
+                onDetach={id => { if (threadId) detachDoc(threadId, id); }}
                 onUploading={setUploadingFile}
-                onError={setErrorMsg}
+                onError={message => { if (threadId) setThreadError(threadId, message); }}
               />
               {dictation.supported && (
                 <button
@@ -497,7 +425,7 @@ export default function AgentChatPage() {
                 ref={textareaRef}
                 rows={1}
                 value={input}
-                onChange={e => { setInput(e.target.value); if (agentId) saveDraft(agentId, e.target.value); }}
+                onChange={e => { if (threadId) setDraft(threadId, e.target.value); }}
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 placeholder={t('agent_chat_placeholder') as string}
@@ -509,7 +437,7 @@ export default function AgentChatPage() {
                   el.style.height = 'auto';
                   el.style.height = Math.min(el.scrollHeight, 140) + 'px';
                 }}
-                disabled={loading || resetBusy}
+                disabled={!thread || loading || resetBusy}
               />
               <button
                 onClick={() => sendMessage()}

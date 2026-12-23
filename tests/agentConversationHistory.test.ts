@@ -52,11 +52,25 @@ describe('Nouvelle discussion', () => {
 
   it("ne garde pas une conversation vide", async () => {
     const { app, db } = setup();
-    db.getTable('agent_conversations').find(c => c.id === 'cur')!.message_count = 0;
+    Object.assign(db.getTable('agent_conversations').find(c => c.id === 'cur')!, { message_count: 0, title: null });
     db.getTable('agent_messages').splice(0, 1);
     const res = await request(app).post('/api/agents/a1/conversation/new');
     expect(res.body.archived_id).toBeNull();
     expect(db.getTable('agent_conversations').some(c => c.id === 'cur')).toBe(false);
+  });
+
+  // La première question n'est enregistrée qu'avec sa réponse : sans garde-fou, la discussion
+  // serait supprimée pendant que l'agent travaille et la réponse serait perdue.
+  it.each([
+    ['titrée par sa première question', { title: 'Écris à la mairie' }, {}],
+    ['annoncée active par le client', { title: null }, { active_ids: ['cur'] }],
+  ])("garde une conversation sans message mais %s", async (_cas, row, body) => {
+    const { app, db } = setup();
+    Object.assign(db.getTable('agent_conversations').find(c => c.id === 'cur')!, { message_count: 0, ...row });
+    db.getTable('agent_messages').splice(0, 1);
+    const res = await request(app).post('/api/agents/a1/conversation/new').send(body);
+    expect(res.body.archived_id).toBe('cur');
+    expect(db.getTable('agent_conversations').some(c => c.id === 'cur')).toBe(true);
   });
 
   it("n'archive jamais la conversation d'un autre", async () => {
@@ -91,6 +105,19 @@ describe('liste de l\'historique', () => {
   });
 });
 
+describe('longue discussion', () => {
+  it('rend les derniers messages, question avant réponse quand les dates sont égales', async () => {
+    const { app, db } = setup();
+    db.getTable('agent_messages').splice(0, 3);
+    db.seed('agent_messages', Array.from({ length: 60 }, (_, i) => ({
+      id: `n${i}`, conversation_id: 'cur', tenant_id: 't1', role: i % 2 ? 'assistant' : 'user', content: `${i}`,
+      created_at: new Date(Date.UTC(2026, 11, 12, 10, Math.floor(i / 2))).toISOString(),
+    })));
+    const res = await request(app).get('/api/agents/a1/conversation');
+    expect(res.body.messages.map((m: any) => m.content)).toEqual(Array.from({ length: 50 }, (_, i) => `${i + 10}`));
+  });
+});
+
 describe('lecture, classement, reprise, suppression', () => {
   it("lit l'échange complet, mais pas celui d'un autre", async () => {
     const { app } = setup();
@@ -117,6 +144,8 @@ describe('lecture, classement, reprise, suppression', () => {
     expect(res.body).toMatchObject({ ok: true, agent_id: 'a1', conversation_id: 'old' });
     const rows = db.getTable('agent_conversations');
     expect(rows.find(c => c.id === 'old')!.archived_at).toBeNull();
+    // Ouvrir une discussion n'est pas un échange : elle garde sa place dans la liste.
+    expect(rows.find(c => c.id === 'old')!.updated_at).toBe('2026-12-01T10:00:00Z');
     expect(rows.find(c => c.id === 'cur')!.archived_at).toBeTruthy();
     expect((await request(app).post('/api/agent-conversations/other/resume')).status).toBe(404);
   });

@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
 import { IconRobot, IconX, IconCheck, IconPencil } from '@tabler/icons-react';
+import { useChatThreads, discussionPath, type ChatThread } from '@zinkh/archioffice-agents/client';
 import { apiFetch } from '../../lib/api';
 import { useAgentPending } from '../../hooks/useAgentPending';
 import { useAgentChanges } from '../../hooks/useAgentChanges';
@@ -18,11 +19,12 @@ const CHANGES_SUMMARY_KEY = 'archioffice:agentChanges:lastSummaryAt';
 type ToastItem =
   | { key: string; type: 'mission'; mission: PendingMission }
   | { key: string; type: 'change'; change: AgentChange }
+  | { key: string; type: 'reply'; thread: ChatThread }
   | { key: string; type: 'summary'; count: number; scope: 'missions' | 'changes' }
   | { key: string; type: 'group'; count: number; scope: 'missions' | 'changes' }
   | { key: string; type: 'result'; message: string; failed: boolean };
 
-const AUTO_DISMISS_MS: Record<ToastItem['type'], number> = { mission: 25_000, change: 25_000, summary: 9_000, group: 9_000, result: 5_000 };
+const AUTO_DISMISS_MS: Record<ToastItem['type'], number> = { mission: 25_000, change: 25_000, reply: 15_000, summary: 9_000, group: 9_000, result: 5_000 };
 const MAX_STACK = 4;
 
 function formatDue(date: string | null): string | null {
@@ -75,6 +77,19 @@ export default function AgentPendingToasts() {
     else if (plan.kind === 'items') push(plan.items.map(change => ({ key: `change-${change.id}`, type: 'change' as const, change })));
   }, [changes, push]);
 
+  // Réponse arrivée dans une discussion qui n'est affichée nulle part. Lue entre-temps, l'annonce se retire.
+  const { threads } = useChatThreads();
+  const announcedThreads = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const unread = [...threads.values()].filter(thread => thread.unread);
+    const unreadIds = new Set(unread.map(thread => thread.id));
+    const fresh = unread.filter(thread => !announcedThreads.current.has(thread.id));
+    announcedThreads.current = unreadIds;
+    setToasts(current => current.some(toast => toast.type === 'reply' && !unreadIds.has(toast.thread.id))
+      ? current.filter(toast => toast.type !== 'reply' || unreadIds.has(toast.thread.id)) : current);
+    if (fresh.length > 0) push(fresh.map(thread => ({ key: `reply-${thread.id}`, type: 'reply' as const, thread })));
+  }, [threads, push]);
+
   const actChange = useCallback(async (change: AgentChange, kind: 'validate' | 'revert') => {
     try {
       await (kind === 'validate' ? validateChange(change.id) : revertChange(change.id));
@@ -122,7 +137,8 @@ export default function AgentPendingToasts() {
               : toast.type === 'change' && toast.change.revertible ? () => actChange(toast.change, 'revert') : undefined}
             onView={() => {
               dismiss(toast.key);
-              if (toast.type === 'change') navigate(`/projects/${encodeURIComponent(toast.change.project_id)}?tab=PRO`);
+              if (toast.type === 'reply') navigate(discussionPath(toast.thread.agentId, toast.thread.id));
+              else if (toast.type === 'change') navigate(`/projects/${encodeURIComponent(toast.change.project_id)}?tab=PRO`);
               else navigate(toast.type === 'mission' ? `/agents/missions?mission=${encodeURIComponent(toast.mission.id)}` : toast.type === 'summary' && toast.scope === 'changes' ? '/projects' : '/agents/missions');
             }}
           />
@@ -162,6 +178,8 @@ function ToastCard({ toast, onDismiss, onApprove, onReject, onView }: {
         ? t('agent_pending_toast_title_agent', { agent: toast.mission.agent_name })
         : t('agent_pending_toast_title');
       case 'change': return t('agent_change_toast_title', { project: toast.change.project_name || (t('agent_change_unknown_project') as string) });
+      case 'reply': return t(toast.thread.unread === 'failed' ? 'agent_reply_toast_failed' : 'agent_reply_toast_title',
+        { agent: toast.thread.agentName || (t('agent_reply_toast_agent') as string) });
       case 'summary': return t(toast.scope === 'changes' ? 'agent_change_toast_summary' : 'agent_pending_toast_summary', { count: toast.count });
       case 'group': return t(toast.scope === 'changes' ? 'agent_change_toast_group' : 'agent_pending_toast_group', { count: toast.count });
       case 'result': return toast.message;
@@ -171,6 +189,9 @@ function ToastCard({ toast, onDismiss, onApprove, onReject, onView }: {
   const mission = toast.type === 'mission' ? toast.mission : null;
   const due = mission ? formatDue(mission.task_due_date) : null;
   const change = toast.type === 'change' ? toast.change : null;
+  // La question posée, pour reconnaître la discussion : la dernière envoyée, ou celle rendue au brouillon après un échec.
+  const question = toast.type !== 'reply' ? null : toast.thread.unread === 'failed' ? toast.thread.draft
+    : [...toast.thread.messages].reverse().find(message => message.role === 'user')?.content ?? null;
 
   return (
     <motion.div
@@ -196,6 +217,9 @@ function ToastCard({ toast, onDismiss, onApprove, onReject, onView }: {
           <p className="text-[0.8125rem] font-semibold" style={{ color: 'var(--tblr-text)' }}>{title}</p>
           {change && (
             <p className="text-[0.8125rem] mt-0.5 break-words" style={{ color: 'var(--tblr-text)' }}>{change.summary}</p>
+          )}
+          {question && (
+            <p className="text-[0.8125rem] mt-0.5 line-clamp-2 break-words" style={{ color: 'var(--tblr-text)' }}>{question}</p>
           )}
           {mission && (
             <>
@@ -223,7 +247,7 @@ function ToastCard({ toast, onDismiss, onApprove, onReject, onView }: {
             </button>
           )}
           <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={onView}>
-            {t('agent_pending_view')}
+            {t(toast.type === 'reply' ? 'agent_reply_toast_open' : 'agent_pending_view')}
           </button>
         </div>
       )}

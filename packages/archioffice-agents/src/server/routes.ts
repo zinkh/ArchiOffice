@@ -1,5 +1,5 @@
 import { SourceCorpus } from './provenance.js';
-import { registerConversationHistoryRoutes, findCurrentConversation, titleFromMessage, oneLine, PREVIEW_MAX } from './conversationHistory.js';
+import { registerConversationHistoryRoutes, findCurrentConversation, findConversationById, readRecentMessages, titleFromMessage, oneLine, PREVIEW_MAX } from './conversationHistory.js';
 import express from 'express';
 import * as Sentry from '@sentry/node';
 import type { AgentRow } from '../types.js';
@@ -401,8 +401,7 @@ export function registerAgentRoutes(
         conv = newConv;
       }
 
-      const { data: messages } = await supabaseAdmin.from('agent_messages').select('*').eq('conversation_id', (conv as any).id).order('created_at', { ascending: true }).limit(50);
-      res.json({ conversation: conv, messages: messages || [] });
+      res.json({ conversation: conv, messages: await readRecentMessages(supabaseAdmin, (conv as any).id, tenantId, 50) });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -600,10 +599,18 @@ export function registerAgentRoutes(
     // plain (not Sentry) so every call's timing is visible in server logs
     // regardless of whether anything actually failed.
     const chatRequestStart = Date.now();
+    // Discussion titrée dès l'envoi de sa première question : le titre provisoire est
+    // retiré si aucune réponse n'est enregistrée, sauf si elle a été archivée entre-temps
+    // (la personne doit pouvoir retrouver sa demande et la relancer).
+    let provisionalTitleOf: string | null = null;
+    const dropProvisionalTitle = async () => {
+      if (!provisionalTitleOf) return;
+      await supabaseAdmin.from('agent_conversations').update({ title: null }).eq('id', provisionalTitleOf).is('archived_at', null);
+    };
     try {
       const tenantId = await getTenantId(req.user.id);
       const { id: agentId } = req.params;
-      const { message, document_ids, active_project_id } = req.body;
+      const { message, document_ids, active_project_id, conversation_id } = req.body;
       if (!message?.trim()) return res.status(400).json({ error: 'message is required' });
       const requestDocumentIds: string[] = Array.isArray(document_ids) ? document_ids : [];
 
@@ -628,13 +635,28 @@ export function registerAgentRoutes(
       const { data: agent, error: agentErr } = await supabaseAdmin.from('agents').select('*').eq('id', agentId).eq('tenant_id', tenantId).eq('is_active', true).single();
       if (agentErr || !agent) return res.status(404).json({ error: 'Agent introuvable ou inactif' });
 
-      let conv = await findCurrentConversation(supabaseAdmin, agentId, req.user.id);
+      // Le client nomme la discussion d'où part la question : la réponse y est rangée même si la
+      // personne en a ouvert une autre entre-temps. Sans identifiant (consultation entre agents,
+      // ancien client), on retombe sur la discussion courante.
+      let conv: any;
+      if (conversation_id !== undefined && conversation_id !== null) {
+        conv = typeof conversation_id === 'string'
+          ? await findConversationById(supabaseAdmin, conversation_id, agentId, req.user.id, tenantId) : null;
+        if (!conv) return res.status(404).json({ error: 'Cette discussion est introuvable. Ouvrez-en une nouvelle.', code: 'CONVERSATION_NOT_FOUND' });
+      } else {
+        conv = await findCurrentConversation(supabaseAdmin, agentId, req.user.id);
+      }
       if (!conv) {
         const { data: newConv, error: cErr } = await supabaseAdmin.from('agent_conversations').insert({ tenant_id: tenantId, agent_id: agentId, user_id: req.user.id }).select().single();
         if (cErr) throw cErr;
         conv = newConv;
       }
       const convId = (conv as any).id;
+      if (!(conv as any).title) {
+        provisionalTitleOf = convId;
+        await supabaseAdmin.from('agent_conversations')
+          .update({ title: titleFromMessage(message), updated_at: new Date().toISOString() }).eq('id', convId);
+      }
 
       // Un document joint reste lisible par l'agent pour toute la suite de
       // CETTE conversation, pas seulement le tour où il est envoyé : sans
@@ -654,7 +676,7 @@ export function registerAgentRoutes(
         await supabaseAdmin.from('agent_conversations').update({ attached_document_ids: attachedDocumentIds }).eq('id', convId);
       }
 
-      const { data: history } = await supabaseAdmin.from('agent_messages').select('role, content').eq('conversation_id', convId).order('created_at', { ascending: true }).limit(20);
+      const history = await readRecentMessages(supabaseAdmin, convId, tenantId, 20);
 
       // Which provider/model this call runs on is decided in llm/: the
       // platform setting picked in /admin when there is one, else
@@ -705,7 +727,7 @@ export function registerAgentRoutes(
       // stateful chat object: stored history, then the new user message, then
       // one assistant/tool pair per function-calling round below. Every
       // provider we target is stateless, so this is the shape they all share.
-      const messages: LlmMessage[] = ((history as any) || []).map((m: any) => (
+      const messages: LlmMessage[] = history.map((m: any) => (
         m.role === 'assistant'
           ? { role: 'assistant' as const, content: m.content }
           : { role: 'user' as const, content: m.content }
@@ -975,14 +997,24 @@ export function registerAgentRoutes(
       // Un échange sans réponse n'est pas enregistré : relu au tour suivant, le
       // message générique d'échec servirait d'exemple au modèle, qui répondrait
       // à nouveau dans le vide à la même demande reformulée.
-      if (!noAnswer) {
-        await supabaseAdmin.from('agent_messages').insert([
-          { conversation_id: convId, tenant_id: tenantId, role: 'user', content: message },
-          { conversation_id: convId, tenant_id: tenantId, role: 'assistant', content: reply },
-        ]);
+      // Les identifiants repartent au client, qui relit la discussion sans afficher deux fois l'échange.
+      const now = new Date().toISOString();
+      let savedMessages: { id: string; role: string }[] = [];
+      if (noAnswer) {
+        await dropProvisionalTitle();
+      } else {
+        const { data: saved, error: saveErr } = await supabaseAdmin.from('agent_messages').insert([
+          { conversation_id: convId, tenant_id: tenantId, role: 'user', content: message, created_at: new Date(chatRequestStart).toISOString() },
+          { conversation_id: convId, tenant_id: tenantId, role: 'assistant', content: reply, created_at: now },
+        ]).select('id, role');
+        // La réponse existe (et des actions ont pu être faites) : elle est rendue quand même, mais l'échec se voit.
+        if (saveErr) {
+          console.error(`[agent chat] message save failed conv=${convId}: ${saveErr.message}`);
+          Sentry.captureException(saveErr, { tags: { feature: 'agent-chat-save', agent_id: agentId } });
+        }
+        savedMessages = saved || [];
       }
 
-      const now = new Date().toISOString();
       const { error: histErr } = await supabaseAdmin.from('agent_conversations').update({
         updated_at: now,
         // Historique : compteur, aperçu, titre automatique (premier message) et classement
@@ -994,6 +1026,11 @@ export function registerAgentRoutes(
         }),
         ...(!(conv as any).project_id && ctx.activeProject ? { project_id: ctx.activeProject.id } : {}),
       }).eq('id', convId);
+      // Échange dans une discussion archivée (ouverte dans un autre onglet) : la durée de conservation
+      // se compte depuis ce dernier échange. Sans effet si elle a été rouverte entre-temps.
+      if ((conv as any).archived_at) {
+        await supabaseAdmin.from('agent_conversations').update({ archived_at: now }).eq('id', convId).not('archived_at', 'is', null);
+      }
       // Instance dont la migration n'est pas jouée : au moins la date, comme avant.
       if (histErr) await supabaseAdmin.from('agent_conversations').update({ updated_at: now }).eq('id', convId);
 
@@ -1001,6 +1038,9 @@ export function registerAgentRoutes(
 
       res.json({
         reply,
+        conversation_id: convId,
+        user_message_id: savedMessages.find(m => m.role === 'user')?.id,
+        assistant_message_id: savedMessages.find(m => m.role === 'assistant')?.id,
         tokens_used: inputTokens + outputTokens,
         cost_eur_cents: costCents,
         remaining_balance: newBalance,
@@ -1008,6 +1048,7 @@ export function registerAgentRoutes(
         ...(consultedAgents.size > 0 ? { consulted: [...consultedAgents].map(([id, name]) => ({ id, name })) } : {}),
       });
     } catch (e: any) {
+      await dropProvisionalTitle().catch(() => {});
       // Kept ahead of the Sentry capture below so a missing/unusable API key
       // stays the plain 503 it was when this check ran inline, rather than
       // becoming a reported exception.

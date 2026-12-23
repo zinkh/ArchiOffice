@@ -522,6 +522,10 @@ export interface AgentTokenUsage {
 
 export interface AgentChatResponse {
   reply: string;
+  /** Discussion où l'échange a été rangé, et identifiants des deux messages enregistrés. */
+  conversation_id?: string;
+  user_message_id?: string;
+  assistant_message_id?: string;
   tokens_used: number;
   remaining_balance: number;
   artifact?: AgentArtifact;

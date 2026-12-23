@@ -48,13 +48,45 @@ export async function findCurrentConversation(db: any, agentId: string, userId: 
   return legacy.data || null;
 }
 
+/** Une discussion précise de la personne avec cet agent, courante ou archivée ; null si elle n'est pas à elle. */
+export async function findConversationById(db: any, id: string, agentId: string, userId: string, tenantId: string): Promise<any | null> {
+  const { data } = await db.from('agent_conversations').select('*')
+    .eq('id', id).eq('agent_id', agentId).eq('tenant_id', tenantId).eq('user_id', userId).maybeSingle();
+  return data || null;
+}
+
+/**
+ * Les `limit` DERNIERS messages, dans l'ordre de lecture. (Un tri croissant limité rendrait les
+ * premiers : une longue discussion perdait ses réponses récentes au rechargement.) Une question et
+ * sa réponse enregistrées ensemble peuvent porter la même date : la question passe alors devant.
+ */
+export async function readRecentMessages(db: any, conversationId: string, tenantId: string, limit: number): Promise<any[]> {
+  const { data, error } = await db.from('agent_messages').select('id, conversation_id, role, content, created_at')
+    .eq('conversation_id', conversationId).eq('tenant_id', tenantId)
+    .order('created_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  const rank = (m: any) => (m.role === 'user' ? 0 : 1);
+  return [...(data || [])].sort((a, b) =>
+    (new Date(a.created_at).getTime() || 0) - (new Date(b.created_at).getTime() || 0) || rank(a) - rank(b));
+}
+
+/** Discussions où un agent travaille encore, annoncées par le client : jamais retirées comme « vides ». */
+function activeIdsOf(body: any): Set<string> {
+  const ids = Array.isArray(body?.active_ids) ? body.active_ids : [];
+  return new Set(ids.filter((id: unknown): id is string => typeof id === 'string').slice(0, 50));
+}
+
 type GetTenantId = (userId: string) => Promise<string>;
 
 export function registerConversationHistoryRoutes(app: any, db: any, getTenantId: GetTenantId): void {
-  /** Archive la conversation courante d'un agent si elle contient des échanges ; sinon la supprime (vide). */
-  async function archiveCurrent(conv: any, tenantId: string, userId: string): Promise<string | null> {
+  /**
+   * Archive la conversation courante d'un agent si elle contient des échanges ; sinon la supprime (vide).
+   * Une première question encore en cours de traitement n'a pas de message enregistré : le titre, posé dès
+   * son envoi, et `activeIds` évitent de supprimer la discussion sous les pieds de l'agent.
+   */
+  async function archiveCurrent(conv: any, tenantId: string, userId: string, activeIds: Set<string>): Promise<string | null> {
     if (!conv) return null;
-    if ((conv.message_count ?? 0) <= 0) {
+    if ((conv.message_count ?? 0) <= 0 && !conv.title && !activeIds.has(conv.id)) {
       // Aucun échange à garder : une archive vide n'apporterait que du bruit dans la liste.
       const { count } = await db.from('agent_messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conv.id);
       if (!count) {
@@ -80,7 +112,7 @@ export function registerConversationHistoryRoutes(app: any, db: any, getTenantId
     try {
       const tenantId = await getTenantId(req.user.id);
       const conv = await findCurrentConversation(db, req.params.id, req.user.id, tenantId);
-      const archivedId = await archiveCurrent(conv, tenantId, req.user.id);
+      const archivedId = await archiveCurrent(conv, tenantId, req.user.id, activeIdsOf(req.body));
       res.json({ ok: true, archived_id: archivedId });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
@@ -99,7 +131,7 @@ export function registerConversationHistoryRoutes(app: any, db: any, getTenantId
       else if (project_id) query = query.eq('project_id', String(project_id));
       const { data: rows, error } = await query.order('updated_at', { ascending: false }).limit(MAX_LIST);
       if (error) throw error;
-      let convs: any[] = (rows || []).filter((c: any) => (c.message_count ?? 0) > 0 || c.archived_at);
+      let convs: any[] = (rows || []).filter((c: any) => (c.message_count ?? 0) > 0 || c.archived_at || c.title);
 
       if (q && convs.length > 0) {
         const needle = q.toLowerCase();
@@ -144,10 +176,7 @@ export function registerConversationHistoryRoutes(app: any, db: any, getTenantId
       const tenantId = await getTenantId(req.user.id);
       const conv = await ownConversation(req.params.id, tenantId, req.user.id);
       if (!conv) return res.status(404).json({ error: 'Discussion introuvable.' });
-      const { data: messages, error } = await db.from('agent_messages').select('id, role, content, created_at')
-        .eq('conversation_id', conv.id).eq('tenant_id', tenantId).order('created_at', { ascending: true }).limit(MAX_MESSAGES);
-      if (error) throw error;
-      res.json({ conversation: conv, messages: messages || [] });
+      res.json({ conversation: conv, messages: await readRecentMessages(db, conv.id, tenantId, MAX_MESSAGES) });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -193,8 +222,9 @@ export function registerConversationHistoryRoutes(app: any, db: any, getTenantId
       if (conv.archived_at) {
         // La courante d'abord : un seul index unique (agent, personne) pour la conversation non archivée.
         const current = await findCurrentConversation(db, conv.agent_id, req.user.id, tenantId);
-        await archiveCurrent(current, tenantId, req.user.id);
-        const { error } = await db.from('agent_conversations').update({ archived_at: null, updated_at: new Date().toISOString() })
+        await archiveCurrent(current, tenantId, req.user.id, activeIdsOf(req.body));
+        // `updated_at` reste la date du dernier échange : ouvrir une discussion ne la fait pas remonter dans la liste.
+        const { error } = await db.from('agent_conversations').update({ archived_at: null })
           .eq('id', conv.id).eq('tenant_id', tenantId).eq('user_id', req.user.id);
         if (error) throw error;
       }

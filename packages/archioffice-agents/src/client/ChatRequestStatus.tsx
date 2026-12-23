@@ -3,14 +3,19 @@ import { useTranslation } from 'react-i18next';
 import { IconPlayerStopFilled } from '@tabler/icons-react';
 
 /** Reports waiting time, without inventing server-side task progress. */
-export function ChatRequestStatus({ onStop }: { onStop: () => void }) {
+export function ChatRequestStatus({ startedAt, onStop }: {
+  /** Heure d'envoi : le compteur reste juste quand on quitte la discussion puis qu'on y revient. */
+  startedAt: number;
+  onStop: () => void;
+}) {
   const { t } = useTranslation();
-  const [seconds, setSeconds] = useState(0);
+  const elapsed = () => Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  const [seconds, setSeconds] = useState(elapsed);
   useEffect(() => {
-    const started = Date.now();
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    setSeconds(elapsed());
+    const timer = setInterval(() => setSeconds(elapsed()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [startedAt]);
   return (
     <div className="flex items-center gap-2.5 px-1 text-[0.75rem]" style={{ color: 'var(--tblr-muted)' }}>
       <span aria-hidden="true" className="flex items-center gap-[3px] shrink-0">

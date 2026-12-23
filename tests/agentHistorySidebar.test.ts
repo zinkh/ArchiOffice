@@ -5,6 +5,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { receiveThread, resetChatThreads, sendInThread, setDraft } from '../packages/archioffice-agents/src/client/chatThreads';
 import { AgentHistorySidebar } from '../packages/archioffice-agents/src/client/AgentHistorySidebar';
 
 const mocks = vi.hoisted(() => ({ request: vi.fn() }));
@@ -19,11 +20,11 @@ const row = (over: Record<string, unknown>) => ({
   title: 'Titre', last_message_preview: null, archived: false, updated_at: new Date(now).toISOString(), ...over,
 });
 
-async function mount(onOpen = vi.fn(), currentAgentId = 'a1') {
+async function mount(onOpen = vi.fn(), currentConversationId: string | null = 'k') {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => root.render(React.createElement(MemoryRouter, null,
-    React.createElement(AgentHistorySidebar, { currentAgentId, refreshKey: 0, onOpen }))));
+    React.createElement(AgentHistorySidebar, { currentConversationId, onOpen }))));
   await act(async () => { await Promise.resolve(); });
   return onOpen;
 }
@@ -31,7 +32,7 @@ const item = (text: string) => [...container.querySelectorAll('li button')].find
 
 afterEach(async () => {
   if (root) await act(async () => root.unmount());
-  container?.remove(); mocks.request.mockReset(); vi.unstubAllGlobals();
+  container?.remove(); resetChatThreads(); mocks.request.mockReset(); vi.unstubAllGlobals();
 });
 
 describe('AgentHistorySidebar', () => {
@@ -45,21 +46,33 @@ describe('AgentHistorySidebar', () => {
     expect(titres).toEqual(['agent_history_bucket_today', 'agent_history_bucket_older']);
   });
 
-  it('reprend une archive puis prévient le chat', async () => {
-    mocks.request.mockResolvedValueOnce([row({ id: 'z', title: 'Vieille', archived: true })]).mockResolvedValue([]);
+  it('demande au chat d\'ouvrir la discussion cliquée, y compris une autre du même agent', async () => {
+    mocks.request.mockResolvedValue([row({ id: 'z', title: 'Vieille', archived: true })]);
     const onOpen = await mount();
-    await act(async () => { item('Vieille').click(); await Promise.resolve(); });
-    expect(mocks.request).toHaveBeenCalledWith('/api/agent-conversations/z/resume', { method: 'POST' });
-    expect(onOpen).toHaveBeenCalledWith('a1', true);
+    await act(async () => item('Vieille').click());
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('a1', 'z');
   });
 
-  it('ne fait rien sur la discussion en cours du même agent', async () => {
-    mocks.request.mockResolvedValue([row({ id: 'k', title: 'Courante' })]);
+  it('ne fait rien sur la discussion affichée', async () => {
+    mocks.request.mockResolvedValue([row({ id: 'k', title: 'Affichée' })]);
     const onOpen = await mount();
-    mocks.request.mockClear();
-    await act(async () => { item('Courante').click(); });
-    expect(mocks.request).not.toHaveBeenCalled();
+    await act(async () => { item('Affichée').click(); });
+    expect(item('Affichée').getAttribute('aria-current')).toBe('true');
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('signale la discussion où un agent travaille, puis sa nouvelle réponse', async () => {
+    let answer!: (value: unknown) => void;
+    mocks.request.mockImplementation((url: string) => url.endsWith('/chat')
+      ? new Promise(resolve => { answer = resolve; }) : Promise.resolve([row({ id: 'k', title: 'Affichée' })]));
+    await mount();
+    // Première question d'une discussion que le serveur ne liste pas encore.
+    await act(async () => { receiveThread('neuve', 'a1', [], 0); setDraft('neuve', 'Relancer le BET'); void sendInThread('neuve', { agentName: 'Sophie' }); });
+    expect(item('Relancer le BET').textContent).toContain('agent_thread_working');
+    mocks.request.mockResolvedValue([row({ id: 'neuve', title: 'Relancer le BET' }), row({ id: 'k', title: 'Affichée' })]);
+    await act(async () => { answer({ reply: 'Fait' }); });
+    expect(item('Relancer le BET').textContent).toContain('agent_thread_new_reply');
+    expect(item('Affichée').textContent).not.toContain('agent_thread');
   });
 
   it('propose Réessayer sur une lecture en échec, sans dire « aucune discussion »', async () => {
