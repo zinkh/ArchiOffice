@@ -230,7 +230,7 @@ export default function MailMessageView({ provider, accountId, messageId, folder
     const text = messageText(message);
     if (composer.kind === 'draft') {
       // Reprise d'un brouillon : son contenu tel quel, ses pièces jointes cochées d'office.
-      const initial: MailComposeInitial = { to: message.to, cc: message.cc, subject: message.subject || '', body: text };
+      const initial: MailComposeInitial = { to: message.to, cc: message.cc, subject: message.subject || '', body: text, bodyHtml: message.bodyHtml || undefined };
       const forwardAttachments: MailForwardAttachment[] = message.attachments.map(a => ({
         ...a, url: attachmentUrl(provider, accountId, messageId, folder, a),
       }));

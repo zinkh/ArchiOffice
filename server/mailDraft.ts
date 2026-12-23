@@ -22,6 +22,8 @@ import { decryptSecret } from './secretsCrypto';
 import type { MailAccountRow } from './mailAccounts';
 import { fetchGmailFullMessage, fetchOutlookFullMessage, fetchImapFullMessage } from './mailFullMessage';
 import type { SafeEmailAttachment } from './emailAttachments';
+import { corpsMail, corpsReponseOutlook } from './mailCorps';
+import { mailHtmlEnTexte } from '../src/lib/mailTexteHtml';
 
 const IMAP_CONNECT_TIMEOUT_MS = 10000;
 // Même principe que imapMailSync.ts's withHardTimeout — un backstop distinct
@@ -47,6 +49,8 @@ export interface CreateDraftParams {
   cc?: string;
   subject: string;
   text?: string;
+  /** Corps enrichi ; absent, il est composé depuis `text` (server/mailCorps.ts). */
+  html?: string;
   /** Pièces jointes déjà réduites à des octets (sanitizeEmailAttachments). */
   attachments?: SafeEmailAttachment[];
   /** Réponse : Message-ID du message d'origine (In-Reply-To et References). */
@@ -64,10 +68,10 @@ export interface CreateDraftResult {
 
 /** Message brut RFC 822 (Gmail, IMAP), pièces jointes et en-têtes de réponse compris. */
 function compileDraft(from: string | undefined, params: CreateDraftParams): Promise<Buffer> {
-  const { to, cc, subject, text, attachments, inReplyTo, references } = params;
+  const { to, cc, subject, attachments, inReplyTo, references } = params;
   const composer = new MailComposer({
     from,
-    to, cc: cc || undefined, subject, text,
+    to, cc: cc || undefined, subject, ...corpsMail(params),
     inReplyTo: inReplyTo || undefined,
     references: references || inReplyTo || undefined,
     attachments: attachments?.length
@@ -86,9 +90,11 @@ function outlookRecipients(v?: string | null): Array<{ emailAddress: { address: 
   return String(v || '').split(/[,;]/).map(a => a.trim()).filter(Boolean).map(address => ({ emailAddress: { address } }));
 }
 
-/** Brouillon de réponse Outlook : destinataires et objet de la fenêtre de rédaction, corps inchangé. */
-async function patchOutlookReplyHeaders(accessToken: string, messageId: string, params: CreateDraftParams): Promise<void> {
-  const patch: Record<string, unknown> = { toRecipients: outlookRecipients(params.to), ccRecipients: outlookRecipients(params.cc) };
+/** Brouillon de réponse Outlook : destinataires, objet et corps de la fenêtre de rédaction, au-dessus de la citation d'origine. */
+async function patchOutlookReply(accessToken: string, brouillon: any, params: CreateDraftParams): Promise<void> {
+  const messageId: string = brouillon.id;
+  const body = await corpsReponseOutlook(accessToken, brouillon, corpsMail(params).html);
+  const patch: Record<string, unknown> = { body, toRecipients: outlookRecipients(params.to), ccRecipients: outlookRecipients(params.cc) };
   if (params.subject && params.subject.trim()) patch.subject = params.subject.trim();
   const resp = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(messageId)}`, {
     method: 'PATCH',
@@ -149,7 +155,7 @@ async function addOutlookAttachments(accessToken: string, messageId: string, att
 }
 
 export async function createDraftViaAccount(supabaseAdmin: any, account: MailAccountRow, params: CreateDraftParams): Promise<CreateDraftResult> {
-  const { to, cc, subject, text } = params;
+  const { to, cc, subject } = params;
 
   if (account.provider === 'google') {
     const message = await compileDraft(account.external_account_email || undefined, params);
@@ -176,20 +182,20 @@ export async function createDraftViaAccount(supabaseAdmin: any, account: MailAcc
       const resp = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(params.replyToMessageId)}/createReply`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ comment: text || '' }),
+        body: '{}',
       });
       data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error?.message || "Échec de la création du brouillon Outlook");
       // createReply reprend les destinataires et l'objet d'origine : on y applique ceux de la
-      // fenêtre (À, Cc vidé compris, objet), sans toucher au corps qui garde la citation.
-      if (data.id) await patchOutlookReplyHeaders(accessToken, data.id, params);
+      // fenêtre (À, Cc vidé compris, objet) et le corps enrichi, posé au-dessus de la citation.
+      if (data.id) await patchOutlookReply(accessToken, data, params);
     } else {
       const toRecipients = String(to).split(',').map(a => ({ emailAddress: { address: a.trim() } })).filter(r => r.emailAddress.address);
       const ccRecipients = cc ? String(cc).split(',').map(a => ({ emailAddress: { address: a.trim() } })).filter(r => r.emailAddress.address) : undefined;
       const resp = await fetch('https://graph.microsoft.com/v1.0/me/messages', {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subject, body: { contentType: 'Text', content: text || '' }, toRecipients, ccRecipients }),
+        body: JSON.stringify({ subject, body: { contentType: 'HTML', content: corpsMail(params).html }, toRecipients, ccRecipients }),
       });
       data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error?.message || "Échec de la création du brouillon Outlook");
@@ -251,24 +257,17 @@ export interface DraftContent {
   cc: string;
   subject: string;
   text: string;
+  /** Corps enrichi, assaini ; null si le brouillon n'a que du texte. */
+  html: string | null;
   /** Pièces jointes déjà présentes (noms seulement) : un PUT Gmail ou IMAP les réécrirait sans elles. */
   attachments: Array<{ filename: string; size?: number }>;
-}
-
-function htmlToPlainText(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
 }
 
 function toContent(m: { id: string; to: string; cc: string; subject: string; bodyText: string | null; bodyHtml: string | null; attachments?: Array<{ filename?: string; size?: number }> }): DraftContent {
   return {
     id: m.id, to: m.to, cc: m.cc, subject: m.subject,
-    text: m.bodyText ?? (m.bodyHtml ? htmlToPlainText(m.bodyHtml) : ''),
+    text: m.bodyText ?? (m.bodyHtml ? mailHtmlEnTexte(m.bodyHtml) : ''),
+    html: m.bodyHtml,
     attachments: (m.attachments || []).map(a => ({ filename: String(a.filename || 'piece-jointe'), ...(typeof a.size === 'number' ? { size: a.size } : {}) })),
   };
 }
@@ -379,10 +378,10 @@ export async function getDraftViaAccount(supabaseAdmin: any, account: MailAccoun
 }
 
 export async function updateDraftViaAccount(supabaseAdmin: any, account: MailAccountRow, id: string, params: CreateDraftParams): Promise<CreateDraftResult> {
-  const { to, cc, subject, text } = params;
+  const { to, cc, subject } = params;
 
   if (account.provider === 'google') {
-    const composer = new MailComposer({ from: account.external_account_email || undefined, to, cc: cc || undefined, subject, text });
+    const composer = new MailComposer({ from: account.external_account_email || undefined, to, cc: cc || undefined, subject, ...corpsMail(params) });
     const message: Buffer = await new Promise((resolve, reject) => {
       composer.compile().build((err: any, msg: Buffer) => (err ? reject(err) : resolve(msg)));
     });
@@ -403,7 +402,7 @@ export async function updateDraftViaAccount(supabaseAdmin: any, account: MailAcc
     const resp = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subject, body: { contentType: 'Text', content: text || '' }, toRecipients: recipients(to), ccRecipients: recipients(cc) }),
+      body: JSON.stringify({ subject, body: { contentType: 'HTML', content: corpsMail(params).html }, toRecipients: recipients(to), ccRecipients: recipients(cc) }),
     });
     const data: any = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error?.message || 'Échec de la mise à jour du brouillon Outlook');
@@ -413,7 +412,7 @@ export async function updateDraftViaAccount(supabaseAdmin: any, account: MailAcc
   if (account.provider === 'infomaniak') {
     const uid = parseInt(id, 10);
     if (!Number.isFinite(uid)) throw new Error('uid invalide');
-    const composer = new MailComposer({ from: account.external_account_email || account.imap_username, to, cc: cc || undefined, subject, text });
+    const composer = new MailComposer({ from: account.external_account_email || account.imap_username, to, cc: cc || undefined, subject, ...corpsMail(params) });
     const message: Buffer = await new Promise((resolve, reject) => {
       composer.compile().build((err: any, msg: Buffer) => (err ? reject(err) : resolve(msg)));
     });
@@ -479,7 +478,7 @@ const headerValue = (headers: Array<{ name: string; value: string }>, name: stri
 
 /** Remplace un brouillon par sa nouvelle version (pièces jointes comprises) et renvoie son identifiant. */
 export async function replaceDraftViaAccount(supabaseAdmin: any, account: MailAccountRow, id: string, params: CreateDraftParams): Promise<CreateDraftResult> {
-  const { to, cc, subject, text } = params;
+  const { to, cc, subject } = params;
 
   if (account.provider === 'google') {
     const accessToken = await getGmailAccessToken(account);
@@ -519,7 +518,7 @@ export async function replaceDraftViaAccount(supabaseAdmin: any, account: MailAc
     const resp = await fetch(base, {
       method: 'PATCH',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subject, body: { contentType: 'Text', content: text || '' }, toRecipients: recipients(to), ccRecipients: recipients(cc) }),
+      body: JSON.stringify({ subject, body: { contentType: 'HTML', content: corpsMail(params).html }, toRecipients: recipients(to), ccRecipients: recipients(cc) }),
     });
     const data: any = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error?.message || 'Échec de la mise à jour du brouillon Outlook');

@@ -40,6 +40,8 @@ interface RichTextEditorProps {
   minHeight?: number;
   disabled?: boolean;
   ariaLabel?: string;
+  /** Corps d'un e-mail : paragraphes sans marge (l'interligne affiché est celui du message reçu), liens non ouverts au clic. */
+  mail?: boolean;
 }
 
 interface SlashState { query: string; from: number; to: number; top: number; left: number }
@@ -73,16 +75,16 @@ function ToolbarButton({ label, active, disabled, onClick, children }: {
       onClick={onClick}
       className={cn(
         'p-1.5 rounded-md border transition-colors disabled:opacity-40',
-        active ? 'border-[var(--tblr-border-color)] bg-[var(--tblr-bg-surface-secondary,#f1f5f9)]' : 'border-transparent hover:bg-[var(--tblr-bg-surface-secondary,#f1f5f9)]',
+        active ? 'border-[var(--tblr-border)] bg-[var(--tblr-bg)]' : 'border-transparent hover:bg-[var(--tblr-bg)]',
       )}
-      style={{ color: 'var(--tblr-body-color)' }}
+      style={{ color: 'var(--tblr-text)' }}
     >
       {children}
     </button>
   );
 }
 
-export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, minHeight = 320, disabled, ariaLabel }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, minHeight = 320, disabled, ariaLabel, mail }: RichTextEditorProps) {
   const { t } = useTranslation();
   const wrapRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);
@@ -125,13 +127,13 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
   }, []);
 
   const editor = useEditor({
-    extensions: [StarterKit, Placeholder.configure({ placeholder: placeholder || '' })],
+    extensions: [mail ? StarterKit.configure({ link: { openOnClick: false } }) : StarterKit, Placeholder.configure({ placeholder: placeholder || '' })],
     content: value || '',
     editable: !disabled,
     onUpdate: ({ editor: ed }) => { onChange(ed.getHTML()); updateSlash(ed); },
     onSelectionUpdate: ({ editor: ed }) => updateSlash(ed),
     editorProps: {
-      attributes: { class: 'rt-content', role: 'textbox', 'aria-multiline': 'true', 'aria-label': ariaLabel || '' },
+      attributes: { class: mail ? 'rt-content rt-mail' : 'rt-content', role: 'textbox', 'aria-multiline': 'true', 'aria-label': ariaLabel || '' },
       handleKeyDown: (_view, event) => {
         const { slash: s, items: list, active: idx } = live.current;
         if (!s || !list.length) return false;
@@ -244,18 +246,18 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
     <div
       ref={wrapRef}
       className="rt-editor relative rounded-lg border"
-      style={{ borderColor: 'var(--tblr-border-color)', background: 'var(--tblr-bg-surface, #fff)' }}
+      style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}
     >
       {!disabled && (
-        <div className="flex flex-wrap items-center gap-0.5 border-b px-2 py-1.5" style={{ borderColor: 'var(--tblr-border-color)' }}>
+        <div className="flex flex-wrap items-center gap-0.5 border-b px-2 py-1.5" style={{ borderColor: 'var(--tblr-border)' }}>
           <ToolbarButton label={t('richtext_bold') as string} active={state?.bold} onClick={() => chain().toggleBold().run()}><IconBold size={16} /></ToolbarButton>
           <ToolbarButton label={t('richtext_italic') as string} active={state?.italic} onClick={() => chain().toggleItalic().run()}><IconItalic size={16} /></ToolbarButton>
-          <span className="mx-1 h-4 w-px" style={{ background: 'var(--tblr-border-color)' }} aria-hidden="true" />
+          <span className="mx-1 h-4 w-px" style={{ background: 'var(--tblr-border)' }} aria-hidden="true" />
           <ToolbarButton label={t('richtext_slash_h2') as string} active={state?.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()}><IconH2 size={16} /></ToolbarButton>
           <ToolbarButton label={t('richtext_slash_h3') as string} active={state?.h3} onClick={() => chain().toggleHeading({ level: 3 }).run()}><IconH3 size={16} /></ToolbarButton>
           <ToolbarButton label={t('richtext_slash_bullet') as string} active={state?.bullet} onClick={() => chain().toggleBulletList().run()}><IconList size={16} /></ToolbarButton>
           <ToolbarButton label={t('richtext_slash_ordered') as string} active={state?.ordered} onClick={() => chain().toggleOrderedList().run()}><IconListNumbers size={16} /></ToolbarButton>
-          <span className="mx-1 h-4 w-px" style={{ background: 'var(--tblr-border-color)' }} aria-hidden="true" />
+          <span className="mx-1 h-4 w-px" style={{ background: 'var(--tblr-border)' }} aria-hidden="true" />
           <ToolbarButton label={t('richtext_undo') as string} disabled={!state?.canUndo} onClick={() => chain().undo().run()}><IconArrowBackUp size={16} /></ToolbarButton>
           <ToolbarButton label={t('richtext_redo') as string} disabled={!state?.canRedo} onClick={() => chain().redo().run()}><IconArrowForwardUp size={16} /></ToolbarButton>
           {(ai || aiLocked) && (
@@ -265,7 +267,7 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
                 onMouseDown={e => e.preventDefault()}
                 onClick={() => startAi('write')}
                 className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold"
-                style={{ borderColor: 'var(--tblr-border-color)', color: 'var(--tblr-body-color)' }}
+                style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
               >
                 <IconSparkles size={14} />{aiLabel('write')}
               </button>
@@ -275,7 +277,7 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
                   type="button"
                   onMouseDown={e => e.preventDefault()}
                   onClick={() => startAi(mode)}
-                  className="rounded-md px-2 py-1 text-xs hover:bg-[var(--tblr-bg-surface-secondary,#f1f5f9)]"
+                  className="rounded-md px-2 py-1 text-xs hover:bg-[var(--tblr-bg)]"
                   style={{ color: 'var(--tblr-muted)' }}
                 >
                   {aiLabel(mode)}
@@ -287,7 +289,7 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
       )}
 
       {panel && (
-        <div className="border-b px-3 py-3 text-sm" style={{ borderColor: 'var(--tblr-border-color)' }} role="region" aria-live="polite" aria-label={t('richtext_ai_panel') as string}>
+        <div className="border-b px-3 py-3 text-sm" style={{ borderColor: 'var(--tblr-border)' }} role="region" aria-live="polite" aria-label={t('richtext_ai_panel') as string}>
           <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>
             <IconSparkles size={14} />{aiLabel(panel.mode)}
           </div>
@@ -304,10 +306,10 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
                 onKeyDown={e => { if (e.key === 'Escape') closePanel(); }}
                 placeholder={t(panel.mode === 'write' ? 'richtext_ai_write_placeholder' : 'richtext_ai_rewrite_placeholder') as string}
                 className="flex-1 rounded-md border px-3 py-2 text-sm"
-                style={{ borderColor: 'var(--tblr-border-color)', background: 'transparent', color: 'var(--tblr-body-color)' }}
+                style={{ borderColor: 'var(--tblr-border)', background: 'transparent', color: 'var(--tblr-text)' }}
               />
               <div className="flex gap-2">
-                <button type="submit" className="rounded-md border px-3 py-2 text-sm font-semibold" style={{ borderColor: 'var(--tblr-body-color)', color: 'var(--tblr-body-color)' }}>{t('richtext_ai_generate')}</button>
+                <button type="submit" className="rounded-md border px-3 py-2 text-sm font-semibold" style={{ borderColor: 'var(--tblr-text)', color: 'var(--tblr-text)' }}>{t('richtext_ai_generate')}</button>
                 <button type="button" onClick={closePanel} className="rounded-md px-3 py-2 text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('richtext_ai_cancel')}</button>
               </div>
             </form>
@@ -325,7 +327,7 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
               <span role="alert" className="text-sm" style={{ color: 'var(--tblr-danger, #b42318)' }}>{panel.error}</span>
               <div className="ml-auto flex gap-2">
                 {!panel.locked && (panel.selection.trim() || panel.mode === 'write' || panel.mode === 'continue')
-                  ? <button type="button" onClick={() => void runAi(panel)} className="rounded-md border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: 'var(--tblr-border-color)' }}>{t('richtext_ai_retry')}</button>
+                  ? <button type="button" onClick={() => void runAi(panel)} className="rounded-md border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: 'var(--tblr-border)' }}>{t('richtext_ai_retry')}</button>
                   : null}
                 <button type="button" onClick={closePanel} className="rounded-md px-3 py-1.5 text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('richtext_ai_close')}</button>
               </div>
@@ -335,13 +337,13 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
           {panel.status === 'ready' && (
             <>
               {/* aiTextToHtml échappe tout le texte du modèle : seules les balises qu'elle produit passent. */}
-              <div className="rt-content max-h-72 overflow-auto rounded-md border px-3 py-2" style={{ borderColor: 'var(--tblr-border-color)' }} dangerouslySetInnerHTML={{ __html: aiTextToHtml(panel.result) }} />
+              <div className="rt-content max-h-72 overflow-auto rounded-md border px-3 py-2" style={{ borderColor: 'var(--tblr-border)' }} dangerouslySetInnerHTML={{ __html: aiTextToHtml(panel.result) }} />
               <p className="mt-1 text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('richtext_ai_disclosure')}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" onClick={acceptAi} className="rounded-md border px-3 py-1.5 text-sm font-semibold" style={{ borderColor: 'var(--tblr-body-color)', color: 'var(--tblr-body-color)' }}>
+                <button type="button" onClick={acceptAi} className="rounded-md border px-3 py-1.5 text-sm font-semibold" style={{ borderColor: 'var(--tblr-text)', color: 'var(--tblr-text)' }}>
                   {t(REWRITE_MODES.includes(panel.mode) ? 'richtext_ai_replace' : 'richtext_ai_insert')}
                 </button>
-                <button type="button" onClick={() => void runAi(panel)} className="rounded-md border px-3 py-1.5 text-sm" style={{ borderColor: 'var(--tblr-border-color)' }}>{t('richtext_ai_regenerate')}</button>
+                <button type="button" onClick={() => void runAi(panel)} className="rounded-md border px-3 py-1.5 text-sm" style={{ borderColor: 'var(--tblr-border)' }}>{t('richtext_ai_regenerate')}</button>
                 <button type="button" onClick={closePanel} className="rounded-md px-3 py-1.5 text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('richtext_ai_discard')}</button>
               </div>
             </>
@@ -358,7 +360,7 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
           role="listbox"
           aria-label={t('richtext_slash_menu') as string}
           className="absolute z-30 max-h-72 w-64 overflow-auto rounded-lg border py-1 shadow-lg"
-          style={{ top: slash.top, left: slash.left, borderColor: 'var(--tblr-border-color)', background: 'var(--tblr-bg-surface, #fff)' }}
+          style={{ top: slash.top, left: slash.left, borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}
           onMouseDown={e => e.preventDefault()}
         >
           {items.map((item, index) => (
@@ -367,8 +369,8 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
                 type="button"
                 onClick={() => runItemRef.current(item)}
                 onMouseEnter={() => setActive(index)}
-                className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm', index === active && 'bg-[var(--tblr-bg-surface-secondary,#f1f5f9)]')}
-                style={{ color: 'var(--tblr-body-color)' }}
+                className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm', index === active && 'bg-[var(--tblr-bg)]')}
+                style={{ color: 'var(--tblr-text)' }}
               >
                 {item.action.type === 'ai' && <IconSparkles size={14} aria-hidden="true" />}
                 {t(item.labelKey)}

@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconX, IconLoader2, IconDeviceFloppy } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
+import { mailHtmlEnTexte, stylerMailHtml, texteMailEnHtml } from '../lib/mailTexteHtml';
+import { RichTextEditor } from './RichTextEditor';
 
 interface MailDraftEditModalProps {
   accountId: string;
@@ -14,7 +16,7 @@ interface MailDraftEditModalProps {
   onSaved: () => void;
 }
 
-interface DraftContent { id: string; to: string; cc: string; subject: string; text: string }
+interface DraftContent { id: string; to: string; cc: string; subject: string; text: string; html?: string | null }
 
 const FIELD_STYLE = { background: 'var(--tblr-bg)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' };
 
@@ -26,12 +28,12 @@ export default function MailDraftEditModal({ accountId, draftId, onClose, onSave
   const [to, setTo] = useState('');
   const [cc, setCc] = useState('');
   const [subject, setSubject] = useState('');
-  const [text, setText] = useState('');
+  const [html, setHtml] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     apiFetch<DraftContent>(`/api/mail/drafts/${encodeURIComponent(draftId)}?account_id=${encodeURIComponent(accountId)}`)
-      .then(d => { if (cancelled) return; setTo(d.to); setCc(d.cc); setSubject(d.subject); setText(d.text); })
+      .then(d => { if (cancelled) return; setTo(d.to); setCc(d.cc); setSubject(d.subject); setHtml(d.html || texteMailEnHtml(d.text)); })
       .catch(err => { if (!cancelled) setError(err?.message || t('mail_action_error') as string); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -46,7 +48,7 @@ export default function MailDraftEditModal({ accountId, draftId, onClose, onSave
     try {
       await apiFetch(`/api/mail/drafts/${encodeURIComponent(draftId)}`, {
         method: 'PUT',
-        body: JSON.stringify({ account_id: accountId, to, cc: cc || undefined, subject, text }),
+        body: JSON.stringify({ account_id: accountId, to, cc: cc || undefined, subject, text: mailHtmlEnTexte(html), html: stylerMailHtml(html) }),
       });
       onSaved();
       onClose();
@@ -61,7 +63,7 @@ export default function MailDraftEditModal({ accountId, draftId, onClose, onSave
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onClose}>
       <form
         onSubmit={save}
-        className="rounded-xl shadow-xl w-full max-w-lg max-h-[85dvh] flex flex-col"
+        className="rounded-xl shadow-xl w-full max-w-2xl max-h-[85dvh] flex flex-col"
         style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
         onClick={e => e.stopPropagation()}
       >
@@ -78,7 +80,7 @@ export default function MailDraftEditModal({ accountId, draftId, onClose, onSave
               <input required type="text" placeholder={t('mail_to') as string} value={to} onChange={e => setTo(e.target.value)} className="w-full p-2 rounded-lg text-sm" style={FIELD_STYLE} />
               <input type="text" placeholder={t('mail_cc') as string} value={cc} onChange={e => setCc(e.target.value)} className="w-full p-2 rounded-lg text-sm" style={FIELD_STYLE} />
               <input required type="text" placeholder={t('mailbox_compose_subject') as string} value={subject} onChange={e => setSubject(e.target.value)} className="w-full p-2 rounded-lg text-sm" style={FIELD_STYLE} />
-              <textarea rows={10} placeholder={t('mailbox_compose_body') as string} value={text} onChange={e => setText(e.target.value)} className="w-full p-2 rounded-lg text-sm resize-none" style={FIELD_STYLE} />
+              <RichTextEditor mail value={html} onChange={setHtml} minHeight={220} ariaLabel={t('mailbox_compose_body') as string} placeholder={t('mailbox_compose_body') as string} />
               <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('mail_draft_edit_hint')}</p>
             </>
           )}

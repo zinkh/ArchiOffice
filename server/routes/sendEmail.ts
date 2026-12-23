@@ -21,6 +21,7 @@ import { sendViaAccount } from '../mailSend';
 import { sanitizeEmailAttachments } from '../emailAttachments';
 import { resolveEmailSender } from '../emailSender';
 import { applyMailSignature, resolveSenderSignature } from '../mailSignature';
+import { corpsMail } from '../mailCorps';
 import { appliquerCartouche, cartoucheDemande, chargerCartouche } from '../mailCartouche';
 
 export interface RouteDeps {
@@ -52,7 +53,7 @@ export function registerSendEmailRoutes(app: Express, { supabaseAdmin, getTenant
       const signe = applyMailSignature({ text: req.body.text, html: req.body.html }, signature);
       // Envois groupés (DCE, convocations) : logo et coordonnées de l'agence sous la signature.
       const cartouche = cartoucheDemande(req.body.cartouche) ? await chargerCartouche(supabaseAdmin, tenantId) : null;
-      const { text, html, inline } = appliquerCartouche(signe, cartouche);
+      const { text, html, inline } = appliquerCartouche(corpsMail(signe), cartouche);
 
       if (!attachments.length) {
         const { data: defaultAccount } = await tenantScopedFrom(supabaseAdmin, tenantId, 'email_connections')

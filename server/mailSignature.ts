@@ -4,11 +4,15 @@
 // signature dans le corps : on ne la double jamais si elle y figure.
 
 import { signatureParDefaut } from '../src/lib/mailSignatureCabinet';
+import { mailHtmlEnTexte } from '../src/lib/mailTexteHtml';
 
 const escapeHtml = (v: string): string =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const normalize = (v: string): string => v.replace(/\r\n/g, '\n').trim();
+
+/** Texte comparable quelle que soit la mise en page (sauts de ligne, paragraphes, espaces). */
+const aPlat = (v: string): string => v.replace(/\s+/g, ' ').trim();
 
 const signatureToHtml = (signature: string): string => escapeHtml(signature).replace(/\n/g, '<br>');
 
@@ -21,7 +25,7 @@ export function applyMailSignature(body: MailBody, rawSignature: unknown): MailB
   if (typeof body.text === 'string' && !normalize(body.text).includes(signature)) {
     out.text = `${body.text.replace(/\s+$/, '')}\n\n${signature}`;
   }
-  if (typeof body.html === 'string' && !body.html.includes(signatureToHtml(signature)) && !normalize(body.html).includes(signature)) {
+  if (typeof body.html === 'string' && !aPlat(mailHtmlEnTexte(body.html)).includes(aPlat(signature))) {
     out.html = `${body.html}<br><br><div class="mail-signature">${signatureToHtml(signature)}</div>`;
   }
   return out;

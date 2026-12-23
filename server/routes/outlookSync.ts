@@ -37,6 +37,7 @@ import { isInsufficientScopeError } from '../mailProviderErrors';
 import { mailAttachmentUpload, ATTACHMENT_MAX_FILE_BYTES } from '../mailAttachmentUpload';
 import { encryptSecret } from '../secretsCrypto';
 import { appliquerCartouche, cartoucheDemande, chargerCartouche, type PieceInline } from '../mailCartouche';
+import { corpsMail, corpsReponseOutlook } from '../mailCorps';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -427,11 +428,11 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
       const ccRecipients = cc ? String(cc).split(',').map((a: string) => ({ emailAddress: { address: a.trim() } })).filter((r: any) => r.emailAddress.address) : undefined;
       // Envois groupés (DCE, convocations) : logo et coordonnées de l'agence sous le message.
       const corps = cartoucheDemande(req.body?.cartouche)
-        ? appliquerCartouche({ text, html }, await chargerCartouche(supabaseAdmin, tenantId))
-        : { text, html, inline: [] as PieceInline[] };
+        ? appliquerCartouche(corpsMail({ text, html }), await chargerCartouche(supabaseAdmin, tenantId))
+        : { ...corpsMail({ text, html }), inline: [] as PieceInline[] };
       const message = {
         subject,
-        body: { contentType: corps.html ? 'HTML' : 'Text', content: corps.html || corps.text || '' },
+        body: { contentType: 'HTML', content: corps.html },
         toRecipients,
         ccRecipients,
         attachments: [
@@ -478,7 +479,7 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
       const tenantId = await getTenantId(req.user.id);
       const connection = await getConnection(tenantId, req.user.id, req.query.accountId || req.body?.accountId);
       if (!connection) return res.status(400).json({ error: 'Outlook non connecté.' });
-      const { comment, replyAll, to, cc, subject } = req.body;
+      const { comment, html, replyAll, to, cc, subject } = req.body;
       // Destinataires ou objet modifiés dans la fenêtre « Répondre » : la réponse passe
       // par createReply (le fil est conservé), modifiée avant l'envoi.
       const recipients = (v: unknown) => String(v || '').split(/[,;]/).map(a => a.trim()).filter(Boolean).map(address => ({ emailAddress: { address } }));
@@ -496,60 +497,46 @@ export function registerOutlookSyncRoutes(app: Express, { supabaseAdmin, getTena
 
       const accessToken = await getAccessToken(connection);
       const endpoint = replyAll === 'true' || replyAll === true ? 'replyAll' : 'reply';
-      if (files.length === 0 && Object.keys(overrides).length === 0) {
-        // Simple case: Graph's reply/replyAll accepts a plain { comment }.
-        const resp = await fetch(`${GRAPH_BASE}/me/messages/${req.params.id}/${endpoint}`, {
+      // createReply cite le message d'origine et garde le fil ; la réponse (HTML enrichi), les destinataires et
+      // l'objet y sont posés avant l'envoi : le `comment` de l'appel direct /reply n'est qu'un texte simple.
+      const createResp = await fetch(`${GRAPH_BASE}/me/messages/${req.params.id}/${endpoint === 'replyAll' ? 'createReplyAll' : 'createReply'}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const draft: any = await createResp.json();
+      if (!createResp.ok) return respondToOutlookError(res, createResp.status, draft, 'Échec de la réponse');
+
+      overrides.body = await corpsReponseOutlook(accessToken, draft, corpsMail({ text: comment, html }).html);
+      const patchResp = await fetch(`${GRAPH_BASE}/me/messages/${draft.id}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(overrides),
+      });
+      if (!patchResp.ok) {
+        const data: any = await patchResp.json().catch(() => ({}));
+        return respondToOutlookError(res, patchResp.status, data, 'Échec de la réponse');
+      }
+
+      for (const f of files) {
+        await fetch(`${GRAPH_BASE}/me/messages/${draft.id}/attachments`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ comment: comment || '' }),
+          body: JSON.stringify({
+            '@odata.type': '#microsoft.graph.fileAttachment',
+            name: f.originalname,
+            contentType: f.mimetype,
+            contentBytes: f.buffer.toString('base64'),
+          }),
         });
-        if (resp.status !== 202) {
-          const data: any = await resp.json().catch(() => ({}));
-          return respondToOutlookError(res, resp.status, data, 'Échec de la réponse');
-        }
-      } else {
-        // With attachments or edited recipients/subject, Graph requires the createReply → patch
-        // → attachments → send flow instead of the one-shot reply endpoint.
-        const createResp = await fetch(`${GRAPH_BASE}/me/messages/${req.params.id}/${endpoint === 'replyAll' ? 'createReplyAll' : 'createReply'}`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ comment: comment || '' }),
-        });
-        const draft: any = await createResp.json();
-        if (!createResp.ok) return respondToOutlookError(res, createResp.status, draft, 'Échec de la réponse');
-
-        if (Object.keys(overrides).length > 0) {
-          const patchResp = await fetch(`${GRAPH_BASE}/me/messages/${draft.id}`, {
-            method: 'PATCH',
-            headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify(overrides),
-          });
-          if (!patchResp.ok) {
-            const data: any = await patchResp.json().catch(() => ({}));
-            return respondToOutlookError(res, patchResp.status, data, 'Échec de la réponse');
-          }
-        }
-
-        for (const f of files) {
-          await fetch(`${GRAPH_BASE}/me/messages/${draft.id}/attachments`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              '@odata.type': '#microsoft.graph.fileAttachment',
-              name: f.originalname,
-              contentType: f.mimetype,
-              contentBytes: f.buffer.toString('base64'),
-            }),
-          });
-        }
-        const sendResp = await fetch(`${GRAPH_BASE}/me/messages/${draft.id}/send`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        if (sendResp.status !== 202) {
-          const data: any = await sendResp.json().catch(() => ({}));
-          return respondToOutlookError(res, sendResp.status, data, "Échec de l'envoi de la réponse");
-        }
+      }
+      const sendResp = await fetch(`${GRAPH_BASE}/me/messages/${draft.id}/send`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (sendResp.status !== 202) {
+        const data: any = await sendResp.json().catch(() => ({}));
+        return respondToOutlookError(res, sendResp.status, data, "Échec de l'envoi de la réponse");
       }
 
       const userName = await getUserName(tenantId, req.user.id, req.user.email);

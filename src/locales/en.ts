@@ -5665,6 +5665,7 @@ export default {
       "mail_compose_add_contact": "Add a contact…",
       "mail_draft_saved_at": "Draft saved at {{time}} in the Drafts folder.",
       "mail_draft_save_error": "Could not save the draft.",
+      "mail_compose_body_missing": "Write the message before sending it.",
       "mail_draft_save_missing": "Enter at least one recipient and a subject to save the draft.",
       "mail_draft_save_no_account": "No connected mailbox to store the draft (Settings, My mailboxes).",
       "mail_draft_resume": "Resume draft",

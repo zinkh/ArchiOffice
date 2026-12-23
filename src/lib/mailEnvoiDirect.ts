@@ -6,7 +6,6 @@
 import { apiFetch } from './api';
 import { getAccessToken } from './authToken';
 import { fileToEmailAttachment } from './emailAttachments';
-import { texteMailEnHtml } from './mailTexteHtml';
 import type { MailAccount } from '../hooks/useMailAccounts';
 
 /** Un compte peut envoyer par lui-même (API du fournisseur ou SMTP propre). */
@@ -50,6 +49,6 @@ export async function envoyerMessageDirect({ account, to, cc, subject, body, fil
   const attachments = files.length ? await Promise.all(files.map(fileToEmailAttachment)) : undefined;
   await apiFetch('/api/send-email', {
     method: 'POST',
-    body: JSON.stringify({ to, cc: copie, subject, text: body, html: texteMailEnHtml(body), accountId: account?.id, attachments, cartouche: cartouche || undefined }),
+    body: JSON.stringify({ to, cc: copie, subject, text: body, accountId: account?.id, attachments, cartouche: cartouche || undefined }),
   });
 }

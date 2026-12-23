@@ -137,52 +137,55 @@ describe('Outlook send/reply', () => {
     expect(capturedBody.message.toRecipients[0].emailAddress.address).toBe('destinataire@example.test');
   });
 
-  it('replies via the native Graph reply endpoint with a plain comment', async () => {
+  /** Graph simulé : createReply cite le message d'origine, puis le brouillon est complété et envoyé. */
+  const stubReponse = (creation: string, body: unknown = { contentType: 'html', content: '<html><body>Message cité</body></html>' }) => {
+    const vu: { patch: any; envoye: boolean } = { patch: null, envoye: false };
+    global.fetch = vi.fn(async (url: any, opts: any) => {
+      const u = String(url);
+      const rep = (data: any, status = 200) => ({ ok: status < 300, status, json: async () => data }) as any;
+      if (u.includes('login.microsoftonline.com')) return rep({ access_token: 'access-xyz', expires_in: 3600 });
+      if (u.endsWith(`/messages/msg123/${creation}`)) return rep({ id: 'rep-1', body });
+      if (u.endsWith('/messages/rep-1?$select=body')) return rep({ error: { message: 'illisible' } }, 500);
+      if (u.endsWith('/messages/rep-1') && opts?.method === 'PATCH') { vu.patch = JSON.parse(opts.body); return rep({ id: 'rep-1' }); }
+      if (u.endsWith('/messages/rep-1/send')) { vu.envoye = true; return rep({}, 202); }
+      throw new Error('Unexpected fetch url: ' + u);
+    }) as any;
+    return vu;
+  };
+
+  it("répond en HTML enrichi au-dessus du message d'origine cité", async () => {
     const tenantId = makeTenant();
     const { userId, token } = makeUser(tenantId);
     seedOutlookConnection(tenantId, userId);
+    const vu = stubReponse('createReply');
 
-    let capturedBody: any = null;
-    let capturedUrl = '';
-    global.fetch = vi.fn(async (url: any, opts: any) => {
-      const u = String(url);
-      if (u.includes('login.microsoftonline.com')) {
-        return { ok: true, json: async () => ({ access_token: 'access-xyz', expires_in: 3600 }) } as any;
-      }
-      if (u.endsWith('/messages/msg123/reply')) {
-        capturedUrl = u;
-        capturedBody = JSON.parse(opts.body);
-        return { ok: true, status: 202, json: async () => ({}) } as any;
-      }
-      throw new Error('Unexpected fetch url: ' + u);
-    }) as any;
-
-    const res = await request(app).post('/api/outlook/messages/msg123/reply').set(authHeader(token)).send({ comment: 'Merci pour votre message.' });
+    const res = await request(app).post('/api/outlook/messages/msg123/reply').set(authHeader(token)).send({ comment: '**Merci** pour votre message.' });
     expect(res.status).toBe(200);
-    expect(capturedUrl).toContain('/reply');
-    expect(capturedBody).toEqual({ comment: 'Merci pour votre message.' });
+    expect(vu.envoye).toBe(true);
+    expect(vu.patch.body.contentType).toBe('HTML');
+    expect(vu.patch.body.content).toMatch(/<body><div class="mail-corps".*<strong>Merci<\/strong> pour votre message\..*Message cité<\/body>/);
   });
 
   it('uses replyAll when requested', async () => {
     const tenantId = makeTenant();
     const { userId, token } = makeUser(tenantId);
     seedOutlookConnection(tenantId, userId);
-
-    let capturedUrl = '';
-    global.fetch = vi.fn(async (url: any) => {
-      const u = String(url);
-      if (u.includes('login.microsoftonline.com')) {
-        return { ok: true, json: async () => ({ access_token: 'access-xyz', expires_in: 3600 }) } as any;
-      }
-      if (u.includes('/messages/msg123/replyAll')) {
-        capturedUrl = u;
-        return { ok: true, status: 202, json: async () => ({}) } as any;
-      }
-      throw new Error('Unexpected fetch url: ' + u);
-    }) as any;
+    const vu = stubReponse('createReplyAll');
 
     const res = await request(app).post('/api/outlook/messages/msg123/reply').set(authHeader(token)).send({ comment: 'x', replyAll: 'true' });
     expect(res.status).toBe(200);
-    expect(capturedUrl).toContain('/replyAll');
+    expect(vu.envoye).toBe(true);
+  });
+
+  it("n'envoie rien si le message d'origine cité est illisible", async () => {
+    const tenantId = makeTenant();
+    const { userId, token } = makeUser(tenantId);
+    seedOutlookConnection(tenantId, userId);
+    const vu = stubReponse('createReply', null);
+
+    const res = await request(app).post('/api/outlook/messages/msg123/reply').set(authHeader(token)).send({ comment: 'x' });
+    expect(res.status).toBe(500);
+    expect(vu.patch).toBeNull();
+    expect(vu.envoye).toBe(false);
   });
 });
