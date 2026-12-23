@@ -9,8 +9,9 @@ import {
   IconMessageCircle, IconPlus, IconLoader2, IconArrowLeft, IconSend,
   IconLock, IconPaperclip, IconX, IconFile, IconDownload, IconMail,
   IconBulb, IconFileText, IconHelpCircle, IconVideo, IconBuildingStore,
-  IconChevronRight,
+  IconChevronRight, IconLayoutGrid,
 } from '@tabler/icons-react';
+import { GuideEcrans } from '../components/aide/GuideEcrans';
 import { cn } from '../lib/utils';
 
 interface Ticket {
@@ -31,6 +32,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const HELP_CARDS: { key: string; title: string; description: string; icon: React.ReactNode }[] = [
+  { key: 'ecrans', title: 'Guide des écrans', description: 'Mode d\'emploi illustré des écrans de l\'application.', icon: <IconLayoutGrid size={18} /> },
   { key: 'workflow', title: 'De l’affaire au chantier', description: 'Cabinet, études, comptes-rendus DET, réception et réserves.', icon: <IconBuildingStore size={18} /> },
   { key: 'mcp', title: 'Connecter un assistant avec le MCP', description: 'Connexion, choix d’agence, documents et actions disponibles.', icon: <IconMessageCircle size={18} /> },
   { key: 'api', title: 'API et automatisations', description: 'Clés API, intégrations HTTP et résolution des erreurs.', icon: <IconFileText size={18} /> },
@@ -176,7 +178,7 @@ export default function Support() {
   const { t } = useTranslation();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
-  const [view, setView] = useState<'help' | 'faq' | 'article' | 'list' | 'new'>('help');
+  const [view, setView] = useState<'help' | 'faq' | 'ecrans' | 'article' | 'list' | 'new'>('help');
   const [articleKey, setArticleKey] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
@@ -212,6 +214,7 @@ export default function Support() {
 
   function handleCardClick(key: string) {
     if (key === 'faq') { setView('faq'); return; }
+    if (key === 'ecrans') { setView('ecrans'); return; }
     setArticleKey(key);
     setView('article');
   }
@@ -333,6 +336,10 @@ export default function Support() {
 
   if (view === 'faq') {
     return <FaqView onBack={goHelp} />;
+  }
+
+  if (view === 'ecrans') {
+    return <GuideEcrans onBack={goHelp} />;
   }
 
   if (view === 'article') {

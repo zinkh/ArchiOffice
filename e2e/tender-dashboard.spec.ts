@@ -4,9 +4,9 @@ test.use({ locale: 'fr-FR', timezoneId: 'Europe/Paris' });
 
 const base = { client: '', status: 'Draft', value: 0, notes: '', type: 'MAPA', specialties_list: [] };
 const tenders = [
-  { ...base, id: 'ecole', title: "Rénovation d'un groupe scolaire", client: 'Commune de Laxou', submission_deadline: '2026-12-28T12:00' },
-  { ...base, id: 'mairie', title: "Extension d'une mairie", client: 'Commune de Pompey', submission_deadline: '2027-01-18T17:00' },
-  { ...base, id: 'thermes', title: 'Mise en sécurité des anciens thermes', submission_deadline: '2026-09-28' },
+  { ...base, id: 'ecole', title: "Rénovation d'un groupe scolaire", client: 'Commune A', submission_deadline: '2026-12-28T12:00' },
+  { ...base, id: 'mairie', title: "Extension d'une mairie", client: 'Commune B', submission_deadline: '2027-01-18T17:00' },
+  { ...base, id: 'thermes', title: "Mise en sécurité d'une halle", submission_deadline: '2026-09-28' },
   { ...base, id: 'logements', title: 'Construction de 36 logements locatifs', client: 'Logement social', submission_deadline: '' },
 ];
 
