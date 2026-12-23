@@ -23,6 +23,7 @@ import { peutGererStagiaires, RESOURCE_TYPE_STAGIAIRES } from '../../src/lib/sta
 import { buildDocumentFolderPath } from '../externalStorage/businessFolderPath';
 import { createDocumentFolderResolver } from '../externalStorage/documentFolders';
 import { resolveFolderForDocument } from './documentFolders';
+import { classifyRecordDocument, projectOfRecord } from '../documentRecordProject';
 import type { RelocateBusinessFile, RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 
 // Ressources auxquelles une pièce jointe peut se rattacher au-delà d'un
@@ -152,7 +153,7 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       // body — the client used to be able to submit any uploaded_by value and
       // falsify a document's apparent author (security audit finding).
       const uploaded_by = await getUserName(tenantId, req.user.id, req.user.email);
-      const projectIdVal = project_id === '' || project_id === 'null' ? null : project_id;
+      let projectIdVal: string | null = !project_id || project_id === 'null' ? null : project_id;
       if (projectIdVal && !(await assertTenantEntity(supabaseAdmin, 'projects', projectIdVal, tenantId))) {
         return res.status(400).json({ error: "Projet introuvable pour ce cabinet." });
       }
@@ -187,7 +188,13 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
         }
       }
 
-      const phaseVal = phase || null;
+      // Pièce d'un permis, d'un visa, d'un OS... : l'affaire et la phase viennent de la fiche si elles ne sont pas données.
+      const classement = await classifyRecordDocument(supabaseAdmin, tenantId, { resourceType, resourceId: resourceIdVal, projectId: projectIdVal, phase: phase || null });
+      if (classement.projectId && classement.projectId !== projectIdVal && await isProjectArchived(supabaseAdmin, tenantId, classement.projectId)) {
+        return res.status(409).json({ error: 'Affaire archivée : rouvrez-la pour la modifier.', code: 'PROJECT_ARCHIVED' });
+      }
+      projectIdVal = classement.projectId;
+      const phaseVal = classement.phase;
       // Dossier libre sous la phase (GED) : facultatif, de la même affaire et de la même phase.
       const folderIdVal: string | null = req.body.folder_id || null;
       if (folderIdVal) {
@@ -272,6 +279,10 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
           return res.status(400).json({ error: `Fiche "${resourceType}" introuvable pour ce cabinet.` });
         }
       }
+      const classement = await classifyRecordDocument(supabaseAdmin, tenantId, { resourceType, resourceId, projectId: null, phase: null });
+      if (classement.projectId && await isProjectArchived(supabaseAdmin, tenantId, classement.projectId)) {
+        return res.status(409).json({ error: 'Affaire archivée : rouvrez-la pour la modifier.', code: 'PROJECT_ARCHIVED' });
+      }
       const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
       const name = (rawName || new URL(url).hostname.replace(/^www\./, '')).slice(0, 200);
       const category = typeof req.body?.category === 'string' && req.body.category.trim() ? req.body.category.trim() : 'Lien';
@@ -279,8 +290,8 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
       const id = crypto.randomUUID();
       const uploaded_at = new Date().toISOString();
       const { error } = await supabaseAdmin.from('documents').insert({
-        id, tenant_id: tenantId, project_id: null, resource_type: resourceType, resource_id: resourceId,
-        name, category, phase: null, version: 1, file_url: url, storage_backend: 'link', mime_type: LINK_MIME_TYPE,
+        id, tenant_id: tenantId, project_id: classement.projectId, resource_type: resourceType, resource_id: resourceId,
+        name, category, phase: classement.phase, version: 1, file_url: url, storage_backend: 'link', mime_type: LINK_MIME_TYPE,
         size_bytes: null, uploaded_by, uploaded_at, description: null, indice: 'A', doc_statut: 'en_cours', validation_status: 'pending',
       });
       if (error) throw error;
@@ -396,7 +407,15 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
             return res.status(409).json({ error: 'Affaire archivée : rouvrez-la pour la modifier.', code: 'PROJECT_ARCHIVED' });
           }
           updateFields.project_id = newProjectId;
-          if (newProjectId) { updateFields.resource_type = 'projects'; updateFields.resource_id = newProjectId; }
+          // Le document passe d'une fiche à l'affaire, sauf s'il reste ou revient dans l'affaire de sa fiche (permis,
+          // visa...) : un simple changement de phase ne doit pas le retirer des pièces jointes de la fiche.
+          if (newProjectId) {
+            const { data: before } = await supabaseAdmin.from('documents').select('project_id, resource_type, resource_id').eq('id', id).eq('tenant_id', tenantId).maybeSingle();
+            const linked = before?.resource_type && before.resource_type !== 'projects';
+            const keepsRecord = linked && (before.project_id === newProjectId
+              || await projectOfRecord(supabaseAdmin, tenantId, before.resource_type, before.resource_id) === newProjectId);
+            if (!keepsRecord) { updateFields.resource_type = 'projects'; updateFields.resource_id = newProjectId; }
+          }
         }
         if (contact_id !== undefined) updateFields.contact_id = contact_id || null;
         if (contact_name !== undefined) updateFields.contact_name = contact_name || null;

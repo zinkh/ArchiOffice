@@ -307,11 +307,24 @@ describe('classement GED des dépôts MCP', () => {
     expect(lignes()).toEqual([]);
   });
 
-  it('dépôt sur une fiche qui n’est pas une affaire : project_id reste vide', async () => {
-    const { permitId, deposer, lignes } = seed();
-    expect(lire(await deposer({ resource: 'permits', resource_id: permitId }))).toMatchObject({ project_id: null, phase: null });
-    expect(lignes()[0]).toMatchObject({ resource_type: 'permits', resource_id: permitId });
-    expect(lignes()[0].project_id ?? null).toBeNull();
+  it('dépôt sur un permis : affaire et phase PC déduites, lien avec le permis gardé', async () => {
+    const { projectId, permitId, deposer, lignes, auth } = seed();
+    expect(lire(await deposer({ resource: 'permits', resource_id: permitId }))).toMatchObject({ project_id: projectId, phase: 'PC' });
+    expect(lignes()[0]).toMatchObject({ project_id: projectId, phase: 'PC', resource_type: 'permits', resource_id: permitId });
+    expect(dansGed(lignes(), { kind: 'toclass' })).toEqual([]);
+    expect(lire(await executeMcpTool(base, auth, 'list_documents', { resource: 'permits', resource_id: permitId }))).toHaveLength(1);
+  });
+
+  it('dépôt sur un permis avec une phase indiquée : elle l’emporte sur celle de la fiche', async () => {
+    const { projectId, permitId, deposer } = seed();
+    expect(lire(await deposer({ resource: 'permits', resource_id: permitId, phase: 'APD' }))).toMatchObject({ project_id: projectId, phase: 'APD' });
+  });
+
+  it('dépôt sur un permis d’une affaire archivée : refusé, rien n’est déposé', async () => {
+    const { permitId, deposer, lignes } = seed({ archived_at: '2026-01-01T00:00:00Z' });
+    expect(lire(await deposer({ resource: 'permits', resource_id: permitId })).error).toMatch(/Affaire archivée/);
+    expect(lignes()).toEqual([]);
+    expect(memoryDrive.livePaths()).toEqual([]);
   });
 
   it('affaire archivée ou d’un autre cabinet : dépôt refusé', async () => {
@@ -356,7 +369,7 @@ describe('classement GED des dépôts MCP', () => {
     const affaire = await envoyer({ resource: 'projects', resource_id: projectId, phase: 'ACT' });
     expect(affaire.status).toBe(201);
     expect(affaire.body).toMatchObject({ project_id: projectId, phase: 'ACT' });
-    expect((await envoyer({ resource: 'permits', resource_id: permitId })).body).toMatchObject({ project_id: null, phase: null });
+    expect((await envoyer({ resource: 'permits', resource_id: permitId })).body).toMatchObject({ project_id: projectId, phase: 'PC' });
     expect(lignes().find(d => d.id === affaire.body.id)).toMatchObject({ project_id: projectId, phase: 'ACT', resource_type: 'projects' });
 
     fakeSupabaseAdmin.getTable('projects').find((p: any) => p.id === projectId)!.archived_at = '2026-01-01T00:00:00Z';
