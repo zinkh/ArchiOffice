@@ -9,15 +9,16 @@ import { awardCategory } from '../../shared/awardCategories';
 import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { IconPlus, IconFileText, IconCircleCheck, IconClock, IconAlertTriangle, IconDownload, IconX, IconTrash, IconEdit, IconArchive, IconFilter, IconSortAscending, IconSortDescending, IconEye, IconList, IconRss, IconBookmark, IconSearch, IconSparkles, IconChartBar } from '@tabler/icons-react';
+import { IconPlus, IconLayoutDashboard, IconFileText, IconCircleCheck, IconClock, IconAlertTriangle, IconDownload, IconX, IconTrash, IconEdit, IconArchive, IconFilter, IconSortAscending, IconSortDescending, IconEye, IconList, IconRss, IconBookmark, IconSearch, IconSparkles, IconChartBar } from '@tabler/icons-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { launchOriginRef } from '../lib/launchOrigin';
 import { formatCurrency, cn } from '../lib/utils';
 import { statusLabel } from '../lib/statusLabel';
-import { fetchJson } from '../lib/api';
+import { apiFetch, fetchJson } from '../lib/api';
 import { ContactAutocomplete } from '../components/ContactAutocomplete';
 import { ContactModal } from '../components/ContactModal';
 import { CONTACT_CATEGORY_CLIENT, CONTACT_CATEGORY_COTRAITANT, isClientContact } from '../lib/contactCategories';
+import { TenderDashboard } from '../components/TenderDashboard';
 import { TenderRssWatch } from '../components/TenderRssWatch';
 import { TenderRssSelected } from '../components/TenderRssSelected';
 import { TenderRssAiProposals } from '../components/TenderRssAiProposals';
@@ -34,6 +35,7 @@ import { usePagination } from '../hooks/usePagination';
 export default function Tenders() {
   const { t } = useTranslation();
   const [tenders, setTenders] = useState<Tender[]>([]);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -75,7 +77,7 @@ export default function Tenders() {
   const [filterType, setFilterType] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortByDeadline, setSortByDeadline] = useState<'asc' | 'desc' | null>(null);
-  const [activeTab, setActiveTab] = useState<'list' | 'proposals' | 'selected' | 'watch' | 'competition'>('list');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'list' | 'proposals' | 'selected' | 'watch' | 'competition'>('dashboard');
   const [isMiqcpWizardOpen, setIsMiqcpWizardOpen] = useState(false);
 
   const tenderMiqcpAssessment: MiqcpAssessment | null = React.useMemo(() => {
@@ -104,26 +106,29 @@ export default function Tenders() {
     }
   }, [newTender.complexity_rate, newTender.base_fee_percent]);
 
+  const loadData = async () => {
+    setLoadState('loading');
+    try {
+      const [tendersData, contactsData] = await Promise.all([
+        fetchJson<any[]>('/api/tenders'),
+        fetchJson<Contact[]>('/api/contacts')
+      ]);
+
+      const formattedTenders = tendersData.map((t: any) => ({
+        ...t,
+        mandatory_visit: !!t.mandatory_visit
+      }));
+      setTenders(formattedTenders);
+      setContacts(contactsData);
+      setLoadState('ready');
+    } catch (err) {
+      console.error('Tenders data fetch failed:', err);
+      setLoadState('error');
+    }
+  };
+
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const [tendersData, contactsData] = await Promise.all([
-          fetchJson<any[]>('/api/tenders'),
-          fetchJson<Contact[]>('/api/contacts')
-        ]);
-
-        const formattedTenders = tendersData.map((t: any) => ({
-          ...t,
-          mandatory_visit: !!t.mandatory_visit
-        }));
-        setTenders(formattedTenders);
-        setContacts(contactsData);
-      } catch (err) {
-        console.error('Tenders data fetch failed:', err);
-      }
-    };
-
-    loadData();
+    void loadData();
     fetchMilestones();
   }, []);
 
@@ -220,19 +225,15 @@ export default function Tenders() {
     setIsModalOpen(true);
   };
 
+  const patchTender = (id: string, patch: Partial<Tender>) =>
+    setTenders(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
+
+  // Route dédiée : PUT /api/tenders/:id réécrit les jalons, absents de cette liste, et les effacerait.
   const handleArchive = async (tender: Tender) => {
+    const archived = !tender.archived;
     try {
-      const res = await fetch(`/api/tenders/${tender.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...tender,
-          archived: !tender.archived
-        })
-      });
-      if (!res.ok) throw new Error('Failed to archive tender');
-      const updatedTender = await res.json();
-      setTenders(tenders.map(t => t.id === updatedTender.id ? { ...updatedTender, mandatory_visit: !!updatedTender.mandatory_visit } : t));
+      await apiFetch(`/api/tenders/${tender.id}/tracking`, { method: 'PUT', body: JSON.stringify({ archived }) });
+      patchTender(tender.id, { archived });
     } catch (err) {
       console.error(err);
     }
@@ -340,7 +341,7 @@ export default function Tenders() {
           <h2 className="text-lg font-semibold" style={{ color: 'var(--tblr-text)' }}>{t('tenders')}</h2>
           <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('tenders_subtitle')}</p>
         </div>
-        {activeTab === 'list' && (
+        {(activeTab === 'dashboard' || activeTab === 'list') && (
         <motion.button
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
@@ -359,6 +360,7 @@ export default function Tenders() {
         activeId={activeTab}
         onChange={id => setActiveTab(id as typeof activeTab)}
         tabs={[
+          { id: 'dashboard', label: t('tender_dash_tab_label'), icon: IconLayoutDashboard },
           { id: 'list', label: t('tenders'), icon: IconList },
           { id: 'proposals', label: t('tender_ai_tab_label'), icon: IconSparkles },
           { id: 'selected', label: t('tender_rss_selected_tab_label'), icon: IconBookmark },
@@ -366,6 +368,16 @@ export default function Tenders() {
           { id: 'competition', label: t('award_tab_label'), icon: IconChartBar },
         ]}
       />
+
+      {activeTab === 'dashboard' && (
+        <TenderDashboard
+          tenders={loadState === 'ready' ? tenders : null}
+          tendersFailed={loadState === 'error'}
+          onRetry={() => void loadData()}
+          onChange={patchTender}
+          onEdit={handleEditClick}
+        />
+      )}
 
       {activeTab === 'proposals' && <TenderRssAiProposals />}
 
@@ -767,6 +779,9 @@ export default function Tenders() {
         </div>
       )}
 
+      </>
+      )}
+
       <AnimatePresence>
         {isModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
@@ -1136,8 +1151,6 @@ export default function Tenders() {
           loadContacts();
         }}
       />
-      </>
-      )}
     </div>
   );
 }

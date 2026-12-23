@@ -10,7 +10,7 @@ import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
 import { TenderDecision } from '../components/TenderDecision';
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   IconArrowLeft, IconBuildingSkyscraper, IconUsers, IconCalendar, IconCurrencyEuro,
   IconPlus, IconTrash, IconMapPin, IconFileText, IconSparkles, IconLock, IconCheck,
@@ -122,6 +122,8 @@ export default function TenderDetail() {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // « ?tab=partenaires » : lien « Solliciter » du tableau de bord des appels d'offres.
+  const [searchParams] = useSearchParams();
   const { tenantPlan } = useUser();
   const isEnterprise = tenantPlan === 'enterprise';
 
@@ -129,7 +131,7 @@ export default function TenderDetail() {
   const { settings: agencySettings } = useSettings();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<TabId>('apercu');
+  const [activeTab, setActiveTab] = useState<TabId>(searchParams.get('tab') === 'partenaires' ? 'partenaires' : 'apercu');
   const [meetingsCount, setMeetingsCount] = useState(0);
   // Nombre affiché sur l'onglet avant même de l'ouvrir ; l'onglet relit la liste lui-même.
   useEffect(() => {
