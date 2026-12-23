@@ -118,6 +118,7 @@ There is **no ESLint, no Prettier, no commit hooks**. Keep code consistent with 
 | `AGENT_MAIL_INBOX_FOLDER` / `AGENT_MAIL_INBOX_POLL_MINUTES` | Optional | IMAP folder polled (default `INBOX`) and poll cadence in minutes (default 3) |
 | `DOE_REMINDERS_INTERVAL_HOURS` | Optional | Cadence du cycle des relances automatiques de l'atelier DOE (défaut 6 h) |
 | `VALIDATION_REMINDERS_INTERVAL_HOURS` | Optional | Cadence des relances des circuits de validation (étapes en retard, défaut 6 h ; `server/validationCircuits.ts`, voir `.claude/rules/chantier-visa.md`) |
+| `COURRIER_REMINDERS_INTERVAL_HOURS` | Optional | Cadence des rappels d'accusés de réception non revenus 15 jours après le dépôt d'un recommandé (défaut 6 h ; `server/courrierReminders.ts`, voir `.claude/rules/courrier.md`) |
 | `SYNC_LOG_RETENTION_DAYS` / `SYNC_LOG_RETENTION_INTERVAL_HOURS` | Optional | Rétention de `sync_log` (`server/syncLogRetention.ts`) : durée de conservation (défaut 30 jours) et cadence de la purge (défaut 24 h). Cloud et Postgres local d'Electron. Voir `.claude/rules/plateforme-pwa-electron.md` |
 | `MEMBERSHIP_CACHE_TTL_MS` | Optional | Durée (ms) du cache des adhésions et rôles par personne (`server/tenantMemberships.ts`, défaut 30 000 ; `0` le désactive). Réduit les requêtes API Supabase, donc les journaux facturés. Un changement fait par CE processus vide le cache aussitôt ; un changement fait par une autre instance ou à la main en base s'applique au plus tard à l'expiration. Voir `.claude/rules/equipe-tenants.md` |
 | `DESKTOP_MAX_UPLOAD_MB` / `DESKTOP_UPLOAD_DIR` | Optional | Synchronisation desktop : taille maximale d'un fichier déposé par morceaux (défaut 200 Mo, le fichier est relu en mémoire à la fin) et dossier temporaire des morceaux (défaut : dossier temporaire du système) |
@@ -228,6 +229,7 @@ Le détail des conventions de chaque domaine a été déplacé hors de ce fichie
 | IA : fournisseurs, Nomic, OCR, suggestions | `.claude/rules/ia-nomic.md` | automatique, selon les fichiers lus |
 | Agents IA et serveur MCP | `.claude/rules/agents-mcp.md` | automatique, selon les fichiers lus |
 | Exports PDF, Excel, Word : charte du cabinet | `.claude/rules/exports-charte.md` | automatique, selon les fichiers lus |
+| Courrier postal : registre, recommandés AR | `.claude/rules/courrier.md` | automatique, selon les fichiers lus |
 | Interface : fiche affaire, tableaux de bord, mouvement | `.claude/rules/ui-fiche-affaire.md` | automatique, selon les fichiers lus |
 | Équipe, cabinets, contacts, archivage, sécurité | `.claude/rules/equipe-tenants.md` | automatique, selon les fichiers lus |
 | Plateforme : PWA et client Electron | `.claude/rules/plateforme-pwa-electron.md` | automatique, selon les fichiers lus |

@@ -97,6 +97,7 @@ const TARGET_TYPE_PATH: Record<string, (id: string) => string> = {
   document: () => '/documents',
   meeting: () => '/reunions',
   phone_call: id => `/appels?open=${encodeURIComponent(id)}`,
+  courrier: id => `/courrier/${encodeURIComponent(id)}`,
   ordre_de_service: () => '/ordres-de-service',
   tender_rss_source: () => '/tenders',
 };

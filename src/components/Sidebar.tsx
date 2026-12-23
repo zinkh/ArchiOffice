@@ -36,6 +36,7 @@ import {
   IconMessageCircle,
   IconMail,
   IconPhone,
+  IconMailbox,
   IconDatabase,
 } from '@tabler/icons-react';
 import { BrandLogo } from './ArchiOfficeLogo';
@@ -63,6 +64,7 @@ export const NAV_ITEMS = [
   { name: 'kanban',         path: '/kanban',         icon: IconLayoutKanban },
   { name: 'reunions',       path: '/reunions',        icon: IconMessages },
   { name: 'phone_calls',    path: '/appels',          icon: IconPhone },
+  { name: 'courrier',       path: '/courrier',        icon: IconMailbox },
   { name: 'ordres_de_service', path: '/ordres-de-service', icon: IconClipboardList },
   { name: 'team_hr',        path: '/team',           icon: IconUsers },
   { name: 'contacts',       path: '/contacts',       icon: IconAddressBook },
@@ -107,8 +109,9 @@ export const NAV_SECTIONS = [
       { name: 'kanban',         path: '/kanban',         icon: IconLayoutKanban },
       { name: 'calendar',       path: '/calendar',       icon: IconCalendarWeek },
       { name: 'reunions',       path: '/reunions',        icon: IconMessages },
-      { name: 'phone_calls',    path: '/appels',          icon: IconPhone },
       { name: 'ordres_de_service', path: '/ordres-de-service', icon: IconClipboardList },
+      { name: 'phone_calls',    path: '/appels',          icon: IconPhone },
+      { name: 'courrier',       path: '/courrier',        icon: IconMailbox },
       { name: 'mailbox',        path: '/mailbox',        icon: IconMail },
     ],
   },

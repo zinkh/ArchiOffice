@@ -118,6 +118,7 @@ import ChantierModule from '../components/ChantierModule';
 import MilestoneGantt from '../components/MilestoneGantt';
 import { changedMilestones, persistMilestones } from '../lib/milestoneSchedule';
 import CorrespondenceTab from '../components/CorrespondenceTab';
+import LinkedCourriers from '../components/courrier/LinkedCourriers';
 import LinkedPhoneCalls from '../components/phoneCalls/LinkedPhoneCalls';
 import ProjectGed from './Ged';
 import { ProjectWhatsAppFeed } from '../components/ProjectWhatsAppFeed';
@@ -5319,6 +5320,7 @@ export default function ProjectDetail() {
             {activeTab === 'CORRESPONDANCE' && (
               <div className="space-y-8">
                 <LinkedPhoneCalls projectId={id!} />
+                <LinkedCourriers projectId={id!} />
                 <CorrespondenceTab localType="project" localId={id!} contactEmail={project?.client_email} relatedKeywords={[project?.name, project?.project_code, project?.reference].filter(Boolean) as string[]} />
               </div>
             )}

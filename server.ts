@@ -171,6 +171,8 @@ import { registerKnowledgeSharingRoutes } from "./server/routes/knowledgeSharing
 import { registerInspirationRoutes } from "./server/routes/inspirations";
 import { registerTaskRoutes } from "./server/routes/tasks";
 import { registerPhoneCallRoutes } from "./server/routes/phoneCalls";
+import { registerCourrierRoutes } from "./server/routes/courriers";
+import { startCourrierReminders } from "./server/courrierReminders";
 import { registerProjectStudyRequestRoutes } from "./server/routes/projectStudyRequests";
 import { registerSendEmailRoutes } from "./server/routes/sendEmail";
 import { registerMailDraftRoutes } from "./server/routes/mailDrafts";
@@ -1439,6 +1441,7 @@ export async function createApp() {
   registerInspirationRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
   registerTaskRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerPhoneCallRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
+  registerCourrierRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerProjectStudyRequestRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerTelegramRoutes(app, { supabaseAdmin, getTenantId, baseUrl: `http://127.0.0.1:${PORT}` });
   registerSendEmailRoutes(app, { supabaseAdmin, getTenantId });
@@ -1707,6 +1710,8 @@ async function startServer() {
     // (server/validationCircuits.ts).
     startValidationReminders(supabaseAdmin);
     startReserveReminders(supabaseAdmin);
+    // Rappel des accusés de réception de recommandés non revenus (server/courrierReminders.ts).
+    startCourrierReminders(supabaseAdmin);
     // Rappel téléphonique des propositions sans réponse après un mois : appel sortant + tâche
     // (server/proposalCallbacks.ts).
     startProposalCallbacks(supabaseAdmin);

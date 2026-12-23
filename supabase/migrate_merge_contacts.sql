@@ -102,6 +102,7 @@ DECLARE
     ['contact_qualifications','contact_id'],
     ['contacts','company_contact_id'],
     ['contrats_moe','client_id'],
+    ['courriers','contact_id'],
     ['documents','contact_id'],
     ['doe_requests','contact_id'],
     ['invoices','billing_contact_id'],
