@@ -686,7 +686,8 @@ export interface InspirationBoard {
 
 export interface InspirationItem {
   id: string;
-  project_id: string;
+  /** Vide pour une référence du catalogue du cabinet ajoutée sans affaire. */
+  project_id: string | null;
   title?: string | null;
   caption?: string | null;
   phase: InspirationPhase;
@@ -694,6 +695,8 @@ export interface InspirationItem {
   file_url?: string | null;
   source_url?: string | null;
   storage_backend?: 'supabase' | 'external' | null;
+  /** Première référence dont celle-ci est une copie, reprise dans une autre affaire. */
+  origin_item_id?: string | null;
   created_at?: string;
   updated_at?: string;
   pendingSync?: boolean;

@@ -12,6 +12,7 @@ export function SignedImage({
   style,
   onClick,
   onLoadError,
+  onLoad,
   deferUntilVisible = false,
 }: {
   src: string;
@@ -20,6 +21,7 @@ export function SignedImage({
   style?: React.CSSProperties;
   onClick?: React.MouseEventHandler<HTMLImageElement>;
   onLoadError?: () => void;
+  onLoad?: React.ReactEventHandler<HTMLImageElement>;
   deferUntilVisible?: boolean;
 }) {
   const imageRef = useRef<HTMLElement | null>(null);
@@ -85,7 +87,7 @@ export function SignedImage({
       />
     );
   }
-  return <img ref={setImageRef} src={resolvedSrc} alt={alt} className={className} style={style} onClick={onClick} onError={() => {
+  return <img ref={setImageRef} src={resolvedSrc} alt={alt} className={className} style={style} onClick={onClick} onLoad={onLoad} onError={() => {
     console.error('[SignedImage] Failed to load image.');
     onLoadErrorRef.current?.();
   }} loading={deferUntilVisible ? 'lazy' : undefined} />;

@@ -4,6 +4,7 @@ import { handleDocumentUpload } from '../documentUpload';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { buildInspirationFolderPath } from '../externalStorage/businessFolderPath';
 import { isOwnStorageRef } from '../externalStorage/externalRef';
+import { cleanText, createInspirationStore, isCatalogueNotMigrated, CATALOGUE_NOT_MIGRATED, phaseOf } from '../inspirationStore';
 import type { RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 
 export interface RouteDeps {
@@ -13,14 +14,8 @@ export interface RouteDeps {
   removeBusinessFile: RemoveBusinessFile;
 }
 
-const PHASES = new Set(['ESQ', 'APS', 'APD', 'PC', 'PRO', 'DCE']);
 const FORMATS = new Set(['A4P', 'A4L', 'A3P', 'A3L', '16:9', 'FREE']);
 const LAYOUTS = new Set(['grid', 'mosaic', 'materials']);
-
-function phaseOf(value: unknown): string {
-  const phase = String(value || 'ESQ').toUpperCase();
-  return PHASES.has(phase) ? phase : 'ESQ';
-}
 
 function formatOf(value: unknown): string {
   const format = String(value || 'A3L');
@@ -32,75 +27,11 @@ function layoutOf(value: unknown): string {
   return LAYOUTS.has(layout) ? layout : 'grid';
 }
 
-function cleanText(value: unknown, max = 1000): string | null {
-  if (value === undefined || value === null) return null;
-  const text = String(value).trim();
-  return text ? text.slice(0, max) : null;
-}
-
 export function registerInspirationRoutes(
   app: Express,
   { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile }: RouteDeps,
 ) {
-  const loadProject = async (projectId: string, tenantId: string) => {
-    const { data } = await supabaseAdmin.from('projects')
-      .select('project_code, name')
-      .eq('id', projectId)
-      .eq('tenant_id', tenantId)
-      .maybeSingle();
-    return data as any;
-  };
-
-  const loadBoard = async (boardId: string, tenantId: string) => {
-    const { data } = await supabaseAdmin.from('inspiration_boards')
-      .select('*')
-      .eq('id', boardId)
-      .eq('tenant_id', tenantId)
-      .maybeSingle();
-    return data as any;
-  };
-
-  const loadItem = async (itemId: string, tenantId: string) => {
-    const { data } = await supabaseAdmin.from('inspiration_items')
-      .select('*')
-      .eq('id', itemId)
-      .eq('tenant_id', tenantId)
-      .maybeSingle();
-    return data as any;
-  };
-
-  const ensurePlacement = async (
-    tenantId: string,
-    projectId: string,
-    boardId: string,
-    itemId: string,
-    requestedId?: string | null,
-    zIndex = 0,
-  ) => {
-    const { data: existing } = await supabaseAdmin.from('inspiration_board_items')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .eq('board_id', boardId)
-      .eq('item_id', itemId)
-      .maybeSingle();
-    if (existing) return existing;
-
-    const now = new Date().toISOString();
-    const { data, error } = await supabaseAdmin.from('inspiration_board_items')
-      .insert({
-        id: requestedId || crypto.randomUUID(),
-        tenant_id: tenantId,
-        project_id: projectId,
-        board_id: boardId,
-        item_id: itemId,
-        z_index: zIndex,
-        created_at: now,
-        updated_at: now,
-      })
-      .select().single();
-    if (error) throw error;
-    return data;
-  };
+  const { loadProject, loadBoard, loadItem, ensurePlacement } = createInspirationStore(supabaseAdmin);
 
   app.get('/api/inspiration-boards', async (req: any, res: any) => {
     try {
@@ -220,12 +151,18 @@ export function registerInspirationRoutes(
     try {
       const tenantId = await getTenantId(req.user.id);
       const body = req.body || {};
-      const projectId = String(body.project_id || '');
-      if (!projectId || !(await assertTenantEntity(supabaseAdmin, 'projects', projectId, tenantId))) {
+      // `general` : la référence entre au catalogue du cabinet sans affaire (page Catalogue, extension
+      // navigateur). Il faut le demander : une affaire oubliée par l'appelant reste une erreur.
+      const general = body.general === true || body.general === '1' || body.general === 'true';
+      const projectId = general ? null : String(body.project_id || '');
+      if (!general && (!projectId || !(await assertTenantEntity(supabaseAdmin, 'projects', projectId, tenantId)))) {
         return res.status(400).json({ error: 'Projet introuvable pour ce cabinet.' });
       }
 
       const boardId = cleanText(body.board_id, 100);
+      if (boardId && !projectId) {
+        return res.status(400).json({ error: 'Une planche appartient à une affaire : indiquez laquelle.' });
+      }
       if (boardId) {
         const board = await loadBoard(boardId, tenantId);
         if (!board || board.project_id !== projectId) {
@@ -239,7 +176,7 @@ export function registerInspirationRoutes(
         if (existingItem.project_id !== projectId) {
           return res.status(409).json({ error: 'Identifiant d’inspiration déjà utilisé.' });
         }
-        const placement = boardId
+        const placement = boardId && projectId
           ? await ensurePlacement(
               tenantId,
               projectId,
@@ -264,9 +201,9 @@ export function registerInspirationRoutes(
         const stored = await storeBusinessFile({
           tenantId,
           bucket: 'documents',
-          folderPath: buildInspirationFolderPath(await loadProject(projectId, tenantId), phase),
+          folderPath: buildInspirationFolderPath(projectId ? await loadProject(projectId, tenantId) : null, phase),
           fileName: req.file.originalname,
-          supabasePath: tenantId + '/' + projectId + '/inspiration/' + phase + '/' + id + '-' + sanitizeFilename(req.file.originalname),
+          supabasePath: tenantId + '/' + (projectId || 'catalogue') + '/inspiration/' + phase + '/' + id + '-' + sanitizeFilename(req.file.originalname),
         }, req.file.buffer, req.file.mimetype);
         fileUrl = stored.fileUrl;
         storageBackend = stored.storageBackend;
@@ -297,7 +234,7 @@ export function registerInspirationRoutes(
         throw error;
       }
 
-      const placement = boardId
+      const placement = boardId && projectId
         ? await ensurePlacement(
             tenantId,
             projectId,
@@ -311,6 +248,7 @@ export function registerInspirationRoutes(
       res.status(201).json({ item, placement });
     } catch (e: any) {
       console.error('[POST /api/inspiration-items]', e);
+      if (isCatalogueNotMigrated(e)) return res.status(503).json(CATALOGUE_NOT_MIGRATED);
       res.status(e.status || 500).json({ error: e.message || 'Impossible d’ajouter cette inspiration.' });
     }
   });

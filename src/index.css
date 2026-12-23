@@ -890,3 +890,17 @@ body.mail-compose-open .agent-chat-layer { z-index: 70; }
 .circuit-flow .react-flow__controls-button svg { width: 12px; height: 12px; fill: currentColor; }
 .circuit-flow .react-flow__edge.selected .react-flow__edge-path { stroke-width: 3; }
 .circuit-flow .react-flow__handle { cursor: crosshair; }
+
+/* Images d'inspiration : seule exception aux deux rayons (DESIGN.md, « Images d'inspiration »).
+   16 px sur l'image elle-même, jamais sur les boutons, listes et fenêtres posés autour. */
+.inspiration-image,
+.inspiration-sheet {
+  border-radius: 16px;
+  overflow: hidden;
+}
+.inspiration-image { background: var(--tblr-border); }
+.inspiration-image:focus-visible,
+button:focus-visible > .inspiration-image {
+  outline: 2px solid var(--tblr-primary);
+  outline-offset: 2px;
+}
