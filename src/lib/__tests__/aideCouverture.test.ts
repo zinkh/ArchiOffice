@@ -36,9 +36,18 @@ function listerFichiers(dossier: string): string[] {
 const routes = lireRoutes(fs.readFileSync(path.join(racine, 'src/App.tsx'), 'utf8'));
 const visuels = FICHES_AIDE.flatMap(f => f.visuels.map(v => ({ ...v, cle: f.cle })));
 
+/**
+ * Un écart entre l'aide et App.tsx ne bloque pas les PR : il est signalé, puis rattrapé par la mise à jour groupée
+ * de l'aide. Celle-ci lance ce test avec AIDE_STRICTE=1, qui le rend bloquant.
+ */
+function signaler(ecrans: string[], message: string) {
+  if (process.env.AIDE_STRICTE === '1') expect(ecrans, message).toEqual([]);
+  else if (ecrans.length > 0) process.stdout.write(`\n::warning title=Aide à compléter::${message} : ${ecrans.join(', ')}\n`);
+}
+
 describe("couverture de l'aide", () => {
-  it("chaque écran de l'application a sa fiche d'aide", () => {
-    expect(sansFiche(routes), "Nouvel écran sans aide : ajoutez sa fiche dans src/lib/aide/fiches.ts (voir .claude/rules/aide.md)").toEqual([]);
+  it("signale les écrans sans fiche d'aide", () => {
+    signaler(sansFiche(routes), "Écran sans fiche dans src/lib/aide/fiches.ts");
   });
 
   it('un nouvel écran sans fiche est détecté, une redirection est ignorée', () => {
@@ -47,10 +56,10 @@ describe("couverture de l'aide", () => {
     expect(() => lireRoutes('<Route path={CHEMIN} element={<X />} />')).toThrow(/non littéral/);
   });
 
-  it('un écran figure dans une seule liste et existe toujours', () => {
+  it('un écran figure dans une seule liste, un écran supprimé est signalé', () => {
     const declarees = [...FICHES_AIDE.flatMap(f => f.routes), ...Object.keys(ECRANS_SANS_FICHE), ...ECRANS_A_DOCUMENTER];
     expect(declarees.filter((r, i) => declarees.indexOf(r) !== i)).toEqual([]);
-    expect(declarees.filter(r => !routes.includes(r))).toEqual([]);
+    signaler(declarees.filter(r => !routes.includes(r)), "Écran documenté mais absent de src/App.tsx");
   });
 
   it("la liste des écrans à documenter ne fait que diminuer", () => {

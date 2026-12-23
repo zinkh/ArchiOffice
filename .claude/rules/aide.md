@@ -10,10 +10,11 @@ paths:
 
 # Aide de l'application : guide des écrans
 
-- **Tout nouvel écran a sa fiche** dans `src/lib/aide/fiches.ts` (route, résumé, étapes, au moins une capture).
-  `src/lib/__tests__/aideCouverture.test.ts` compare les fiches aux routes de `src/App.tsx` et fait échouer la CI sinon.
-  Choix de Khaldoun (23/12/2026) : seuls les nouveaux écrans bloquent. L'évolution d'un écran existant ne bloque pas ;
-  mettre quand même sa fiche à jour si elle existe.
+- **L'aide se met à jour en une PR groupée**, le 1er et le 15 de chaque mois (choix de Khaldoun, 23/12/2026). Ne pas
+  ouvrir de PR d'aide à chaque modification. Une fiche peut être écrite dans la PR d'un écran, sans obligation.
+- **L'aide ne bloque pas les autres PR** : `src/lib/__tests__/aideCouverture.test.ts` compare les fiches
+  (`src/lib/aide/fiches.ts`) aux routes de `src/App.tsx` et signale les écarts par un avertissement. La PR groupée le
+  lance avec `AIDE_STRICTE=1` : tout écran signalé doit alors avoir sa fiche (route, résumé, étapes, une capture).
 - `src/lib/aide/couverture.ts` : `ECRANS_SANS_FICHE` (pages publiques ou techniques, motif obligatoire) et
   `ECRANS_A_DOCUMENTER` (écrans antérieurs à la règle). Cette seconde liste ne fait que diminuer : baisser
   `PLAFOND_A_DOCUMENTER` dans le test à chaque fiche écrite.

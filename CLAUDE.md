@@ -229,7 +229,7 @@ Le détail des conventions de chaque domaine a été déplacé hors de ce fichie
 | IA : fournisseurs, Nomic, OCR, suggestions | `.claude/rules/ia-nomic.md` | automatique, selon les fichiers lus |
 | Agents IA et serveur MCP | `.claude/rules/agents-mcp.md` | automatique, selon les fichiers lus |
 | Exports PDF, Excel, Word : charte du cabinet | `.claude/rules/exports-charte.md` | automatique, selon les fichiers lus |
-| Aide : une fiche et une capture pour chaque nouvel écran | `.claude/rules/aide.md` | automatique, selon les fichiers lus |
+| Aide : fiches et captures des écrans, mises à jour en PR groupée | `.claude/rules/aide.md` | automatique, selon les fichiers lus |
 | Courrier postal : registre, recommandés AR | `.claude/rules/courrier.md` | automatique, selon les fichiers lus |
 | Interface : fiche affaire, tableaux de bord, mouvement | `.claude/rules/ui-fiche-affaire.md` | automatique, selon les fichiers lus |
 | Inspirations, planches, catalogue du cabinet | `.claude/rules/inspiration.md` | automatique, selon les fichiers lus |
