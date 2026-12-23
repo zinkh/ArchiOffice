@@ -11,6 +11,7 @@ import { handleDocumentUpload } from '../documentUpload';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { isOwnStorageRef } from '../externalStorage/externalRef';
 import { buildPlanFolderPath } from '../externalStorage/businessFolderPath';
+import { recoudreSuite } from '../planQr/store';
 import type { RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 
 export interface RouteDeps {
@@ -112,9 +113,11 @@ export function registerPlanRoutes(app: Express, { supabaseAdmin, getTenantId, s
   app.delete("/api/plans/:id", async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const { data: plan } = await supabaseAdmin.from('plans').select('file_url').eq('id', req.params.id).eq('tenant_id', tenantId).maybeSingle();
+      const { data: plan } = await supabaseAdmin.from('plans').select('id, file_url, parent_id').eq('id', req.params.id).eq('tenant_id', tenantId).maybeSingle();
       const { error } = await supabaseAdmin.from('plans').delete().eq('id', req.params.id).eq('tenant_id', tenantId);
       if (error) throw error;
+      // Le plan est déjà supprimé : un échec ici se journalise, la page publique sait rapprocher les indices orphelins.
+      if (plan) await recoudreSuite(supabaseAdmin, tenantId, plan as any).catch((e: any) => console.error('[DELETE /api/plans/:id] suite des indices', e));
       // Reconnaît les deux formes de référence : un plan déposé sur l'espace du
       // cabinet doit y être supprimé aussi, sans quoi il y resterait orphelin.
       if (isOwnStorageRef((plan as any)?.file_url, 'plans')) {

@@ -295,17 +295,18 @@ export default function Mailbox() {
 
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold" style={{ color: 'var(--tblr-text)' }}>{t('mailbox_title')}</h1>
         {anyConnected && (
-          <div className="flex items-center gap-2">
-            <button onClick={() => setComposing(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium" style={{ background: 'var(--tblr-primary)', color: 'white' }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => setComposing(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium" style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}>
               <IconPencil size={13} /> {t('mailbox_compose_new')}
             </button>
             <button onClick={() => loadMessages({ append: false })} disabled={loading} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium disabled:opacity-60" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}>
               {loading ? <IconLoader2 size={13} className="animate-spin" /> : <IconRefresh size={13} />} {t('correspondence_search')}
             </button>
             <button
+              aria-expanded={searchOpen}
               onClick={() => setSearchOpen(v => !v)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium"
               style={searchOpen
@@ -325,6 +326,7 @@ export default function Mailbox() {
           style={{ border: '1px solid var(--tblr-border)' }}
         >
           <input
+            aria-label={t('mailbox_search_query_placeholder') as string}
             placeholder={t('mailbox_search_query_placeholder') as string}
             className="p-2 rounded-lg text-sm col-span-2 sm:col-span-3"
             style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
@@ -332,6 +334,7 @@ export default function Mailbox() {
             onChange={e => setSearchForm(f => ({ ...f, q: e.target.value }))}
           />
           <input
+            aria-label={t('mailbox_search_from') as string}
             placeholder={t('mailbox_search_from') as string}
             className="p-2 rounded-lg text-sm"
             style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
@@ -339,6 +342,7 @@ export default function Mailbox() {
             onChange={e => setSearchForm(f => ({ ...f, from: e.target.value }))}
           />
           <input
+            aria-label={t('mailbox_search_to') as string}
             placeholder={t('mailbox_search_to') as string}
             className="p-2 rounded-lg text-sm"
             style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
@@ -346,6 +350,7 @@ export default function Mailbox() {
             onChange={e => setSearchForm(f => ({ ...f, to: e.target.value }))}
           />
           <input
+            aria-label={t('mailbox_search_subject') as string}
             placeholder={t('mailbox_search_subject') as string}
             className="p-2 rounded-lg text-sm"
             style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
@@ -385,7 +390,7 @@ export default function Mailbox() {
               type="submit"
               disabled={searching || !hasSearchCriteria}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-60"
-              style={{ background: 'var(--tblr-primary)', color: 'white' }}
+              style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
             >
               {searching && <IconLoader2 size={13} className="animate-spin" />} {t('mailbox_search_submit')}
             </button>
@@ -417,7 +422,7 @@ export default function Mailbox() {
       {error && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 dark:bg-red-900/20 dark:border-red-700 px-3 py-2 text-xs text-red-700 dark:text-red-400">
           {error}
-          <button onClick={() => setError(null)} className="shrink-0"><IconX size={14} /></button>
+          <button onClick={() => setError(null)} aria-label="Fermer le message d’erreur" className="shrink-0 min-w-11 min-h-11"><IconX size={14} /></button>
         </div>
       )}
 
@@ -428,7 +433,7 @@ export default function Mailbox() {
             <button
               onClick={() => reconnectAccount(insufficientScopeAccountId)}
               className="px-2.5 py-1 rounded-lg font-medium"
-              style={{ background: 'var(--tblr-primary)', color: 'white' }}
+              style={{ background: 'var(--tblr-primary)', color: 'var(--tblr-on-primary)' }}
             >
               {t('mail_reconnect_button')}
             </button>
@@ -450,20 +455,19 @@ export default function Mailbox() {
             return (
               <div
                 key={key}
-                onClick={() => openMessage(m)}
-                className="flex items-center justify-between gap-3 p-3 rounded-lg text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg text-sm"
                 style={{ border: '1px solid var(--tblr-border)' }}
               >
-                <div className="min-w-0">
+                <button type="button" onClick={() => openMessage(m)} className="flex-1 min-w-0 min-h-11 text-left rounded-lg hover:bg-black/5 dark:hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]">
                   <div className="font-medium truncate">{m.subject || '(Sans objet)'}</div>
                   <div className="truncate text-xs" style={{ color: 'var(--tblr-muted)' }}>{m.from} → {m.to} · {m.date ? new Date(m.date).toLocaleString('fr-FR') : ''}</div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     onClick={e => { e.stopPropagation(); openMessage(m, 'reply'); }}
                     title={t('mailbox_reply') as string}
                     aria-label={t('mailbox_reply') as string}
-                    className="p-1.5 rounded-lg"
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg"
                     style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                   >
                     <IconArrowBackUp size={13} />
@@ -472,7 +476,7 @@ export default function Mailbox() {
                     onClick={e => { e.stopPropagation(); openMessage(m, 'forward'); }}
                     title={t('mail_forward') as string}
                     aria-label={t('mail_forward') as string}
-                    className="p-1.5 rounded-lg"
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg"
                     style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                   >
                     <IconArrowForwardUp size={13} />
@@ -480,7 +484,7 @@ export default function Mailbox() {
                   <button
                     onClick={e => { e.stopPropagation(); setAttachTarget(m); }}
                     disabled={attachedKeys.has(key)}
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs disabled:opacity-50"
+                    className="min-h-11 flex items-center gap-1 px-2 py-1 rounded-lg text-xs disabled:opacity-50"
                     style={{ border: '1px solid var(--tblr-primary)', color: 'var(--tblr-primary)' }}
                   >
                     <IconLink size={12} /> {attachedKeys.has(key) ? t('correspondence_linked') : t('correspondence_link')}
@@ -488,8 +492,9 @@ export default function Mailbox() {
                   <button
                     onClick={e => { e.stopPropagation(); handleArchive(m); }}
                     disabled={actioningKey === key}
+                    aria-label={t('mail_archive') as string}
                     title={t('mail_archive') as string}
-                    className="p-1.5 rounded-lg disabled:opacity-50"
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg disabled:opacity-50"
                     style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                   >
                     <IconArchive size={13} />
@@ -497,8 +502,9 @@ export default function Mailbox() {
                   <button
                     onClick={e => { e.stopPropagation(); handleDelete(m); }}
                     disabled={actioningKey === key}
+                    aria-label={t('mail_delete') as string}
                     title={t('mail_delete') as string}
-                    className="p-1.5 rounded-lg disabled:opacity-50"
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg disabled:opacity-50"
                     style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-danger)' }}
                   >
                     <IconTrash size={13} />

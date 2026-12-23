@@ -191,6 +191,16 @@ export const panneauxLimiter = rateLimit({
   message: { error: 'Trop de générations de panneau. Veuillez patienter avant de réessayer.' },
 });
 
+// QR code d'un plan : lecture et réécriture d'un PDF parfois lourd, plafond par personne.
+export const planQrLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: any) => req.user?.id || ipKeyGenerator(req.ip || ''),
+  message: { error: 'Trop de QR codes générés. Veuillez patienter avant de réessayer.' },
+});
+
 // Passage de phase : un geste humain (checklist, confirmation). Un rejeu en boucle
 // (script, client qui réessaie) ferait tomber la base sous des milliers d'appels
 // à `commit_phase_transition` par minute. Plafond par personne.

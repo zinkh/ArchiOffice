@@ -80,9 +80,9 @@ export function CommercialStats({ rows }: { rows: Tender[] }) {
         {axes.map(key => <option key={key} value={key}>{t('ta_' + key)}</option>)}
       </select>
     </label>
-    <div className="overflow-x-auto"><table className="table w-full text-right whitespace-nowrap">
-      <thead><tr><th className="text-left">{t('ta_' + axis)}</th>
-        {['files','sent','waiting','won','lost','rate','fees'].map(k => <th key={k}>{t('ta_' + k)}</th>)}
+    <div role="region" aria-label={t('ta_report')} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"><table className="table w-full text-right whitespace-nowrap">
+      <thead><tr><th scope="col" className="text-left">{t('ta_' + axis)}</th>
+        {['files','sent','waiting','won','lost','rate','fees'].map(k => <th scope="col" key={k}>{t('ta_' + k)}</th>)}
       </tr></thead>
       <tbody>{Array.from(groups).sort((a,b) => axis === 'year' || axis === 'quarter' ? b[0].localeCompare(a[0]) : b[1].length - a[1].length).map(([label, items]) =>
         <tr key={label}><td className="text-left">{label}</td>{results(items).map((v,i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
