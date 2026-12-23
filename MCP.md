@@ -140,6 +140,12 @@ est un libellé libre et ne classe pas dans la GED. La réponse du dépôt et
 `list_documents` rendent `project_id` et `phase` : un `project_id` nul signifie que
 le document est dans « À classer ». Un dépôt sur une affaire archivée est refusé.
 
+Sur une autre fiche de l’affaire, l’affaire et la phase sont déduites de la fiche :
+permis en `PC`, visas en `VISA`, ordres de service et réunions en `DET`, marchés en
+`ACT`, réceptions et réserves en `AOR`. Une `phase` indiquée l’emporte. Le document
+reste dans les pièces jointes de sa fiche. Devis, appels d’offres et contacts : rien
+n’est déduit.
+
 ## Confirmations et erreurs
 
 Si le résultat porte `needs_confirmation`, présenter la cible et attendre

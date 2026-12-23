@@ -96,7 +96,8 @@ function guessMimeType(fileName: string, declared?: string): string {
 
 const PHASE_DESCRIPTION =
   "Optionnel : phase de l'affaire où ranger le document dans la GED. À renseigner quand la fiche est une affaire (resource = projects) et que la phase est connue ; " +
-  "sans elle, le document se range dans « Général ».";
+  "sans elle, le document se range dans « Général ». Pour un permis, un visa, un ordre de service, une réunion, un marché, une réception ou une réserve, " +
+  "l'affaire et la phase sont déduites de la fiche : n'indique phase que pour en choisir une autre.";
 const CATEGORY_DESCRIPTION = 'Optionnel : libellé libre du document (ex. « CERFA », « plan »). Ne classe PAS dans la GED : pour la phase (ACT, DCE...), utilise phase.';
 
 const DOCUMENT_TOOLS: FunctionDeclarationLike[] = [

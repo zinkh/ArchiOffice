@@ -14,7 +14,8 @@ export interface MoveTarget { projectId?: string; phase?: string; folderId?: str
 /**
  * Corps de PUT /api/documents/:id pour ce déplacement, ou null si le document y est déjà. La route réécrit tous les
  * champs du corps (nom, type, émetteur...) : on renvoie donc les valeurs actuelles. `project_id` n'est envoyé que
- * s'il change, car la route rattache alors le document à l'affaire et le détache de sa fiche (permis, devis...).
+ * s'il change, car la route rattache alors le document à l'affaire et le détache de sa fiche (permis, devis...),
+ * sauf si cette fiche appartient à l'affaire choisie.
  */
 export function moveBody(doc: MovableDoc, target: MoveTarget): Record<string, string> | null {
   const projectMoves = target.projectId !== undefined && target.projectId !== (doc.project_id || '');
@@ -33,7 +34,7 @@ export function moveBody(doc: MovableDoc, target: MoveTarget): Record<string, st
   };
 }
 
-/** Documents que ce déplacement détacherait de leur fiche d'origine (permis, devis, appel d'offres...). */
+/** Documents que ce déplacement peut détacher de leur fiche d'origine : le serveur garde le lien si la fiche est de l'affaire choisie. */
 export function detachedByMove(docs: readonly MovableDoc[], target: MoveTarget): MovableDoc[] {
   if (!target.projectId) return [];
   return docs.filter(d => d.resource_type && d.resource_type !== 'projects' && target.projectId !== (d.project_id || ''));

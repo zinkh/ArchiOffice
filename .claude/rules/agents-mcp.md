@@ -827,6 +827,12 @@ quand elle en porte un (un permis a toujours un `project_id`), et retombe
 sur un sous-dossier nommé d'après la ressource sinon (devis, appels
 d'offres, qui n'ont pas encore d'affaire).
 
+**Classement GED d'une pièce de fiche** (`server/documentRecordProject.ts`, `RECORD_PHASES`) : `POST /api/documents` et
+`/api/documents/link` déduisent `project_id` et `phase` de la fiche quand ils ne sont pas donnés (permis en PC, visas en VISA, OS et
+réunions en DET, marchés en ACT, réceptions et réserves en AOR), pour l'écran comme pour le MCP. `resource_type` / `resource_id` sont
+gardés : la pièce reste sur sa fiche et hors des partages d'affaire. `PUT` garde aussi ce lien tant que l'affaire visée est celle de la
+fiche. Ajouter un type = une ligne dans `RECORD_PHASES` (la table doit porter `project_id`). Tests : `tests/documentRecordProject.test.ts`.
+
 **Le MCP ArchiOffice** (`packages/archioffice-agents/src/server/mcp/tools.ts`)
 gagne six outils écrits à la main — `upload_document`, `list_documents`,
 `get_document`, `read_document`, `import_email_attachment`,
