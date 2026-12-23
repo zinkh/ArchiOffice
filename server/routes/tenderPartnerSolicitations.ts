@@ -25,6 +25,11 @@ export function registerTenderPartnerSolicitationRoutes(app: Express, { supabase
     try {
       const tenantId = await getTenantId(req.user.id);
       const { tender_id } = req.query;
+      // Tableau de bord des appels d'offres : l'état de toutes les sollicitations du cabinet, sans leur détail.
+      if (req.query.view === 'summary') {
+        res.json(await readAll(tenantId, 'tender_partner_solicitations', 'id, tender_id, status'));
+        return;
+      }
       if (typeof tender_id !== 'string' || !tender_id) return res.status(400).json({ error: "tender_id requis" });
       if (req.query.view === 'history') {
         await sendHistory(tenantId, tender_id, res);
@@ -121,22 +126,25 @@ export function registerTenderPartnerSolicitationRoutes(app: Express, { supabase
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to delete tender partner solicitation: " + e.message }); }
   });
 
+  /** Toutes les lignes du cabinet, page par page : PostgREST en rend 1 000 au plus par requête. */
+  async function readAll(tenantId: string, table: string, columns: string) {
+    const rows: any[] = [];
+    for (;;) {
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, table)
+        .select(columns).order('id').range(rows.length, rows.length + 999);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < 1000) return rows;
+    }
+  }
+
   async function sendHistory(tenantId: string, tenderId: string, res: any) {
     const fields = 'id, title, client, project_category, status';
     const { data: target, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
       .select(fields).eq('id', tenderId).maybeSingle();
     if (error) throw error;
     if (!target) return res.status(404).json({ error: "Appel d'offres introuvable." });
-    async function read(table: string, columns: string) {
-      const rows: any[] = [];
-      for (;;) {
-        const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, table)
-          .select(columns).order('id').range(rows.length, rows.length + 999);
-        if (error) throw error;
-        rows.push(...data);
-        if (data.length < 1000) return rows;
-      }
-    }
+    const read = (table: string, columns: string) => readAll(tenantId, table, columns);
     const [tenders, assignments] = await Promise.all([
       read('tenders', fields),
       read('tender_specialties', 'tender_id, contact_id, specialty_name'),

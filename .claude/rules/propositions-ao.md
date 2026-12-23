@@ -19,6 +19,16 @@ paths:
 
 > Règles extraites du CLAUDE.md racine, sans modification de contenu. Chargées quand Claude lit un fichier correspondant aux chemins ci-dessus.
 
+### Tableau de bord des appels d'offres
+
+Premier onglet de `/tenders`, ouvert par défaut (`src/components/TenderDashboard.tsx`, calcul pur `shared/tenderDashboard.ts`,
+`tests/tenderDashboard.test.ts`) : échéances des 30 prochains jours, dossiers sans date limite, consultations échues (brouillon dont
+la date limite est passée), candidatures sans sollicitation (ni ligne `tender_partner_solicitations` au-delà de `a_solliciter`, ni
+cotraitant nommé dans `tender_specialties`). Archivé ou décision `pass` : jamais affiché. Une lecture en échec affiche une erreur et
+« Réessayer », jamais des compteurs à zéro. Les sollicitations viennent de `GET /api/tender-partner-solicitations?view=summary`.
+**Changer le statut ou archiver depuis une liste passe par `PUT /api/tenders/:id/tracking`** : `PUT /api/tenders/:id` remplace les
+jalons et les efface quand `milestones_list` est absent du corps.
+
 ### Pré-tri IA de la veille : propositions avec identifiant AO-IA
 
 Onglet « Propositions IA » de `/appels-offres` (`TenderRssAiProposals.tsx`), à côté de la veille RSS, qui reste

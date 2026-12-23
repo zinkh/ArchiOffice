@@ -35,6 +35,8 @@ function finiteOrNull(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const TENDER_STATUSES = ['Draft', 'Submitted', 'Won', 'Lost'];
+
 export interface RouteDeps {
   supabaseAdmin: any;
   getTenantId: (userId: string) => Promise<string>;
@@ -146,6 +148,28 @@ export function registerTenderRoutes(app: Express, { supabaseAdmin, getTenantId,
       res.json({ success: true });
     } catch (e) {
       captureWithContext(e, { route: 'PUT /api/tenders/:id/bid-costs', userId: req.user?.id });
+      res.status(500).json({ error: 'Enregistrement impossible.' });
+    }
+  });
+
+  // Statut et archivage seuls : PUT /api/tenders/:id réécrit toute la fiche et ses jalons.
+  app.put("/api/tenders/:id/tracking", async (req: any, res: any) => {
+    const { status, archived } = req.body ?? {};
+    const validStatus = status === undefined || TENDER_STATUSES.includes(status);
+    const validArchived = archived === undefined || typeof archived === 'boolean';
+    if (!validStatus || !validArchived || (status === undefined && archived === undefined)) {
+      return res.status(400).json({ error: 'Statut ou archivage invalide.' });
+    }
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
+        .update({ ...(status !== undefined ? { status } : {}), ...(archived !== undefined ? { archived } : {}) })
+        .eq('id', req.params.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: "Appel d'offres introuvable." });
+      res.json({ success: true });
+    } catch (e) {
+      captureWithContext(e, { route: 'PUT /api/tenders/:id/tracking', userId: req.user?.id });
       res.status(500).json({ error: 'Enregistrement impossible.' });
     }
   });

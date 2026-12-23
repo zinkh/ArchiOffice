@@ -174,3 +174,9 @@ export function countBy(docs: readonly GedDoc[], key: (d: GedDoc) => string): Ma
   for (const d of docs) { const k = key(d); m.set(k, (m.get(k) || 0) + 1); }
   return m;
 }
+
+/** Affaire visée par une zone de dépôt « p:<affaire> », à ouvrir au survol ; null pour une phase, un dossier ou « À classer ». */
+export function projectOfZone(zone: string | null | undefined): string | null {
+  const [kind, project, phase] = (zone || '').split(':');
+  return kind === 'p' && project && !phase ? project : null;
+}

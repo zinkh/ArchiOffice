@@ -1558,7 +1558,7 @@ export async function createApp() {
     if (!resolved?.tenantId) return { error: 'Session MCP invalide ou accès à cette agence refusé.' };
     const ticket = signMcpUploadTicket({
       t: resolved.tenantId, u: resolved.userId, r: request.resource, i: request.resourceId,
-      n: request.fileName, m: request.mimeType, c: request.category, d: request.description,
+      n: request.fileName, m: request.mimeType, c: request.category, p: request.phase, d: request.description,
     });
     return { url: `${publicBase}/mcp-upload/${ticket}`, expiresInSeconds: MCP_UPLOAD_TICKET_TTL_SECONDS, maxBytes: MCP_UPLOAD_MAX_BYTES };
   });

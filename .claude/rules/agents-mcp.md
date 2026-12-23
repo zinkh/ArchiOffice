@@ -856,6 +856,16 @@ même limite, par cohérence avec le reste de cette famille d'outils.
 externe » : retirer UNE pièce jointe n'a pas les conséquences de supprimer
 la fiche elle-même.
 
+**Classement dans la GED** : la GED (`src/lib/gedView.ts`) classe sur `project_id` et `phase`, jamais sur
+`resource_type`/`resource_id` ni sur `category` (libellé libre). `depositDocument()` et `PUT /mcp-upload/:ticket`
+envoient donc `project_id = resource_id` quand la fiche est une affaire, et `phase` (paramètre facultatif de
+`upload_document`, `create_upload_url`, `import_email_attachment`, contrôlé par `parsePhase`, copie de
+`DOCUMENT_PHASES` vérifiée par `tests/mcpDocumentTools.test.ts`). Tout nouveau chemin de dépôt doit faire de même.
+La réponse du dépôt et `list_documents` rendent `project_id` et `phase`. Une affaire archivée refuse le dépôt (409),
+et `PUT /api/documents/:id` refuse aussi d'y déplacer un document. Déplacement groupé dans la GED :
+`src/lib/gedMove.ts` et `MoveDocumentsDialog`. Reprise des anciens dépôts : `scripts/reprise-ged-mcp.ts`
+(simulation par défaut).
+
 `DOCUMENT_RESOURCE_TYPES` (mcp/tools.ts) est une copie à la main de
 `ATTACHABLE_RESOURCE_TYPES` : ce paquet n'importe rien du serveur hôte (même
 raison que la copie de `parseStorageRef` dans `context.ts`), donc pas de

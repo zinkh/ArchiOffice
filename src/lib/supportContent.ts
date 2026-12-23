@@ -68,6 +68,16 @@ export const HELP_DOCS_ARTICLE: Article = {
       ],
     },
     {
+      heading: "Appels d'offres : tableau de bord",
+      items: [
+        "Le premier onglet de la page Appels d'offres rappelle les échéances des 30 prochains jours : remise de l'offre, retrait du dossier, visite obligatoire et jalons non terminés. Les échéances à 7 jours ou moins sont en couleur.",
+        "Un dossier sans date limite ne peut pas être rappelé : « Renseigner les dates » liste ces dossiers, et « Compléter » ouvre leur fiche.",
+        "Consultations échues : dossiers encore en brouillon après leur date limite. « Marquer déposée » si l'offre est partie, « Archiver » sinon ; « Annuler » revient en arrière.",
+        "Candidatures sans sollicitation : dossiers en cours sans bureau d'études sollicité ni cotraitant nommé. « Solliciter un bureau d'études » ouvre l'onglet Partenaires de la fiche.",
+        "Un dossier archivé, ou dont la décision du cabinet est de ne pas candidater, n'apparaît pas dans le tableau de bord.",
+      ],
+    },
+    {
       heading: 'Production',
       items: [
         "Générer un CCTP ou une DPGF à partir d'un modèle : choisissez un modèle existant, puis adaptez les lots à votre opération.",

@@ -24,6 +24,8 @@ export interface McpUploadTicketPayload {
   /** type MIME */
   m: string;
   c?: string;
+  /** phase de la GED */
+  p?: string;
   d?: string;
   /** expiration, secondes epoch */
   x: number;

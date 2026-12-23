@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GED_ALL, NO_FILTERS, NO_PROJECT, countBy, extensionOf, filterDocs, highlightParts, recentIds, sortDocs, emetteurKey, emetteurLabels,
+  GED_ALL, NO_FILTERS, NO_PROJECT, countBy, extensionOf, filterDocs, highlightParts, projectOfZone, recentIds, sortDocs, emetteurKey, emetteurLabels,
   type GedDoc, type GedFilters,
 } from '../gedView';
 
@@ -102,5 +102,12 @@ describe('classement par émetteur', () => {
   it('trie par émetteur', () => {
     const sorted = sortDocs(docs, { key: 'emetteur', dir: 'desc' }, () => '').map(d => d.id);
     expect(sorted.slice(0, 3).sort()).toEqual(['1', '2', '3']);
+  });
+});
+
+describe('projectOfZone', () => {
+  it('ne rend l’affaire que pour une zone d’affaire, pas pour ses phases ni ses dossiers', () => {
+    expect(projectOfZone('p:a')).toBe('a');
+    expect(['p:a:ACT', 'f:dossier', 'none', 'list', null, undefined].map(projectOfZone)).toEqual([null, null, null, null, null, null]);
   });
 });
