@@ -241,11 +241,11 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/documents` | [server/routes/documents.ts:136](../server/routes/documents.ts#L136) |
 | DELETE | `/api/documents/:id` | [server/routes/documents.ts:305](../server/routes/documents.ts#L305) |
 | PUT | `/api/documents/:id` | [server/routes/documents.ts:333](../server/routes/documents.ts#L333) |
-| GET | `/api/documents/:id/diffusions` | [server/routes/documents.ts:496](../server/routes/documents.ts#L496) |
-| POST | `/api/documents/:id/diffusions` | [server/routes/documents.ts:507](../server/routes/documents.ts#L507) |
-| PATCH | `/api/documents/:id/diffusions/:diffId/acknowledge` | [server/routes/documents.ts:521](../server/routes/documents.ts#L521) |
-| PATCH | `/api/documents/:id/statut` | [server/routes/documents.ts:476](../server/routes/documents.ts#L476) |
-| GET | `/api/documents/:id/versions` | [server/routes/documents.ts:465](../server/routes/documents.ts#L465) |
+| GET | `/api/documents/:id/diffusions` | [server/routes/documents.ts:500](../server/routes/documents.ts#L500) |
+| POST | `/api/documents/:id/diffusions` | [server/routes/documents.ts:511](../server/routes/documents.ts#L511) |
+| PATCH | `/api/documents/:id/diffusions/:diffId/acknowledge` | [server/routes/documents.ts:525](../server/routes/documents.ts#L525) |
+| PATCH | `/api/documents/:id/statut` | [server/routes/documents.ts:480](../server/routes/documents.ts#L480) |
+| GET | `/api/documents/:id/versions` | [server/routes/documents.ts:469](../server/routes/documents.ts#L469) |
 | POST | `/api/documents/link` | [server/routes/documents.ts:254](../server/routes/documents.ts#L254) |
 | PUT | `/api/doe/documents/:id` | [server/routes/doeAtelier.ts:308](../server/routes/doeAtelier.ts#L308) |
 | POST | `/api/dpgf` | [server/routes/dpgf.ts:482](../server/routes/dpgf.ts#L482) |

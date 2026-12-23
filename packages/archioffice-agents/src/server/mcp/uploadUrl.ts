@@ -15,6 +15,8 @@ export interface UploadUrlRequest {
   fileName: string;
   mimeType: string;
   category?: string;
+  /** Phase de la GED, déjà validée par l'outil. */
+  phase?: string;
   description?: string;
 }
 

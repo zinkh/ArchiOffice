@@ -32,6 +32,9 @@ export function registerMcpUploadRoute(app: Express, getSupabaseAdmin: () => any
       form.append('file', new Blob([buffer], { type: payload.m }), payload.n);
       form.append('resource_type', payload.r);
       form.append('resource_id', payload.i);
+      // Même règle que depositDocument (packages/archioffice-agents) : la GED classe sur project_id et phase.
+      if (payload.r === 'projects') form.append('project_id', payload.i);
+      if (payload.p) form.append('phase', payload.p);
       form.append('name', payload.n);
       form.append('category', payload.c || 'Autre');
       if (payload.d) form.append('description', payload.d);
@@ -42,7 +45,7 @@ export function registerMcpUploadRoute(app: Express, getSupabaseAdmin: () => any
       });
       const data: any = await response.json().catch(() => null);
       if (!response.ok) return res.status(response.status).json({ error: data?.error || `Échec du dépôt (${response.status}).` });
-      res.status(201).json({ id: data.id, file_name: payload.n, mime_type: payload.m, size: data.size_bytes ?? buffer.length, uploaded_at: data.uploaded_at });
+      res.status(201).json({ id: data.id, file_name: payload.n, mime_type: payload.m, size: data.size_bytes ?? buffer.length, uploaded_at: data.uploaded_at, project_id: data.project_id ?? null, phase: data.phase ?? null });
     } catch (e: any) {
       console.error('[PUT /mcp-upload]', e?.message);
       res.status(500).json({ error: 'Dépôt impossible.' });

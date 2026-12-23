@@ -37,7 +37,7 @@ import { fetchBinaryUrlSafely } from '../webFetch.js';
 import { slimRecord } from '../tools.js';
 import { issueUploadUrl } from './uploadUrl.js';
 import { AGENCY_TOOLS, AGENCY_TOOL_NAMES, agencyError, AGENCY_ERROR, type McpToolResult } from './agencyTools.js';
-import { DOCUMENT_RESOURCE_TYPES, toSummary, fetchAttachedDocuments, depositDocument, downloadAttachedDocumentBytes } from '../documentTools.js';
+import { DOCUMENT_PHASES, DOCUMENT_RESOURCE_TYPES, parsePhase, toSummary, fetchAttachedDocuments, depositDocument, downloadAttachedDocumentBytes } from '../documentTools.js';
 
 async function callApi(baseUrl: string, auth: InternalAuth, method: string, path: string, body?: unknown) {
   try {
@@ -94,6 +94,11 @@ function guessMimeType(fileName: string, declared?: string): string {
   return MIME_BY_EXTENSION[ext] || declared || 'application/octet-stream';
 }
 
+const PHASE_DESCRIPTION =
+  "Optionnel : phase de l'affaire où ranger le document dans la GED. À renseigner quand la fiche est une affaire (resource = projects) et que la phase est connue ; " +
+  "sans elle, le document se range dans « Général ».";
+const CATEGORY_DESCRIPTION = 'Optionnel : libellé libre du document (ex. « CERFA », « plan »). Ne classe PAS dans la GED : pour la phase (ACT, DCE...), utilise phase.';
+
 const DOCUMENT_TOOLS: FunctionDeclarationLike[] = [
   {
     name: 'upload_document',
@@ -103,7 +108,8 @@ const DOCUMENT_TOOLS: FunctionDeclarationLike[] = [
       "(1) file_url, un lien https PUBLIC ou signé que le serveur télécharge lui-même (recommandé pour un PDF de plan : rien ne transite par toi) ; " +
       "(2) pour un fichier local sans lien : appelle d'abord create_upload_url, envoie les octets bruts en PUT sur l'URL rendue, le fichier est alors attaché tout de suite et upload_document n'a plus à être appelé ; " +
       `(3) file_content en base64, réservé aux petits fichiers (quelques Ko) — limite ${MAX_MCP_FILE_BYTES / (1024 * 1024)} Mo dans tous les cas. ` +
-      "category est un intitulé libre (ex. « CERFA », « notice_securite », « notice_accessibilite », « plan », « photo »).",
+      "category est un intitulé libre (ex. « CERFA », « notice_securite », « notice_accessibilite », « plan », « photo ») : il ne classe pas dans la GED. " +
+      "Sur une affaire (resource = projects), phase range le document dans la phase voulue de la GED ; la réponse rend project_id et phase pour contrôler le classement.",
     parametersJsonSchema: {
       type: 'object',
       properties: {
@@ -113,7 +119,8 @@ const DOCUMENT_TOOLS: FunctionDeclarationLike[] = [
         file_content: { type: 'string', description: 'Contenu du fichier encodé en base64 (petits fichiers seulement ; préfère file_url)' },
         file_name: { type: 'string', description: 'Nom du fichier. Facultatif avec file_url (déduit du lien), obligatoire avec file_content.' },
         mime_type: { type: 'string', description: 'Facultatif avec file_url (déduit de la réponse ou de l\'extension), obligatoire avec file_content.' },
-        category: { type: 'string', description: 'Optionnel — classement libre du document' },
+        category: { type: 'string', description: CATEGORY_DESCRIPTION },
+        phase: { type: 'string', enum: DOCUMENT_PHASES, description: PHASE_DESCRIPTION },
         description: { type: 'string', description: 'Optionnel' },
       },
       required: ['resource', 'resource_id'],
@@ -124,7 +131,7 @@ const DOCUMENT_TOOLS: FunctionDeclarationLike[] = [
     description:
       "Première étape du dépôt d'un fichier LOCAL volumineux (un PDF de plan de 50 Ko à 25 Mo) sans base64 : rend une URL signée valable 15 minutes. " +
       "Envoie ensuite les octets bruts du fichier en PUT sur cette URL (ex. curl -X PUT --data-binary @plan.pdf -H 'Content-Type: application/pdf' \"<upload_url>\") : " +
-      "le fichier est attaché à la fiche dès la fin du PUT, avec le nom, la catégorie et la description donnés ici. Aucun second appel n'est nécessaire ; vérifie le résultat avec list_documents.",
+      "le fichier est attaché à la fiche dès la fin du PUT, avec le nom, la catégorie, la phase et la description donnés ici. Aucun second appel n'est nécessaire ; vérifie le résultat avec list_documents.",
     parametersJsonSchema: {
       type: 'object',
       properties: {
@@ -132,7 +139,8 @@ const DOCUMENT_TOOLS: FunctionDeclarationLike[] = [
         resource_id: { type: 'string', description: 'Identifiant de la fiche cible' },
         file_name: { type: 'string', description: 'Nom du fichier, extension comprise' },
         mime_type: { type: 'string', description: 'Facultatif — déduit de l\'extension sinon' },
-        category: { type: 'string', description: 'Optionnel — classement libre du document' },
+        category: { type: 'string', description: CATEGORY_DESCRIPTION },
+        phase: { type: 'string', enum: DOCUMENT_PHASES, description: PHASE_DESCRIPTION },
         description: { type: 'string', description: 'Optionnel' },
       },
       required: ['resource', 'resource_id', 'file_name'],
@@ -140,7 +148,7 @@ const DOCUMENT_TOOLS: FunctionDeclarationLike[] = [
   },
   {
     name: 'list_documents',
-    description: "Liste les pièces jointes déjà attachées à une fiche du cabinet.",
+    description: "Liste les pièces jointes déjà attachées à une fiche du cabinet, avec leur classement dans la GED (project_id et phase). Un project_id nul signifie que le document est dans « À classer ».",
     parametersJsonSchema: {
       type: 'object',
       properties: {
@@ -196,7 +204,8 @@ const DOCUMENT_TOOLS: FunctionDeclarationLike[] = [
         attachment_id: { type: 'string', description: "Raccourci pour une seule pièce jointe — équivalent à attachment_ids: [attachment_id]." },
         resource: { type: 'string', enum: DOCUMENT_RESOURCE_TYPES, description: 'Type de fiche cible' },
         resource_id: { type: 'string', description: 'Identifiant de la fiche cible' },
-        category: { type: 'string', description: 'Optionnel — classement libre du document (défaut "Autre")' },
+        category: { type: 'string', description: CATEGORY_DESCRIPTION },
+        phase: { type: 'string', enum: DOCUMENT_PHASES, description: PHASE_DESCRIPTION },
         description: { type: 'string', description: 'Optionnel' },
         compte: { type: 'string', description: "Le même compte que celui utilisé pour lire ce message." },
         force: { type: 'boolean', description: "Dépose quand même en cas de doublon détecté (même nom, même taille). Laisser vide/false sinon." },
@@ -228,6 +237,9 @@ async function executeDocumentTool(baseUrl: string, auth: InternalAuth, name: st
   const resourceId = String(args.resource_id || '');
   if (!DOCUMENT_RESOURCE_TYPES.includes(resource)) return errorResult(`resource "${resource}" non pris en charge.`);
   if (!resourceId) return errorResult('resource_id est requis.');
+  // Vérifiée avant tout téléchargement ou dépôt ; seuls les outils de dépôt déclarent ce paramètre.
+  const { phase, error: phaseError } = parsePhase(args.phase);
+  if (phaseError) return errorResult(phaseError);
 
   if (name === 'create_upload_url') {
     const fileName = String(args.file_name || '').trim();
@@ -236,6 +248,7 @@ async function executeDocumentTool(baseUrl: string, auth: InternalAuth, name: st
       authorization: auth.authorization, tenantId: auth.tenantId, resource, resourceId, fileName,
       mimeType: guessMimeType(fileName, args.mime_type ? String(args.mime_type) : undefined),
       category: args.category ? String(args.category) : undefined,
+      phase,
       description: args.description ? String(args.description) : undefined,
     });
     if ('error' in issued) return errorResult(issued.error);
@@ -277,6 +290,7 @@ async function executeDocumentTool(baseUrl: string, auth: InternalAuth, name: st
     const deposited = await depositDocument(baseUrl, auth, {
       resource, resourceId, fileName, buffer, mimeType,
       category: args.category ? String(args.category) : undefined,
+      phase,
       description: args.description ? String(args.description) : undefined,
     });
     if ('error' in deposited) return errorResult(deposited.error);
@@ -289,7 +303,7 @@ async function executeDocumentTool(baseUrl: string, auth: InternalAuth, name: st
   }
 
   if (name === 'import_email_attachment') {
-    return executeImportEmailAttachment(baseUrl, auth, resource, resourceId, args);
+    return executeImportEmailAttachment(baseUrl, auth, resource, resourceId, phase, args);
   }
 
   const documentId = String(args.document_id || '');
@@ -366,6 +380,7 @@ async function executeImportEmailAttachment(
   auth: InternalAuth,
   resource: string,
   resourceId: string,
+  phase: string | undefined,
   args: Record<string, any>
 ) {
   const messageId = String(args.id || '');
@@ -428,7 +443,7 @@ async function executeImportEmailAttachment(
       continue;
     }
 
-    const deposited = await depositDocument(baseUrl, auth, { resource, resourceId, fileName, buffer, mimeType, category, description });
+    const deposited = await depositDocument(baseUrl, auth, { resource, resourceId, fileName, buffer, mimeType, category, phase, description });
     if ('error' in deposited) {
       results.push({ attachment_id: attachmentId, file_name: fileName, error: deposited.error });
       continue;

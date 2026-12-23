@@ -2,12 +2,23 @@
 // (dépose une pièce jointe déjà lue sur une fiche du cabinet) et read_document
 // (lit le texte d'une pièce déjà attachée). Comme tests/agentMailAttachments.test.ts,
 // ces tests stubbent global.fetch plutôt que de faire tourner un vrai serveur.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import express from 'express';
+import request from 'supertest';
 
 vi.mock('pdf-parse', () => ({ default: vi.fn(async (buffer: Buffer) => ({ text: buffer.toString('utf8') })) }));
 
 import { MCP_TOOL_NAMES, executeMcpTool } from '../packages/archioffice-agents/src/server/mcp/tools';
 import { withTextExtractionTimeout } from '../packages/archioffice-agents/src/server/documentTextExtraction';
+import { DOCUMENT_PHASES as PHASES_OUTILS } from '../packages/archioffice-agents/src/server/documentTools';
+import { setMcpUploadUrlIssuer } from '../packages/archioffice-agents/src/server/mcp/uploadUrl';
+import { DOCUMENT_PHASES } from '../src/lib/gedFolders';
+import { GED_ALL, NO_FILTERS, filterDocs, type GedNav } from '../src/lib/gedView';
+import { registerMcpUploadRoute, signMcpUploadTicket } from '../server/routes/mcpUpload';
+import { memoryDrive } from '../server/externalStorage/memoryProvider';
+import { authHeader, connectExternalStorage, fakeSupabaseAdmin, getTestApp, makeTenant, makeUser } from './testServer';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -226,5 +237,129 @@ describe('withTextExtractionTimeout', () => {
   it('rejette une extraction trop lente sans attendre le vrai délai de production', async () => {
     const neverResolves = new Promise<{ text: string | null; note: string }>(() => {});
     await expect(withTextExtractionTimeout(neverResolves, 10)).rejects.toThrow(/délai/i);
+  });
+});
+
+// Classement dans la GED : dépôt par le vrai serveur Express (la GED classe sur project_id et phase).
+describe('classement GED des dépôts MCP', () => {
+  let server: Server;
+  let base = '';
+  beforeAll(async () => {
+    server = (await getTestApp()).listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => { server.close(); });
+  afterEach(() => { setMcpUploadUrlIssuer(null); });
+
+  function seed(projet: Record<string, unknown> = {}) {
+    memoryDrive.reset();
+    const tenantId = makeTenant({});
+    const { token, userId } = makeUser(tenantId, 'admin') as any;
+    connectExternalStorage(tenantId);
+    const projectId = crypto.randomUUID(), permitId = crypto.randomUUID();
+    fakeSupabaseAdmin.seed('projects', [{ id: projectId, tenant_id: tenantId, project_code: '2529', name: 'GEORGES NANCY', ...projet }]);
+    fakeSupabaseAdmin.seed('permits', [{ id: permitId, tenant_id: tenantId, project_id: projectId }]);
+    const auth = { authorization: `Bearer ${token}`, tenantId };
+    const deposer = (args: Record<string, unknown>) => executeMcpTool(base, auth, 'upload_document', {
+      resource: 'projects', resource_id: projectId, file_name: 'devis.pdf', file_content: Buffer.from('%PDF-1').toString('base64'), ...args,
+    });
+    const lignes = () => fakeSupabaseAdmin.getTable('documents').filter((d: any) => d.tenant_id === tenantId) as any[];
+    return { tenantId, token, userId, projectId, permitId, auth, deposer, lignes };
+  }
+  const lire = (r: { content: { text: string }[] }) => JSON.parse(r.content[0].text);
+  const dansGed = (docs: any[], nav: GedNav) => filterDocs(docs, nav, NO_FILTERS, { favs: new Set(), recent: new Set(), projectName: () => '' }).map(d => d.id);
+
+  it('les phases des outils sont celles de la GED', () => {
+    expect(PHASES_OUTILS).toEqual([...DOCUMENT_PHASES]);
+  });
+
+  it('dépôt sur une affaire avec phase : rangé sous l’affaire et la phase ACT, pas dans « À classer »', async () => {
+    const { projectId, auth, token, deposer } = seed();
+    const depose = lire(await deposer({ phase: 'ACT', category: 'devis' }));
+    expect(depose).toMatchObject({ project_id: projectId, phase: 'ACT' });
+
+    const docs = (await request(base).get('/api/documents').set(authHeader(token))).body;
+    expect(dansGed(docs, GED_ALL)).toEqual([depose.id]);
+    expect(dansGed(docs, { kind: 'project', project: projectId, value: 'ACT' })).toEqual([depose.id]);
+    expect(dansGed(docs, { kind: 'toclass' })).toEqual([]);
+    expect(memoryDrive.livePaths()).toEqual(['ArchiOffice/2529 - GEORGES NANCY/ACT/devis.pdf']);
+
+    const liste = lire(await executeMcpTool(base, auth, 'list_documents', { resource: 'projects', resource_id: projectId }));
+    expect(liste).toEqual([expect.objectContaining({ id: depose.id, project_id: projectId, phase: 'ACT', category: 'devis' })]);
+  });
+
+  it('dépôt sur une affaire sans phase : rangé sous l’affaire, category ne classe pas', async () => {
+    const { projectId, deposer, lignes } = seed();
+    expect(lire(await deposer({ category: 'ACT' }))).toMatchObject({ project_id: projectId, phase: null });
+    expect(lignes()[0]).toMatchObject({ project_id: projectId, phase: null, category: 'ACT' });
+  });
+
+  it('phase inconnue : erreur claire et rien n’est déposé', async () => {
+    const { deposer, lignes, auth, projectId } = seed();
+    const refus = await deposer({ phase: 'CHANTIER' });
+    expect(refus.isError).toBe(true);
+    expect(lire(refus).error).toMatch(/Phase « CHANTIER » inconnue.*ACT/);
+    for (const [outil, args] of [['create_upload_url', { file_name: 'a.pdf' }], ['import_email_attachment', { id: 'INBOX::52', attachment_id: 'att-1' }]] as const) {
+      const r = await executeMcpTool(base, auth, outil, { resource: 'projects', resource_id: projectId, phase: 'act', ...args });
+      expect(lire(r).error).toMatch(/Phase « act » inconnue/);
+    }
+    expect(lignes()).toEqual([]);
+  });
+
+  it('dépôt sur une fiche qui n’est pas une affaire : project_id reste vide', async () => {
+    const { permitId, deposer, lignes } = seed();
+    expect(lire(await deposer({ resource: 'permits', resource_id: permitId }))).toMatchObject({ project_id: null, phase: null });
+    expect(lignes()[0]).toMatchObject({ resource_type: 'permits', resource_id: permitId });
+    expect(lignes()[0].project_id ?? null).toBeNull();
+  });
+
+  it('affaire archivée ou d’un autre cabinet : dépôt refusé', async () => {
+    const archivee = seed({ archived_at: '2026-01-01T00:00:00Z' });
+    expect(lire(await archivee.deposer({ phase: 'ACT' })).error).toMatch(/Affaire archivée/);
+    expect(archivee.lignes()).toEqual([]);
+    const autre = seed();
+    expect((await autre.deposer({ resource_id: archivee.projectId })).isError).toBe(true);
+    expect(autre.lignes()).toEqual([]);
+  });
+
+  it('import depuis un mail : affaire et phase transmises au dépôt', async () => {
+    let form: FormData | undefined;
+    stub((u, opts) => {
+      if (u.includes('/api/mail/imap/messages/INBOX/52') && !u.includes('attachments')) return { ok: true, json: async () => MESSAGE } as any;
+      if (u.includes('/attachments/att-1')) return { ok: true, arrayBuffer: async () => new TextEncoder().encode('devis').buffer } as any;
+      if (u.includes('/api/documents?resource_type=projects')) return { ok: true, json: async () => [] } as any;
+      if (u.endsWith('/api/documents') && opts?.method === 'POST') {
+        form = opts.body;
+        return { ok: true, json: async () => ({ id: 'doc-1', size_bytes: 5, uploaded_at: '2026-12-23T00:00:00Z', project_id: 'proj-1', phase: 'ACT' }) } as any;
+      }
+      return null;
+    });
+    const r = lire(await executeMcpTool('http://local', AUTH, 'import_email_attachment', { id: 'INBOX::52', attachment_id: 'att-1', resource: 'projects', resource_id: 'proj-1', phase: 'ACT' }));
+    expect(form?.get('project_id')).toBe('proj-1');
+    expect(form?.get('phase')).toBe('ACT');
+    expect(r.results[0]).toMatchObject({ id: 'doc-1', project_id: 'proj-1', phase: 'ACT' });
+  });
+
+  it('create_upload_url : la phase voyage dans le jeton, le PUT classe le document', async () => {
+    const { tenantId, userId, projectId, permitId, auth, lignes } = seed();
+    setMcpUploadUrlIssuer(async r => ({
+      url: signMcpUploadTicket({ t: tenantId, u: userId, r: r.resource, i: r.resourceId, n: r.fileName, m: r.mimeType, c: r.category, p: r.phase }),
+      expiresInSeconds: 900, maxBytes: 1024,
+    }));
+    const depot = express();
+    registerMcpUploadRoute(depot, () => fakeSupabaseAdmin, base);
+    const envoyer = async (args: Record<string, unknown>) => {
+      const { upload_url } = lire(await executeMcpTool(base, auth, 'create_upload_url', { file_name: 'plan.pdf', ...args }));
+      return request(depot).put(`/mcp-upload/${upload_url}`).set('Content-Type', 'application/pdf').send(Buffer.from('%PDF-1'));
+    };
+    const affaire = await envoyer({ resource: 'projects', resource_id: projectId, phase: 'ACT' });
+    expect(affaire.status).toBe(201);
+    expect(affaire.body).toMatchObject({ project_id: projectId, phase: 'ACT' });
+    expect((await envoyer({ resource: 'permits', resource_id: permitId })).body).toMatchObject({ project_id: null, phase: null });
+    expect(lignes().find(d => d.id === affaire.body.id)).toMatchObject({ project_id: projectId, phase: 'ACT', resource_type: 'projects' });
+
+    fakeSupabaseAdmin.getTable('projects').find((p: any) => p.id === projectId)!.archived_at = '2026-01-01T00:00:00Z';
+    expect((await envoyer({ resource: 'projects', resource_id: projectId })).status).toBe(409);
   });
 });

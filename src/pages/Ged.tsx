@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   IconStar, IconStarFilled, IconSearch, IconUpload, IconFolder, IconFolderOpen, IconClock, IconInbox,
   IconLayoutList, IconLayoutGrid, IconTable, IconExternalLink, IconChevronRight, IconChevronDown, IconX, IconFile,
-  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconArrowsMaximize, IconMail,
+  IconFolderPlus, IconPlus, IconPencil, IconTrash, IconUser, IconFileSearch, IconSend, IconArrowsMaximize, IconMail, IconFolderSymlink,
 } from '@tabler/icons-react';
 import { apiFetch } from '../lib/api';
 import { useDragToZone } from '../hooks/useDragToZone';
@@ -20,13 +20,15 @@ import { WindowsDrivePreview } from '../components/WindowsDrivePreview';
 import { DriveDocumentActions } from '../components/DriveDocumentActions';
 import { useDriveDocumentStatuses } from '../hooks/useDriveDocumentStatuses';
 import { DiffusionDialog } from '../components/documents/DiffusionDialog';
+import { MoveDocumentsDialog } from '../components/documents/MoveDocumentsDialog';
+import { AnimatePresence } from 'motion/react';
 import { SendDocumentsMail } from '../components/documents/SendDocumentsMail';
 import ApercuDocumentDialog, { ApercuDocumentCorps, octetsDepuisUrl } from '../components/ApercuDocumentDialog';
 import { typeApercu } from '../lib/apercuDocument';
 import { ContactRecipientPicker } from '../components/ContactRecipientPicker';
 import type { Document, DocumentVersion, Project } from '../types';
 import {
-  GED_ALL, NO_FILTERS, NO_PROJECT, countBy, emetteurKey, emetteurLabels, extensionOf, filterDocs, highlightParts, phaseOf, recentIds, sortDocs,
+  GED_ALL, NO_FILTERS, NO_PROJECT, countBy, emetteurKey, emetteurLabels, extensionOf, filterDocs, highlightParts, phaseOf, projectOfZone, recentIds, sortDocs,
   statutOf, type GedFilters, type GedNav, type GedSort, type GedSortKey,
 } from '../lib/gedView';
 import { DOCUMENT_PHASES, buildFolderTree, folderChoices, folderPath, type DocFolder, type FolderNode } from '../lib/gedFolders';
@@ -40,6 +42,8 @@ const STATUTS: Record<string, { label: string; color: string }> = {
 };
 const EXT_CHIPS: [string, string][] = [['pdf', 'PDF'], ['docx', 'Word'], ['xlsx', 'Excel'], ['dwg', 'DWG'], ['jpg', 'Image']];
 const EXT_COLOR: Record<string, string> = { pdf: '#d1453b', docx: '#2b5db8', doc: '#2b5db8', xlsx: '#1f8a4c', xls: '#1f8a4c', dwg: '#c98a12', dxf: '#c98a12' };
+/** Temps d'arrêt sur une affaire repliée avant de l'ouvrir pendant un glisser : assez pour la traverser sans l'ouvrir. */
+const HOVER_OPEN_MS = 500;
 const FAV_KEY = 'ged:favs';
 type View = 'list' | 'details' | 'grid';
 
@@ -217,6 +221,11 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   // Sélection multiple (cases à cocher) et envoi par mail des documents cochés.
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [mailDocs, setMailDocs] = useState<Document[] | null>(null);
+  // Déplacement des documents cochés vers une affaire et une phase. Toutes les affaires et tous les dossiers du
+  // cabinet sont proposés, même depuis l'onglet Documents d'une affaire (`projects` et `folders` y sont limités).
+  const [moveDocs, setMoveDocs] = useState<Document[] | null>(null);
+  const [allProjects, setAllProjects] = useState<Project[]>([]);
+  const [allFolders, setAllFolders] = useState<DocFolder[]>([]);
   // Aperçu d'un document (ou d'une de ses versions antérieures : `versionLabel`) sans quitter la GED.
   const [apercu, setApercu] = useState<{ nom: string; fileUrl: string; docId: string; versionLabel?: string } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -243,6 +252,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
       apiFetch<DocFolder[]>('/api/document-folders').catch(() => [] as DocFolder[]),
     ]).then(([d, p, f]) => {
       if (!current) return;
+      setAllProjects(Array.isArray(p) ? p : []); setAllFolders(Array.isArray(f) ? f : []);
       setDocs(inScope(Array.isArray(d) ? d : [])); setProjects((Array.isArray(p) ? p : []).filter(x => !projectId || x.id === projectId)); setFolders(inScope(Array.isArray(f) ? f : []));
     })
       .catch(() => { if (current) setError('Les documents sont indisponibles pour le moment.'); })
@@ -416,7 +426,16 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   });
   // Contour de la cible : geste interne (`drag.over`) ou fichier venu du bureau (`fileOver`).
   const dropMark = (key: string): React.CSSProperties => (fileOver === key ? { outline: '2px dashed var(--tblr-primary)', outlineOffset: -2, background: 'var(--tblr-primary-lt)', borderRadius: 8 } : dropStyle(key));
-  // Pendant un glisser de fichiers (`filesDragging`), les affaires et phases se déplient comme pour un classement.
+  // Pendant un glisser (document ou fichiers du bureau), les affaires restent repliées : celle sur laquelle on
+  // s'attarde s'ouvre et le reste jusqu'à la fin du geste, pour que la liste ne bouge pas sous le pointeur.
+  const [hoverOpened, setHoverOpened] = useState<ReadonlySet<string>>(new Set());
+  const hoveredProject = projectOfZone(drag?.over ?? fileOver);
+  useEffect(() => {
+    if (!dragging) { setHoverOpened(new Set()); return; }
+    if (!hoveredProject) return;
+    const timer = setTimeout(() => setHoverOpened(prev => new Set(prev).add(hoveredProject)), HOVER_OPEN_MS);
+    return () => clearTimeout(timer);
+  }, [dragging, hoveredProject]);
   useEffect(() => {
     const isFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types || []).includes('Files');
     const start = (e: DragEvent) => { if (isFiles(e)) setFilesDragging(true); };
@@ -490,7 +509,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   const currentFolder = nav.kind === 'folder' ? folders.find(f => f.id === nav.folder) : undefined;
   const refreshFolders = async () => {
     const data = await apiFetch<DocFolder[]>('/api/document-folders').catch(() => null);
-    if (Array.isArray(data)) setFolders(inScope(data));
+    if (Array.isArray(data)) { setFolders(inScope(data)); setAllFolders(data); }
   };
   const createFolder = async () => {
     if (!folderForm || folderBusy) return;
@@ -690,7 +709,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
 
           <SectionTitle>Par projet</SectionTitle>
           {[...(dragging ? [...projects].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })) : navProjects).map(p => ({ id: p.id, name: p.name })), ...(byProject.has(NO_PROJECT) || dragging ? [{ id: NO_PROJECT, name: 'Sans projet' }] : [])].map(p => {
-            const open = expanded.has(p.id) || dragging;
+            const open = expanded.has(p.id) || hoverOpened.has(p.id);
             return (
               <div key={p.id}>
                 <div className="flex items-center">
@@ -819,7 +838,10 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
           {checkedDocs.length > 0 && (
             <div role="region" aria-label={t('ged_selection_count', { count: checkedDocs.length }) as string} className="flex flex-wrap items-center gap-2 mx-4 mb-3 px-3 py-2 rounded-lg" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
               <span className="text-sm font-semibold">{t('ged_selection_count', { count: checkedDocs.length })}</span>
-              <button type="button" className="btn btn-primary inline-flex items-center gap-1.5 text-xs ml-auto" onClick={() => setMailDocs(checkedDocs)}>
+              <button type="button" className="btn btn-secondary inline-flex items-center gap-1.5 text-xs ml-auto" onClick={() => setMoveDocs(checkedDocs)}>
+                <IconFolderSymlink size={14} aria-hidden="true" />{t('ged_move_action')}
+              </button>
+              <button type="button" className="btn btn-primary inline-flex items-center gap-1.5 text-xs" onClick={() => setMailDocs(checkedDocs)}>
                 <IconMail size={14} aria-hidden="true" />{t('ged_mail_send')}
               </button>
               <button type="button" className="text-xs underline" style={muted} onClick={() => setChecked(new Set())}>{t('ged_selection_clear')}</button>
@@ -1021,6 +1043,20 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
         </aside>
 
         {diffusionDoc && <DiffusionDialog doc={diffusionDoc} onClose={() => setDiffusionDoc(null)} />}
+        <AnimatePresence>
+          {moveDocs && (
+            <MoveDocumentsDialog key="move" docs={moveDocs} projects={allProjects} folders={allFolders} onClose={() => setMoveDocs(null)}
+              onDone={result => {
+                // Seuls les documents en échec restent cochés, et à reprendre dans la fenêtre.
+                const failedIds = new Set(result.failed.map(f => f.id));
+                setChecked(failedIds);
+                setMoveDocs(prev => (prev && failedIds.size > 0 ? prev.filter(d => failedIds.has(d.id)) : prev));
+                if (result.moved.length > 0) flash(true, t('ged_move_done', { count: result.moved.length }) as string);
+                else if (result.failed.length === 0) flash(true, t('ged_move_nothing') as string);
+                void refresh().catch(() => flash(false, t('ged_move_refresh_error') as string));
+              }} />
+          )}
+        </AnimatePresence>
         {mailDocs && (
           <SendDocumentsMail docs={mailDocs} projectName={mailProjectName} onClose={() => setMailDocs(null)}
             onSent={() => { setChecked(new Set()); setNotice({ ok: true, text: t('ged_mail_sent', { count: mailDocs.length }) as string }); }} />

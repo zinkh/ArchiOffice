@@ -18,11 +18,27 @@ export const DOCUMENT_RESOURCE_TYPES = [
   'ftm', 'devis_travaux_modificatifs', 'kb_pages', 'courriers',
 ];
 
+// Copie à la main de DOCUMENT_PHASES (src/lib/gedFolders.ts), pour la même raison ; l'égalité des
+// deux listes est vérifiée par tests/mcpDocumentTools.test.ts.
+export const DOCUMENT_PHASES = ['ESQ', 'APS', 'APD', 'PC', 'PRO', 'DCE', 'ACT', 'VISA', 'DET', 'AOR', 'Général'];
+
+/** Phase demandée par l'agent : absente, valide, ou message d'erreur (jamais une phase inconnue enregistrée en silence). */
+export function parsePhase(raw: unknown): { phase?: string; error?: string } {
+  if (raw === undefined || raw === null) return {};
+  const phase = String(raw).trim();
+  if (!phase) return {};
+  if (!DOCUMENT_PHASES.includes(phase)) return { error: `Phase « ${phase} » inconnue. Valeurs acceptées : ${DOCUMENT_PHASES.join(', ')}.` };
+  return { phase };
+}
+
 export interface DocumentSummary {
   id: string;
   file_name: string;
   mime_type: string | null;
   category: string | null;
+  /** Classement dans la GED : sans project_id, le document est dans « À classer ». */
+  project_id: string | null;
+  phase: string | null;
   size: number | null;
   uploaded_at: string;
 }
@@ -33,6 +49,8 @@ export function toSummary(doc: any): DocumentSummary {
     file_name: doc.name,
     mime_type: doc.mime_type ?? null,
     category: doc.category ?? null,
+    project_id: doc.project_id ?? null,
+    phase: doc.phase ?? null,
     size: doc.size_bytes ?? null,
     uploaded_at: doc.uploaded_at,
   };
@@ -54,6 +72,9 @@ export interface DepositResult {
   mime_type: string;
   size: number;
   uploaded_at: string;
+  /** Classement réellement enregistré, tel que le serveur le rend. */
+  project_id: string | null;
+  phase: string | null;
 }
 
 // POST /api/documents, factorisé hors de upload_document (ci-dessous) pour
@@ -63,12 +84,15 @@ export interface DepositResult {
 export async function depositDocument(
   baseUrl: string,
   auth: InternalAuth,
-  params: { resource: string; resourceId: string; fileName: string; buffer: Buffer; mimeType: string; category?: string; description?: string }
+  params: { resource: string; resourceId: string; fileName: string; buffer: Buffer; mimeType: string; category?: string; phase?: string; description?: string }
 ): Promise<DepositResult | { error: string }> {
   const form = new FormData();
   form.append('file', new Blob([params.buffer], { type: params.mimeType }), params.fileName);
   form.append('resource_type', params.resource);
   form.append('resource_id', params.resourceId);
+  // La GED classe sur project_id et phase, pas sur resource_type / resource_id.
+  if (params.resource === 'projects') form.append('project_id', params.resourceId);
+  if (params.phase) form.append('phase', params.phase);
   form.append('name', params.fileName);
   form.append('category', params.category || 'Autre');
   if (params.description) form.append('description', params.description);
@@ -76,7 +100,7 @@ export async function depositDocument(
     const res = await fetch(`${baseUrl}/api/documents`, { method: 'POST', headers: internalHeaders(auth), body: form as any });
     const data: any = await res.json().catch(() => null);
     if (!res.ok) return { error: data?.error || `Échec du dépôt (${res.status}).` };
-    return { id: data.id, file_name: params.fileName, mime_type: params.mimeType, size: data.size_bytes ?? params.buffer.length, uploaded_at: data.uploaded_at };
+    return { id: data.id, file_name: params.fileName, mime_type: params.mimeType, size: data.size_bytes ?? params.buffer.length, uploaded_at: data.uploaded_at, project_id: data.project_id ?? null, phase: data.phase ?? null };
   } catch (e: any) {
     return { error: e?.message || 'Dépôt impossible.' };
   }
@@ -109,7 +133,7 @@ export function buildDocumentReadTools(): FunctionDeclarationLike[] {
   return [
     {
       name: 'list_documents',
-      description: "Liste les pièces jointes (plans, CERFA, notices, courriers...) rangées sur une fiche du cabinet : une affaire, un appel d'offres, un devis, un permis... Renvoie identifiant, nom, type et date.",
+      description: "Liste les pièces jointes (plans, CERFA, notices, courriers...) rangées sur une fiche du cabinet : une affaire, un appel d'offres, un devis, un permis... Renvoie identifiant, nom, type, date et classement dans la GED (project_id et phase).",
       parametersJsonSchema: {
         type: 'object',
         properties: {
