@@ -1,14 +1,21 @@
-// Honoraires HT par mois : colonnes empilées animées (encaissé, facturé, à facturer en hachuré).
+// Honoraires HT par mois : colonnes empilées animées (encaissé, facturé, à facturer en hachuré),
+// puis Gantt des affaires et de leurs missions sur les mêmes mois.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import { animate, motion, useInView, useReducedMotion, type Transition } from 'motion/react';
-import { empilerMois, graduations, ORDRE_SERIES, pasEtiquettes, type ColonneMois, type ModeGraphique } from '../../lib/graphiqueHonoraires';
+import HonorairesGantt from './HonorairesGantt';
+import { empilerMois, graduations, lignesGantt, ORDRE_SERIES, pasEtiquettes, type ColonneMois, type ModeGraphique } from '../../lib/graphiqueHonoraires';
 import type { LigneMois, StatutEcheance } from '../../lib/honorairesPlanning';
+import type { AffairePrevue } from '../../lib/previsionnelMissions';
 import { DEFAULT_SPRING } from '../../lib/motion';
 
 interface Props {
   lignes: LigneMois[];
+  affaires: AffairePrevue[];
+  nomAffaire: (projectId: string) => string;
+  /** Mois en cours (AAAA-MM), surligné sur les colonnes et le Gantt. */
+  moisCourant: string;
   libelles: Record<StatutEcheance, string>;
   couleurs: Record<StatutEcheance, string>;
   libelleMois: (mois: string) => string;
@@ -17,6 +24,9 @@ interface Props {
 
 const HAUTEUR = 300;
 const MARGE = { haut: 26, bas: 28, gauche: 52, droite: 52 };
+/** À partir de cette largeur, les noms des affaires tiennent à gauche du tracé. */
+const LARGEUR_NOMS_A_GAUCHE = 640;
+const MARGE_NOMS = 200;
 const LARGEUR_COLONNE_MAX = 44;
 const LARGEUR_MIN_TOTAUX = 44;
 const DECALAGE_COLONNE_S = 0.045;
@@ -58,7 +68,7 @@ function MontantAnime({ valeur, format, immediat }: { valeur: number; format: (n
   return <><span aria-hidden="true">{format(courant)}</span><span className="sr-only">{format(valeur)}</span></>;
 }
 
-export default function HonorairesParMois({ lignes, libelles, couleurs, libelleMois, formatMontant }: Props) {
+export default function HonorairesParMois({ lignes, affaires, nomAffaire, moisCourant, libelles, couleurs, libelleMois, formatMontant }: Props) {
   const { t } = useTranslation();
   const idHachures = useId();
   const reduit = !!useReducedMotion();
@@ -74,6 +84,7 @@ export default function HonorairesParMois({ lignes, libelles, couleurs, libelleM
   const zones = useRef<(SVGRectElement | null)[]>([]);
 
   const colonnes = useMemo(() => empilerMois(lignes, affichees, mode), [lignes, affichees, mode]);
+  const gantt = useMemo(() => lignesGantt(affaires, lignes.map(l => l.mois), affichees), [affaires, lignes, affichees]);
   const avecCumul = cumulAffiche && mode === 'montant';
 
   // Le décalage colonne par colonne ne sert qu'à l'arrivée du graphique : ensuite, un filtre
@@ -90,10 +101,12 @@ export default function HonorairesParMois({ lignes, libelles, couleurs, libelleM
     return avant.size === 1 ? avant : new Set([...avant].filter(c => c !== cle));
   });
 
-  const traceL = Math.max(0, largeur - MARGE.gauche - (avecCumul ? MARGE.droite : 8));
+  const etroit = largeur < LARGEUR_NOMS_A_GAUCHE;
+  const gauche = etroit ? MARGE.gauche : MARGE_NOMS;
+  const traceL = Math.max(0, largeur - gauche - MARGE.droite);
   const pasMois = colonnes.length ? traceL / colonnes.length : 0;
   const barre = Math.max(1, Math.min(LARGEUR_COLONNE_MAX, pasMois * 0.66));
-  const centre = (i: number) => MARGE.gauche + pasMois * (i + 0.5);
+  const centre = (i: number) => gauche + pasMois * (i + 0.5);
   const bas = HAUTEUR - MARGE.bas;
 
   const valeursBasses = colonnes.flatMap(c => c.segments.map(s => s.bas));
@@ -108,6 +121,7 @@ export default function HonorairesParMois({ lignes, libelles, couleurs, libelleM
   const yCumul = echelle(reperesCumul);
   const traceCumul = colonnes.map((c, i) => `${i ? 'L' : 'M'}${centre(i)},${yCumul(c.cumul)}`).join(' ');
 
+  const enCours = colonnes.findIndex(c => c.mois === moisCourant);
   const etape = pasEtiquettes(pasMois);
   const decalage = (i: number) => Math.min(DECALAGE_COLONNE_S, DUREE_ENTREE_MAX_S / Math.max(1, colonnes.length)) * i;
   const transition = (i: number): Transition => (reduit ? INSTANTANE : entree ? { ...DEFAULT_SPRING, visualDuration: 0.6, delay: decalage(i) } : DEFAULT_SPRING);
@@ -185,18 +199,21 @@ export default function HonorairesParMois({ lignes, libelles, couleurs, libelleM
             </defs>
 
             <g aria-hidden="true">
+              {enCours >= 0 && (
+                <rect x={gauche + pasMois * enCours} y={MARGE.haut} width={pasMois} height={HAUTEUR - MARGE.haut} style={{ fill: 'var(--tblr-primary-lt)' }} />
+              )}
               {reperes.map(v => (
                 <g key={v}>
-                  <line x1={MARGE.gauche} x2={MARGE.gauche + traceL} y1={y(v)} y2={y(v)} style={{ stroke: v === 0 ? 'var(--tblr-muted)' : 'var(--tblr-border)' }} />
-                  <text x={MARGE.gauche - 8} y={y(v) + 4} textAnchor="end" style={TEXTE_AXE}>{mode === 'part' ? `${v} %` : enMilliers(v)}</text>
+                  <line x1={gauche} x2={gauche + traceL} y1={y(v)} y2={y(v)} style={{ stroke: v === 0 ? 'var(--tblr-muted)' : 'var(--tblr-border)' }} />
+                  <text x={gauche - 8} y={y(v) + 4} textAnchor="end" style={TEXTE_AXE}>{mode === 'part' ? `${v} %` : enMilliers(v)}</text>
                 </g>
               ))}
               {avecCumul && reperesCumul.map(v => (
-                <text key={v} x={MARGE.gauche + traceL + 8} y={yCumul(v) + 4} style={TEXTE_AXE}>{enMilliers(v)}</text>
+                <text key={v} x={gauche + traceL + 8} y={yCumul(v) + 4} style={TEXTE_AXE}>{enMilliers(v)}</text>
               ))}
 
               {actif !== null && (
-                <rect x={MARGE.gauche + pasMois * actif} y={MARGE.haut} width={pasMois} height={bas - MARGE.haut} style={{ fill: 'var(--tblr-text)', opacity: 0.07 }} />
+                <rect x={gauche + pasMois * actif} y={MARGE.haut} width={pasMois} height={bas - MARGE.haut} style={{ fill: 'var(--tblr-text)', opacity: 0.07 }} />
               )}
 
               {colonnes.map((c, i) => (
@@ -219,7 +236,7 @@ export default function HonorairesParMois({ lignes, libelles, couleurs, libelleM
                     >{enMilliers(c.total)}</motion.text>
                   )}
                   {i % etape === 0 && (
-                    <text x={centre(i)} y={HAUTEUR - 8} textAnchor="middle" style={TEXTE_AXE}>{libelleMois(c.mois)}</text>
+                    <text x={centre(i)} y={HAUTEUR - 8} textAnchor="middle" style={i === enCours ? { ...TEXTE_AXE, fill: 'var(--tblr-primary)', fontWeight: 600 } : TEXTE_AXE}>{libelleMois(c.mois)}</text>
                   )}
                 </g>
               ))}
@@ -237,7 +254,7 @@ export default function HonorairesParMois({ lignes, libelles, couleurs, libelleM
             {colonnes.map((c, i) => (
               <rect
                 key={c.mois} ref={el => { zones.current[i] = el; }}
-                x={MARGE.gauche + pasMois * i} y={MARGE.haut} width={pasMois} height={bas - MARGE.haut}
+                x={gauche + pasMois * i} y={MARGE.haut} width={pasMois} height={bas - MARGE.haut}
                 fill="transparent" role="img" aria-label={resume(c)} tabIndex={i === arret ? 0 : -1} style={{ outline: 'none' }}
                 onPointerEnter={() => setActif(i)} onPointerLeave={quitter}
                 onFocus={() => { setActif(i); setArret(i); }} onBlur={() => setActif(null)} onKeyDown={e => auClavier(e, i)}
@@ -266,6 +283,14 @@ export default function HonorairesParMois({ lignes, libelles, couleurs, libelleM
           </div>
         )}
       </div>
+
+      {largeur > 0 && (
+        <HonorairesGantt
+          lignes={gantt} nomAffaire={nomAffaire} enCours={enCours} gauche={gauche} pasMois={pasMois} nbMois={colonnes.length} etroit={etroit}
+          actif={actif} onActif={setActif} visible={visible || reduit} transition={transition} remplissage={pastille}
+          libelles={libelles} libelleMois={libelleMois} formatMontant={formatMontant} formatCourt={enMilliers}
+        />
+      )}
 
       <button type="button" className="btn btn-ghost mt-2 text-xs" aria-expanded={donnees} onClick={() => setDonnees(v => !v)}>
         {donnees ? t('honoraires_graph_masquer_donnees') : t('honoraires_graph_afficher_donnees')}

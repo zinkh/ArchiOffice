@@ -1,5 +1,6 @@
-// Prévisionnel de paiement des honoraires : ce que l'agence doit encaisser, mois par mois, d'après
-// l'échéancier de chaque affaire (remplace le classeur « Planning des règlements d'honoraires »).
+// Prévisionnel d'honoraires : ce que l'agence doit facturer et encaisser, mois par mois, calculé depuis
+// le planning et la répartition par mission de chaque affaire. Un échéancier saisi ou importé (classeur
+// « Planning des règlements d'honoraires ») remplace le calcul de son affaire.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconFileImport, IconPlus, IconTrash } from '@tabler/icons-react';
@@ -8,10 +9,12 @@ import {
   agregerParMois, estEnRetard, totauxParAffaire, STATUTS_ECHEANCE, type AffaireLue, type StatutEcheance,
 } from '../lib/honorairesPlanning';
 import {
-  apercuImport, creerEcheance, listerEcheances, modifierEcheance, supprimerEcheance, validerImport,
+  apercuImport, creerEcheance, lirePrevisionnel, listerEcheances, modifierEcheance, supprimerEcheance, validerImport,
   type ApercuImport, type EcheanceHonoraires, type ProjetResume,
 } from '../lib/honorairesApi';
 import { lireClasseurHonorairesFichier } from '../lib/honorairesImportXlsx';
+import { echeancesDesAffaires, type AffairePrevue } from '../lib/previsionnelMissions';
+import PlanningsACompleter from '../components/honoraires/PlanningsACompleter';
 import HonorairesParMois from '../components/charts/HonorairesParMois';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 
@@ -33,6 +36,7 @@ export default function HonorairesPrevisionnel() {
   const [debut, setDebut] = useState(() => ajouterMois(moisCourant(), -2));
   const [fin, setFin] = useState(() => ajouterMois(moisCourant(), 11));
   const [echeances, setEcheances] = useState<EcheanceHonoraires[]>([]);
+  const [prevues, setPrevues] = useState<AffairePrevue[]>([]);
   const [projets, setProjets] = useState<ProjetResume[]>([]);
   const [tousProjets, setTousProjets] = useState<ProjetResume[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -45,9 +49,10 @@ export default function HonorairesPrevisionnel() {
   const charger = useCallback(async () => {
     setErreur(null);
     try {
-      const r = await listerEcheances(debut, fin);
-      setEcheances(r.echeances);
-      setProjets(r.projets);
+      const [saisies, calcul] = await Promise.all([listerEcheances(debut, fin), lirePrevisionnel()]);
+      setEcheances(saisies.echeances);
+      setPrevues(calcul.affaires);
+      setProjets([...saisies.projets, ...calcul.projets]);
       setCharge(true);
     } catch (e: any) {
       setCharge(false);
@@ -61,7 +66,11 @@ export default function HonorairesPrevisionnel() {
   }, []);
 
   const parId = useMemo(() => new Map([...tousProjets, ...projets].map(p => [p.id, p])), [tousProjets, projets]);
-  const synthese = useMemo(() => echeances.map(e => ({ project_id: e.project_id, date_prevue: e.date_prevue, montant_ht: Number(e.montant_ht), statut: e.statut })), [echeances]);
+  const nomDe = useCallback((id: string) => nomAffaire(parId.get(id)) || id, [parId]);
+  const synthese = useMemo(
+    () => echeancesDesAffaires(prevues).filter(e => e.date_prevue.slice(0, 7) >= debut && e.date_prevue.slice(0, 7) <= fin),
+    [prevues, debut, fin],
+  );
   const mois = useMemo(() => agregerParMois(synthese, debut, fin), [synthese, debut, fin]);
   const affaires = useMemo(() => totauxParAffaire(synthese), [synthese]);
   const aujourdhui = new Date().toISOString().slice(0, 10);
@@ -121,7 +130,7 @@ export default function HonorairesPrevisionnel() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold" style={{ color: 'var(--tblr-text)' }}>{t('honoraires_previsionnel', "Prévisionnel d'honoraires")}</h1>
-          <p style={{ color: 'var(--tblr-muted)' }}>{t('honoraires_sous_titre', "Règlements attendus par mois, d'après l'échéancier de chaque affaire")}</p>
+          <p style={{ color: 'var(--tblr-muted)' }}>{t('honoraires_sous_titre')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('honoraires_du', 'Du')}
@@ -158,7 +167,9 @@ export default function HonorairesPrevisionnel() {
           ))}
         </div>
 
-        <HonorairesParMois lignes={mois} libelles={libStatut} couleurs={COULEURS} libelleMois={libelleMois} formatMontant={euros} />
+        <HonorairesParMois lignes={mois} affaires={prevues} nomAffaire={nomDe} moisCourant={aujourdhui.slice(0, 7)} libelles={libStatut} couleurs={COULEURS} libelleMois={libelleMois} formatMontant={euros} />
+
+        <PlanningsACompleter affaires={prevues} nomAffaire={nomDe} formatMontant={euros} />
 
         <div className="card overflow-x-auto">
           <div className="subheader mb-2">{t('honoraires_par_affaire', 'Par affaire')}</div>
@@ -171,18 +182,19 @@ export default function HonorairesPrevisionnel() {
             <tbody>
               {affaires.map(a => (
                 <tr key={a.project_id} style={{ borderTop: '1px solid var(--tblr-border)' }}>
-                  <td className="p-2">{nomAffaire(parId.get(a.project_id)) || a.project_id}</td>
+                  <td className="p-2">{nomDe(a.project_id)}</td>
                   <td className="p-2 text-right">{euros(a.prevu)}</td><td className="p-2 text-right">{euros(a.facture)}</td><td className="p-2 text-right">{euros(a.paye)}</td>
                   <td className="p-2 text-right font-semibold">{euros(a.total)}</td>
                 </tr>
               ))}
-              {!affaires.length && <tr><td className="p-3" colSpan={5} style={{ color: 'var(--tblr-muted)' }}>{t('honoraires_aucune', 'Aucune échéance sur cette période. Importez votre classeur ou ajoutez une échéance ci-dessous.')}</td></tr>}
+              {!affaires.length && <tr><td className="p-3" colSpan={5} style={{ color: 'var(--tblr-muted)' }}>{t('honoraires_aucune')}</td></tr>}
             </tbody>
           </table>
         </div>
 
         <div className="card overflow-x-auto">
-          <div className="subheader mb-2">{t('honoraires_echeances', 'Échéances')}</div>
+          <div className="subheader">{t('honoraires_echeances')}</div>
+          <p className="mb-2 text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('honoraires_echeances_aide')}</p>
           <div className="mb-3 flex flex-wrap items-end gap-2">
             <select className="tblr-input" value={nouvelle.project_id} onChange={e => setNouvelle(n => ({ ...n, project_id: e.target.value }))} aria-label={t('honoraires_affaire', 'Affaire')}>
               <option value="">{t('honoraires_choisir_affaire', 'Choisir une affaire')}</option>
@@ -206,7 +218,7 @@ export default function HonorairesPrevisionnel() {
               {echeances.map(e => (
                 <tr key={e.id} style={{ borderTop: '1px solid var(--tblr-border)' }}>
                   <td className="p-2">{libelleMois(e.date_prevue.slice(0, 7))}</td>
-                  <td className="p-2">{nomAffaire(parId.get(e.project_id)) || e.project_id}</td>
+                  <td className="p-2">{nomDe(e.project_id)}</td>
                   <td className="p-2">{[e.mission, e.libelle, e.numero_note && `F${e.numero_note}`].filter(Boolean).join(' · ')}</td>
                   <td className="p-2 text-right">{euros(Number(e.montant_ht))}</td>
                   <td className="p-2">

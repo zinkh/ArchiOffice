@@ -1,5 +1,6 @@
 // Géométrie du graphique « Honoraires HT par mois » : logique pure, sans React ni DOM.
 import type { LigneMois, StatutEcheance } from './honorairesPlanning';
+import type { AffairePrevue, MissionPrevue, ReglementMission } from './previsionnelMissions';
 
 /** Ordre d'empilement, du bas vers le haut : du plus certain au moins certain. */
 export const ORDRE_SERIES: readonly StatutEcheance[] = ['paye', 'facture', 'prevu'];
@@ -69,4 +70,65 @@ export function graduations(min: number, max: number, nombre = 4): number[] {
 /** Une étiquette de mois sur combien afficher pour qu'elles ne se chevauchent pas. */
 export function pasEtiquettes(largeurMois: number, largeurEtiquette = 48): number {
   return largeurMois <= 0 ? 1 : Math.max(1, Math.ceil(largeurEtiquette / largeurMois));
+}
+
+// ── Gantt par affaire et par mission, sur les mêmes mois que les colonnes ──
+
+export interface CelluleGantt { index: number; mois: string; total: number; segments: { cle: StatutEcheance; montant: number }[] }
+interface BarreGantt {
+  /** Mois avec un règlement affiché, dans l'ordre. */
+  cellules: CelluleGantt[];
+  /** Total des règlements affichés sur la période. */
+  total: number;
+  /** Premier et dernier mois (index) de la barre grise, bornés à la période affichée. */
+  debut: number;
+  fin: number;
+}
+export interface LigneMissionGantt extends BarreGantt { mission: MissionPrevue }
+export interface LigneGantt extends BarreGantt { project_id: string; missions: LigneMissionGantt[] }
+
+function cellulesGantt(reglements: ReglementMission[], index: ReadonlyMap<string, number>, affichees: ReadonlySet<StatutEcheance>): CelluleGantt[] {
+  const parMois = new Map<number, Record<StatutEcheance, number>>();
+  for (const r of reglements) {
+    const i = index.get(r.mois);
+    if (i === undefined || !affichees.has(r.statut) || r.montant === 0) continue;
+    const avant = parMois.get(i) ?? { paye: 0, facture: 0, prevu: 0 };
+    parMois.set(i, { ...avant, [r.statut]: arrondi(avant[r.statut] + r.montant) });
+  }
+  return [...parMois].sort(([a], [b]) => a - b).map(([i, montants]) => {
+    const segments = ORDRE_SERIES.filter(cle => montants[cle] !== 0).map(cle => ({ cle, montant: montants[cle] }));
+    return { index: i, mois: reglements.find(r => index.get(r.mois) === i)!.mois, segments, total: arrondi(segments.reduce((s, x) => s + x.montant, 0)) };
+  });
+}
+
+/** Barre couvrant la durée au planning, et toujours au moins les règlements. `null` si rien n'est dans la période. */
+function barreGantt(cellules: CelluleGantt[], debutMois: string | null, finMois: string | null, mois: string[]): BarreGantt | null {
+  const bornes = cellules.length ? [cellules[0].index, cellules[cellules.length - 1].index] : [];
+  if (debutMois && finMois && debutMois <= mois[mois.length - 1] && finMois >= mois[0]) {
+    bornes.push(mois.findIndex(m => m >= debutMois), mois.filter(m => m <= finMois).length - 1);
+  }
+  if (!bornes.length) return null;
+  return { cellules, total: arrondi(cellules.reduce((s, c) => s + c.total, 0)), debut: Math.min(...bornes), fin: Math.max(...bornes) };
+}
+
+/**
+ * Une ligne par affaire ayant un règlement affiché sur la période, triée par premier règlement,
+ * avec une ligne par mission visible sur la période (règlement ou durée au planning).
+ */
+export function lignesGantt(affaires: AffairePrevue[], mois: string[], affichees: ReadonlySet<StatutEcheance>): LigneGantt[] {
+  if (!mois.length) return [];
+  const index = new Map(mois.map((m, i) => [m, i]));
+  return affaires.flatMap((a): LigneGantt[] => {
+    const cellules = cellulesGantt(a.missions.flatMap(m => m.reglements), index, affichees);
+    if (!cellules.length) return [];
+    const missions = a.missions.flatMap((mission): LigneMissionGantt[] => {
+      const barre = barreGantt(cellulesGantt(mission.reglements, index, affichees), mission.debut, mission.fin, mois);
+      return barre ? [{ mission, ...barre }] : [];
+    });
+    return [{
+      project_id: a.project_id, missions, cellules,
+      total: arrondi(cellules.reduce((s, c) => s + c.total, 0)),
+      debut: Math.min(...missions.map(m => m.debut)), fin: Math.max(...missions.map(m => m.fin)),
+    }];
+  }).sort((a, b) => a.cellules[0].index - b.cellules[0].index || b.total - a.total);
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { empilerMois, graduations, pasEtiquettes } from '../graphiqueHonoraires';
+import { empilerMois, graduations, lignesGantt, pasEtiquettes } from '../graphiqueHonoraires';
+import type { AffairePrevue, MissionPrevue } from '../previsionnelMissions';
 import type { LigneMois, StatutEcheance } from '../honorairesPlanning';
 
 const ligne = (mois: string, paye: number, facture: number, prevu: number): LigneMois =>
@@ -53,5 +54,37 @@ describe('pasEtiquettes', () => {
     expect(pasEtiquettes(60)).toBe(1);
     expect(pasEtiquettes(20)).toBe(3);
     expect(pasEtiquettes(0)).toBe(1);
+  });
+});
+
+describe('lignesGantt', () => {
+  const MOIS = ['2026-01', '2026-02', '2026-03', '2026-04'];
+  const m = (code: string, debut: string | null, fin: string | null, ...reglements: [string, number, StatutEcheance][]): MissionPrevue =>
+    ({ id: code, code, nom: code, pct: 10, montant: 0, debut, fin, reglements: reglements.map(([mois, montant, statut]) => ({ mois, montant, statut })) });
+  const a = (project_id: string, ...missions: MissionPrevue[]): AffairePrevue => ({ project_id, source: 'calcul', honoraires: 0, missions, aCompleter: null });
+
+  it('somme les missions par mois, affaires triées par premier règlement', () => {
+    const lignes = lignesGantt([
+      a('b', m('ESQ', null, null, ['2026-03', 10, 'prevu'])),
+      a('a', m('ESQ', '2026-01', '2026-01', ['2026-01', 5, 'paye']), m('APS', '2026-01', '2026-02', ['2026-01', 7, 'facture'], ['2026-02', 3, 'prevu'])),
+    ], MOIS, TOUTES);
+    expect(lignes.map(l => [l.project_id, l.total, l.debut, l.fin])).toEqual([['a', 15, 0, 1], ['b', 10, 2, 2]]);
+    expect(lignes[0].cellules[0]).toEqual({ index: 0, mois: '2026-01', total: 12, segments: [{ cle: 'paye', montant: 5 }, { cle: 'facture', montant: 7 }] });
+    expect(lignes[0].missions.map(x => [x.mission.code, x.total])).toEqual([['ESQ', 5], ['APS', 10]]);
+  });
+
+  it('borne la barre de durée à la période et garde une mission en cours sans règlement affiché', () => {
+    const [l] = lignesGantt([a('a', m('ESQ', '2026-02', '2026-03', ['2026-03', 10, 'prevu']), m('DET', '2025-06', '2028-01'), m('AOR', '2028-01', '2028-02'))], MOIS, TOUTES);
+    expect(l.missions.map(x => [x.mission.code, x.debut, x.fin])).toEqual([['ESQ', 1, 2], ['DET', 0, 3]]);
+    expect([l.debut, l.fin]).toEqual([0, 3]);
+  });
+
+  it('étend la barre aux règlements faits hors des dates de la mission', () => {
+    const [l] = lignesGantt([a('a', m('ESQ', '2026-02', '2026-02', ['2026-04', 10, 'facture']))], MOIS, TOUTES);
+    expect([l.missions[0].debut, l.missions[0].fin]).toEqual([1, 3]);
+  });
+
+  it('ignore les séries masquées et les mois hors période', () => {
+    expect(lignesGantt([a('a', m('ESQ', null, null, ['2026-01', 5, 'paye'])), a('b', m('ESQ', null, null, ['2027-01', 5, 'prevu']))], MOIS, new Set<StatutEcheance>(['prevu']))).toEqual([]);
   });
 });
