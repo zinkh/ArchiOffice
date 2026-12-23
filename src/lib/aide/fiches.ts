@@ -1,6 +1,6 @@
 // Guide des écrans, affiché dans Aide (src/pages/Support.tsx).
-// Tout nouvel écran ajouté dans src/App.tsx doit avoir sa fiche ici : src/lib/__tests__/aideCouverture.test.ts
-// échoue sinon. Règles de rédaction et de captures : .claude/rules/aide.md.
+// Un écran de src/App.tsx sans fiche est signalé, sans bloquer, par src/lib/__tests__/aideCouverture.test.ts ;
+// la mise à jour groupée de l'aide (1er et 15 du mois) écrit la fiche. Règles de rédaction et de captures : .claude/rules/aide.md.
 
 export interface VisuelAide {
   /** Chemin servi depuis public/, toujours /aide/<cle de la fiche>/<nom>.webp. */
