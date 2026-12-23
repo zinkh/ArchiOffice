@@ -1,3 +1,4 @@
+import { normalizeWebLink } from '../../shared/webLink';
 import { parseAssessment } from '../../shared/tenderDecision';
 import { validFacets } from '../../shared/tenderFacets';
 // Phase 7 extraction — moved out of server.ts's inline Tenders CRUD section
@@ -170,6 +171,25 @@ export function registerTenderRoutes(app: Express, { supabaseAdmin, getTenantId,
       res.json({ success: true });
     } catch (e) {
       captureWithContext(e, { route: 'PUT /api/tenders/:id/tracking', userId: req.user?.id });
+      res.status(500).json({ error: 'Enregistrement impossible.' });
+    }
+  });
+
+  // Adresse du DCE seule : jamais écrite par PUT /api/tenders/:id, pour qu'un écran resté ouvert ne l'efface pas.
+  app.put("/api/tenders/:id/dce-url", async (req: any, res: any) => {
+    const raw = req.body?.dce_url;
+    const cleared = raw === null || raw === '';
+    const dce_url = cleared ? null : normalizeWebLink(raw);
+    if (!cleared && !dce_url) return res.status(400).json({ error: 'Adresse web invalide.' });
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data, error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'tenders')
+        .update({ dce_url }).eq('id', req.params.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: "Appel d'offres introuvable." });
+      res.json({ dce_url });
+    } catch (e) {
+      captureWithContext(e, { route: 'PUT /api/tenders/:id/dce-url', userId: req.user?.id });
       res.status(500).json({ error: 'Enregistrement impossible.' });
     }
   });

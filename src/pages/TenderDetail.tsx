@@ -8,6 +8,7 @@ import { specialtyKey } from '../../shared/partnerMatch';
 import { ActivityNotes } from '../components/ActivityNotes';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
+import { TenderDceLink } from '../components/TenderDceLink';
 import { TenderDecision } from '../components/TenderDecision';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -750,12 +751,16 @@ export default function TenderDetail() {
               {tender.ville_execution && (<><IconMapPin size={14} className="ml-2" />{tender.ville_execution}</>)}
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-3 md:justify-end">
+          <TenderDceLink key={'dce-' + tender.id} tenderId={tender.id} value={tender.dce_url}
+            onSaved={dce_url => setTender(prev => prev?.id === tender.id ? { ...prev, dce_url } : prev)} />
           <span className={cn('px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider')} style={{
             background: tender.status === 'Won' ? 'var(--tblr-success-lt)' : tender.status === 'Lost' ? 'var(--tblr-danger-lt)' : 'var(--tblr-primary-lt)',
             color: tender.status === 'Won' ? 'var(--tblr-success)' : tender.status === 'Lost' ? 'var(--tblr-danger)' : 'var(--tblr-primary)',
           }}>
             {statusLabel(tender.status)}
           </span>
+          </div>
         </div>
       </div>
 

@@ -470,3 +470,13 @@ dans `proposal_revisions` (`supabase/migrate_proposal_revisions.sql`, appliquée
 - **Envoi au client** : `ProposalExportModal` propose « Joindre l'étude de faisabilité » (seulement si l'étude a des rubriques, jamais pour
   la signature) ; le PDF de l'étude (`exportFeasibilityPdf(..., { download: false })`) rejoint le message en pièce jointe.
 - **Écran** : `IndiceHistory.tsx` (bouton « Historique des indices » dans le formulaire de la proposition et dans l'étude de faisabilité) : liste, ouverture en lecture seule, motif, PDF de l'ancien indice de l'étude, « Restaurer cet indice » (confirmation, nouvel indice). Pas encore fait : réexport PDF d'un ancien indice de la proposition (il exige l'aperçu rendu). Pas vérifié dans un navigateur.
+
+### Bouton « Ouvrir le DCE »
+
+`tenders.dce_url` et `tender_rss_matches.dce_url` (`supabase/migrate_tender_dce_url.sql`) : adresse des documents de la consultation sur le
+profil d'acheteur. Lue dans l'avis BOAMP (`dceUrlOf` : eForms BT-15, `urlDocConsul`, à défaut le profil d'acheteur) ou TED (`document-url-lot`,
+à défaut `buyer-profile`), copiée à la conversion, modifiable sur la fiche (`TenderDceLink.tsx`, `PUT /api/tenders/:id/dce-url`). Un flux RSS
+ne la donne pas : `server/tenderDceBackfill.ts` la complète, à chaque relève, quand le même avis est retrouvé au BOAMP ou au TED, sans jamais
+remplacer une adresse présente. `PUT /api/tenders/:id` ne l'écrit pas. Toute adresse passe par `normalizeWebLink` (`shared/webLink.ts`, http(s)
+seulement). `isPlatformHome` (`shared/dceUrl.ts`) change le libellé quand l'avis ne donne que l'accueil de la plateforme.
+Aucun téléchargement automatique du DCE : c'est l'architecte qui le retire. Tests : `tests/tenderDceUrl.test.ts`.

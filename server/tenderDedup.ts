@@ -38,7 +38,7 @@ export interface DedupRow {
   dedup_buyer: string | null;
 }
 
-function sameNotice(a: DedupRow, b: DedupRow): boolean {
+export function sameNotice(a: DedupRow, b: DedupRow): boolean {
   if (!a.dedup_key || a.dedup_key !== b.dedup_key) return false;
   if (!a.dedup_buyer || !b.dedup_buyer) return true;
   return a.dedup_buyer === b.dedup_buyer;

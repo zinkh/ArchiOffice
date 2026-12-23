@@ -10,6 +10,7 @@
 // (Google Drive, Dropbox, Nextcloud, kDrive). C'est elle aussi qui porte
 // désormais le contrôle de quota, qui était appelé ici avant même qu'on sache
 // où le fichier irait.
+import { normalizeWebLink } from '../../shared/webLink';
 import { enqueueAutoContribution } from '../knowledge/autoContribution';
 import { isAgentMissionEnabled } from '../agentMissionSettings';
 import type { Express } from 'express';
@@ -58,19 +59,7 @@ export const ATTACHABLE_RESOURCE_TYPES: string[] = [
 /** Type MIME porté par les pièces jointes qui sont des liens web (aucun fichier derrière). */
 export const LINK_MIME_TYPE = 'text/uri-list';
 
-/** Adresse web http(s) normalisée, ou null : jamais de javascript:, data:, file:... */
-export function normalizeWebLink(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  let value = raw.trim();
-  if (!value || value.length > 2000) return null;
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) value = `https://${value}`;
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    if (!parsed.hostname.includes('.')) return null;
-    return parsed.toString();
-  } catch { return null; }
-}
+export { normalizeWebLink };
 
 export interface RouteDeps {
   supabaseAdmin: any;

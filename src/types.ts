@@ -858,6 +858,8 @@ export interface Tender {
   project_facets?: Record<string, string> | null;
   bid_assessment?: import('../shared/tenderDecision').Assessment | null;
   consultation_summary?: string | null;
+  /** Adresse du DCE sur le profil d'acheteur (PUT /api/tenders/:id/dce-url). */
+  dce_url?: string | null;
   id: string;
   title: string;
   client: string;

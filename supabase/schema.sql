@@ -241,6 +241,7 @@ CREATE TABLE IF NOT EXISTS tenders (
   mandatory_visit BOOLEAN DEFAULT false, visit_date TEXT,
   withdrawal_deadline TEXT, archived BOOLEAN DEFAULT false,
   ville_execution TEXT, description TEXT,
+  dce_url TEXT, -- adresse du DCE sur le profil d'acheteur : voir migrate_tender_dce_url.sql
   adresse_terrain TEXT, site_lat DOUBLE PRECISION, site_lon DOUBLE PRECISION,
   resultat_consultation JSONB -- courrier de non-retenue : voir migrate_tender_resultat_consultation.sql
 );

@@ -263,7 +263,8 @@ export function registerTenderRssRoutes(app: Express, { supabaseAdmin, getTenant
         construction_cost: match.montant_travaux || null, ville_execution: match.ville_execution || null,
         // Le lieu d'exécution de l'annonce sert d'adresse du site quand c'en est une (pas un code NUTS ni un département).
         adresse_terrain: usableSiteAddress(match.ville_execution),
-        notes: match.link || '', archived: false
+        notes: match.link || '', archived: false,
+        ...(match.dce_url ? { dce_url: match.dce_url } : {}),
       });
       if (te) throw te;
 

@@ -11,6 +11,7 @@ import iconv from 'iconv-lite';
 import { extractTenderFields } from './tenderFieldExtractor';
 import { fetchBoampRecords, mapBoampRecord, boampKeywordText, normalizeBoampConfig } from './tenderBoampConnector';
 import { fetchTedNotices, mapTedNotice, tedKeywordText, normalizeTedConfig } from './tenderTedConnector';
+import { backfillDceUrls } from './tenderDceBackfill';
 import { dedupTitleKey, dedupBuyerKey, dropDuplicates } from './tenderDedup';
 
 const DEFAULT_INTERVAL_MINUTES = 30;
@@ -133,8 +134,10 @@ async function pollSource(supabaseAdmin: SupabaseClient, source: TenderRssSource
     const rows = keyed.length ? await dropDuplicates(supabaseAdmin, source.tenant_id, keyed) : [];
 
     if (rows.length) {
-      await supabaseAdmin.from('tender_rss_matches').upsert(rows, { onConflict: 'source_id,guid', ignoreDuplicates: true });
+      const { error } = await supabaseAdmin.from('tender_rss_matches').upsert(rows, { onConflict: 'source_id,guid', ignoreDuplicates: true });
+      if (error) throw new Error(error.message);
     }
+    await backfillDceUrls(supabaseAdmin, source.tenant_id, keyed);
 
     await supabaseAdmin.from('tender_rss_sources')
       .update({ last_polled_at: new Date().toISOString(), last_error: null })
