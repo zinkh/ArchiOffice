@@ -21,6 +21,9 @@ import type {
 } from './types.js';
 import { prependCachePrefix } from './cachePrefix.js';
 
+// Version d'API figée : à partir de @google/genai 3, le défaut passe à `v1`, qui
+// n'expose pas les modèles « -preview » utilisés par défaut ci-dessous.
+export const GEMINI_API_VERSION = 'v1beta';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3-flash-preview';
 // Un modèle de chat ordinaire ne produit pas d'audio en sortie : la synthèse
 // vocale passe toujours par ce modèle dédié, quel que soit celui choisi pour
@@ -190,7 +193,7 @@ export function createGeminiProvider(opts: { apiKey: string; model?: string }): 
     async chat({ system, messages, tools, webSearch, cachePrefix }: LlmChatParams): Promise<LlmChatResult> {
       if (!client) {
         const { GoogleGenAI } = await import('@google/genai');
-        client = new GoogleGenAI({ apiKey: opts.apiKey });
+        client = new GoogleGenAI({ apiKey: opts.apiKey, apiVersion: GEMINI_API_VERSION });
       }
 
       const hasFunctionDeclarations = !!tools && tools.length > 0;
@@ -237,7 +240,7 @@ export function createGeminiProvider(opts: { apiKey: string; model?: string }): 
     async transcribe(params: LlmTranscriptionParams): Promise<LlmTranscriptionResult> {
       if (!client) {
         const { GoogleGenAI } = await import('@google/genai');
-        client = new GoogleGenAI({ apiKey: opts.apiKey });
+        client = new GoogleGenAI({ apiKey: opts.apiKey, apiVersion: GEMINI_API_VERSION });
       }
 
       const mimeType = bareMimeType(params.audio.mimeType);
@@ -281,7 +284,7 @@ export function createGeminiProvider(opts: { apiKey: string; model?: string }): 
     async speak(params: LlmSpeechParams): Promise<LlmSpeechResult> {
       if (!client) {
         const { GoogleGenAI } = await import('@google/genai');
-        client = new GoogleGenAI({ apiKey: opts.apiKey });
+        client = new GoogleGenAI({ apiKey: opts.apiKey, apiVersion: GEMINI_API_VERSION });
       }
       // `model` est celui avec lequel ce provider a été construit — toujours
       // DEFAULT_GEMINI_TTS_MODEL ici, resolveSpeechProvider() étant le seul

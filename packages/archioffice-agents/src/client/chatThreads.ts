@@ -245,7 +245,11 @@ export function useChatThreads(): Snapshot {
 
 /** Rend la main au champ de saisie après une réponse, sauf si la personne s'est mise à autre chose. */
 export function refocusComposer(field: { current: HTMLTextAreaElement | null }): void {
-  setTimeout(() => { if (document.activeElement === document.body) field.current?.focus(); }, 50);
+  setTimeout(() => {
+    // Page déjà fermée (fin de test, déchargement) : il n'y a plus de champ à cibler.
+    if (typeof document === 'undefined') return;
+    if (document.activeElement === document.body) field.current?.focus();
+  }, 50);
 }
 
 /** Déclare une discussion affichée : elle est lue, et ses réponses n'ont pas à être annoncées ailleurs. */

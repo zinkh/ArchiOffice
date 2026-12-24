@@ -6,19 +6,20 @@
 // end-to-end through a live model.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { generateContent, anthropicCreate } = vi.hoisted(() => ({
+const { generateContent, geminiClientOptions, anthropicCreate } = vi.hoisted(() => ({
   generateContent: vi.fn(),
+  geminiClientOptions: [] as any[],
   anthropicCreate: vi.fn(),
 }));
 
 vi.mock('@google/genai', () => ({
   GoogleGenAI: class {
     models = { generateContent };
-    constructor(public opts: any) {}
+    constructor(public opts: any) { geminiClientOptions.push(opts); }
   },
 }));
 
-import { createGeminiProvider, DEFAULT_GEMINI_MODEL } from '../packages/archioffice-agents/src/server/llm/gemini';
+import { createGeminiProvider, GEMINI_API_VERSION, DEFAULT_GEMINI_MODEL } from '../packages/archioffice-agents/src/server/llm/gemini';
 import { createAnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from '../packages/archioffice-agents/src/server/llm/anthropic';
 import { createMistralProvider, DEFAULT_MISTRAL_MODEL } from '../packages/archioffice-agents/src/server/llm/mistral';
 import { priceEurCents, isPricedModel, listPricedModels } from '../packages/archioffice-agents/src/server/llm/pricing';
@@ -188,6 +189,13 @@ describe('Gemini adapter — request mapping', () => {
   it('honours an explicit model override', async () => {
     await createGeminiProvider({ apiKey: 'k', model: 'gemini-2.5-flash' }).chat({ messages: [{ role: 'user', content: 'x' }] });
     expect(generateContent.mock.calls[0][0].model).toBe('gemini-2.5-flash');
+  });
+
+  it('pins the API version that serves the preview models', async () => {
+    geminiClientOptions.length = 0;
+    await provider().chat({ messages: [{ role: 'user', content: 'x' }] });
+    expect(GEMINI_API_VERSION).toBe('v1beta');
+    expect(geminiClientOptions).toEqual([{ apiKey: 'test-key', apiVersion: GEMINI_API_VERSION }]);
   });
 
   it('builds the SDK client once and reuses it across the turns of a request', async () => {
