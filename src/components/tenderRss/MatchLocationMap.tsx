@@ -1,8 +1,9 @@
-// Petite carte de situation du lieu d'exécution d'une annonce de la veille (plan IGN, un repère).
+// Petite carte de situation d'une annonce de la veille (plan IGN, un repère) : lieu d'exécution ou, à
+// défaut, adresse du maître d'ouvrage lue dans l'annonce (src/lib/tenderNoticeLocation.ts).
 // Le lieu est géocodé par /api/geo/geocode (server/routes/geoTravel.ts) ; rien n'est enregistré.
 // Chargée à la demande par l'écran hôte : MapLibre ne pèse pas sur la page tant qu'aucune annonce
 // n'est ouverte.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -10,7 +11,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { IconLoader2, IconMapPin } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
-import { usableSiteAddress } from '../../lib/tenderSiteAddress';
+import { noticeLocation } from '../../lib/tenderNoticeLocation';
+import type { TenderRssMatch } from '../../types';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
@@ -33,26 +35,19 @@ const MAP_STYLE: any = {
 
 const ZOOM_COMMUNE = 11;
 
-// « 51 Marne », « 2A Corse-du-Sud » : numéro et nom de département, sans voie. Un géocodeur y verrait
-// une rue et placerait le repère au mauvais endroit : on préfère ne pas situer.
-const STREET_WORD = /^(rue|avenue|av|boulevard|bd|chemin|place|route|all[ée]e|impasse|quai|cours|passage|square|zone|za|zac)\b/i;
-function isDepartmentOnly(address: string): boolean {
-  const m = address.match(/^(\d{2,3}|2[AB])\s+([A-Za-zÀ-ÿ'’-]+(?:\s+[A-Za-zÀ-ÿ'’-]+){0,2})$/i);
-  return !!m && !STREET_WORD.test(m[2]);
-}
-
 interface MatchLocationMapProps {
-  /** « Lieu d'exécution » tel que publié dans l'annonce (`ville_execution`). */
-  location?: string | null;
+  match: Pick<TenderRssMatch, 'ville_execution' | 'description'>;
 }
 
 type Status = 'none' | 'loading' | 'ready' | 'notfound';
 
-export default function MatchLocationMap({ location }: MatchLocationMapProps) {
+export default function MatchLocationMap({ match }: MatchLocationMapProps) {
   const { t } = useTranslation();
-  const usable = usableSiteAddress(location);
-  const address = usable && !isDepartmentOnly(usable) ? usable : null;
-  const [status, setStatus] = useState<Status>(address ? 'loading' : 'none');
+  const { ville_execution, description } = match;
+  const place = useMemo(() => noticeLocation({ ville_execution, description }), [ville_execution, description]);
+  const query = place?.query ?? null;
+  const isBuyer = place?.kind === 'buyer';
+  const [status, setStatus] = useState<Status>(query ? 'loading' : 'none');
   const [point, setPoint] = useState<{ lon: number; lat: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -61,14 +56,14 @@ export default function MatchLocationMap({ location }: MatchLocationMapProps) {
   // Géocodage du lieu, à chaque changement d'annonce.
   useEffect(() => {
     setPoint(null);
-    if (!address) { setStatus('none'); return; }
+    if (!query) { setStatus('none'); return; }
     let cancelled = false;
     setStatus('loading');
-    apiFetch<{ lon: number; lat: number }>(`/api/geo/geocode?q=${encodeURIComponent(address)}`)
+    apiFetch<{ lon: number; lat: number }>(`/api/geo/geocode?q=${encodeURIComponent(query)}`)
       .then(r => { if (!cancelled) { setPoint({ lon: r.lon, lat: r.lat }); setStatus('ready'); } })
       .catch(() => { if (!cancelled) setStatus('notfound'); });
     return () => { cancelled = true; };
-  }, [address]);
+  }, [query]);
 
   // La carte est créée une fois le point connu, puis simplement recentrée d'une annonce à l'autre.
   const hasPoint = !!point;
@@ -111,15 +106,22 @@ export default function MatchLocationMap({ location }: MatchLocationMapProps) {
     >
       <div className="flex items-center gap-2 px-4 py-2 border-b text-xs font-bold uppercase tracking-wider" style={{ borderColor: 'var(--tblr-border)', ...muted }}>
         <IconMapPin size={14} aria-hidden />
-        <span>{t('tender_rss_location_title')}</span>
-        {address && <span className="normal-case font-normal truncate" title={address}>{address}</span>}
+        <span>{t(isBuyer ? 'tender_rss_location_buyer_title' : 'tender_rss_location_title')}</span>
+        {place && !isBuyer && <span className="normal-case font-normal truncate" title={place.address}>{place.address}</span>}
       </div>
+      {place && isBuyer && (
+        <div className="px-4 py-2 border-b text-sm" style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}>
+          {place.name && <p className="font-medium">{place.name}</p>}
+          <p>{place.address}</p>
+          <p className="mt-1 text-xs" style={muted}>{t('tender_rss_location_buyer_hint')}</p>
+        </div>
+      )}
       {status === 'ready' ? (
-        <div ref={containerRef} className="w-full h-52" role="img" aria-label={t('tender_rss_location_map_label', { place: address ?? '' }) as string} />
+        <div ref={containerRef} className="w-full h-52" role="img" aria-label={t('tender_rss_location_map_label', { place: place?.address ?? '' }) as string} />
       ) : (
         <div className="flex h-24 items-center justify-center gap-2 px-4 text-center text-xs" style={muted}>
           {status === 'loading' && <IconLoader2 size={14} className="animate-spin" aria-hidden />}
-          {status === 'loading' ? t('tender_site_loading') : status === 'notfound' ? t('tender_rss_location_not_found') : t('tender_rss_location_none')}
+          {status === 'loading' ? t('tender_site_loading') : status === 'notfound' ? t(isBuyer ? 'tender_rss_location_buyer_not_found' : 'tender_rss_location_not_found') : t('tender_rss_location_none')}
         </div>
       )}
     </div>

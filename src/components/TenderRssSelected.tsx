@@ -160,7 +160,7 @@ export function TenderRssSelected() {
       </div>
       {selectedMatch && (
         <Suspense fallback={null}>
-          <MatchLocationMap location={selectedMatch.ville_execution} />
+          <MatchLocationMap match={selectedMatch} />
         </Suspense>
       )}
       </div>

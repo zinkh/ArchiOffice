@@ -292,7 +292,7 @@ export function TenderRssAiProposals() {
         </div>
         {selected && (
           <Suspense fallback={null}>
-            <MatchLocationMap location={selected.ville_execution} />
+            <MatchLocationMap match={selected} />
           </Suspense>
         )}
         </div>
