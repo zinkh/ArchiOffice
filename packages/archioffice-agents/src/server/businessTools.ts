@@ -22,7 +22,7 @@ import type { FunctionDeclarationLike } from './toolTypes.js';
 import type { InternalAuth } from './internalApi.js';
 import { buildRecordUrl } from './recordLinks.js';
 import { createContactResolver, failure, makeRequest, norm, plural, text, type Json, type ToolRequest } from './toolRequest.js';
-import { manageOffresPostes } from './consultationPostes.js';
+import { manageOffresPostes, montantsAvecRemise } from './consultationPostes.js';
 import { DEFAULT_LOCAL_RADIUS_KM, adresseDuProjet, analyseGeographique, cleEntreprise, detailContact, type Geocoder } from './consultationGeo.js';
 import { VISA_SUIVI_TOOL, manageVisas } from './visaSuiviTool.js';
 import { AWARD_NOTICE_TOOL, manageAwardNotices } from './awardNoticeTool.js';
@@ -871,13 +871,20 @@ async function manageOffres(c: OffresCtx): Promise<Result> {
     }
     const lotAjoute = !(ent.lots_ids || []).includes(lot.id);
     const existing = next.find(o => String(o.lot_id) === String(lot.id) && String(o.entreprise_id) === String(ent!.id));
+    // Le montant donné est celui d'avant remise : la remise déjà saisie à l'écran s'y applique, comme à l'écran.
+    if (patch.montant_base !== undefined) {
+      const avantRemise = patch.montant_base as number;
+      Object.assign(patch, montantsAvecRemise(avantRemise, existing?.remise));
+      if (patch.montant_brut !== undefined) avertissements.push({ entreprise: ent.nom, lot: lotNum(String(lot.id)), message: `une remise commerciale est enregistrée sur cette offre : ${avantRemise} € HT avant remise, ${patch.montant_base} € HT après.` });
+      else if (existing?.montant_brut === undefined) delete patch.montant_brut;
+    }
     // Date de réception : celle donnée, sinon aujourd'hui quand un montant arrive et qu'aucune date n'est enregistrée (jamais écrasée d'office).
     const datePosee = text(it.offre_recue_le) || (patch.montant_base !== undefined && !ent.offre_recue_le ? today() : '');
     const dateAChanger = !!datePosee && ent.offre_recue_le !== datePosee;
     if (!nouvelle && !lotAjoute && !dateAChanger && existing && Object.keys(patch).every(k => JSON.stringify(existing[k]) === JSON.stringify(patch[k]))) { non_traites.push({ element: label, raison: 'déjà à jour' }); continue; }
     if (nouvelle) entreprises_ajoutees.push({ nom: ent.nom, contact_id: ent.contact_id || null });
     if (dateAChanger) { ent.offre_recue_le = datePosee; dates_posees.push({ entreprise: ent.nom, offre_recue_le: datePosee }); }
-    if (ent.ne_repond_pas && !avertissements.some(a => a.entreprise === ent!.nom)) avertissements.push({ entreprise: ent.nom, message: 'marquée « ne répond pas » : son statut reste « Ne répond pas » tant que cette case n\'est pas décochée (update ne_repond_pas: false).' });
+    if (ent.ne_repond_pas && !avertissements.some(a => a.entreprise === ent!.nom && !a.lot)) avertissements.push({ entreprise: ent.nom, message: 'marquée « ne répond pas » : son statut reste « Ne répond pas » tant que cette case n\'est pas décochée (update ne_repond_pas: false).' });
     if (lotAjoute) { ent.lots_ids = [...(ent.lots_ids || []), lot.id]; lots_ajoutes.push({ entreprise: ent.nom, lot: lotNum(String(lot.id)) }); }
 
     if (!c.modePostes && patch.montant_base !== undefined && existing?.mode_saisie === 'postes' && existing.montant_base !== patch.montant_base) {

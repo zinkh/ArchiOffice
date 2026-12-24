@@ -379,3 +379,15 @@ describe('set_postes : titres sans sous-article chiffrés', () => {
     expect(m.etat.consultation.offres[0].montant_base).toBeCloseTo(78 * 321.01 + 6690, 2);
   });
 });
+
+describe('remise commerciale déjà saisie', () => {
+  it('donne les mêmes montants que l\'écran (src/lib/remiseCommerciale.ts)', async () => {
+    const { montantsAvecRemise: agent } = await import('../packages/archioffice-agents/src/server/consultationPostes');
+    const { montantsAvecRemise: ecran } = await import('../src/lib/remiseCommerciale');
+    const remises = [undefined, { mode: 'pourcentage', valeur: 10 }, { mode: 'montant', valeur: 1500 }, { mode: 'pourcentage', valeur: 150 }, { mode: 'montant', valeur: 0 }] as const;
+    for (const remise of remises) for (const brut of [0, 1234.56, 52000]) {
+      const { montant_base, montant_brut } = ecran(brut, remise as any);
+      expect(agent(brut, remise as any)).toEqual({ montant_base, montant_brut });
+    }
+  });
+});

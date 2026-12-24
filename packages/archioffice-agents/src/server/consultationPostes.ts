@@ -110,6 +110,19 @@ export function ajoutsEntreprise(offres: Json[], entrepriseId: string, lotId: st
 /** Sans quantité annoncée, un poste ajouté vaut 1 (« ens », « forf »). */
 const montantPoste = (p: PosteAjoute) => (p.prixUnitaire != null ? p.prixUnitaire * (p.quantite ?? 1) : 0);
 
+/**
+ * Prix final d'une offre, remise commerciale déjà saisie comprise. Copie de
+ * `montantsAvecRemise` (src/lib/remiseCommerciale.ts) : ce paquet n'importe rien
+ * de `src/`. Le montant donné est le prix AVANT remise, comme à l'écran.
+ */
+export function montantsAvecRemise(brut: number, remise: Json | undefined | null): { montant_base: number; montant_brut: number | undefined } {
+  const arrondi = (n: number) => Math.round(n * 100) / 100;
+  const valeur = Number(remise?.valeur);
+  if (!remise || !Number.isFinite(valeur) || valeur <= 0 || !(brut > 0)) return { montant_base: arrondi(brut), montant_brut: undefined };
+  const deduit = arrondi(Math.min(remise.mode === 'pourcentage' ? brut * Math.min(valeur, 100) / 100 : valeur, brut));
+  return { montant_base: arrondi(brut - deduit), montant_brut: deduit > 0 ? arrondi(brut) : undefined };
+}
+
 /** Total HT d'un lot d'après les P.U. (base seulement, options comptées à part) + postes ajoutés ; null sans aucun prix. */
 /** Postes de base du lot sans réponse (ni prix ni « pour mémoire »), comme `controlerCompletude` de `src/lib/actCompletude.ts` (copie : ce paquet n'importe rien de `src/`). */
 export function postesSansPrix(articles: Article[], prix: Prix): { poste: string; designation: string }[] {
@@ -368,7 +381,7 @@ export async function manageOffresPostes(c: PostesCtx): Promise<Result> {
 
   // Passer en « postes » remplace un total saisi à la main : confirmation, avec les deux montants.
   const ecrasements = plans
-    .filter(p => p.ancien && p.ancien.mode_saisie !== 'postes' && Number(p.ancien.montant_base) > 0 && Math.abs(Number(p.ancien.montant_base) - p.total) > 0.005)
+    .filter(p => p.ancien && p.ancien.mode_saisie !== 'postes' && Number(p.ancien.montant_base) > 0 && Math.abs(Number(p.ancien.montant_brut ?? p.ancien.montant_base) - p.total) > 0.005)
     .map(p => ({ lot: lotNum(String(p.lot.id)), entreprise: p.entNom, total_saisi_actuel: p.ancien!.montant_base, nouveau_total_calcule: p.total }));
   if (ecrasements.length && args.confirm !== true) {
     return {
@@ -427,7 +440,9 @@ export async function manageOffresPostes(c: PostesCtx): Promise<Result> {
     }
     faits.push({
       lot: lotNum(String(p.lot.id)), entreprise: String(ent.nom), postes_chiffres: p.nbChiffres, postes_pour_memoire: p.nbMemoire, postes_ajoutes_par_l_entreprise: p.nbAjoutes,
-      total_ht: p.total, ...(p.ancien?.montant_base ? { ancien_montant_ht: p.ancien.montant_base } : {}),
+      total_ht: p.total,
+      ...(() => { const m = montantsAvecRemise(p.total, p.ancien?.remise); return m.montant_brut !== undefined ? { total_ht_apres_remise: m.montant_base } : {}; })(),
+      ...(p.ancien?.montant_base ? { ancien_montant_ht: p.ancien.montant_base } : {}),
       articles_du_dpgf_non_chiffres: p.articles.filter(a => p.prixLot[a.id] === undefined).length,
       ...(p.remplaces.length ? { postes_ajoutes_remplaces_par_le_vrai_poste: p.remplaces.map(x => ({ numero: x.numero, designation: x.designation, ancien_prix_unitaire: x.prixUnitaire, quantite: x.quantite })) } : {}),
       ...(p.ecartsQuantites.length ? { quantites_differentes_du_dpgf: p.ecartsQuantites } : {}),

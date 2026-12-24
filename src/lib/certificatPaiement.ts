@@ -11,6 +11,7 @@
 // Module pur, partagé par l'écran, l'export PDF et le serveur (pièce jointe
 // Chorus Pro / Super PDP), pour que les trois donnent les mêmes chiffres.
 import type { AvancementLigne, ModeSaisie } from './situationDetaillee';
+import type { SnapshotOffre } from './marcheAct';
 
 export interface MarcheTravaux {
   id: string;
@@ -33,6 +34,8 @@ export interface MarcheTravaux {
   type_marche?: 'marche' | 'accord_cadre' | 'subsequent' | null;
   numero_subsequent?: number | null;
   objet?: string | null;
+  /** Offre figée à la constitution du marché : source des lignes d'une situation détaillée. */
+  offre_snapshot?: SnapshotOffre | null;
 }
 
 /** Valeurs stockées en base, inchangées : seul leur affichage se traduit. */
