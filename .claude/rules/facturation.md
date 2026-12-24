@@ -643,3 +643,14 @@ Pas encore couvert, voir ROADMAP.md : plan de charge prévisionnel (table d'affe
 - Les factures annulées et les avoirs ne sont jamais poussés comme factures vers Zoho et ne comptent pas dans les impayés.
 - **Odoo** (même logique, `server/routes/odoo.ts`) : `mapOdooMoveStatus` lit `state` avant `payment_state` (`cancel` ou extourne complète `reversed` = `Cancelled`, `draft` = `Draft`), via `applyRemoteStatusToLocal` (`server/invoiceStatusEvents.ts`, source `odoo`, migration `migrate_invoice_cancellation_odoo.sql`). La synchro lit aussi les avoirs Odoo (`out_refund`, rattachés par `reversed_entry_id`) et ne réécrit plus `project_id` d'une facture déjà liée. Annuler depuis ArchiOffice : `button_draft` puis `button_cancel` (`cancelOdooInvoice`) ; si Odoo refuse (facture lettrée), la pièce est recomptabilisée et rien ne change ici (502 `ODOO_CANCEL_FAILED`). Un avoir émis part comme `out_refund` comptabilisé (`pushAvoirToOdoo`, `odoo_id`, référence `archioffice:<id>`).
 - Tests : `tests/invoiceCancellation.test.ts`, `tests/invoiceCancellationOdoo.test.ts`.
+
+## Montants d'une facture : calculés par le serveur
+
+- **Une seule règle** : `src/lib/invoiceTotals.ts`, partagée par `POST` / `PUT /api/invoices`, le générateur, les PDF, le Factur-X, SuperPDP et Chorus Pro. HT arrondi au centime par ligne, TVA par taux sur la base cumulée. Ne jamais recalculer un total à côté.
+- **Le serveur ne recopie jamais une TVA ou un TTC du navigateur** : `resoudreMontants` les déduit des lignes, à défaut du HT et du taux. Total reçu égal à celui en base = valeur recopiée, recalculée sans bruit ; total nouveau et incohérent = 400 `INVOICE_TOTAL_MISMATCH`.
+- **Brouillon** : changer `amount` met à jour la ligne unique ; plusieurs lignes = 409 `INVOICE_HAS_LINES`. Le HT n'est jamais changé en silence quand d'anciennes lignes divergent, mais l'émission est refusée (409 `INVOICE_LINES_MISMATCH`), contrôle fait aussi avant l'envoi de l'e-mail.
+- **Facture émise ou synchronisée** : lignes gelées comme le montant (409), et rien n'est recalculé.
+- **Taux 0 %** : utiliser `tauxTvaOu` (jamais `|| 20`) et `tauxTvaMembre` pour un membre du groupement (0 si non assujetti).
+- **Générateur** : ne s'ouvre qu'avec la facture complète lue (`GET /api/invoices/:id`) ; une facture sans ligne s'ouvre sur son montant et son taux (`lignesPourEdition`).
+- **Avoir** : chaque ligne change de signe (une remise reste opposée aux autres lignes). Dépôt d'un avoir sur Chorus Pro refusé (400 `AVOIR_NOT_SUPPORTED`).
+- Tests : `src/lib/__tests__/invoiceTotals.test.ts`, `tests/invoiceTotals.test.ts`, `tests/facturX.test.ts`.

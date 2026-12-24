@@ -1,4 +1,5 @@
 import { centsHT, subcontractorAllowance, subcontractorBilling } from '../lib/subcontractorBilling';
+import { tauxTvaMembre, tauxTvaOu } from '../lib/invoiceTotals';
 import { SubcontractorBilling, formatCentsHT } from '../components/SubcontractorBilling';
 import React, { Fragment, useState, useEffect, useMemo, ChangeEvent, useRef, useId, type Dispatch, type SetStateAction } from 'react';
 import { MISSION_PHASES, MISSION_ID_TO_PHASE } from '../lib/profitability';
@@ -2595,13 +2596,13 @@ export default function ProjectDetail() {
                     cotraitants_facturation: cotraitants.map((ct: any) => ({
                       contact_id: ct.contact_id, nom: ct.contact_name || ct.specialty || '',
                       phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0, part_pct: partCotraitantDefaut(ct, p.id) })),
-                      montant_ht: 0, tva_rate: 20, montant_ttc: 0,
+                      montant_ht: 0, tva_rate: tauxTvaMembre(ct), montant_ttc: 0,
                     })),
                     sous_traitants_facturation: sousTraitants.map((st: any) => ({
                       contrat_st_id: st.id,
                       contact_id: st.contact_id, nom: st.contact_name || st.specialty || '',
                       phases: phases.map((p: any) => ({ phase_id: p.id, phase_name: p.name, avancement_pct: 0, montant_phase: 0 })),
-                      montant_ht: 0, tva_rate: 20, montant_ttc: 0,
+                      montant_ht: 0, tva_rate: tauxTvaMembre(st), montant_ttc: 0,
                       payeur: st.payeur ?? (st.paiement_direct_moa ? 'moa' : 'agence'),
                     })),
                     notes: '',
@@ -2789,7 +2790,7 @@ export default function ProjectDetail() {
                       return {
                         ...intervenant,
                         montant_ht,
-                        montant_ttc: parseFloat((montant_ht * (1 + (intervenant.tva_rate || 20) / 100)).toFixed(2)),
+                        montant_ttc: parseFloat((montant_ht * (1 + tauxTvaOu(intervenant.tva_rate) / 100)).toFixed(2)),
                       };
                     };
 
@@ -2939,7 +2940,7 @@ export default function ProjectDetail() {
                   const saveNote = async () => {
                     if (!noteForm || !id || invalidProgress || overLimit || notesLoadedFor !== id) return;
                     const montant_ht = (noteForm.phases || []).reduce((s: number, p: any) => s + (Number(p.montant_phase) || 0), 0);
-                    const montant_tva = montant_ht * (noteForm.tva_rate || 20) / 100;
+                    const montant_tva = montant_ht * tauxTvaOu(noteForm.tva_rate) / 100;
                     const montant_ttc = montant_ht + montant_tva;
                     // Instantané du cumul agence, exactement comme "Montant des
                     // Honoraires Cumulés HT" / "Montant à l'Acompte Précédent HT" sur
@@ -3138,7 +3139,7 @@ export default function ProjectDetail() {
                             <div className="space-y-1">
                               <label htmlFor="note-tva" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_note_vat')}</label>
                               <input id="note-tva" type="number" min={0} max={30} className="w-full bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-                                value={noteForm.tva_rate} onChange={e => setNoteForm({ ...noteForm, tva_rate: parseFloat(e.target.value) || 20 })} />
+                                value={noteForm.tva_rate} onChange={e => setNoteForm({ ...noteForm, tva_rate: tauxTvaOu(e.target.value) })} />
                             </div>
                             <div className="space-y-1">
                               <label htmlFor="note-statut" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_col_status')}</label>

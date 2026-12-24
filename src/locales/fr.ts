@@ -6224,6 +6224,7 @@ export default {
       "invoice_cancel_done_remote": "Facture annulée dans ArchiOffice et dans {{remote}}.",
       "invoice_avoir_created": "Avoir créé en brouillon.",
       "invoice_rectificative_created": "Facture rectificative créée en brouillon.",
+      "invoice_lines_mismatch": "Les lignes de cette facture ne correspondent pas à son montant HT : vérifiez-les dans le générateur de facture avant l'envoi.",
       "invoice_action_failed": "Action impossible : {{error}}",
       "invoice_type_avoir": "Avoir",
       "projectdetail_edit_note": "Modifier la note",

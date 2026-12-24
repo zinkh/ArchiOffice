@@ -21,6 +21,8 @@
 // schema. Treat the XML/JSON shape as "matches the pre-existing
 // implementations' intent," not as a certified-compliant guarantee.
 
+import { arrondiCentime, montantsDesLignes, montantTtc, tauxTvaOu, type VentilationTva } from './invoiceTotals';
+
 export interface FacturXLineItem {
   description: string;
   quantity: number;
@@ -43,7 +45,7 @@ export interface FacturXInvoiceData {
   issueDate: string; // YYYY-MM-DD
   dueDate?: string; // YYYY-MM-DD
   currency?: string; // default EUR
-  /** Header-level VAT rate (ApplicableTradeTax / vat_break_down) — the app currently supports one rate per invoice. */
+  /** Header-level VAT rate (ApplicableTradeTax / vat_break_down) — used when the lines don't match the invoice totals (see ventilationTva). */
   vatRate: number;
   items: FacturXLineItem[];
   /** Used as the single line's name when items is empty — buildEnInvoiceData() only. */
@@ -67,10 +69,43 @@ export interface FacturXTotals {
 }
 
 export function computeFacturXTotals(items: FacturXLineItem[]): FacturXTotals {
-  const net = items.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
-  const vat = items.reduce((acc, item) => acc + item.quantity * item.unitPrice * (item.vatRate / 100), 0);
-  return { net, vat, gross: net + vat };
+  const { net, vat, gross } = montantsDesLignes(enLignes(items));
+  return { net, vat, gross };
 }
+
+const enLignes = (items: FacturXLineItem[]) =>
+  items.map(i => ({ quantity: i.quantity, unit_price: i.unitPrice, vat_rate: i.vatRate }));
+
+/**
+ * TVA ventilée par taux (EN 16931 BG-23) : une entrée par taux présent sur les
+ * lignes. Quand les lignes ne correspondent pas aux totaux de la facture
+ * (acompte dont les lignes décrivent la mission entière), une seule entrée au
+ * taux de l'en-tête, sur les totaux de la facture.
+ */
+export function ventilationTva(items: FacturXLineItem[], totals: FacturXTotals, headerRate: number): VentilationTva[] {
+  const lignes = montantsDesLignes(enLignes(items));
+  const conforme = items.length > 0
+    && arrondiCentime(lignes.net) === arrondiCentime(totals.net)
+    && arrondiCentime(lignes.vat) === arrondiCentime(totals.vat);
+  return conforme ? lignes.tva : [{ taux: headerRate, base: totals.net, montant: totals.vat }];
+}
+
+/**
+ * Totaux d'une ligne `invoices` pour une transmission (SuperPDP, Chorus Pro).
+ * Une facture ancienne enregistrée avec une TVA et un TTC à zéro est
+ * complétée depuis son HT : elle ne part jamais avec un TTC nul.
+ */
+export function totauxFactureEnregistree(invoice: { amount?: unknown; tax_amount?: unknown; total_amount?: unknown; vat_rate?: unknown }): FacturXTotals {
+  const net = arrondiCentime(invoice.amount);
+  const gross = arrondiCentime(montantTtc(invoice));
+  const sansTotal = !Number(invoice.total_amount);
+  const vat = sansTotal || invoice.tax_amount === null || invoice.tax_amount === undefined
+    ? arrondiCentime(gross - net) : arrondiCentime(invoice.tax_amount);
+  return { net, vat, gross };
+}
+
+/** Taux d'une ligne enregistrée, à défaut celui de la facture. */
+export const tauxLigne = (item: { vat_rate?: unknown }, headerRate: number): number => tauxTvaOu(item.vat_rate, headerRate);
 
 function escapeXml(value: string): string {
   return value
@@ -89,9 +124,12 @@ function escapeXml(value: string): string {
  */
 function asCreditNoteData(data: FacturXInvoiceData): FacturXInvoiceData {
   if (data.invoiceType !== 'avoir') return data;
+  // Tout le document change de signe d'un bloc : une ligne de remise garde
+  // ainsi son signe opposé à celui des autres lignes.
+  const negatif = data.items.reduce((s, i) => s + i.quantity * i.unitPrice, 0) < 0;
   return {
     ...data,
-    items: data.items.map(item => ({ ...item, unitPrice: Math.abs(item.unitPrice) })),
+    items: negatif ? data.items.map(item => ({ ...item, unitPrice: -item.unitPrice })) : data.items,
     totals: data.totals
       ? { net: Math.abs(data.totals.net), vat: Math.abs(data.totals.vat), gross: Math.abs(data.totals.gross) }
       : undefined,
@@ -107,6 +145,7 @@ function typeCode(invoiceType: FacturXInvoiceData['invoiceType']): string {
 export function buildFacturXCiiXml(input: FacturXInvoiceData): string {
   const data = asCreditNoteData(input);
   const { net, vat, gross } = data.totals ?? computeFacturXTotals(data.items);
+  const tva = ventilationTva(data.items, { net, vat, gross }, data.vatRate);
   const currency = data.currency || 'EUR';
   const sellerName = data.seller.name || 'Architecte';
 
@@ -187,13 +226,14 @@ export function buildFacturXCiiXml(input: FacturXInvoiceData): string {
         <ram:PayeePartyCredential>
           <ram:IBANID>${escapeXml((data.seller.iban || '').replace(/\s/g, ''))}</ram:IBANID>
         </ram:PayeePartyCredential>
-      </ram:SpecifiedTradeSettlementPaymentMeans>
+      </ram:SpecifiedTradeSettlementPaymentMeans>${tva.map(tx => `
       <ram:ApplicableTradeTax>
-        <ram:BasisAmount>${net.toFixed(2)}</ram:BasisAmount>
+        <ram:CalculatedAmount>${tx.montant.toFixed(2)}</ram:CalculatedAmount>
         <ram:TypeCode>VAT</ram:TypeCode>
+        <ram:BasisAmount>${tx.base.toFixed(2)}</ram:BasisAmount>
         <ram:CategoryCode>S</ram:CategoryCode>
-        <ram:RateApplicablePercent>${data.vatRate}</ram:RateApplicablePercent>
-      </ram:ApplicableTradeTax>
+        <ram:RateApplicablePercent>${tx.taux}</ram:RateApplicablePercent>
+      </ram:ApplicableTradeTax>`).join('')}
       <ram:SpecifiedTradePaymentTerms>
         <ram:DueDateDateTime>
           <udt:DateTimeString format="102">${(data.dueDate || '').replace(/-/g, '')}</udt:DateTimeString>
@@ -310,12 +350,12 @@ export function buildEnInvoiceData(input: FacturXInvoiceData): EnInvoiceJson {
       total_with_vat: gross.toFixed(2),
       amount_due_for_payment: gross.toFixed(2),
     },
-    vat_break_down: [{
+    vat_break_down: ventilationTva(data.items, { net, vat, gross }, data.vatRate).map(tx => ({
       vat_category_code: 'S',
-      vat_category_rate: String(data.vatRate),
-      vat_category_taxable_amount: net.toFixed(2),
-      vat_category_tax_amount: vat.toFixed(2),
-    }],
+      vat_category_rate: String(tx.taux),
+      vat_category_taxable_amount: tx.base.toFixed(2),
+      vat_category_tax_amount: tx.montant.toFixed(2),
+    })),
     lines,
   };
 }

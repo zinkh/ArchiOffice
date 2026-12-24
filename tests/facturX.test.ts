@@ -143,3 +143,25 @@ describe('buildEnInvoiceData', () => {
     expect(json.seller.legal_registration_identifier).toBeUndefined();
   });
 });
+
+describe('plusieurs taux de TVA et avoirs', () => {
+  const items = [
+    { description: 'Étude', quantity: 1, unitPrice: 100, vatRate: 20 },
+    { description: 'Rénovation', quantity: 1, unitPrice: 200, vatRate: 10 },
+  ];
+  it('émet une ventilation par taux', () => {
+    const data = standardInvoice({ items, totals: undefined });
+    expect(buildEnInvoiceData(data).vat_break_down.map(v => [v.vat_category_rate, v.vat_category_taxable_amount, v.vat_category_tax_amount]))
+      .toEqual([['10', '200.00', '20.00'], ['20', '100.00', '20.00']]);
+    expect(buildFacturXCiiXml(data).match(/<ram:CalculatedAmount>/g)).toHaveLength(2);
+  });
+  it("un avoir garde le signe opposé d'une ligne de remise", () => {
+    const json = buildEnInvoiceData(standardInvoice({
+      invoiceType: 'avoir', totals: { net: -90, vat: -18, gross: -108 },
+      items: [{ description: 'Mission', quantity: 1, unitPrice: -100, vatRate: 20 }, { description: 'Remise', quantity: 1, unitPrice: 10, vatRate: 20 }],
+    }));
+    expect(json.lines.map(l => l.net_amount)).toEqual(['100.00', '-10.00']);
+    expect(json.totals.total_without_vat).toBe('90.00');
+    expect(json.vat_break_down).toHaveLength(1);
+  });
+});

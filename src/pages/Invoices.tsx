@@ -12,6 +12,7 @@ import { type EmailAttachment } from '../lib/emailAttachments';
 import EmailAttachmentsField from '../components/EmailAttachmentsField';
 import type { Invoice, InvoicePhase, Project, Contact } from '../types';
 import { useTranslation } from 'react-i18next';
+import { lignesConformes, montantTtc } from '../lib/invoiceTotals';
 import { InvoiceGenerator } from '../components/InvoiceGenerator';
 import { MobileAccordionTable } from '../components/MobileAccordionTable';
 import { Pagination } from '../components/ui/Pagination';
@@ -427,8 +428,9 @@ export default function Invoices() {
     setIsSavingEdit(true);
     setEditError(null);
     try {
-      const payload = { ...editForm };
-      if (acompteCalculated !== null) payload.amount = acompteCalculated;
+      // TVA et TTC sont calculés par le serveur : ceux du formulaire datent du chargement.
+      const { tax_amount: _tva, total_amount: _ttc, items: _lignes, ...payload } = editForm;
+      if (acompteCalculated !== null && !isEditLocked) payload.amount = acompteCalculated;
       if (payload.invoice_type === 'acompte' && payload.phases?.length) {
         payload.mission_id = payload.phases[0].phase_id;
         payload.mission_name = payload.phases[0].phase_name;
@@ -472,13 +474,13 @@ export default function Invoices() {
       projet: projetNom,
       missions: missionLine,
       montant_ht: formatCurrency(invoice.amount, currency),
-      montant_ttc: formatCurrency(invoice.total_amount ?? invoice.amount, currency),
+      montant_ttc: formatCurrency(montantTtc(invoice), currency),
       echeance: formatDueDate(invoice.due_date),
     };
     // Fallback text if the tenant's "invoice" email template can't be fetched —
     // exactly what this modal always sent before templates existed.
     const fallbackSubject = `${typeFacture} N° ${invoice.invoice_number}${affaireRef} – ${projetNom}`;
-    const fallbackMessage = `Bonjour,\n\nVeuillez trouver ci-joint ${typeFactureMinuscule} N° ${invoice.invoice_number}${affaireRef}.\n\n${missionLine}Montant HT : ${formatCurrency(invoice.amount, currency)}\nMontant TTC : ${formatCurrency(invoice.total_amount ?? invoice.amount, currency)}\nDate d'échéance : ${formatDueDate(invoice.due_date)}\n\nCordialement`;
+    const fallbackMessage = `Bonjour,\n\nVeuillez trouver ci-joint ${typeFactureMinuscule} N° ${invoice.invoice_number}${affaireRef}.\n\n${missionLine}Montant HT : ${formatCurrency(invoice.amount, currency)}\nMontant TTC : ${formatCurrency(montantTtc(invoice), currency)}\nDate d'échéance : ${formatDueDate(invoice.due_date)}\n\nCordialement`;
     setSendingInvoice(invoice);
     setSendForm({ to: clientEmail, subject: fallbackSubject, message: fallbackMessage });
     setSendAttachments([]);
@@ -496,6 +498,12 @@ export default function Invoices() {
     setIsSending(true);
     setSendResult(null);
     try {
+      if (sendingInvoice.status === 'Draft') {
+        // Contrôle avant le départ de l'e-mail : le serveur refuse d'émettre
+        // une facture dont les lignes ne correspondent pas au montant.
+        const full = await fetchJson<Invoice>(`/api/invoices/${sendingInvoice.id}`);
+        if (!lignesConformes(full.amount, full.items || [])) throw new Error(t('invoice_lines_mismatch'));
+      }
       await fetchJson('/api/send-email', {
         method: 'POST',
         body: JSON.stringify({ to: sendForm.to, subject: sendForm.subject, text: sendForm.message, attachments: sendAttachments })
@@ -503,7 +511,7 @@ export default function Invoices() {
       if (sendingInvoice.status === 'Draft') {
         const updated = await fetchJson<Invoice>(`/api/invoices/${sendingInvoice.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ ...sendingInvoice, status: 'Sent' })
+          body: JSON.stringify({ status: 'Sent' })
         });
         const enriched = { ...updated, project_name: projects.find(p => p.id === updated.project_id)?.name || updated.project_name };
         setInvoices(invoices.map(i => i.id === enriched.id ? enriched : i));
@@ -567,8 +575,9 @@ export default function Invoices() {
         invoice_type: 'standard',
         due_date: defaultDueDate(paymentTermsDays)
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Create invoice failed:', err);
+      alert(t('invoice_action_failed', { error: err?.message || '' }));
     }
   };
 
@@ -576,15 +585,16 @@ export default function Invoices() {
     try {
       const updated = await fetchJson<Invoice>(`/api/invoices/${invoice.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ ...invoice, status: newStatus })
+        body: JSON.stringify({ status: newStatus })
       });
       const enrichedUpdated = {
         ...updated,
         project_name: projects.find(p => p.id === updated.project_id)?.name || updated.project_name
       };
       setInvoices(invoices.map(i => i.id === enrichedUpdated.id ? enrichedUpdated : i));
-    } catch (err) {
+    } catch (err: any) {
       console.error('Update invoice status failed:', err);
+      alert(t('invoice_action_failed', { error: err?.message || '' }));
     }
   };
 
@@ -642,13 +652,16 @@ export default function Invoices() {
   // CLAUDE.md — donc ouvrir le générateur sur une facture existante va les
   // chercher à part plutôt que de compter sur ce que la liste avait déjà.
   const handleOpenGenerator = async (invoice: Invoice) => {
-    setSelectedInvoice(invoice);
-    setIsGeneratorOpen(true);
+    // Le générateur ne s'ouvre qu'avec la facture complète : ouvert sur la
+    // liste, il afficherait une ligne unique et l'enregistrerait à la place
+    // des vraies lignes.
     try {
       const full = await fetchJson<Invoice>(`/api/invoices/${invoice.id}`);
       setSelectedInvoice(full);
-    } catch (err) {
+      setIsGeneratorOpen(true);
+    } catch (err: any) {
       console.error('Failed to fetch invoice detail:', err);
+      alert(t('invoice_action_failed', { error: err?.message || '' }));
     }
   };
 
@@ -1279,7 +1292,7 @@ export default function Invoices() {
 
       <AnimatePresence>
         {isGeneratorOpen && selectedInvoice && (
-          <InvoiceGenerator key="invoice-generator"
+          <InvoiceGenerator key={`invoice-generator-${selectedInvoice.id}`}
             onClose={() => setIsGeneratorOpen(false)}
             onSave={(updated) => {
               setInvoices(invoices.map(i => i.id === updated.id ? updated : i));

@@ -4,6 +4,7 @@
 // Proposals itself is deliberately not extracted yet (deferred to last with
 // invoices/auth/billing per the Phase 7 plan).
 import type { Express } from 'express';
+import { montantsDuHt, tauxTvaOu } from '../../src/lib/invoiceTotals';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { firstForeignRelation } from '../assertTenantEntity';
 import { computeInvoiceDueDate, resolveInvoicePaymentTermsDays } from '../invoiceDueDate';
@@ -11,9 +12,11 @@ import { ensureCanWriteInvoices, getCallerRole, visibleProjectIds } from '../inv
 
 // Seule la part facturée par l'agence alimente la facture, à la création comme en édition.
 function invoiceFields(note: any) {
+  // TVA et TTC calculés ici, pas recopiés de la note (montants du navigateur).
+  const { net, vat, gross } = montantsDuHt(note.montant_ht, note.tva_rate);
   return {
-    amount: note.montant_ht ?? 0, tax_amount: note.montant_tva ?? 0, total_amount: note.montant_ttc ?? 0,
-    vat_rate: note.tva_rate ?? 20, advancement_pct: note.pct_facturation_cumule ?? 0,
+    amount: net, tax_amount: vat, total_amount: gross,
+    vat_rate: tauxTvaOu(note.tva_rate), advancement_pct: note.pct_facturation_cumule ?? 0,
     phases: note.phases ?? [],
     description: `Note d'honoraires ${note.numero || ''}${note.objet ? ' — ' + note.objet : ''}`.trim(),
   };

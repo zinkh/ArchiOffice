@@ -6065,6 +6065,7 @@ export default {
       "invoice_cancel_done_remote": "Invoice cancelled in ArchiOffice and in {{remote}}.",
       "invoice_avoir_created": "Credit note created as draft.",
       "invoice_rectificative_created": "Corrective invoice created as draft.",
+      "invoice_lines_mismatch": "The lines of this invoice do not match its net amount: check them in the invoice generator before sending.",
       "invoice_action_failed": "Action failed: {{error}}",
       "invoice_type_avoir": "Credit note",
       "projectdetail_edit_note": "Edit note",

@@ -71,8 +71,9 @@
         </ram:PayeePartyCredential>
       </ram:SpecifiedTradeSettlementPaymentMeans>
       <ram:ApplicableTradeTax>
-        <ram:BasisAmount>5000.00</ram:BasisAmount>
+        <ram:CalculatedAmount>1000.00</ram:CalculatedAmount>
         <ram:TypeCode>VAT</ram:TypeCode>
+        <ram:BasisAmount>5000.00</ram:BasisAmount>
         <ram:CategoryCode>S</ram:CategoryCode>
         <ram:RateApplicablePercent>20</ram:RateApplicablePercent>
       </ram:ApplicableTradeTax>

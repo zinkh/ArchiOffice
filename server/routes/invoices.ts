@@ -14,6 +14,7 @@ import { loadContactInfo, loadInvoiceClientContact, resolveInvoiceClientId } fro
 import { computeInvoiceDueDate, resolveInvoicePaymentTermsDays } from '../invoiceDueDate';
 import { dispatchWebhookEvent } from '../webhookDispatch';
 import { ensureCanWriteInvoices, getCallerRole, visibleProjectIds } from '../invoiceAccess';
+import { arrondiCentime, lignesConformes, memesLignes, resoudreMontants } from '../../src/lib/invoiceTotals';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -164,6 +165,10 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
       if (status === 'Cancelled') {
         return res.status(400).json({ error: "Une facture ne se crée pas annulée." });
       }
+      // HT, TVA et TTC viennent du contenu de la facture, jamais du navigateur
+      // (src/lib/invoiceTotals.ts) : un total envoyé et incohérent est refusé.
+      const montants = resoudreMontants({ amount, tax_amount, total_amount, vat_rate, items });
+      if (!montants.ok) return res.status(montants.status).json({ error: montants.error, code: montants.code });
 
       const id = crypto.randomUUID();
       const created_at = new Date().toISOString();
@@ -218,12 +223,12 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
 
       const { error: insErr } = await supabaseAdmin.from('invoices').insert({
         id, tenant_id: tenantId, invoice_number: finalInvoiceNumber, project_id, client_id: finalClientId,
-        amount: amount || 0, tax_amount: tax_amount || 0, total_amount: total_amount || 0,
+        amount: montants.amount, tax_amount: montants.tax_amount, total_amount: montants.total_amount,
         status: finalStatus, due_date: finalDueDate,
         issue_date: finalIssueDate, description: description || '', created_at,
         seller_name: finalSellerName || null, seller_address: finalSellerAddress || null,
         seller_siret: finalSellerSiret || null, seller_vat_number: finalSellerVatNumber || null,
-        seller_iban: finalSellerIban || null, seller_bic: finalSellerBic || null, vat_rate: vat_rate || 20,
+        seller_iban: finalSellerIban || null, seller_bic: finalSellerBic || null, vat_rate: montants.vat_rate,
         invoice_type: invoice_type || 'standard',
         mission_id: mission_id || null, mission_name: mission_name || null, advancement_pct: advancement_pct || 0,
         affaire_invoice_number: finalAffaireInvoiceNumber, phases: phases || []
@@ -259,7 +264,7 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
         accountingSyncResult = await syncInvoiceToAccounting(supabaseAdmin, tenantId, id, accountingProvider, {
           project_id, client_id: finalClientId, project_name: pushProjectName,
           project_code: pushProjectCode, project_address: pushProjectAddress, description,
-          issue_date: finalIssueDate, due_date: finalDueDate, amount, vat_rate, items: items || [],
+          issue_date: finalIssueDate, due_date: finalDueDate, amount: montants.amount, vat_rate: montants.vat_rate, items: montants.items || [],
         });
       }
 
@@ -275,7 +280,7 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
 
       dispatchWebhookEvent(supabaseAdmin, tenantId, 'invoice.created', {
         id, invoice_number: (invoice as any)?.invoice_number || null, project_id, project_name,
-        amount: amount || 0, status: finalStatus, due_date: finalDueDate,
+        amount: montants.amount, status: finalStatus, due_date: finalDueDate,
       });
 
       res.status(201).json({
@@ -381,15 +386,26 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
         seller_name, seller_address, seller_siret, seller_vat_number, seller_iban, seller_bic, vat_rate,
       };
       const protectedFields: Record<string, any> = {};
+      const moneyFields = ['amount', 'tax_amount', 'total_amount'];
       for (const key of Object.keys(fieldDefaults)) {
-        protectedFields[key] = merge(incoming[key], existing[key]) ?? fieldDefaults[key];
+        const stored = existing[key] ?? fieldDefaults[key];
+        const next = merge(incoming[key], existing[key]) ?? fieldDefaults[key];
+        // Même montant au centime près : ce n'est pas une modification.
+        protectedFields[key] = moneyFields.includes(key) && arrondiCentime(next) === arrondiCentime(stored) ? stored : next;
       }
       // A row with no status at all (never happens for a real invoice — the
       // column always defaults to 'Draft' on insert, see the POST route
       // above) is treated as still editable rather than locked.
+      const { data: storedItems, error: itemsReadError } = await supabaseAdmin.from('invoice_items')
+        .select('description, quantity, unit_price, vat_rate').eq('invoice_id', id).eq('tenant_id', tenantId);
+      if (itemsReadError) throw itemsReadError;
+      const existingItems = (storedItems || []) as any[];
+      let nextItems: any[] | undefined;
       if ((existing.status && existing.status !== 'Draft') || isAccountingSynced) {
+        // Les lignes font partie du contenu légal : elles sont gelées comme le montant.
         const contentChanged = Object.keys(fieldDefaults)
-          .some(key => protectedFields[key] !== (existing[key] ?? fieldDefaults[key]));
+          .some(key => protectedFields[key] !== (existing[key] ?? fieldDefaults[key]))
+          || (Array.isArray(items) && !memesLignes(items, existingItems));
         if (contentChanged) {
           return res.status(409).json({
             error: isAccountingSynced && (!existing.status || existing.status === 'Draft')
@@ -397,6 +413,20 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
               : "Cette facture a déjà été envoyée au client : son montant, sa description, ses dates et ses mentions légales ne peuvent plus être modifiés. Seuls le statut, le type de facture et le rattachement à un projet restent modifiables."
           });
         }
+      } else if (existingInvoice) {
+        const montants = resoudreMontants({ amount, tax_amount, total_amount, vat_rate, items }, { ...existing, items: existingItems });
+        if (!montants.ok) return res.status(montants.status).json({ error: montants.error, code: montants.code });
+        nextItems = montants.items;
+        if (status && status !== 'Draft' && !lignesConformes(montants.amount, nextItems ?? existingItems)) {
+          return res.status(409).json({
+            error: "Les lignes de cette facture ne correspondent pas à son montant HT : vérifiez-les dans le générateur de facture avant de l'émettre.",
+            code: 'INVOICE_LINES_MISMATCH',
+          });
+        }
+        protectedFields.amount = montants.amount;
+        protectedFields.tax_amount = montants.tax_amount;
+        protectedFields.total_amount = montants.total_amount;
+        protectedFields.vat_rate = montants.vat_rate;
       }
 
       // Modèle de document : contrôlé ici, avant toute écriture, et écrit après l'UPDATE principal.
@@ -444,10 +474,11 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
       if (billing_contact_id !== undefined) await setBillingContact(id, billing_contact_id || null);
       if (documentModelId !== undefined) await setInvoiceDocumentModel(id, tenantId, documentModelId);
 
-      if (items && Array.isArray(items)) {
-        await supabaseAdmin.from('invoice_items').delete().eq('invoice_id', id).eq('tenant_id', tenantId);
-        if (items.length > 0) {
-          const itemRows = items.map((item: any) => ({ id: crypto.randomUUID(), invoice_id: id, tenant_id: tenantId, description: item.description, quantity: item.quantity, unit_price: item.unit_price, vat_rate: item.vat_rate }));
+      if (nextItems) {
+        const { error: delErr } = await supabaseAdmin.from('invoice_items').delete().eq('invoice_id', id).eq('tenant_id', tenantId);
+        if (delErr) throw delErr;
+        if (nextItems.length > 0) {
+          const itemRows = nextItems.map((item: any) => ({ id: crypto.randomUUID(), invoice_id: id, tenant_id: tenantId, description: item.description, quantity: item.quantity, unit_price: item.unit_price, vat_rate: item.vat_rate }));
           const { error: itemErr } = await supabaseAdmin.from('invoice_items').insert(itemRows);
           if (itemErr) throw itemErr;
         }
@@ -539,7 +570,7 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
         return res.status(400).json({ error: "Aucun connecteur comptable actif pour ce cabinet." });
       }
       const { data: inv } = await supabaseAdmin.from('invoices')
-        .select('*, projects(name, project_code, address)').eq('id', id).eq('tenant_id', tenantId).maybeSingle();
+        .select('*, invoice_items(*), projects(name, project_code, address)').eq('id', id).eq('tenant_id', tenantId).maybeSingle();
       if (!inv) return res.status(404).json({ error: "Facture introuvable." });
 
       const result = await syncInvoiceToAccounting(supabaseAdmin, tenantId, id, provider, {

@@ -9,6 +9,7 @@ import { formatCurrency } from '../lib/utils';
 import { fetchJson } from '../lib/api';
 import type { Invoice, Project, InvoiceItem, InvoicePhase } from '../types';
 import { autoSaveDocument } from '../lib/autoSaveDocument';
+import { lignesPourEdition, montantsDesLignes, tauxTvaOu } from '../lib/invoiceTotals';
 import { buildFacturXCiiXml } from '../lib/facturX';
 import { appliquerProprietesPdf, proprietesDocument } from '../lib/documentProperties';
 import { construireFacturePdf, type FacturePdfDonnees } from '../lib/invoicePdf';
@@ -42,7 +43,6 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
     invoice_number: `${isAcompte ? 'A' : 'F'}${new Date().getFullYear()}-${Math.floor(Math.random() * 10000).toString().padStart(4, '0')}`,
     issue_date: new Date().toISOString().split('T')[0],
     due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    vat_rate: 20,
     seller_name: '',
     seller_address: '',
     seller_siret: '',
@@ -50,11 +50,14 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
     seller_iban: '',
     seller_bic: '',
     currency: 'EUR',
-    items: [
-      { id: crypto.randomUUID(), description: initialData?.description || 'Prestations architecturales', quantity: 1, unit_price: initialData?.amount || 0, vat_rate: 20 }
-    ],
-    ...initialData
+    ...initialData,
+    vat_rate: tauxTvaOu(initialData?.vat_rate),
+    items: lignesPourEdition(initialData || {}, 'Prestations architecturales'),
   });
+  // Facture émise : son contenu légal est gelé (409 côté serveur). Les mentions
+  // enregistrées priment alors sur les réglages actuels du cabinet, et seul le
+  // choix du modèle de document s'enregistre.
+  const isLocked = !!initialData?.status && initialData.status !== 'Draft';
 
   useEffect(() => {
     // Fetch global settings for seller info
@@ -62,14 +65,15 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
       .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); })
       .then(settings => {
         if (settings && !settings.error) {
+          const mention = (reglage?: string, enregistre?: string) => (isLocked ? enregistre || reglage : reglage || enregistre);
           setData(prev => ({
             ...prev,
-            seller_name: settings.agencyName || prev.seller_name,
-            seller_address: settings.address || prev.seller_address,
-            seller_siret: settings.siret || prev.seller_siret,
-            seller_vat_number: settings.vatNumber || prev.seller_vat_number,
-            seller_iban: settings.seller_iban || prev.seller_iban,
-            seller_bic: settings.seller_bic || prev.seller_bic,
+            seller_name: mention(settings.agencyName, prev.seller_name),
+            seller_address: mention(settings.address, prev.seller_address),
+            seller_siret: mention(settings.siret, prev.seller_siret),
+            seller_vat_number: mention(settings.vatNumber, prev.seller_vat_number),
+            seller_iban: mention(settings.seller_iban, prev.seller_iban),
+            seller_bic: mention(settings.seller_bic, prev.seller_bic),
             currency: settings.currency || prev.currency,
             // Le délai de paiement par défaut du cabinet (settings.invoicePaymentTermsDays,
             // réglable depuis /settings → Cabinet) ne doit remplacer l'échéance
@@ -107,13 +111,13 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
     return () => { annule = true; };
   }, [reglages.logoUrl]);
 
-  const calculateTotals = () => {
-    const net = data.items?.reduce((acc, item) => acc + (item.quantity * item.unit_price), 0) || 0;
-    const vat = data.items?.reduce((acc, item) => acc + (item.quantity * item.unit_price * (item.vat_rate / 100)), 0) || 0;
-    return { net, vat, gross: net + vat };
-  };
+  const { net, tva, vat, gross } = montantsDesLignes(data.items || [], tauxTvaOu(data.vat_rate));
 
-  const { net, vat, gross } = calculateTotals();
+  // Le taux de l'en-tête s'applique aux lignes qui le suivaient ; une ligne à un autre taux garde le sien.
+  const changerTauxTva = (taux: number) => setData(prev => {
+    const ancien = tauxTvaOu(prev.vat_rate);
+    return { ...prev, vat_rate: taux, items: prev.items?.map(i => tauxTvaOu(i.vat_rate, ancien) === ancien ? { ...i, vat_rate: taux } : i) };
+  });
 
   // The Maître d'Ouvrage this invoice is billed to — `data.client` is joined
   // server-side from invoices.client_id (see GET /api/invoices/:id in
@@ -159,13 +163,9 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
     if (!data.id) return;
     setIsSaving(true);
     try {
-      const { net, vat, gross } = calculateTotals();
-      const payload = {
-        ...data,
-        amount: net,
-        tax_amount: vat,
-        total_amount: gross
-      };
+      const payload = isLocked
+        ? { document_model_id: data.document_model_id ?? null }
+        : { ...data, amount: net, tax_amount: vat, total_amount: gross };
 
       // fetchJson (unlike a raw fetch) throws with the server's own `error`
       // message on a non-2xx response — notably the 409 PUT /api/invoices/:id
@@ -269,7 +269,7 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
       description: '',
       quantity: 1,
       unit_price: 0,
-      vat_rate: data.vat_rate || 20
+      vat_rate: tauxTvaOu(data.vat_rate)
     };
     setData({ ...data, items: [...(data.items || []), newItem] });
   };
@@ -430,7 +430,9 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
                         <input 
                           type="number" 
                           value={data.vat_rate || 0}
-                          onChange={e => setData({...data, vat_rate: parseFloat(e.target.value)})}
+                          min={0}
+                          max={100}
+                          onChange={e => changerTauxTva(parseFloat(e.target.value) || 0)}
                           className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-sm"
                         />
                       </div>
@@ -461,14 +463,14 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
                                 type="number" 
                                 placeholder="Qté"
                                 value={item.quantity || 0}
-                                onChange={e => updateItem(item.id, 'quantity', parseFloat(e.target.value))}
+                                onChange={e => updateItem(item.id, 'quantity', parseFloat(e.target.value) || 0)}
                                 className="w-full px-3 py-2 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-sm"
                               />
                               <input 
                                 type="number" 
                                 placeholder="Prix Unit. HT"
                                 value={item.unit_price || 0}
-                                onChange={e => updateItem(item.id, 'unit_price', parseFloat(e.target.value))}
+                                onChange={e => updateItem(item.id, 'unit_price', parseFloat(e.target.value) || 0)}
                                 className="w-full px-3 py-2 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-sm"
                               />
                             </div>
@@ -551,10 +553,12 @@ export function InvoiceGenerator({ onClose, onSave, initialData, project }: Invo
                         <span>Total HT</span>
                         <span>{formatCurrency(net, data.currency)}</span>
                       </div>
-                      <div className="flex justify-between text-sm opacity-80">
-                        <span>TVA ({data.vat_rate}%)</span>
-                        <span>{formatCurrency(vat, data.currency)}</span>
-                      </div>
+                      {tva.map(ligneTva => (
+                        <div key={ligneTva.taux} className="flex justify-between text-sm opacity-80">
+                          <span>TVA ({ligneTva.taux}%)</span>
+                          <span>{formatCurrency(ligneTva.montant, data.currency)}</span>
+                        </div>
+                      ))}
                       <div className="flex justify-between text-xl font-bold border-t border-white/20 pt-2">
                         <span>Total TTC</span>
                         <span>{formatCurrency(gross, data.currency)}</span>
