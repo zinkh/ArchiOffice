@@ -971,8 +971,8 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
      ou accord d'un administrateur de chaque cabinet).
   3. *MFA obligatoire pour les administrateurs* : FAIT (voir plus haut). Reste à décider : réglage par cabinet (aujourd'hui un
      interrupteur d'instance), délai de grâce, et extension aux rôles `manager` si le besoin se présente.
-  4. *Lecture publique de `uploads`* : la politique « Anyone can read uploads » (rôle `public`) et les URL publiques d'un bucket
-     public ne passent pas par `aal2_required`. Décider s'il faut passer le bucket en privé avec URL signées.
+  4. *Lecture publique de `uploads`* : FAIT (`supabase/migrate_zz_security_advisor_lot4.sql`) : bucket vide et inutilisé, politiques
+     retirées et bucket passé en privé.
   5. *Nouvelles tables* : `aal2_required` n'est pas ajoutée automatiquement. Rejouer le bloc `do $$` de
      `supabase/migrate_rls_aal2.sql` après toute migration qui crée une table avec RLS, ou ajouter un test qui échoue si une table
      de `public` avec politiques n'a pas `aal2_required`.

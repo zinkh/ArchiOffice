@@ -38,7 +38,7 @@ CREATE POLICY "tenant_isolation" ON contact_merge_log
 CREATE OR REPLACE FUNCTION contact_merge_dedupe(
   p_tbl TEXT, p_id_col TEXT, p_type_col TEXT, p_keys TEXT[],
   p_tenant UUID, p_primary TEXT, p_dups TEXT[]
-) RETURNS VOID LANGUAGE plpgsql AS $$
+) RETURNS VOID LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE
   k TEXT;
   eq TEXT := 'true';
@@ -66,10 +66,11 @@ BEGIN
 END;
 $$;
 
+-- search_path écrit ICI : un ALTER FUNCTION posé après coup est effacé par le prochain CREATE OR REPLACE.
 CREATE OR REPLACE FUNCTION merge_contacts(
   p_tenant UUID, p_primary TEXT, p_dups TEXT[],
   p_patch JSONB DEFAULT '{}'::jsonb, p_actor TEXT DEFAULT NULL
-) RETURNS JSONB LANGUAGE plpgsql AS $$
+) RETURNS JSONB LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE
   v_dups TEXT[];
   v_all TEXT[];
