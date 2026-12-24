@@ -282,7 +282,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
         onPointerCancel: () => window.clearTimeout(longPress.current.timer),
       } : {})}
     >
-      <Icon size={collapsed ? 20 : 16} className={isActive ? 'text-[var(--tblr-primary)]' : ''} />
+      <Icon size={20} stroke={1.5} className={isActive ? 'text-[var(--tblr-primary)]' : ''} />
       {!collapsed && <span className="flex-1">{label}</span>}
       {badge && badge > 0 ? (
         collapsed ? (
