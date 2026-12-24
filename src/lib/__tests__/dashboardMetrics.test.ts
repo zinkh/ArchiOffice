@@ -7,7 +7,7 @@ import {
   feesProgressByProject,
   deliveredThisMonth,
   UNCATEGORIZED,
-  OTHER_CATEGORIES,
+  OTHER_CATEGORIES, countedInvoices, paidFeesByProject,
 } from '../dashboardMetrics';
 
 describe('normalizeProjectStatus', () => {
@@ -60,7 +60,7 @@ describe('monthlyRevenue', () => {
     ], now);
     expect(series).toHaveLength(12);
     expect(series[11]).toMatchObject({ key: '2026-09', invoiced: 1500, paid: 1000 });
-    expect(series[9]).toMatchObject({ key: '2026-07', invoiced: 200, paid: 200 });
+    expect(series[9]).toMatchObject({ key: '2026-07', invoiced: 240, paid: 240 }); // TTC absent : déduit du HT
   });
 });
 
@@ -90,5 +90,22 @@ describe('deliveredThisMonth', () => {
       { status: 'Completed', end_date: '2026-06-30' },
       { status: 'In Progress', end_date: '2026-09-10' },
     ], now)).toBe(2);
+  });
+});
+
+describe('factures comptées', () => {
+  const annulee = { id: 'x', project_id: 'a', status: 'Cancelled', amount: 1000, total_amount: 1200 };
+  const payee = { id: 'y', project_id: 'a', status: 'Paid', amount: 1000, total_amount: 1200 };
+
+  it('une facture annulée ne compte pas, et son avoir ne la retire pas une seconde fois', () => {
+    const avoir = { id: 'z', project_id: 'a', status: 'Sent', invoice_type: 'avoir', corrects_invoice_id: 'x', amount: -1000, total_amount: -1200 };
+    expect(countedInvoices([annulee, avoir, payee]).map(i => i.id)).toEqual(['y']);
+  });
+  it('un avoir sur une facture maintenue reste déduit', () => {
+    const avoir = { id: 'z', project_id: 'a', status: 'Paid', invoice_type: 'avoir', corrects_invoice_id: 'y', amount: -100, total_amount: -120 };
+    expect(paidFeesByProject([payee, avoir])).toEqual({ a: 900 });
+  });
+  it('compare des honoraires HT à des factures HT', () => {
+    expect(feesProgressByProject([{ id: 'a', name: 'A', remuneration: 2000 }], [payee])[0]).toMatchObject({ invoiced: 1000, paid: 1000, pct: 50 });
   });
 });

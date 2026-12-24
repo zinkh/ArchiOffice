@@ -255,7 +255,7 @@ export const ALERT_RULES: AlertRuleDef[] = [
     evaluate(snapshot, thresholdDays) {
       const alerts: DetectedAlert[] = [];
       for (const invoice of snapshot.invoices) {
-        if (invoice.status === 'Paid' || invoice.status === 'Draft') continue;
+        if (['Paid', 'Draft', 'Cancelled'].includes(String(invoice.status)) || invoice.invoice_type === 'avoir') continue;
         const overdue = daysSince(invoice.due_date, snapshot.now);
         if (overdue === null || overdue < thresholdDays) continue;
         const amount = invoice.total_amount ?? invoice.amount;

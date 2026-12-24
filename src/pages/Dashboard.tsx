@@ -67,7 +67,7 @@ import {
   feesProgressByProject,
   invoiceTotal,
   isPaid,
-  isIssued,
+  countedInvoices,
   isOverdue,
   UNCATEGORIZED,
 } from '../lib/dashboardMetrics';
@@ -136,7 +136,7 @@ function AdminDashboardView() {
 
   // ── Finances : tout est lu sur les factures émises (hors brouillons) ──
   const finance = React.useMemo(() => {
-    const issued = invoices.filter(isIssued);
+    const issued = countedInvoices(invoices);
     const invoiced = issued.reduce((s, inv) => s + invoiceTotal(inv), 0);
     const paid = issued.filter(isPaid).reduce((s, inv) => s + invoiceTotal(inv), 0);
     const overdue = issued.filter(isOverdue);
@@ -145,7 +145,7 @@ function AdminDashboardView() {
       paid,
       receivable: invoiced - paid,
       overdueCount: overdue.length,
-      unpaidCount: issued.filter(inv => !isPaid(inv)).length,
+      unpaidCount: issued.filter(inv => !isPaid(inv) && inv.invoice_type !== 'avoir').length,
       overdueAmount: overdue.reduce((s, inv) => s + invoiceTotal(inv), 0),
       collectionRate: invoiced > 0 ? Math.round((paid / invoiced) * 100) : 0,
     };

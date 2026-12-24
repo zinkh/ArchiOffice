@@ -1,8 +1,8 @@
 // Trésorerie d'un ensemble de factures (une équipe, ou les affaires d'un chef
 // de projet). Même lecture que le tableau de bord administrateur : tout se
-// calcule sur les factures ÉMISES, jamais sur les brouillons.
+// calcule sur les factures ÉMISES, jamais sur les brouillons ni les annulées.
 
-import { invoiceTotal, isIssued, isOverdue, isPaid, monthlyRevenue, type InvoiceLike } from './dashboardMetrics';
+import { countedInvoices, invoiceTotal, isOverdue, isPaid, monthlyRevenue, type InvoiceLike } from './dashboardMetrics';
 
 export interface Treasury {
   paid: number;
@@ -14,7 +14,7 @@ export interface Treasury {
 }
 
 export function computeTreasury(invoices: InvoiceLike[], now = new Date()): Treasury {
-  const issued = invoices.filter(isIssued);
+  const issued = countedInvoices(invoices);
   const paid = issued.filter(isPaid).reduce((sum, inv) => sum + invoiceTotal(inv), 0);
   const invoiced = issued.reduce((sum, inv) => sum + invoiceTotal(inv), 0);
   const overdue = issued.filter(isOverdue);
@@ -22,7 +22,7 @@ export function computeTreasury(invoices: InvoiceLike[], now = new Date()): Trea
   return {
     paid,
     receivable: invoiced - paid,
-    unpaidCount: issued.filter(inv => !isPaid(inv)).length,
+    unpaidCount: issued.filter(inv => !isPaid(inv) && inv.invoice_type !== 'avoir').length,
     overdueCount: overdue.length,
     overdueAmount: overdue.reduce((sum, inv) => sum + invoiceTotal(inv), 0),
     paidThisMonth: series[series.length - 1]?.paid ?? 0,

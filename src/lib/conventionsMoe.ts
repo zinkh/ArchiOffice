@@ -62,7 +62,7 @@ export const sousTraitanceAnnexee = (c: ContratMOE): boolean =>
 
 const nomMembre = (m: { contact_name?: string; specialty?: string }) => m.contact_name || m.specialty || A_COMPLETER;
 
-function honorairesDuContrat(c: ContratMOE): number {
+export function honorairesDuContrat(c: Pick<ContratMOE, 'mode_honoraires' | 'budget_previsionnel' | 'taux_honoraires' | 'montant_honoraires'>): number {
   return c.mode_honoraires === 'pourcentage'
     ? (c.budget_previsionnel || 0) * (c.taux_honoraires || 0) / 100
     : (c.montant_honoraires || 0);

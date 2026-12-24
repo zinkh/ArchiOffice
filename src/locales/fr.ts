@@ -4110,9 +4110,9 @@ export default {
 
       // Dashboard — budget tracking
       "dashboard_budget_tracking": "Suivi budgétaire",
-      "budget_estimated": "Budget estimé",
-      "budget_actual": "Facturé (payé)",
-      "budget_no_data": "Aucun projet avec budget renseigné pour le moment.",
+      "budget_estimated": "Honoraires prévus HT",
+      "budget_actual": "Encaissé HT",
+      "budget_no_data": "Aucun projet avec honoraires renseignés pour le moment.",
       "kpi_active_permits": "Permis actifs",
       "kpi_upcoming_deadlines": "Échéances à venir",
       "kpi_meetings_week": "Réunions cette semaine",
@@ -4830,6 +4830,10 @@ export default {
       "projectdetail_fees_revised": "Honoraires révisés",
       "projectdetail_fees_revised_sub": "Initiaux et avenants",
       "projectdetail_fees_remaining": "Reste à percevoir",
+      "projectdetail_note_delete_draft_invoice": "Cette note a une facture brouillon : supprimez d'abord cette facture.",
+      "projectdetail_note_delete_invoiced": "Cette note a été facturée ({{number}}) : elle ne peut pas être supprimée.",
+      "projectdetail_fees_remaining_sub_share": "Part de l'agence ({{pct}} %), {{amount}} déjà encaissés",
+      "invoices_phases_no_contract": "Aucun contrat MOE lié à cette affaire : montants calculés sur des pourcentages types, à vérifier.",
       "projectdetail_fees_remaining_sub": "{{amount}} déjà encaissés",
       "projectdetail_fees_from_contract": "Repris du contrat de maîtrise d'œuvre",
       "projectdetail_fees_from_contract_num": "Repris du contrat n° {{num}}",

@@ -544,6 +544,20 @@ connecteur actif.
   Odoo se lit en HT (`amount_untaxed`) ; un devis à zéro chez Odoo n'écrase pas le montant local.
 - **Facture tirée d'une note d'honoraires** : le connecteur actif la numérote aussi, comme `POST /api/invoices`.
 
+### Honoraires et tableaux de bord : comparer ce qui est comparable
+
+- Les honoraires (`projects.remuneration`) sont en **HT** et pour **toute l'équipe**. Une facture se compare à eux par
+  son HT (`invoiceNet`), jamais par son TTC ; la trésorerie (à encaisser, en retard) reste en TTC (`invoiceTotal`).
+- `countedInvoices` (`src/lib/dashboardMetrics.ts`) dit quelles factures comptent : ni brouillon, ni annulée, ni
+  l'avoir d'une facture annulée. Les alertes « facture échue » ignorent aussi les annulées et les avoirs.
+- **Notes d'honoraires** : avancement et « Reste à facturer » portent sur le groupement (`src/lib/noteHonorairesCumul.ts` :
+  agence, cotraitants, sous-traitants réglés par le maître d'ouvrage). « Reste à percevoir » se rapporte à la part de
+  l'agence. TVA et TTC d'une note sont recalculés par le serveur. Une note dont la facture n'est pas annulée ne se
+  supprime pas (409).
+- **Acompte** (`src/lib/acompteMissions.ts`) : montants par mission du contrat MOE et part de l'agence ; les
+  pourcentages types ne servent que sans contrat, et l'écran le dit.
+- `contrats_moe.budget_previsionnel` est en HT (base des honoraires au pourcentage).
+
 ### Facturation IA atomique (réserve → exécute → règle)
 
 Le solde IA prépayé (`tenants.ai_credit_balance_eur_cents`) était jusqu'ici lu

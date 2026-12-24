@@ -301,6 +301,8 @@ describe('autres règles d\'alerte', () => {
         { id: 'i1', status: 'Sent', due_date: '2026-04-01', invoice_number: 'F-001', total_amount: 4800 },
         { id: 'i2', status: 'Draft', due_date: '2026-04-01', invoice_number: 'F-002' },
         { id: 'i3', status: 'Paid', due_date: '2026-04-01', invoice_number: 'F-003' },
+        { id: 'i4', status: 'Cancelled', due_date: '2026-04-01', invoice_number: 'F-004' },
+        { id: 'i5', status: 'Sent', invoice_type: 'avoir', due_date: '2026-04-01', invoice_number: 'A-005' },
       ],
     }));
     expect(found.map(f => f.targetId)).toEqual(['i1']);

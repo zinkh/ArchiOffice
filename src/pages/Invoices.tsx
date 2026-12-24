@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { contratDeLAffaire, missionDe, missionsAcompte } from '../lib/acompteMissions';
+import type { ContratMOE } from '../types';
 import { accountingSyncProblem, type AccountingSyncResult } from '../lib/accountingSyncNotice';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -13,7 +15,7 @@ import { type EmailAttachment } from '../lib/emailAttachments';
 import EmailAttachmentsField from '../components/EmailAttachmentsField';
 import type { Invoice, InvoicePhase, Project, Contact } from '../types';
 import { useTranslation } from 'react-i18next';
-import { lignesConformes, montantTtc } from '../lib/invoiceTotals';
+import { arrondiCentime, lignesConformes, montantTtc } from '../lib/invoiceTotals';
 import { InvoiceGenerator } from '../components/InvoiceGenerator';
 import { MobileAccordionTable } from '../components/MobileAccordionTable';
 import { Pagination } from '../components/ui/Pagination';
@@ -120,15 +122,17 @@ function getEffectivePhases(invoice: Invoice): InvoicePhase[] {
 // couvrir plusieurs phases de mission (ex: APD 100% + PRO 30%) en une seule
 // facture. Même principe que l'éditeur "Avancement par phase" des Notes
 // d'honoraires (src/pages/ProjectDetail.tsx), adapté aux MISSIONS de cette page.
-function AcomptePhasesEditor({ phases, onChange, project, currency, t }: {
+function AcomptePhasesEditor({ phases, onChange, project, contrat, currency, t }: {
   phases: InvoicePhase[];
   onChange: (phases: InvoicePhase[]) => void;
   project: Project | undefined;
+  contrat: ContratMOE | undefined;
   currency: string;
   t: (key: string) => string;
 }) {
   const remuneration = project?.remuneration || 0;
-  const availableMissions = MISSIONS.filter(m => !phases.some(p => p.phase_id === m.id));
+  const missions = missionsAcompte(contrat, remuneration, MISSIONS);
+  const availableMissions = missions.filter(m => !phases.some(p => missionDe([m], p.phase_id)));
   const total = phases.reduce((s, p) => s + (Number(p.montant_phase) || 0), 0);
 
   const addPhase = () => {
@@ -162,9 +166,8 @@ function AcomptePhasesEditor({ phases, onChange, project, currency, t }: {
       )}
       <div className="space-y-2">
         {phases.map((phase, idx) => {
-          const mission = MISSIONS.find(m => m.id === phase.phase_id);
-          const montantPhaseBase = remuneration * (mission?.default_pct || 0) / 100;
-          const montantAvancement = parseFloat((montantPhaseBase * (phase.avancement_pct || 0) / 100).toFixed(2));
+          const montantPhaseBase = missionDe(missions, phase.phase_id)?.montant ?? 0;
+          const montantAvancement = arrondiCentime(montantPhaseBase * (phase.avancement_pct || 0) / 100);
           return (
             <div key={phase.phase_id} className="flex items-center gap-2 p-2 rounded-lg flex-wrap" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
               <select
@@ -172,8 +175,8 @@ function AcomptePhasesEditor({ phases, onChange, project, currency, t }: {
                 style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
                 value={phase.phase_id}
                 onChange={e => {
-                  const m = MISSIONS.find(m => m.id === e.target.value);
-                  updatePhase(idx, { phase_id: e.target.value, phase_name: m?.name || '' });
+                  const m = missionDe(missions, e.target.value);
+                  updatePhase(idx, { phase_id: e.target.value, phase_name: m?.name || '', ...(m?.montant ? { montant_phase: arrondiCentime(m.montant * (phase.avancement_pct || 0) / 100) } : {}) });
                 }}
               >
                 <option value={phase.phase_id}>{phase.phase_name}</option>
@@ -187,7 +190,8 @@ function AcomptePhasesEditor({ phases, onChange, project, currency, t }: {
                   value={phase.avancement_pct}
                   onChange={e => {
                     const pct = Math.min(100, Math.max(0, Number(e.target.value) || 0));
-                    updatePhase(idx, { avancement_pct: pct, montant_phase: parseFloat((montantPhaseBase * pct / 100).toFixed(2)) });
+                    // Mission inconnue du contrat : le montant saisi reste, il n'est pas remis à zéro.
+                    updatePhase(idx, { avancement_pct: pct, ...(montantPhaseBase > 0 ? { montant_phase: arrondiCentime(montantPhaseBase * pct / 100) } : {}) });
                   }}
                 />
                 <span className="text-xs" style={{ color: 'var(--tblr-muted)' }}>%</span>
@@ -221,6 +225,9 @@ function AcomptePhasesEditor({ phases, onChange, project, currency, t }: {
           <span>{formatCurrency(total, currency)}</span>
         </div>
       )}
+      {!!remuneration && !contrat?.missions_list?.length && (
+        <p className="text-xs flex items-center gap-1.5" style={{ color: '#7d4e00' }}><IconInfoCircle size={14} className="shrink-0" />{t('invoices_phases_no_contract')}</p>
+      )}
       {!remuneration && (
         <p className="text-xs flex items-center gap-1.5" style={{ color: '#e67700' }}><IconInfoCircle size={14} className="shrink-0" />{t('invoices_no_remuneration')}</p>
       )}
@@ -233,6 +240,7 @@ export default function Invoices() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [contrats, setContrats] = useState<ContratMOE[]>([]);
   const [currency, setCurrency] = useState('EUR');
   const { currentUser } = useUser();
   const canWrite = canWriteInvoices(currentUser?.system_role);
@@ -278,6 +286,11 @@ export default function Invoices() {
     invoice_type: 'standard',
     due_date: defaultDueDate(30)
   });
+
+  // Contrats MOE : montants par mission des acomptes. Sans eux, l'écran l'indique.
+  useEffect(() => {
+    fetchJson<ContratMOE[]>('/api/contrats_moe').then(setContrats).catch(err => console.error('Contrats MOE non lus', err));
+  }, []);
 
   useEffect(() => {
     const loadData = async () => {
@@ -1370,6 +1383,7 @@ export default function Invoices() {
                     phases={newInvoice.phases || []}
                     onChange={phases => setNewInvoice({ ...newInvoice, phases })}
                     project={projects.find(p => p.id === newInvoice.project_id)}
+                    contrat={contratDeLAffaire(contrats, newInvoice.project_id)}
                     currency={currency}
                     t={t}
                   />
@@ -1605,6 +1619,7 @@ export default function Invoices() {
                       phases={editForm.phases || []}
                       onChange={phases => setEditForm({ ...editForm, phases })}
                       project={projects.find(p => p.id === editForm.project_id)}
+                      contrat={contratDeLAffaire(contrats, editForm.project_id)}
                       currency={currency}
                       t={t}
                     />

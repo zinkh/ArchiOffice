@@ -23,6 +23,15 @@ function invoiceFields(note: any) {
   };
 }
 
+// TVA et TTC d'une note : déduits du HT et du taux, jamais recopiés du navigateur.
+function totauxNote(champs: any, avant?: any) {
+  if (champs.montant_ht === undefined && champs.tva_rate === undefined && champs.montant_ttc === undefined && champs.montant_tva === undefined) return {};
+  const ht = champs.montant_ht ?? avant?.montant_ht;
+  if (ht === undefined || ht === null) return {};
+  const { net, vat, gross } = montantsDuHt(ht, champs.tva_rate ?? avant?.tva_rate);
+  return { montant_ht: net, montant_tva: vat, montant_ttc: gross };
+}
+
 export interface RouteDeps {
   supabaseAdmin: any;
   getTenantId: (userId: string) => Promise<string>;
@@ -85,7 +94,7 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
       if (!insertData.numero) {
         insertData.numero = await getNextDocNumber(tenantId, 'num_prefix_honoraires', 'notes_honoraires', 'NH');
       }
-      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires').insert({ ...insertData, id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires').insert({ ...insertData, ...totauxNote(insertData), id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
       if (error) throw error;
       const { data: created } = await tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires').select('*').eq('id', id).single();
       res.status(201).json(created);
@@ -142,7 +151,7 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
         }
       }
 
-      let write = notes.update({ ...updateData, updated_at: new Date().toISOString() }).eq('id', id);
+      let write = notes.update({ ...updateData, ...totauxNote(updateData, before), updated_at: new Date().toISOString() }).eq('id', id);
       if (before.updated_at) write = write.eq('updated_at', before.updated_at);
       if (invoiceId) write = write.eq('invoice_id', invoiceId);
       const { data: updated, error } = await write.select('*').maybeSingle();
@@ -173,6 +182,20 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
       const tenantId = await getTenantId(req.user.id);
       if (!(await noteIsVisible(tenantId, req.params.id, await visibleProjects(tenantId, req.user.id)))) {
         return res.status(404).json({ error: 'Note honoraires introuvable' });
+      }
+      // Une note facturée justifie sa facture : la supprimer laisserait la
+      // facture sans origine et permettrait de facturer deux fois.
+      const { data: note, error: noteError } = await tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires').select('invoice_id').eq('id', req.params.id).maybeSingle();
+      if (noteError) throw noteError;
+      if ((note as any)?.invoice_id) {
+        const { data: invoice, error: invoiceError } = await supabaseAdmin.from('invoices')
+          .select('invoice_number, status').eq('id', (note as any).invoice_id).eq('tenant_id', tenantId).maybeSingle();
+        if (invoiceError) throw invoiceError;
+        if (invoice && (invoice as any).status !== 'Cancelled') {
+          return res.status(409).json({ error: (invoice as any).status === 'Draft'
+            ? "Cette note a une facture brouillon : supprimez d'abord cette facture."
+            : `Cette note a été facturée (${(invoice as any).invoice_number || 'sans numéro'}) : elle ne peut pas être supprimée.` });
+        }
       }
       const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires').delete().eq('id', req.params.id);
       if (error) throw error;

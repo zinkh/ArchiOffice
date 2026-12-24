@@ -3892,9 +3892,9 @@ export default {
 
       // Dashboard — budget tracking
       "dashboard_budget_tracking": "Budget Tracking",
-      "budget_estimated": "Estimated budget",
-      "budget_actual": "Invoiced (paid)",
-      "budget_no_data": "No project with a budget yet.",
+      "budget_estimated": "Planned fees excl. VAT",
+      "budget_actual": "Collected excl. VAT",
+      "budget_no_data": "No project with fees entered yet.",
       "kpi_active_permits": "Active permits",
       "kpi_upcoming_deadlines": "Upcoming deadlines",
       "kpi_meetings_week": "Meetings this week",
@@ -4671,6 +4671,10 @@ export default {
       "projectdetail_fees_revised": "Revised fees",
       "projectdetail_fees_revised_sub": "Initial plus amendments",
       "projectdetail_fees_remaining": "Still to collect",
+      "projectdetail_note_delete_draft_invoice": "This note has a draft invoice: delete that invoice first.",
+      "projectdetail_note_delete_invoiced": "This note has been invoiced ({{number}}) and cannot be deleted.",
+      "projectdetail_fees_remaining_sub_share": "Agency share ({{pct}} %), {{amount}} already collected",
+      "invoices_phases_no_contract": "No contract linked to this project: amounts use standard percentages, please check them.",
       "projectdetail_fees_remaining_sub": "{{amount}} already collected",
       "projectdetail_fees_from_contract": "Taken from the design contract",
       "projectdetail_fees_from_contract_num": "Taken from contract no. {{num}}",
