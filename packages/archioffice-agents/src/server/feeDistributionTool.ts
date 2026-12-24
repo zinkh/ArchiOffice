@@ -12,8 +12,8 @@
 // les règles utiles (tranche ferme implicite, totaux, parts) sont recopiées ici.
 //
 // Deux pièges évités : le PUT d'une proposition SUPPRIME puis réinsère ses spécialités (cotraitants) quand
-// `specialties_list` manque, donc l'outil renvoie toujours la liste lue ; et `amount` (honoraires HT du
-// document) n'est jamais modifié ici, seulement comparé au total des missions.
+// `specialties_list` manque, donc l'outil renvoie toujours la liste lue ; et le serveur recalcule `amount` (total
+// net HT du devis) d'après toutes les missions : l'outil ne l'envoie jamais, il rend celui que le serveur a enregistré.
 import type { FunctionDeclarationLike } from './toolTypes.js';
 import type { InternalAuth } from './internalApi.js';
 import { createContactResolver, failure, makeRequest, norm, text, type Json, type ToolRequest } from './toolRequest.js';
@@ -28,15 +28,15 @@ const MAX_ITEMS = 100;
 const TRANCHE_FERME_ID = 'tranche-ferme';
 
 // Missions proposées quand la proposition n'a encore aucune répartition (DEFAULT_MISSIONS de l'écran).
-const DEFAULT_MISSIONS: Array<{ id: string; name: string; category: string }> = [
-  { id: 'esquisse', name: 'Esquisse', category: 'Mission base' },
-  { id: 'aps', name: 'A.P.S.', category: 'Mission base' },
-  { id: 'apd', name: 'A.P.D.', category: 'Mission base' },
-  { id: 'projet', name: 'Projet', category: 'Mission base' },
-  { id: 'act', name: 'A.C.T.', category: 'Mission base' },
-  { id: 'visa', name: 'VISA', category: 'Mission base' },
-  { id: 'det', name: 'D.E.T.', category: 'Mission base' },
-  { id: 'aor', name: 'A.O.R.', category: 'Mission base' },
+const DEFAULT_MISSIONS: Array<{ id: string; name: string; category: string; default_pct?: number }> = [
+  { id: 'esquisse', name: 'Esquisse', category: 'Mission base', default_pct: 10 },
+  { id: 'aps', name: 'A.P.S.', category: 'Mission base', default_pct: 12 },
+  { id: 'apd', name: 'A.P.D.', category: 'Mission base', default_pct: 14 },
+  { id: 'projet', name: 'Projet', category: 'Mission base', default_pct: 18 },
+  { id: 'act', name: 'A.C.T.', category: 'Mission base', default_pct: 7 },
+  { id: 'visa', name: 'VISA', category: 'Mission base', default_pct: 7 },
+  { id: 'det', name: 'D.E.T.', category: 'Mission base', default_pct: 25 },
+  { id: 'aor', name: 'A.O.R.', category: 'Mission base', default_pct: 7 },
   { id: 'opc', name: 'OPC', category: 'Mission Exécution' },
 ];
 
@@ -58,7 +58,8 @@ export const MANAGE_FEE_DISTRIBUTION_TOOL: FunctionDeclarationLike = {
     "remove_missions : retire des missions (missions: [{id | nom, tranche?}]). " +
     "Modifier un montant déjà renseigné, retirer une tranche ou une mission passe par une confirmation en deux temps : premier appel sans confirm (needs_confirmation, anciennes et nouvelles valeurs), " +
     "puis confirm: true seulement après l'accord explicite de l'utilisateur. Un appel est accepté en entier ou refusé en entier. " +
-    "L'outil ne modifie jamais le montant des honoraires HT du devis (amount) ni les cotraitants : il signale l'écart (ecart_avec_honoraires) et les cotraitants à ajouter se règlent à l'écran. " +
+    "Les montants des missions sont AVANT remise. Le total HT du devis est toujours la somme de toutes les missions (forfaits compris), moins la remise : l'ajout ou la modification d'une mission le change, " +
+    "dis-le à l'utilisateur en citant honoraires_ht_avant et honoraires_ht_du_devis. ecart_avec_honoraires = remise et arrondi. Les cotraitants à ajouter se règlent à l'écran. " +
     "Les appels d'offres ne sont pas couverts.",
   parametersJsonSchema: {
     type: 'object',
@@ -115,6 +116,7 @@ export const MANAGE_FEE_DISTRIBUTION_TOOL: FunctionDeclarationLike = {
 };
 
 const arrondi = (n: number, p = 2): number => { const f = 10 ** p; return Math.round(n * f) / f; };
+const montantOuNull = (v: unknown): number | null => (v !== undefined && v !== null && Number.isFinite(Number(v)) ? Number(v) : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 interface Tranche { id: string; label: string; type: 'ferme' | 'conditionnelle'; condition?: string }
@@ -235,13 +237,13 @@ function pickMission(d: Data, it: Json): Mission | { error: string; absente?: bo
   return { error: `mission « ${nom} » introuvable.`, absente: true };
 }
 
-async function save(request: ToolRequest, proposalId: string, d: Data, specialties: Json[]): Promise<string | null> {
+async function save(request: ToolRequest, proposalId: string, d: Data, specialties: Json[]): Promise<{ error: string } | { enregistree: Json }> {
   // specialties_list est renvoyée telle que lue : le PUT supprime puis réinsère les spécialités.
   const { res, json } = await request(`/api/proposals/${encodeURIComponent(proposalId)}`, 'PUT', {
     fee_distribution: JSON.stringify(d),
     specialties_list: specialties.map(s => ({ id: s.id ?? null, specialty_name: text(s.specialty_name), contact_id: s.contact_id ?? null, ...(s.role ? { role: s.role } : {}) })),
   });
-  return res.ok ? null : (json?.error || `Enregistrement de la répartition impossible (HTTP ${res.status}).`);
+  return res.ok ? { enregistree: json ?? {} } : { error: json?.error || `Enregistrement de la répartition impossible (HTTP ${res.status}).` };
 }
 
 function setTranches(d: Data, args: Json): { data: Data; resume: Json; retirees: Tranche[] } | { error: string } {
@@ -309,7 +311,7 @@ export async function manageFeeDistribution(baseUrl: string, auth: InternalAuth,
   const cres = await request('/api/contacts');
   if (cres.res.ok && Array.isArray(cres.json)) contacts.push(...cres.json);
   const intervenants = intervenantsDe(specialties, contacts);
-  const honoraires = proposal.amount !== undefined && proposal.amount !== null && Number.isFinite(Number(proposal.amount)) ? Number(proposal.amount) : null;
+  const honoraires = montantOuNull(proposal.amount);
   const precision = Number.isInteger(proposal.decimal_precision) && proposal.decimal_precision >= 0 && proposal.decimal_precision <= 6 ? proposal.decimal_precision : 2;
   const url = buildRecordUrl('proposals', { id: proposalId });
   const base: Data = parsed.data ?? startData();
@@ -322,9 +324,13 @@ export async function manageFeeDistribution(baseUrl: string, auth: InternalAuth,
   }
 
   const done = async (next: Data, extra: Json, summary: string): Promise<Result> => {
-    const err = await save(request, proposalId, next, specialties);
-    if (err) return failure(err);
-    return { response: { ok: true, proposition: text(proposal.title), url, ...extra, ...snapshot(next, intervenants, honoraires) }, summary };
+    const r = await save(request, proposalId, next, specialties);
+    if ('error' in r) return failure(r.error);
+    // Missions et total tels que le serveur les a enregistrés.
+    const relue = parseData(r.enregistree.fee_distribution);
+    const apres = 'data' in relue && relue.data ? relue.data : next;
+    const total = montantOuNull(r.enregistree.amount) ?? honoraires;
+    return { response: { ok: true, proposition: text(proposal.title), url, ...extra, honoraires_ht_avant: honoraires, ...snapshot(apres, intervenants, total) }, summary };
   };
 
   if (action === 'set_tranches') {

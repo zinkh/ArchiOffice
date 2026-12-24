@@ -17,11 +17,14 @@ import { ContactModal } from './ContactModal';
 import { CONTACT_CATEGORY_COTRAITANT } from '../lib/contactCategories';
 import { MiqcpComplexityWizardModal } from './MiqcpComplexityWizardModal';
 import { MIQCP_PHASE_REPARTITION_GUIDE } from '../lib/miqcpGuide';
-import { DEFAULT_MISSIONS, calculateFeeRatios, defaultFeeDistribution, exportFeeDistributionToXlsx } from '../lib/feeDistribution';
+import { calculateFeeRatios, defaultFeeDistribution, exportFeeDistributionToXlsx } from '../lib/feeDistribution';
 import { FeeDistributionGrid } from './FeeDistributionGrid';
 import { TranchesSummary } from './TranchesControls';
 import { FeeDistributionToolbar } from './FeeDistributionToolbar';
 import { useSettings } from '../hooks/useSettings';
+import { useTotalHonoraires } from '../hooks/useTotalHonoraires';
+import { appliquerGuidePhases, MONTANTS_BRUTS } from '../lib/totalHonoraires';
+import { DetailHonoraires } from './proposal/DetailHonoraires';
 
 export interface HonorairesSpecialty {
   id?: string;
@@ -31,7 +34,10 @@ export interface HonorairesSpecialty {
 
 export interface HonorairesDoc {
   id?: string;
-  amount?: number; // montant des honoraires HT (Proposal.amount / tenders.value)
+  /** Total net HT de toutes les missions (Proposal.amount / tenders.value). */
+  amount?: number;
+  /** Base au pourcentage, avant remise et hors forfaits ; déduite des facteurs ou des missions pour un appel d'offres. */
+  fee_gross?: number;
   construction_cost?: number;
   complexity_rate?: number;
   base_fee_percent?: number;
@@ -106,14 +112,8 @@ export function HonorairesSection({ doc, onChange, contacts, onContactCreated, m
 
   const handleLoadMiqcpPhaseRepartition = () => {
     const currentData = doc.fee_distribution ? JSON.parse(doc.fee_distribution) : defaultFeeDistribution();
-    const baseTotal = doc.amount || 0;
-    const precision = doc.decimal_precision ?? 2;
-    const missions = (currentData.missions || []).map((m: any) => {
-      const guidePct = MIQCP_PHASE_REPARTITION_GUIDE.find(p => p.id === m.id)?.pct;
-      if (guidePct === undefined) return m;
-      return { ...m, default_pct: guidePct, amount: Number((baseTotal * (guidePct / 100)).toFixed(precision)) };
-    });
-    onChange({ fee_distribution: JSON.stringify({ ...currentData, missions }) });
+    const missions = appliquerGuidePhases(currentData.missions || [], MIQCP_PHASE_REPARTITION_GUIDE, doc.fee_gross || 0, doc.decimal_precision);
+    onChange({ fee_distribution: JSON.stringify({ ...currentData, montants: MONTANTS_BRUTS, missions }) });
   };
 
   const addMission = (category: 'Mission base' | 'Mission Exécution' | 'Missions complémentaires', defaultName: string) => {
@@ -122,56 +122,8 @@ export function HonorairesSection({ doc, onChange, contacts, onContactCreated, m
     onChange({ fee_distribution: JSON.stringify({ ...currentData, missions: [...(currentData.missions || []), newMission] }) });
   };
 
-  // Recalcule le montant des honoraires quand le montant des travaux, le
-  // taux de complexité ou le % d'honoraires de base change — même garde que
-  // Proposals.tsx pour ne pas boucler sur un arrondi.
-  React.useEffect(() => {
-    if (doc.construction_cost && doc.complexity_rate && doc.base_fee_percent) {
-      const calculatedAmount = doc.construction_cost * (doc.base_fee_percent / 100) * doc.complexity_rate;
-      if (Math.abs(calculatedAmount - (doc.amount || 0)) > 0.01) {
-        onChange({ amount: Number(calculatedAmount.toFixed(2)) });
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.construction_cost, doc.complexity_rate, doc.base_fee_percent]);
-
-  // Répercute un changement du montant global sur les missions de base de
-  // la grille de répartition, au prorata de leur poids actuel.
-  const premierPassage = React.useRef(true);
-  React.useEffect(() => {
-    const auChargement = premierPassage.current;
-    premierPassage.current = false;
-    if (!doc.fee_distribution) return;
-    try {
-      const data = JSON.parse(doc.fee_distribution);
-      const missions = data.missions || [];
-      const baseMissions = missions.filter((m: any) => m.category === 'Mission base');
-      if (baseMissions.length === 0) return;
-
-      const currentBaseTotal = baseMissions.reduce((acc: number, m: any) => acc + (m.amount || 0), 0);
-      const targetBaseTotal = doc.amount || 0;
-      // Au chargement, des montants déjà posés (et un total de base volontairement
-      // différent de 100 %) ne sont pas ramenés au montant global.
-      if (auChargement && currentBaseTotal !== 0) return;
-
-      if (Math.abs(currentBaseTotal - targetBaseTotal) > 0.01) {
-        const updatedMissions = missions.map((m: any) => {
-          if (m.category === 'Mission base') {
-            if (baseMissions.length === 1) return { ...m, amount: targetBaseTotal };
-            if (currentBaseTotal === 0) {
-              const defaultPct = DEFAULT_MISSIONS.find(dm => dm.id === m.id)?.default_pct || (100 / baseMissions.length);
-              return { ...m, amount: Number((targetBaseTotal * (defaultPct / 100)).toFixed(doc.decimal_precision ?? 2)) };
-            }
-            const relPct = (m.amount || 0) / currentBaseTotal;
-            return { ...m, amount: Number((targetBaseTotal * relPct).toFixed(doc.decimal_precision ?? 2)) };
-          }
-          return m;
-        });
-        onChange({ fee_distribution: JSON.stringify({ ...data, missions: updatedMissions }) });
-      }
-    } catch (e) {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.amount, doc.decimal_precision]);
+  // La base suit les facteurs, les missions de base suivent la base, le total suit toutes les missions.
+  const honoraires = useTotalHonoraires(doc, doc.id ?? '', onChange);
 
   const addSpecialtyRow = () => {
     onChange({ specialties_list: [...(doc.specialties_list || []), { id: `new-${Date.now()}`, specialty_name: '', contact_id: '' }] });
@@ -210,7 +162,7 @@ export function HonorairesSection({ doc, onChange, contacts, onContactCreated, m
           <NumberField label="% Honoraires Base" value={doc.base_fee_percent} onChange={v => onChange({ base_fee_percent: v })} />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <NumberField label="Montant Honoraires HT (€)" value={doc.amount} onChange={v => onChange({ amount: v })} />
+          <NumberField label={t('proposals_fee_base')} value={doc.fee_gross} onChange={v => onChange({ fee_gross: Math.max(0, v) })} />
           <div className="space-y-1.5">
             <label className="text-[0.6875rem] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">{t('proposals_pct_with_execution')}</label>
             <div className="px-3 py-2 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-lg text-sm font-medium text-zinc-900 dark:text-white">
@@ -224,18 +176,19 @@ export function HonorairesSection({ doc, onChange, contacts, onContactCreated, m
             </div>
           </div>
         </div>
+        <DetailHonoraires total={honoraires} />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <NumberField label="Taux de TVA (%)" value={doc.vat_rate} onChange={v => onChange({ vat_rate: v })} />
           <div className="space-y-1.5">
             <label className="text-[0.6875rem] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Montant TVA (€)</label>
             <div className="px-3 py-2 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-lg text-sm font-medium text-zinc-900 dark:text-white">
-              {formatCurrency((doc.amount || 0) * ((doc.vat_rate || 0) / 100))}
+              {formatCurrency(honoraires.tva)}
             </div>
           </div>
           <div className="space-y-1.5">
             <label className="text-[0.6875rem] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Montant TTC (€)</label>
             <div className="px-3 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg text-sm font-bold text-blue-700 dark:text-blue-400">
-              {formatCurrency((doc.amount || 0) + (doc.amount || 0) * ((doc.vat_rate || 0) / 100))}
+              {formatCurrency(honoraires.ttc)}
             </div>
           </div>
         </div>
@@ -306,7 +259,7 @@ export function HonorairesSection({ doc, onChange, contacts, onContactCreated, m
             decimals={doc.decimal_precision}
             onDecimalsChange={v => onChange({ decimal_precision: v })}
             onAddMission={cat => addMission(cat, cat === 'Mission base' ? 'Nouvelle Mission Base' : cat === 'Mission Exécution' ? 'Nouvelle Mission Exé' : 'Nouvelle Mission Comp')}
-            onExportXlsx={() => exportFeeDistributionToXlsx(doc.fee_distribution, doc.specialties_list, contacts, doc.vat_rate, filenameLabel, settings ?? {}, doc.amount)}
+            onExportXlsx={() => exportFeeDistributionToXlsx(doc.fee_distribution, doc.specialties_list, contacts, doc.vat_rate, filenameLabel, settings ?? {}, doc.fee_gross, honoraires)}
             onLoadMop={handleLoadMiqcpPhaseRepartition}
           />
         </div>

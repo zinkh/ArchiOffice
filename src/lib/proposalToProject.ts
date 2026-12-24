@@ -7,6 +7,7 @@
 //  - `source_proposal_id` garde le lien : honoraires, planning, étude de faisabilité, pièces et
 //    suivi de signature restent lisibles sur la proposition d'origine (archivée, jamais supprimée).
 // Une valeur absente est omise : on n'écrit jamais « undefined », ni une chaîne vide inventée.
+import { totalHonoraires, type DocHonoraires } from './totalHonoraires';
 import { operationNature } from './proposalSurfaces';
 
 /** Colonnes présentes à l'identique dans `proposals` et `projects`. */
@@ -43,9 +44,9 @@ export interface ProposalForProject {
 }
 
 /** Chiffres de l'affaire : les honoraires sont la rémunération, le budget est celui des travaux. */
-export function projectFinancials(p: { amount?: number | string | null; construction_cost?: number | string | null; surface_plancher?: string | null }) {
+export function projectFinancials(p: DocHonoraires & { construction_cost?: number | string | null; surface_plancher?: string | null }) {
   const works = Number(p.construction_cost);
-  const fees = Number(p.amount);
+  const fees = totalHonoraires(p).netHT;
   const surface = String(p.surface_plancher ?? '').trim();
   return {
     budget: works > 0 ? works : (fees > 0 ? fees : null),

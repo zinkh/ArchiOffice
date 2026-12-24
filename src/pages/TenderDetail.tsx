@@ -39,6 +39,7 @@ import { ContactAutocomplete } from '../components/ContactAutocomplete';
 import { ContactModal } from '../components/ContactModal';
 import { MatchDetailContent } from '../components/tenderRss/MatchDetailContent';
 import { HonorairesSection, type HonorairesDoc } from '../components/HonorairesSection';
+import { grossFee, roundFee } from '../lib/proposalFees';
 import { CONTACT_CATEGORY_CLIENT, CONTACT_CATEGORY_COTRAITANT } from '../lib/contactCategories';
 import { toRefItem, customToRefItem, type RefItem, type CustomRef } from '../lib/referenceItems';
 import { useUser } from '../UserContext';
@@ -264,9 +265,14 @@ export default function TenderDetail() {
         setEnveloppeDraft(tenderData.enveloppe_previsionnelle != null ? String(tenderData.enveloppe_previsionnelle) : '');
         setGroupementForm(tenderData.groupement_retenu_list || []);
         setHonorairesRetenusDraft(tenderData.honoraires_retenus_montant != null ? String(tenderData.honoraires_retenus_montant) : '');
+        const baseHonoraires = grossFee({
+          constructionCost: tenderData.construction_cost, baseFeePercent: tenderData.base_fee_percent, complexityRate: tenderData.complexity_rate,
+        });
         setHonorairesForm({
           id: tenderData.id,
           amount: tenderData.value,
+          // Un appel d'offres n'enregistre pas sa base : elle vient des facteurs, à défaut des missions.
+          fee_gross: baseHonoraires === null ? undefined : roundFee(baseHonoraires, 'none'),
           construction_cost: tenderData.construction_cost,
           complexity_rate: tenderData.complexity_rate,
           base_fee_percent: tenderData.base_fee_percent,

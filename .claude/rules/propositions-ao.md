@@ -285,15 +285,32 @@ Section 04 de la modale (`Proposals.tsx`, composant `src/components/proposal/Ter
   Le bouton « Suivi client » est une icône (téléphone) comme les autres actions. La liste n'a plus d'icône PDF : le PDF se télécharge
   depuis le bouton PDF de la fenêtre ouverte par « Envoyer » (la fenêtre garde ses deux boutons, Envoyer et PDF).
 
-### Honoraires d'une proposition : arrondi, remise, PC seul
+### Honoraires d'une proposition : total, arrondi, remise, PC seul
 
-Logique pure dans `src/lib/proposalFees.ts` (testée, `__tests__/proposalFees.test.ts`), migration `supabase/migrate_proposal_fees_discount.sql`.
-`proposals.amount` reste le **net HT** (lu par la MAF, les factures et les exports) ; `fee_gross` porte le brut avant remise.
-Ordre fixe : brut = coût x % de base x complexité x part du périmètre, arrondi du brut (`fee_rounding` : centime, euro, dizaine,
-centaine), remise (`discount_mode` pourcentage ou montant, plafonnée au brut), arrondi du net, remise affichée = brut - net (les lignes
-s'additionnent toujours), TVA au centime. **PC seul** (`mission_scope = 'pc'`) : les honoraires sont la part `scope_share_pct`
-(36 % par défaut, corrigeable) de ceux d'une mission complète ; la répartition ne garde alors esquisse, APS et APD (parts ramenées à
-100 %). L'écran détaille le calcul ligne à ligne ; l'export PDF imprime brut et remise quand il y en a une.
+**Un seul calcul du total : `totalHonoraires` (`src/lib/totalHonoraires.ts`, pur)**, lu par l'écran (`useTotalHonoraires`), le PDF,
+l'Excel, le contrat MOE, l'affaire créée et le serveur. Ne jamais refaire la somme ailleurs, ni lire `amount` comme base.
+
+- **Deux montants** : `fee_gross` = BASE au pourcentage (coût x % x complexité x part du périmètre, arrondie), avant remise, seule à
+  dimensionner les missions de base ; `amount` = total NET HT = somme de TOUTES les missions (base, exécution, complémentaires, toutes
+  tranches), puis remise, puis arrondi. Un forfait ajouté ne change jamais `fee_gross` ni les missions de base. Un montant absent vaut 0.
+  (Incident DEVIS-2026-011 : `amount` jouait les deux rôles, 7 000 € de forfaits manquaient au total et au PDF.)
+- **Remise et arrondi** (`proposalFees.ts`, `supabase/migrate_proposal_fees_discount.sql`) : `discount_mode` pourcentage ou montant,
+  plafonnée au brut ; l'arrondi (`fee_rounding`) se fond dans la remise affichée, à défaut il a sa ligne. TVA au centime.
+- **Marque `montants: 'bruts'`** dans `fee_distribution` : missions AVANT remise. Sans la marque (ancien format), les missions de base
+  peuvent être déjà nettes : `normaliserRepartition` les ramène au brut, pour ne jamais déduire la remise deux fois. Rien n'est réécrit
+  en base à la lecture ; toute nouvelle écriture porte la marque.
+- **Serveur** (`server/routes/proposals.ts`) : GET, POST et PUT recalculent `amount` ; un `amount` envoyé seul est absorbé par les
+  missions de base, jamais par les forfaits.
+- **Contrat MOE** : la part d'une mission se rapporte au total de toutes les missions (somme de 100 %) ; tranche ferme seule : remise au
+  prorata.
+- **PDF** : `honorairesCoherents` faux (lignes ou tranches ≠ total avant remise) bloque l'export, l'envoi et la signature ; une mission sans
+  montant ni pourcentage (`estMissionVide`) n'est pas imprimée, ni au planning.
+- **Appels d'offres** : même hook ; `tenders` n'a pas de colonne `fee_gross`, la base vient des facteurs, à défaut des missions ;
+  `tenders.value` = total de toutes les missions.
+- **PC seul** (`mission_scope = 'pc'`) : base = part `scope_share_pct` (36 % par défaut, corrigeable) de la mission complète ; la
+  répartition ne garde alors esquisse, APS et APD (parts ramenées à 100 %).
+
+Tests : `totalHonoraires.test.ts`, `proposalFees.test.ts`, `tests/proposalTotals.test.ts`, `tests/useTotalHonoraires.test.ts`.
 
 ### Planning d'une proposition : un seul modèle pour l'écran et l'export
 

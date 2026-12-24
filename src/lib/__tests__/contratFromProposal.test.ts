@@ -55,13 +55,13 @@ describe('contratFieldsFromProposal', () => {
     expect(f.mode_honoraires).toBe('forfait');
   });
 
-  it('rapporte la part de chaque mission aux missions de base et les classe', () => {
+  it('rapporte la part de chaque mission au total de toutes les missions et les classe', () => {
     const f = contratFieldsFromProposal(base());
     const [esq, pro, det] = f.missions_list!;
-    expect(esq.pct).toBeCloseTo(30);
-    expect(pro.pct).toBeCloseTo(70);
+    expect(esq.pct).toBeCloseTo(20);
+    expect(pro.pct).toBeCloseTo(46.67);
     expect(det.category).toBe('exe');
-    expect(det.pct).toBeCloseTo(50);
+    expect(det.pct).toBeCloseTo(33.33);
     expect(f.missions_list!.every(m => m.incluse)).toBe(true);
   });
 

@@ -60,7 +60,10 @@ import { DEFAULT_MISSIONS, calculateFeeRatios, defaultFeeDistribution, exportFee
 import { FeeDistributionGrid } from '../components/FeeDistributionGrid';
 import { TranchesSummary } from '../components/TranchesControls';
 import { FeeDistributionToolbar } from '../components/FeeDistributionToolbar';
-import { computeFees, applyDiscountAndVat, scopeShare, roundFee, FEE_ROUNDING_OPTIONS, PC_SCOPE_DEFAULT_SHARE_PCT, PC_SCOPE_MISSION_IDS, type FeeRounding, type MissionScope } from '../lib/proposalFees';
+import { FEE_ROUNDING_OPTIONS, PC_SCOPE_DEFAULT_SHARE_PCT, PC_SCOPE_MISSION_IDS, type FeeRounding, type MissionScope } from '../lib/proposalFees';
+import { ajusterBase, appliquerGuidePhases, avecTotauxHonoraires, estMissionVide, MONTANTS_BRUTS, totalHonoraires } from '../lib/totalHonoraires';
+import { useTotalHonoraires } from '../hooks/useTotalHonoraires';
+import { DetailHonoraires } from '../components/proposal/DetailHonoraires';
 
 const fieldStyle = { background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' };
 
@@ -219,6 +222,7 @@ export default function Proposals() {
     client_id: '',
     type_moa: null,
     amount: 0,
+    fee_gross: 0,
     description: '',
     status: 'Draft',
     reference: '',
@@ -262,7 +266,8 @@ export default function Proposals() {
     maf_intercalaire: undefined,
     taux_mission: undefined,
     specialties_list: [],
-    fee_distribution: JSON.stringify({ 
+    fee_distribution: JSON.stringify({
+      montants: MONTANTS_BRUTS,
       missions: DEFAULT_MISSIONS.map(m => ({ 
         ...m, 
         amount: m.default_pct ? (0 * (m.default_pct / 100)) : 0,
@@ -504,7 +509,7 @@ export default function Proposals() {
       normalized.surface_existante = surfaceExistante(filled);
       Object.assign(normalized, surfacesApresSaisieRehabilitation(normalized));
     }
-    setNewProposal(normalized);
+    setNewProposal(avecTotauxHonoraires(normalized));
     setCostMode((proposal.ratio_rehab || proposal.ratio_extension) ? 'ratio' : 'manual');
     setSubmitError(null);
     setFormTouched(false);
@@ -512,14 +517,14 @@ export default function Proposals() {
   };
 
   // Un modèle de projet pose le type d'opération et la répartition des
-  // honoraires par mission (montants calculés sur le total déjà saisi, sinon
+  // honoraires par mission (montants calculés sur la base déjà saisie, sinon
   // à zéro : ils se recalculent d'eux-mêmes quand les honoraires changent).
   const applyTemplate = (id: string) => {
     setTemplateId(id);
     const template = templates.find(t => t.id === id);
     if (!template) return;
     setNewProposal(prev => {
-      const fee = feeDistributionFromTemplate(template.default_missions, prev.amount || 0, prev.decimal_precision ?? 2);
+      const fee = feeDistributionFromTemplate(template.default_missions, prev.fee_gross || 0, prev.decimal_precision ?? 2);
       return {
         ...prev,
         ...(template.operation_type && template.operation_type !== 'autre' ? { type_projet: OPERATION_LABELS[template.operation_type] } : {}),
@@ -715,40 +720,21 @@ export default function Proposals() {
 
   const handleLoadMiqcpPhaseRepartition = () => {
     const currentData = newProposal.fee_distribution ? JSON.parse(newProposal.fee_distribution) : { missions: DEFAULT_MISSIONS.map(m => ({ ...m, percentages: { architect: 100 } })) };
-    const baseTotal = newProposal.amount || 0;
-    const precision = newProposal.decimal_precision ?? 2;
-    const missions = (currentData.missions || []).map((m: any) => {
-      const guidePct = MIQCP_PHASE_REPARTITION_GUIDE.find(p => p.id === m.id)?.pct;
-      if (guidePct === undefined) return m;
-      return { ...m, default_pct: guidePct, amount: Number((baseTotal * (guidePct / 100)).toFixed(precision)) };
-    });
-    setNewProposal(prev => ({ ...prev, fee_distribution: JSON.stringify({ ...currentData, missions }) }));
+    const missions = appliquerGuidePhases(currentData.missions || [], MIQCP_PHASE_REPARTITION_GUIDE, newProposal.fee_gross || 0, newProposal.decimal_precision);
+    setNewProposal(prev => ({ ...prev, fee_distribution: JSON.stringify({ ...currentData, montants: MONTANTS_BRUTS, missions }) }));
   };
 
-  const feeInputs = React.useMemo(() => ({
-    constructionCost: newProposal.construction_cost,
-    baseFeePercent: newProposal.base_fee_percent,
-    complexityRate: newProposal.complexity_rate,
-    scope: newProposal.mission_scope as MissionScope | null | undefined,
-    scopeSharePct: newProposal.scope_share_pct,
-    rounding: newProposal.fee_rounding as FeeRounding | null | undefined,
-    discountMode: newProposal.discount_mode,
-    discountValue: newProposal.discount_value,
-    vatRate: newProposal.vat_rate,
-  }), [newProposal.construction_cost, newProposal.base_fee_percent, newProposal.complexity_rate, newProposal.mission_scope, newProposal.scope_share_pct, newProposal.fee_rounding, newProposal.discount_mode, newProposal.discount_value, newProposal.vat_rate]);
-  // Décomposition affichée : calculée depuis les facteurs ; à défaut (montant saisi à la main), depuis le montant.
   const ganttMissions = React.useMemo(() => {
-    try { return (JSON.parse(newProposal.fee_distribution || '{}').missions || []).map((m: any) => ({ id: m.id, name: m.name, category: m.category, tranche_id: m.tranche_id })); } catch { return []; }
+    try { return (JSON.parse(newProposal.fee_distribution || '{}').missions || []).filter((m: any) => !estMissionVide(m)).map((m: any) => ({ id: m.id, name: m.name, category: m.category, tranche_id: m.tranche_id })); } catch { return []; }
   }, [newProposal.fee_distribution]);
   const ganttTranches = React.useMemo(() => {
     try { return tranchesActives(JSON.parse(newProposal.fee_distribution || '{}')) ? listeTranches(JSON.parse(newProposal.fee_distribution || '{}')) : []; } catch { return []; }
   }, [newProposal.fee_distribution]);
-  const feeBreakdown = React.useMemo(
-    () => computeFees(feeInputs) ?? applyDiscountAndVat(newProposal.fee_gross ?? newProposal.amount ?? 0, feeInputs),
-    [feeInputs, newProposal.fee_gross, newProposal.amount],
+  // La base suit les facteurs, les missions de base suivent la base, le total suit toutes les missions.
+  const honoraires = useTotalHonoraires(
+    newProposal, isModalOpen ? editingProposal?.id ?? 'nouvelle' : '',
+    patch => setNewProposal(prev => ({ ...prev, ...patch })),
   );
-  const vatAmount = roundFee((newProposal.amount || 0) * ((newProposal.vat_rate || 0) / 100), 'none');
-  const totalTTC = roundFee((newProposal.amount || 0) + vatAmount, 'none');
 
   // Passage mission complète <-> PC seul : la répartition ne garde que les missions du PC
   // (parts ramenées à 100 %), ou retrouve toutes les missions de base.
@@ -773,7 +759,7 @@ export default function Proposals() {
         });
         missions = [...base, ...current.filter(m => m.category === 'Missions complémentaires')];
       }
-      return { ...prev, mission_scope: scope, fee_distribution: JSON.stringify({ ...data, missions }) };
+      return { ...prev, mission_scope: scope, fee_distribution: JSON.stringify({ ...data, montants: MONTANTS_BRUTS, missions: ajusterBase(missions, prev.fee_gross || 0, prev.decimal_precision) }) };
     });
   };
 
@@ -785,59 +771,6 @@ export default function Proposals() {
       setNewProposal(prev => ({ ...prev, construction_cost: Number(computed.toFixed(2)) }));
     }
   }, [costMode, newProposal.operation_nature, newProposal.type_projet, newProposal.surface_plancher, newProposal.surface_plancher_ext, newProposal.surface_existante, newProposal.surface_rehabilitee, newProposal.ratio_rehab, newProposal.ratio_extension]);
-
-  // Auto-calculate amount (net HT) if factors change : brut, périmètre, arrondi puis remise.
-  useEffect(() => {
-    const fees = computeFees(feeInputs);
-    if (!fees) return;
-    if (Math.abs(fees.netHT - (newProposal.amount || 0)) > 0.001 || Math.abs(fees.brut - (newProposal.fee_gross || 0)) > 0.001) {
-      setNewProposal(prev => ({ ...prev, amount: fees.netHT, fee_gross: fees.brut }));
-    }
-  }, [feeInputs]);
-
-  // Sync base missions with global amount
-  const premierPassageRepartition = useRef(true);
-  useEffect(() => {
-    const auChargement = premierPassageRepartition.current;
-    premierPassageRepartition.current = false;
-    if (!newProposal.fee_distribution) return;
-    try {
-      const data = JSON.parse(newProposal.fee_distribution);
-      const missions = data.missions || [];
-      const baseMissions = missions.filter((m: any) => m.category === 'Mission base');
-
-      if (baseMissions.length === 0) return;
-
-      const currentBaseTotal = baseMissions.reduce((acc: number, m: any) => acc + (m.amount || 0), 0);
-      const targetBaseTotal = newProposal.amount || 0;
-      // Au chargement, des montants déjà posés (total de base volontairement différent
-      // de 100 %) ne sont pas ramenés au montant global.
-      if (auChargement && currentBaseTotal !== 0) return;
-
-      if (Math.abs(currentBaseTotal - targetBaseTotal) > 0.01) {
-        const updatedMissions = missions.map((m: any) => {
-          if (m.category === 'Mission base') {
-            // If there's only one mission, it gets the full amount
-            if (baseMissions.length === 1) {
-              return { ...m, amount: targetBaseTotal };
-            }
-            // If current total is 0, use default percentages
-            if (currentBaseTotal === 0) {
-              // Le pourcentage propre à la mission (posé par un modèle de projet) prime
-              // sur celui de la liste par défaut, qui ne connaît que les missions MOP.
-              const defaultPct = (m.default_pct ?? DEFAULT_MISSIONS.find(dm => dm.id === m.id)?.default_pct) || (100 / baseMissions.length);
-              return { ...m, amount: Number((targetBaseTotal * (defaultPct / 100)).toFixed(newProposal.decimal_precision || 2)) };
-            }
-            // Otherwise distribute based on relative percentage
-            const relPct = (m.amount || 0) / currentBaseTotal;
-            return { ...m, amount: Number((targetBaseTotal * relPct).toFixed(newProposal.decimal_precision || 2)) };
-          }
-          return m;
-        });
-        setNewProposal(prev => ({ ...prev, fee_distribution: JSON.stringify({ ...data, missions: updatedMissions }) }));
-      }
-    } catch (e) {}
-  }, [newProposal.amount, newProposal.decimal_precision]);
 
   return (
     <div className="space-y-6">
@@ -904,7 +837,7 @@ export default function Proposals() {
                 </div>
               )},
               { label: t('proposals_col_client'), render: p => p.client_name || 'Unknown' },
-              { label: t('proposals_col_amount'), render: p => <span className="font-mono font-bold">{formatCurrency(p.amount)}</span> },
+              { label: t('proposals_col_amount'), render: p => <span className="font-mono font-bold">{formatCurrency(totalHonoraires(p).netHT)}</span> },
               { label: t('proposals_col_status'), render: p => (
                 <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-bold uppercase" style={{
                   background: p.status === 'Accepted' ? 'rgba(47,179,135,0.1)' : p.status === 'Rejected' ? 'rgba(214,57,57,0.1)' : p.status === 'Sent' ? 'var(--tblr-primary-lt)' : 'var(--tblr-surface-2)',
@@ -958,7 +891,7 @@ export default function Proposals() {
                     {proposal.client_name || 'Unknown Client'}
                   </td>
                   <td className="px-6 py-4 font-mono font-bold text-sm" style={{ color: 'var(--tblr-text)' }}>
-                    {formatCurrency(proposal.amount)}
+                    {formatCurrency(totalHonoraires(proposal).netHT)}
                   </td>
                   <td className="px-6 py-4">
                     <span className="px-2.5 py-1 rounded-full text-[0.6875rem] font-bold uppercase tracking-wider" style={{
@@ -1531,21 +1464,10 @@ export default function Proposals() {
                         />
                       )}
                     </div>
-                    {computeFees(feeInputs) && (
-                      <dl className="text-xs text-[var(--tblr-text)] grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 max-w-xl" aria-label={t('proposals_fee_detail')}>
-                        <dt className="font-bold uppercase tracking-wider text-[var(--tblr-muted)] col-span-2">{t('proposals_fee_detail')}</dt>
-                        {newProposal.mission_scope === 'pc' && (<>
-                          <dt>{t('proposals_fee_full_mission')}</dt><dd className="text-right tabular-nums">{formatCurrency(feeBreakdown.missionComplete)}</dd>
-                          <dt>{t('proposals_fee_scope_applied', { pct: scopeShare('pc', newProposal.scope_share_pct) })}</dt><dd className="text-right tabular-nums">{formatCurrency(feeBreakdown.brut)}</dd>
-                        </>)}
-                        {newProposal.mission_scope !== 'pc' && (<><dt>{t('proposals_fee_gross')}</dt><dd className="text-right tabular-nums">{formatCurrency(feeBreakdown.brut)}</dd></>)}
-                        {feeBreakdown.remise > 0 && (<><dt>{t('proposals_fee_discount')}</dt><dd className="text-right tabular-nums">- {formatCurrency(feeBreakdown.remise)}</dd></>)}
-                        <dt className="font-bold">{t('proposals_fee_net_ht')}</dt><dd className="text-right font-bold tabular-nums">{formatCurrency(feeBreakdown.netHT)}</dd>
-                      </dl>
-                    )}
+                    <DetailHonoraires total={honoraires} scope={newProposal.mission_scope} sharePct={newProposal.scope_share_pct} />
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <FormField label={t('proposals_fee_net_ht')} type="number" value={newProposal.amount} onChange={(v: any) => setNewProposal(prev => ({...prev, amount: Number(v), fee_gross: Number(v) + (feeBreakdown.remise || 0)}))} />
+                    <FormField label={t('proposals_fee_base')} type="number" value={newProposal.fee_gross ?? 0} onChange={(v: any) => setNewProposal(prev => ({ ...prev, fee_gross: Math.max(0, Number(v)) }))} />
                     <div className="space-y-1.5">
                       <label className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase tracking-wider">{t('proposals_pct_with_execution')}</label>
                       <div className="px-3 py-2 bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] rounded-lg text-sm font-medium text-[var(--tblr-text)]">
@@ -1564,13 +1486,13 @@ export default function Proposals() {
                     <div className="space-y-1.5">
                       <label className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase tracking-wider">{t('prop_f_vat_amount')}</label>
                       <div className="px-3 py-2 bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] rounded-lg text-sm font-medium text-[var(--tblr-text)]">
-                        {formatCurrency(vatAmount)}
+                        {formatCurrency(honoraires.tva)}
                       </div>
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase tracking-wider">{t('prop_f_total_ttc')}</label>
                       <div className="px-3 py-2 bg-[var(--tblr-primary-lt)] border border-[var(--tblr-border)] rounded-lg text-sm font-bold text-[var(--tblr-primary)]">
-                        {formatCurrency(totalTTC)}
+                        {formatCurrency(honoraires.ttc)}
                       </div>
                     </div>
                   </div>
@@ -1688,7 +1610,7 @@ export default function Proposals() {
                           return { ...prev, fee_distribution: JSON.stringify({ ...currentData, missions: [...(currentData.missions || []), newMission] }) };
                         });
                       }}
-                      onExportXlsx={() => exportFeeDistributionToXlsx(newProposal.fee_distribution, newProposal.specialties_list, contacts, newProposal.vat_rate, newProposal.reference || 'Projet', settings ?? {}, newProposal.amount)}
+                      onExportXlsx={() => exportFeeDistributionToXlsx(newProposal.fee_distribution, newProposal.specialties_list, contacts, newProposal.vat_rate, newProposal.reference || 'Projet', settings ?? {}, newProposal.fee_gross ?? undefined, honoraires)}
                       onLoadMop={handleLoadMiqcpPhaseRepartition}
                     />
                   </div>

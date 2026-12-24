@@ -1,15 +1,14 @@
 // Ce qu'un contrat MOE reprend d'une proposition validée. Logique pure, partagée par
 // la modale de contrat (`Contrats.tsx`) et testée. Elle reproduit le découpage que le
 // serveur applique à l'acceptation (`PUT /api/proposals/:id`) : missions classées par
-// catégorie, part de chaque mission rapportée aux missions de base, cotraitants avec
+// catégorie, part de chaque mission rapportée au total de toutes les missions, cotraitants avec
 // leur quote-part, tranche ferme seule ou toutes les tranches selon `contrat_tranches`.
 import type { ContratCotraitant, ContratMOE, ContratMOEMission, ContratMissionCategory, ContratSousTraitant, Proposal, ProposalSpecialty } from '../types';
 import { DEFAULT_CONTRAT_MISSIONS } from './contratMissions';
 import { positiveNumber } from './contratFromProject';
 import { partAgenceDeMission, partsMissionsDeContact } from './repartitionContrat';
-import {
-  donneesPourContrat, lireDonnees, listeTranches, tranchesActives, totauxParTranche, trancheDeMission,
-} from './tranches';
+import { honorairesDuContrat } from './totalHonoraires';
+import { listeTranches, tranchesActives, trancheDeMission } from './tranches';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -38,6 +37,8 @@ export function cotraitantsDe<T extends Pick<ProposalSpecialty, 'role'>>(special
   return (specialites ?? []).filter(s => !estSousTraitant(s));
 }
 
+const centimes = (n: number): number => Math.round(n * 100) / 100;
+
 type MissionRepartie = { amount?: number; percentages?: Record<string, number> | null };
 
 const partDe = (m: MissionRepartie, cle: string | undefined): number =>
@@ -56,13 +57,13 @@ function partAgenceAvecSousTraitants(m: MissionRepartie, sousTraitants: Proposal
   return agence + sousTraitants.reduce((acc, s) => acc + partDe(m, s.contact_id || s.id), 0);
 }
 
-function sousTraitantsDuContrat(specialites: ProposalSpecialty[], missions: MissionRepartie[]): ContratSousTraitant[] {
+function sousTraitantsDuContrat(specialites: ProposalSpecialty[], missions: MissionRepartie[], coefficient: number): ContratSousTraitant[] {
   return specialites.map(s => ({
     id: crypto.randomUUID(),
     contact_id: s.contact_id || undefined,
     contact_name: s.contact_name || s.specialty_name || '',
     specialty: s.specialty_name || '',
-    montant: montantDe(missions, s.contact_id || s.id),
+    montant: centimes(montantDe(missions, s.contact_id || s.id) * coefficient),
     payeur: 'agence',
   }));
 }
@@ -110,14 +111,10 @@ export function contratFieldsFromProposal(p: Proposal): Partial<ContratMOE> {
   const budget = positiveNumber(p.construction_cost);
   if (budget) out.budget_previsionnel = budget;
 
-  const brut = lireDonnees(p.fee_distribution);
-  const donnees = brut ? donneesPourContrat(brut) : null;
+  // Ferme seule : le montant du contrat est celui de la tranche ferme, pas le total. Les montants
+  // des intervenants portent la même remise que le contrat (coefficient net / avant remise).
+  const { donnees, montant: montantContrat, coefficient } = honorairesDuContrat(p);
   const missions = donnees?.missions ?? [];
-
-  // Ferme seule : le montant du contrat est celui de la tranche ferme, pas le total.
-  const montantContrat = brut && donnees && tranchesActives(donnees) && brut.contrat_tranches === 'ferme'
-    ? totauxParTranche(donnees).ferme
-    : p.amount;
   const montant = positiveNumber(montantContrat);
   if (montant) {
     out.montant_honoraires = montant;
@@ -127,30 +124,30 @@ export function contratFieldsFromProposal(p: Proposal): Partial<ContratMOE> {
   const intervenants = p.specialties_list || [];
   const specialites = cotraitantsDe(intervenants);
   const sousTraitants = intervenants.filter(estSousTraitant);
-  if (sousTraitants.length > 0) out.sous_traitants = sousTraitantsDuContrat(sousTraitants, missions);
+  if (sousTraitants.length > 0) out.sous_traitants = sousTraitantsDuContrat(sousTraitants, missions, coefficient);
 
   if (donnees && missions.length > 0) {
     const tranches = listeTranches(donnees);
     const avecTranches = tranchesActives(donnees);
-    const totalBase = missions
-      .filter(m => m.category === 'Mission base')
-      .reduce((acc, m) => acc + (m.amount || 0), 0);
+    // Les notes d'honoraires et le prévisionnel appliquent cette part au montant du contrat, qui
+    // couvre toutes les missions : elle se rapporte donc au total, jamais à la seule base.
+    const totalMissions = missions.reduce((acc, m) => acc + (m.amount || 0), 0);
     out.missions_list = missions.map((m): ContratMOEMission => {
       const part_agence = partAgenceAvecSousTraitants(m, sousTraitants);
       return {
         id: m.id,
         name: m.name,
         incluse: true,
-        pct: totalBase > 0 ? (m.amount || 0) / totalBase * 100 : 0,
+        pct: totalMissions > 0 ? (m.amount || 0) / totalMissions * 100 : 0,
         category: categorieDeMission(m.category),
         ...(avecTranches ? { tranche: trancheDeMission(m, tranches).label } : {}),
         ...(part_agence !== undefined ? { part_agence } : {}),
       };
     });
 
-    const totalHonoraires = montant || totalBase || 1;
+    const totalHonoraires = montant || totalMissions || 1;
     out.cotraitants = specialites.map((s): ContratCotraitant => {
-      const montant_honoraires = montantDe(missions, s.contact_id);
+      const montant_honoraires = centimes(montantDe(missions, s.contact_id) * coefficient);
       // La part de chaque mission est conservée : `fee_pct` n'en est que la
       // moyenne, et une note d'honoraires doit repartir du 60/40 de l'esquisse
       // comme du 35/65 de l'APD, pas d'une même part pour toutes.

@@ -43,4 +43,18 @@ describe('export de la répartition des honoraires', () => {
     expect(f(lignes['TVA (20%)'], 2)).toBe(`B${ht}*20/100`);
     expect(f(lignes['TOTAL GENERAL TTC'], 2)).toBe(`B${ht}+B${ht + 1}`);
   });
+  it('déduit la remise du total avant la TVA', async () => {
+    saveAsMock.mockClear();
+    await exportFeeDistributionToXlsx(dist, [], [], 0, 'P1', {}, 4000, { brut: 6000, netHT: 5700, remise: 300 });
+    const { Workbook } = await import('exceljs');
+    const wb = new Workbook();
+    await wb.xlsx.load(await (saveAsMock.mock.calls[0][0] as Blob).arrayBuffer() as any);
+    const ws = wb.worksheets[0];
+    const lignes: Record<string, number> = {};
+    ws.eachRow((row, n) => { const a = row.getCell(1).value; if (typeof a === 'string') lignes[a] = n; });
+    const net = lignes['TOTAL NET HT'];
+    expect(ws.getRow(lignes['Remise']).getCell(2).value).toBe(-300);
+    expect((ws.getRow(net).getCell(2).value as any).formula).toBe(`B${lignes['TOTAL GENERAL HT']}+B${lignes['Remise']}`);
+    expect((ws.getRow(lignes['TVA (0%)']).getCell(2).value as any).formula).toBe(`B${net}*0/100`);
+  });
 });

@@ -11,6 +11,7 @@ import { IconArrowDown, IconArrowUp, IconDots, IconTrash } from '@tabler/icons-r
 import { ToolbarMenu } from './pro/toolbar/ToolbarMenu';
 import type { ToolbarMenuEntry } from './pro/toolbar/toolbarState';
 import type { Contact, Milestone } from '../types';
+import { totalHonoraires } from '../lib/totalHonoraires';
 import { DEFAULT_MISSIONS, applyDefaultCotraitantShares } from '../lib/feeDistribution';
 import {
   tranchesActives, listeTranches, trancheDeMission, missionsDeTranche, totauxParTranche,
@@ -43,11 +44,15 @@ function NumCell({ value, onCommit, style, label }: { value: number; onCommit: (
 
 export interface FeeDistributionDoc {
   id?: string;
-  amount?: number;
+  /** Base au pourcentage, avant remise et hors forfaits. */
+  fee_gross?: number | null;
   fee_distribution?: string;
   specialties_list?: { id?: string; specialty_name?: string; contact_id?: string }[];
   decimal_precision?: number;
   vat_rate?: number;
+  fee_rounding?: string | null;
+  discount_mode?: string | null;
+  discount_value?: number | null;
 }
 
 export interface FeeDistributionGridProps {
@@ -142,10 +147,10 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
     onChange(newData);
   };
 
-  // Les Rel % se lisent par rapport aux honoraires de base du document (doc.amount) ; à
-  // défaut de montant global, par rapport au sous-total de base. Avec le sous-total
+  // Les Rel % se lisent par rapport aux honoraires de base du document (doc.fee_gross, jamais
+  // le total, qui contient aussi les forfaits) ; à défaut, par rapport au sous-total de base. Avec le sous-total
   // comme référence, le total de base valait toujours 100 % quoi qu'on saisisse.
-  const refAmount = (doc.amount && doc.amount > 0) ? doc.amount : totalBaseAmount;
+  const refAmount = (doc.fee_gross && doc.fee_gross > 0) ? doc.fee_gross : totalBaseAmount;
 
   // Saisir un Rel % fixe le montant HT de la seule mission concernée : les autres ne
   // bougent pas, et le sous-total de base montre l'écart avec 100 %.
@@ -305,10 +310,12 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
   const compMissions = data.missions.filter((m: any) => m.category === 'Missions complémentaires');
   const allMissions = [...baseMissions, ...exeMissions, ...compMissions];
 
-  const totalHT = allMissions.reduce((acc: number, m: any) => acc + (m.amount || 0), 0);
-  const vatRate = doc.vat_rate ?? 20;
-  const vatAmt = totalHT * (vatRate / 100);
-  const totalTTC = totalHT + vatAmt;
+  // Remise, arrondi, TVA et TTC : les mêmes que le détail du calcul et le PDF.
+  const total = totalHonoraires(doc);
+  const lignesNet: Array<[string, number]> = total.netHT === total.brut ? [] : [
+    total.remise > 0 ? [t('proposals_fee_discount'), -total.remise] : [t('proposals_fee_rounding'), total.arrondi],
+    [t('proposals_fee_net_ht'), total.netHT],
+  ];
 
   return (
     <div className="fee-grid" style={{ overflowX: 'auto' }}>
@@ -419,14 +426,21 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
             </>
           )}
 
+          {lignesNet.map(([libelle, montant]) => (
+            <tr key={libelle}>
+              <td style={{ ...tdStyle, textAlign: 'right' }}>{libelle}</td>
+              <td style={{ ...tdStyle, textAlign: 'right' }}>{montant.toLocaleString('fr-FR')}</td>
+              {Array.from({ length: colCount - 2 }).map((_, i) => <td key={i} style={tdStyle} />)}
+            </tr>
+          ))}
           <tr>
-            <td style={{ ...tdStyle, color: 'var(--tblr-muted)', textAlign: 'right' }}>{t('fee_grid_vat', { rate: vatRate })}</td>
-            <td style={{ ...tdStyle, color: 'var(--tblr-muted)', textAlign: 'right' }}>{safeNum(vatAmt).toLocaleString('fr-FR')}</td>
+            <td style={{ ...tdStyle, color: 'var(--tblr-muted)', textAlign: 'right' }}>{t('fee_grid_vat', { rate: total.tauxTVA })}</td>
+            <td style={{ ...tdStyle, color: 'var(--tblr-muted)', textAlign: 'right' }}>{total.tva.toLocaleString('fr-FR')}</td>
             {Array.from({ length: colCount - 2 }).map((_, i) => <td key={i} style={tdStyle} />)}
           </tr>
           <tr>
             <td style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>{t('fee_grid_total_ttc')}</td>
-            <td style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>{safeNum(totalTTC).toLocaleString('fr-FR')}</td>
+            <td style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>{total.ttc.toLocaleString('fr-FR')}</td>
             {Array.from({ length: colCount - 2 }).map((_, i) => <td key={i} style={tdStyle} />)}
           </tr>
         </tbody>

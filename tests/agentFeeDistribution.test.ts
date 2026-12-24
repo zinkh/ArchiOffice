@@ -132,6 +132,17 @@ describe('répartition des honoraires (manage_fee_distribution)', () => {
     expect(JSON.parse(written(m).fee_distribution).missions.map((x: any) => x.id)).toEqual(['aps']);
   });
 
+  it('annonce le nouveau total du devis, recalculé par le serveur', async () => {
+    const m = stub();
+    const lire = m.getMockImplementation()!;
+    m.mockImplementation(async (url: string, init?: any) => (init?.method === 'PUT'
+      ? { ok: true, status: 200, json: async () => ({ id: 'p1', amount: 7500, fee_distribution: JSON.parse(init.body).fee_distribution }) }
+      : lire(url, init)));
+    const { response } = await run({ proposal_id: 'p1', action: 'set_missions', missions: [{ nom: 'OPC', creer: true, categorie: 'Mission Exécution', montant: 2500 }] });
+    expect(response).toMatchObject({ honoraires_ht_avant: 5000, honoraires_ht_du_devis: 7500 });
+    expect(written(m)).not.toHaveProperty('amount');
+  });
+
   it('refuse une répartition illisible au lieu de la traiter comme vide', async () => {
     const m = stub('{pas du json');
     const { response } = await run({ proposal_id: 'p1', action: 'set_missions', missions: [{ nom: 'Esquisse', montant: 5 }] });
