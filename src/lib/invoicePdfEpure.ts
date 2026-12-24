@@ -12,6 +12,7 @@
 //
 // Montants au format de la facture d'origine : « 1.982,00 » dans les colonnes,
 // « €2.378,40 » pour les totaux ; dates « 18.12.2026 ».
+import { montantsDesLignes } from './invoiceTotals';
 import type { AgencySettings } from './proposalExport';
 import type { LogoImage } from './pdfLetterhead';
 import { appliquerProprietesPdf, proprietesDocument } from './documentProperties';
@@ -148,19 +149,9 @@ export async function construireFactureEpuree(
   };
 
   // ── En-tête : titre et solde à gauche, logo et cabinet à droite ─────────
-  const totaux = (() => {
-    let net = 0; let vat = 0;
-    const parTaux = new Map<number, { base: number; montant: number }>();
-    for (const it of donnees.items) {
-      net += ht(it); vat += tvaLigne(it);
-      const taux = Number(it.vat_rate) || 0;
-      const c = parTaux.get(taux) ?? { base: 0, montant: 0 };
-      parTaux.set(taux, { base: c.base + ht(it), montant: c.montant + tvaLigne(it) });
-    }
-    return { net, vat, gross: net + vat, tva: [...parTaux.entries()].sort((a, b) => a[0] - b[0]).map(([taux, v]) => ({ taux, ...v })) };
-  })();
+  const totaux = montantsDesLignes(donnees.items, 0);
 
-  const titre = (donnees.invoice_type === 'acompte' ? config.titreAcompte : config.titre).toUpperCase();
+  const titre = (donnees.invoice_type === 'avoir' ? 'Avoir' : donnees.invoice_type === 'acompte' ? config.titreAcompte : config.titre).toUpperCase();
   ecrire('normal', 28, NOIR);
   pdf.text(titre, MARGE, 30.5);
   ecrire('bold', 9.5, GRIS);

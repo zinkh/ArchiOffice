@@ -306,7 +306,7 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
   const allMissions = [...baseMissions, ...exeMissions, ...compMissions];
 
   const totalHT = allMissions.reduce((acc: number, m: any) => acc + (m.amount || 0), 0);
-  const vatRate = doc.vat_rate || 20;
+  const vatRate = doc.vat_rate ?? 20;
   const vatAmt = totalHT * (vatRate / 100);
   const totalTTC = totalHT + vatAmt;
 

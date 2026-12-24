@@ -19,6 +19,7 @@ import { getActiveAccountingProvider } from '../invoiceAccountingSync';
 import { loadInvoiceChain, recordInvoiceStatusEvent } from '../invoiceStatusEvents';
 import { voidZohoInvoice } from './zohoInvoice';
 import { voidZohoBooksInvoice } from './zohoBooks';
+import { montantTtc } from '../../src/lib/invoiceTotals';
 import { cancelOdooInvoice, openOdooRpc } from './odoo';
 
 export interface RouteDeps {
@@ -74,11 +75,13 @@ export function registerInvoiceCancellationRoutes(app: Express, deps: RouteDeps)
       : getNextDocNumber(tenantId, 'num_prefix_facture', 'invoices', 'FAC');
   }
 
+  // `sign` = -1 (avoir) inverse chaque ligne : une remise, négative sur la
+  // facture, devient positive sur l'avoir, et la somme reste l'opposé exact.
   async function copyItems(tenantId: string, invoiceId: string, items: any[], sign: 1 | -1) {
     if (!items?.length) return;
     const rows = items.map((it: any) => ({
       id: crypto.randomUUID(), invoice_id: invoiceId, tenant_id: tenantId, description: it.description,
-      quantity: it.quantity, unit_price: round2(sign * Math.abs(Number(it.unit_price) || 0)), vat_rate: it.vat_rate,
+      quantity: it.quantity, unit_price: round2(sign * (Number(it.unit_price) || 0)), vat_rate: it.vat_rate,
     }));
     const { error } = await supabaseAdmin.from('invoice_items').insert(rows);
     if (error) throw error;
@@ -196,7 +199,7 @@ export function registerInvoiceCancellationRoutes(app: Express, deps: RouteDeps)
       const { error: insErr } = await supabaseAdmin.from('invoices').insert({
         id, tenant_id: tenantId, invoice_number: await nextNumber(tenantId, 'avoir'),
         project_id: inv.project_id, client_id: inv.client_id ?? null,
-        amount: neg(inv.amount), tax_amount: neg(inv.tax_amount), total_amount: neg(inv.total_amount ?? inv.amount),
+        amount: neg(inv.amount), tax_amount: neg(inv.tax_amount), total_amount: neg(montantTtc(inv)),
         status: 'Draft', issue_date: today, due_date: today, created_at,
         description: [`Avoir sur la facture ${ref} du ${inv.issue_date || ''}`.trim(), reason].filter(Boolean).join('. '),
         seller_name: inv.seller_name, seller_address: inv.seller_address, seller_siret: inv.seller_siret,
