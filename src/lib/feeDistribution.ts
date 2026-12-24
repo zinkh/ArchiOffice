@@ -275,7 +275,7 @@ export async function exportFeeDistributionToXlsx(
       }
     }
     f.total(["TOTAL GENERAL HT", { f: htSumFormula }]); ligne++;
-    const vat = vatRate || 20;
+    const vat = vatRate ?? 20;
     f.ligne([`TVA (${vat}%)`, { f: `B${ligne}*${vat}/100` }]); ligne++;
     f.total(["TOTAL GENERAL TTC", { f: `B${ligne - 1}+B${ligne}` }]);
 

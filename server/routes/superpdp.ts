@@ -6,7 +6,7 @@
 // `.eq('tenant_id', tenantId)` chains kept as-is rather than tenantScopedFrom,
 // matching the other integration modules.
 import type { Express } from 'express';
-import { buildEnInvoiceData } from '../../src/lib/facturX';
+import { buildEnInvoiceData, tauxLigne, totauxFactureEnregistree } from '../../src/lib/facturX';
 import { certificatSituation, buildCertificatPdfBuffer } from '../etatAcompte';
 import { mentionMarche } from '../../src/lib/accordCadre';
 import { loadInvoiceClientContact } from '../invoiceClientContact';
@@ -49,9 +49,6 @@ async function superpdpFetch(token: string, path: string, opts: RequestInit = {}
 // implementation instead of two that could silently drift apart.
 async function buildEnInvoice(supabaseAdmin: any, tenantId: string, invoice: any, items: any[], settings: any): Promise<any> {
   const vatRate = invoice.vat_rate ?? 20;
-  const amountHT = parseFloat(invoice.amount ?? 0);
-  const taxAmount = parseFloat(invoice.tax_amount ?? amountHT * vatRate / 100);
-  const totalTTC = parseFloat(invoice.total_amount ?? amountHT + taxAmount);
   // `invoice.client_name` never existed as a column (see supabase/schema.sql)
   // — this always fell through to mission_name/'Client', so every invoice
   // submitted to SuperPDP carried no real buyer identity, SIRET or address
@@ -70,12 +67,12 @@ async function buildEnInvoice(supabaseAdmin: any, tenantId: string, invoice: any
     // Totals stay authoritative from the invoice row (an acompte invoice
     // bills a percentage of a mission, not necessarily the sum of these
     // display line items) — computeFacturXTotals(items) is not used here.
-    totals: { net: amountHT, vat: taxAmount, gross: totalTTC },
+    totals: totauxFactureEnregistree(invoice),
     items: items.map((item: any) => ({
       description: item.description || 'Prestation',
       quantity: parseFloat(item.quantity ?? 1),
       unitPrice: parseFloat(item.unit_price ?? 0),
-      vatRate,
+      vatRate: tauxLigne(item, vatRate),
     })),
     seller: {
       name: invoice.seller_name || settings.agency_name || 'Architecte',

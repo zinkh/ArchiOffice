@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { tauxTvaMembre } from '../lib/invoiceTotals';
 import {
   IconPlus, IconX, IconCheck, IconClock, IconSend, IconBan,
   IconFileText, IconTrash, IconPencil, IconDownload, IconFilter,
@@ -313,7 +314,7 @@ function ContratModal({
   // taux resté enregistré — on ne l'efface pas pour ne pas le perdre si
   // l'assujettissement est rétabli.
   const tvaApplicable = (m: { tva_applicable?: boolean }) => m.tva_applicable !== false;
-  const tvaRateOf = (m: { tva_applicable?: boolean; tva_rate?: number }) => tvaApplicable(m) ? (m.tva_rate ?? 20) : 0;
+  const tvaRateOf = tauxTvaMembre;
   const montantTTC = (ht: number, m: { tva_applicable?: boolean; tva_rate?: number }) => ht * (1 + tvaRateOf(m) / 100);
   const updateSousTraitant = (id: string, key: keyof ContratSousTraitant, val: any) => {
     setForm(f => ({ ...f, sous_traitants: (f.sous_traitants || []).map(s => s.id === id ? { ...s, [key]: val } : s) }));

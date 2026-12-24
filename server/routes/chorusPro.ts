@@ -6,6 +6,7 @@
 // login:password). Explicit `.eq('tenant_id', tenantId)` chains kept as-is
 // rather than tenantScopedFrom, matching the other integration modules.
 import type { Express } from 'express';
+import { tauxLigne, totauxFactureEnregistree, ventilationTva } from '../../src/lib/facturX';
 import { certificatSituation, buildCertificatPdfBuffer } from '../etatAcompte';
 import { mentionMarche } from '../../src/lib/accordCadre';
 import { loadInvoiceClientContact } from '../invoiceClientContact';
@@ -58,9 +59,11 @@ async function chorusProFetch(cfg: { token: string; login: string; password: str
 
 function buildChorusProSubmission(invoice: any, items: any[], settings: any): any {
   const vatRate = invoice.vat_rate ?? 20;
-  const amountHT = parseFloat(invoice.amount ?? 0);
-  const taxAmount = parseFloat(invoice.tax_amount ?? amountHT * vatRate / 100);
-  const totalTTC = parseFloat(invoice.total_amount ?? amountHT + taxAmount);
+  const totaux = totauxFactureEnregistree(invoice);
+  const { net: amountHT, vat: taxAmount, gross: totalTTC } = totaux;
+  const tva = ventilationTva(items.map((item: any) => ({
+    description: '', quantity: parseFloat(item.quantity ?? 1), unitPrice: parseFloat(item.unit_price ?? 0), vatRate: tauxLigne(item, vatRate),
+  })), totaux, vatRate);
   const sellerSiret = invoice.seller_siret || settings.siret || '';
 
   const lignePosteDtoList = (items.length > 0 ? items : [{ description: invoice.description || "Honoraires d'architecture", quantity: 1, unit_price: amountHT, vat_rate: vatRate }])
@@ -88,7 +91,7 @@ function buildChorusProSubmission(invoice: any, items: any[], settings: any): an
     montantHtTotal: amountHT.toFixed(2),
     montantTvaTotal: taxAmount.toFixed(2),
     montantTtcTotal: totalTTC.toFixed(2),
-    ligneTvaDtoList: [{ montantBaseHtLigne: amountHT.toFixed(2), montantTvaLigne: taxAmount.toFixed(2), tauxTvaLigne: vatRate }],
+    ligneTvaDtoList: tva.map(t => ({ montantBaseHtLigne: t.base.toFixed(2), montantTvaLigne: t.montant.toFixed(2), tauxTvaLigne: t.taux })),
     lignePosteDtoList,
   };
 }
@@ -169,6 +172,11 @@ export function registerChorusProRoutes(app: Express, { supabaseAdmin, getTenant
 
       if (!chorusProCfgComplete(cfg)) return res.status(400).json({ error: 'Chorus Pro non configuré' });
       if (!invoice) return res.status(404).json({ error: 'Facture introuvable' });
+      // Le dépôt construit ici est celui d'une facture (typeFacture FACTURE) :
+      // un avoir y partirait comme une facture à montants négatifs.
+      if (invoice.invoice_type === 'avoir') {
+        return res.status(400).json({ error: "Un avoir ne se dépose pas depuis ArchiOffice : saisissez-le sur le portail Chorus Pro.", code: 'AVOIR_NOT_SUPPORTED' });
+      }
 
       // Fall back to the SIRET already captured on the linked project (Factur-X fields),
       // or on the invoice's own Maître d'Ouvrage contact, so it doesn't need to be

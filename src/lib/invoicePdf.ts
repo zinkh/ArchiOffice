@@ -16,6 +16,7 @@ import { drawAgencyFooters, drawAgencyHeader, tableauGris, type LogoImage } from
 import { accentOu, policePdf, themeDe, type DocumentTheme } from './documentTheme';
 import { colonnesImprimees, themeAvecModele, type ColonneFactureId, type ConfigFacture } from './documentModels';
 import { montantEnLettres } from './numberToFrenchWords';
+import { montantsDesLignes, type MontantsFacture } from './invoiceTotals';
 import { construireFactureEpuree } from './invoicePdfEpure';
 
 export interface LigneFacturePdf {
@@ -78,29 +79,10 @@ const dateFr = (iso?: string): string => {
 const quantite = (q: number): string =>
   new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(q || 0).replace(/[\u202f\u00a0]/g, '\u00a0');
 
-export interface TotauxFacture {
-  net: number;
-  /** TVA par taux, dans l'ordre croissant des taux. */
-  tva: { taux: number; base: number; montant: number }[];
-  vat: number;
-  gross: number;
-}
+export type TotauxFacture = MontantsFacture;
 
-/** Totaux de la facture : HT, TVA ventilée par taux, TTC. */
-export function totauxFacture(items: readonly LigneFacturePdf[]): TotauxFacture {
-  const parTaux = new Map<number, { base: number; montant: number }>();
-  let net = 0;
-  for (const it of items) {
-    const ht = (Number(it.quantity) || 0) * (Number(it.unit_price) || 0);
-    net += ht;
-    const taux = Number(it.vat_rate) || 0;
-    const courant = parTaux.get(taux) ?? { base: 0, montant: 0 };
-    parTaux.set(taux, { base: courant.base + ht, montant: courant.montant + ht * (taux / 100) });
-  }
-  const tva = [...parTaux.entries()].sort((a, b) => a[0] - b[0]).map(([taux, v]) => ({ taux, ...v }));
-  const vat = tva.reduce((s, t) => s + t.montant, 0);
-  return { net, tva, vat, gross: net + vat };
-}
+/** Totaux de la facture : HT, TVA ventilée par taux, TTC (même calcul que le serveur). */
+export const totauxFacture = (items: readonly LigneFacturePdf[]): TotauxFacture => montantsDesLignes(items, 0);
 
 /** Titre de la facture selon son type. */
 export function titreFacture(config: Pick<ConfigFacture, 'titre' | 'titreAcompte'>, type?: string): string {
