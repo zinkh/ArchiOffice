@@ -45,7 +45,7 @@ export function StorageCartouche({ collapsed = false, onNavigate }: { collapsed?
           className="relative flex items-center justify-center min-h-[44px] rounded"
           style={{ color: 'var(--tblr-muted)' }}
         >
-          <IconDatabase size={20} />
+          <IconDatabase size={20} stroke={1.5} />
           {level !== 'ok' && (
             <span aria-hidden className="absolute top-2 right-3 w-2 h-2 rounded-full" style={{ background: color }} />
           )}
