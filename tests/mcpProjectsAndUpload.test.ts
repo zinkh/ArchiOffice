@@ -144,7 +144,11 @@ describe('jeton d\'envoi signé', () => {
     process.env.MAIL_ENCRYPTION_KEY ||= Buffer.alloc(32, 7).toString('base64');
     const ticket = signMcpUploadTicket(base);
     expect(verifyMcpUploadTicket(ticket)).toMatchObject(base);
-    expect(verifyMcpUploadTicket(ticket.slice(0, -2) + 'AA')).toBeNull();
+    // Premier caractère de la signature : il porte 6 bits utiles, contrairement au dernier, dont
+    // certains bits sont ignorés au décodage base64url (l'altération pouvait ne rien changer).
+    const debut = ticket.lastIndexOf('.') + 1;
+    const altere = ticket.slice(0, debut) + (ticket[debut] === 'A' ? 'B' : 'A') + ticket.slice(debut + 1);
+    expect(verifyMcpUploadTicket(altere)).toBeNull();
     expect(verifyMcpUploadTicket(signMcpUploadTicket(base, -10))).toBeNull();
     expect(verifyMcpUploadTicket('nimporte.quoi')).toBeNull();
   });
