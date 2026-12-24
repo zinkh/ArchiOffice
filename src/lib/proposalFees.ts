@@ -1,4 +1,5 @@
-// Calcul des honoraires d'une proposition : brut, périmètre de mission (PC seul),
+// Base des honoraires au pourcentage d'une proposition (le total de toutes les missions est
+// calculé par `totalHonoraires.ts`) : brut, périmètre de mission (PC seul),
 // remise, arrondi, TVA et TTC. Logique pure, testée dans `__tests__/proposalFees.test.ts`.
 //
 // Ordre des opérations (toujours le même, à l'écran comme à l'export) :
@@ -49,20 +50,6 @@ export interface FeeInputs {
   rounding?: FeeRounding | null;
   discountMode?: DiscountMode | null;
   discountValue?: number | null;
-  vatRate?: number | null;
-}
-
-export interface FeeBreakdown {
-  /** Honoraires de la mission complète, avant périmètre. */
-  missionComplete: number;
-  /** Part appliquée (100 pour une mission complète). */
-  sharePct: number;
-  /** Brut après périmètre et arrondi. */
-  brut: number;
-  remise: number;
-  netHT: number;
-  tva: number;
-  ttc: number;
 }
 
 const num = (v: number | null | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -83,22 +70,17 @@ export function grossFee(i: FeeInputs): number | null {
   return complete * (scopeShare(i.scope, i.scopeSharePct) / 100);
 }
 
-/** Décompose des honoraires bruts (déjà calculés ou saisis) en remise, net, TVA et TTC. */
-export function applyDiscountAndVat(brutTheorique: number, i: FeeInputs): FeeBreakdown {
-  const sharePct = scopeShare(i.scope, i.scopeSharePct);
-  const brut = roundFee(brutTheorique, i.rounding);
-  const dv = Math.max(0, num(i.discountValue));
-  const remiseBrute = i.discountMode === 'percent' ? brut * (Math.min(dv, 100) / 100) : Math.min(dv, brut);
-  const netHT = Math.max(0, roundFee(brut - remiseBrute, i.rounding));
-  const remise = cents(brut - netHT);
-  const tva = cents(netHT * (num(i.vatRate) / 100));
-  return {
-    missionComplete: sharePct > 0 ? cents(brutTheorique / (sharePct / 100)) : cents(brutTheorique),
-    sharePct, brut, remise, netHT, tva, ttc: cents(netHT + tva),
-  };
-}
+export interface DiscountedFee { remise: number; arrondi: number; netHT: number }
 
-export function computeFees(i: FeeInputs): FeeBreakdown | null {
-  const g = grossFee(i);
-  return g === null ? null : applyDiscountAndVat(g, i);
+/**
+ * Remise puis arrondi sur un total HT. L'arrondi se fond dans la remise affichée (brut - net),
+ * pour que les lignes s'additionnent ; sans remise, il est rendu à part.
+ */
+export function applyDiscount(brut: number, i: Pick<FeeInputs, 'rounding' | 'discountMode' | 'discountValue'>): DiscountedFee {
+  const dv = Math.max(0, num(i.discountValue));
+  const demandee = i.discountMode === 'percent' ? brut * (Math.min(dv, 100) / 100)
+    : i.discountMode === 'amount' ? Math.min(dv, Math.max(0, brut)) : 0;
+  const netHT = Math.max(0, roundFee(brut - demandee, i.rounding));
+  const ecart = cents(brut - netHT);
+  return demandee > 0 && ecart > 0 ? { remise: ecart, arrondi: 0, netHT } : { remise: 0, arrondi: ecart === 0 ? 0 : -ecart, netHT };
 }

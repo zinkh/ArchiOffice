@@ -12,7 +12,8 @@
 import { appliquerProprietesPdf, proprietesDocument } from './documentProperties';
 import { scopeShare } from './proposalFees';
 import { parsePlanning, type PlanningOverride, type ProposalPlanning } from './proposalPlanning';
-import { listeTranches, tranchesActives, trancheDeMission, totauxParTranche } from './tranches';
+import { lireDonnees, listeTranches, tranchesActives, trancheDeMission } from './tranches';
+import { estMissionVide, totalHonoraires, type TotalHonoraires } from './totalHonoraires';
 import type { Proposal, ProposalSpecialty } from '../types';
 import { isErpOperation } from './erp';
 import { operationNature, surfaceExistante, surfaceRehabilitee, surfaceDePlancher, toSurface } from './proposalSurfaces';
@@ -296,6 +297,8 @@ export interface ProposalPdfData {
   /** Honoraires avant remise ; égal au net quand il n'y a pas de remise. */
   montantHonorairesBrut: number;
   remiseHonoraires: number;
+  /** Écart dû au seul arrondi (sans remise), positif ou négatif. */
+  arrondiHonoraires: number;
   /** Part des honoraires de la mission complète retenue pour un PC seul (null pour une mission complète). */
   partPcSeul: number | null;
   tauxTVA: number;
@@ -308,8 +311,10 @@ export interface ProposalPdfData {
   missions: MissionLine[];
   /** Tranches fermes et conditionnelles ; liste vide quand la proposition n'est pas découpée. */
   tranches: Array<{ id: string; label: string; type: 'ferme' | 'conditionnelle'; condition: string }>;
-  /** Totaux HT par tranche (ferme, conditionnel, global) quand la proposition est découpée. */
-  totauxTranches: { ferme: number; conditionnel: number; global: number } | null;
+  /** Totaux HT par tranche, avant remise, quand la proposition est découpée. */
+  totauxTranches: { ferme: number; conditionnel: number } | null;
+  /** Faux si les missions ou les tranches imprimées ne font pas le total avant remise : le PDF est alors bloqué. */
+  honorairesCoherents: boolean;
   calendrier: CalendrierItem[];
   /** Axe du calendrier : repères M1, M2... ou dates réelles (à partir de `calendrierDateDebut`). */
   calendrierAffichage: 'mois' | 'dates';
@@ -573,42 +578,35 @@ function buildIntervenants(mission: FeeDistributionMission, specialties: Proposa
   ];
 }
 
+/** Les montants imprimés s'additionnent-ils ? Vérifié sur les lignes du document, pas sur le calcul du total. */
+function honorairesCoherents(total: TotalHonoraires, missions: MissionLine[]): boolean {
+  if (!total.donnees) return total.coherent;
+  const lignes = missions.reduce((s, m) => s + Math.round(m.montantHT * 100), 0);
+  return total.coherent && lignes === Math.round(total.brut * 100);
+}
+
 export function mapProposalToPdfData(p: Proposal, settings: AgencySettings): ProposalPdfData {
-  let missions: MissionLine[] = [];
-  let tranches: ProposalPdfData['tranches'] = [];
-  let totauxTranches: ProposalPdfData['totauxTranches'] = null;
-  try {
-    const feeData = JSON.parse(p.fee_distribution || '{}');
-    if (Array.isArray(feeData.missions)) {
-      const liste = listeTranches(feeData);
-      const actives = tranchesActives(feeData);
-      missions = feeData.missions.map((m: FeeDistributionMission) => ({
-        id: m.id,
-        designation: m.name || '',
-        categorie: categoryFromLabel(m.category),
-        montantHT: m.amount || 0,
-        relPct: m.default_pct || 0,
-        intervenants: buildIntervenants(m, p.specialties_list || []),
-        ...(actives ? { trancheId: trancheDeMission(m as { tranche_id?: string }, liste).id } : {}),
-      }));
-      if (actives) {
-        tranches = liste.map(t => ({ id: t.id, label: t.label, type: t.type, condition: t.condition ?? '' }));
-        const t = totauxParTranche(feeData);
-        totauxTranches = { ferme: t.ferme, conditionnel: t.conditionnel, global: t.global };
-      }
-    }
-  } catch {
-    // fee_distribution absent or malformed — sections relying on it render empty, not broken
-  }
+  // Mêmes montants que l'écran et le serveur : missions avant remise, puis remise, arrondi, TVA.
+  const total = totalHonoraires(p);
+  const donnees = total.donnees ?? lireDonnees(p.fee_distribution);
+  const actives = tranchesActives(donnees);
+  const liste = listeTranches(donnees);
+  const missions: MissionLine[] = (donnees?.missions ?? []).filter(m => !estMissionVide(m)).map(m => ({
+    id: m.id,
+    designation: m.name || '',
+    categorie: categoryFromLabel(m.category),
+    montantHT: Number(m.amount) || 0,
+    relPct: m.default_pct || 0,
+    intervenants: buildIntervenants({ ...m, amount: Number(m.amount) || 0 }, p.specialties_list || []),
+    ...(actives ? { trancheId: trancheDeMission(m, liste).id } : {}),
+  }));
+  const tranches: ProposalPdfData['tranches'] = actives
+    ? liste.map(t => ({ id: t.id, label: t.label, type: t.type, condition: t.condition ?? '' })) : [];
 
   const cpTerrain = p.cp_ville_terrain ? p.cp_ville_terrain.split(' ')[0] : '';
   const villeTerrain = p.cp_ville_terrain
     ? p.cp_ville_terrain.split(' ').slice(1).join(' ')
     : (p.site_city || '');
-
-  const amount = p.amount || 0;
-  const vatRate = p.vat_rate ?? 20;
-  const remise = Math.max(0, Math.round(((p.fee_gross ?? amount) - amount) * 100) / 100);
 
   return {
     reference: p.reference || p.project_code || 'N/A',
@@ -664,13 +662,14 @@ export function mapProposalToPdfData(p: Proposal, settings: AgencySettings): Pro
     pctHonorairesBase: p.base_fee_percent || 0,
     pctAvecExe: p.exe_fee_percent || 0,
     pctMissionsComp: p.comp_fee_percent || 0,
-    montantHonorairesHT: amount,
-    montantHonorairesBrut: remise > 0 ? amount + remise : amount,
-    remiseHonoraires: remise,
-    partPcSeul: p.mission_scope === 'pc' ? scopeShare('pc', p.scope_share_pct) : null,
-    tauxTVA: vatRate,
-    montantTVA: Math.round(amount * vatRate) / 100,
-    montantTTC: Math.round(amount * (100 + vatRate)) / 100,
+    montantHonorairesHT: total.netHT,
+    montantHonorairesBrut: total.brut,
+    remiseHonoraires: total.remise,
+    arrondiHonoraires: total.arrondi,
+    partPcSeul: p.mission_scope === 'pc' && total.forfaits === 0 ? scopeShare('pc', p.scope_share_pct) : null,
+    tauxTVA: total.tauxTVA,
+    montantTVA: total.tva,
+    montantTTC: total.ttc,
 
     cotraitants: (p.specialties_list || []).map(s => ({
       specialite: s.specialty_name,
@@ -680,7 +679,8 @@ export function mapProposalToPdfData(p: Proposal, settings: AgencySettings): Pro
     })),
     missions,
     tranches,
-    totauxTranches,
+    totauxTranches: actives ? { ferme: total.ferme, conditionnel: total.conditionnel } : null,
+    honorairesCoherents: honorairesCoherents(total, missions),
     calendrier: planifierProposition(missions, tranches, parsePlanning(p.planning)),
     calendrierAffichage: parsePlanning(p.planning).affichage,
     calendrierDateDebut: parsePlanning(p.planning).dateDebut ?? '',

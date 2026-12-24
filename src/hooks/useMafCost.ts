@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { MafCostResult, MafIntercalaire } from '../types';
+import { totalHonoraires, type DocHonoraires } from '../lib/totalHonoraires';
 import { computeMafCost, computePartInteret } from '../lib/mafUtils';
 
 // Structural subset shared by Project and Proposal — lets this hook be used
@@ -14,10 +15,7 @@ interface MafCostSource {
   remuneration?: number;
 }
 
-interface MafFeeSource {
-  fee_distribution?: string;
-  amount?: number;
-}
+type MafFeeSource = DocHonoraires;
 
 interface UseMafCostParams {
   project: MafCostSource | null | undefined;
@@ -60,7 +58,7 @@ export function useMafCost(params: UseMafCostParams): MafCostResult | null {
 
     const A = montantCumulFinAnnee ?? project.construction_cost ?? 0;
     const B = montantCumulAnneePrecedente ?? 0;
-    const honorairesHt = proposal?.amount ?? project.remuneration ?? 0;
+    const honorairesHt = (proposal ? totalHonoraires(proposal).netHT : project.remuneration) ?? 0;
 
     return computeMafCost({
       intercalaire,

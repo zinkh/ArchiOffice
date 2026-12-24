@@ -10,6 +10,7 @@ import { validateBody } from '../../src/lib/validateRequest';
 import { proposalSchema } from '../../src/schemas/proposal.schema';
 import { assertTenantEntity } from '../assertTenantEntity';
 import { erreurTranchesJson } from '../../src/lib/tranches';
+import { avecTotauxHonoraires, honorairesAEnregistrer } from '../../src/lib/totalHonoraires';
 import { serializeProposalIllustrations } from '../../src/lib/proposalIllustrations';
 import { dispatchWebhookEvent } from '../webhookDispatch';
 
@@ -40,7 +41,8 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
         const contact = p.contacts;
         const client_name = contact ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() : '';
         const { contacts: _c, ...rest } = p;
-        return { ...rest, client_name, specialties_list: p.proposal_specialties || [] };
+        // Total recalculé à la lecture : une ligne à l'ancien format est corrigée à l'affichage, jamais en base.
+        return { ...avecTotauxHonoraires(rest), client_name, specialties_list: p.proposal_specialties || [] };
       });
       res.json(result);
     } catch (e: any) { console.error(e); res.status(500).json({ error: "Failed to fetch proposals" }); }
@@ -49,9 +51,10 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
   app.post("/api/proposals", validateBody(proposalSchema), async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const p = stripProposalTracking(req.body);
-      const erreurTranches = erreurTranchesJson(p.fee_distribution);
+      const corps = stripProposalTracking(req.body);
+      const erreurTranches = erreurTranchesJson(corps.fee_distribution);
       if (erreurTranches) return res.status(400).json({ error: `Tranches invalides : ${erreurTranches}` });
+      const p = avecTotauxHonoraires(corps);
       const id = p.id || crypto.randomUUID();
       const created_at = new Date().toISOString();
       const { specialties_list, acceptance: _acc, client_name: _cn, construction_cost_num: _ccn, ...proposalData } = p;
@@ -77,7 +80,7 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
       const { contacts: _c, ...rest } = (proposal as any) || {};
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
       logActivity(tenantId, req.user.id, userName, `Création du devis "${proposalData.reference}"`, client_name, id, 'proposal', 'Devis');
-      res.status(201).json({ ...rest, client_name, specialties_list: (proposal as any)?.proposal_specialties || [] });
+      res.status(201).json({ ...avecTotauxHonoraires(rest), client_name, specialties_list: (proposal as any)?.proposal_specialties || [] });
     } catch (error: any) {
       console.error("Error creating proposal:", error);
       res.status(500).json({ error: "Failed to create proposal: " + error.message });
@@ -99,6 +102,8 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
       if (!oldProposal) return res.status(404).json({ error: 'Proposition introuvable.' });
       if (['creating', 'draft', 'unknown', 'inprogress'].includes(oldProposal.signature_status)) return res.status(409).json({ error: 'Terminez ou retirez la demande de signature avant de modifier la proposition.' });
       if (oldProposal.archived_at) return res.status(409).json({ error: 'Restaurez cette proposition avant de la modifier.' });
+      // Le total suit toujours les missions, que la modification vienne de l'écran, d'un agent ou d'un connecteur.
+      Object.assign(p, honorairesAEnregistrer(oldProposal, p));
       const { specialties_list, proposal_specialties: _ps, acceptance: _acc, id: _pid, tenant_id: _tid, created_at: _ca, client_name: _cn, construction_cost_num: _ccn2, ...updateData } = p;
       if (updateData.client_id && !(await assertTenantEntity(supabaseAdmin, 'contacts', updateData.client_id, tenantId))) {
         return res.status(400).json({ error: "Client introuvable pour ce cabinet." });
@@ -125,6 +130,7 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
         if (specErr) throw specErr;
       }
 
+      const totalEnregistre = avecTotauxHonoraires({ ...oldProposal, ...p }).amount;
       let acceptance: ProposalAcceptance | undefined;
       // If status changed to Accepted, create a project
       if (p.status === 'Accepted' && oldProposal?.status !== 'Accepted') {
@@ -138,7 +144,7 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
         // La ligne enregistrée complète le corps de la requête : un champ absent du formulaire n'est pas perdu.
         // Le numéro d'affaire est attribué ici, à la suite du dernier numéro du cabinet (server/projectCode.ts) :
         // celui que la proposition porte éventuellement (`project_code`) n'est qu'une référence de devis.
-        const projectRow = projectRowFromProposal({ ...oldProposal, ...p, id }, { projectId, tenantId, clientName, today: new Date() });
+        const projectRow = projectRowFromProposal(avecTotauxHonoraires({ ...oldProposal, ...p, id }), { projectId, tenantId, clientName, today: new Date() });
         projectRow.project_code = await nextProjectCode(supabaseAdmin, tenantId);
         const { error: projErr } = await supabaseAdmin.from('projects').insert(projectRow);
         if (projErr) throw projErr;
@@ -162,16 +168,16 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
           .update({ archived_at: new Date().toISOString(), archive_reason: 'converted', next_follow_up_at: null })
           .eq('id', id).eq('tenant_id', tenantId);
         if (archiveErr) console.error('Failed to archive converted proposal:', archiveErr.message);
-        dispatchWebhookEvent(supabaseAdmin, tenantId, 'proposal.accepted', { id, title: p.title, amount: p.amount, client_id: p.client_id || null, project_id: projectId });
+        dispatchWebhookEvent(supabaseAdmin, tenantId, 'proposal.accepted', { id, title: p.title, amount: totalEnregistre, client_id: p.client_id || null, project_id: projectId });
       } else if (p.status === 'Rejected' && oldProposal?.status !== 'Rejected') {
-        dispatchWebhookEvent(supabaseAdmin, tenantId, 'proposal.declined', { id, title: p.title, amount: p.amount, client_id: p.client_id || null });
+        dispatchWebhookEvent(supabaseAdmin, tenantId, 'proposal.declined', { id, title: p.title, amount: totalEnregistre, client_id: p.client_id || null });
       }
 
       const { data: proposal } = await supabaseAdmin.from('proposals').select('*, proposal_specialties(*), contacts(first_name, last_name)').eq('id', id).eq('tenant_id', tenantId).single();
       const contact = (proposal as any)?.contacts;
       const client_name = contact ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() : '';
       const { contacts: _c, ...rest } = (proposal as any) || {};
-      res.json({ ...rest, client_name, specialties_list: (proposal as any)?.proposal_specialties || [], ...(acceptance ? { acceptance } : {}) });
+      res.json({ ...avecTotauxHonoraires(rest), client_name, specialties_list: (proposal as any)?.proposal_specialties || [], ...(acceptance ? { acceptance } : {}) });
     } catch (error: any) {
       captureWithContext(error, { route: 'PUT /api/proposals/:id', tenantId, userId: req.user?.id });
       res.status(500).json({ error: "Failed to update proposal: " + error.message });
@@ -230,7 +236,7 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
       const tenantId = await getTenantId(req.user.id);
       const { data: proposal, error } = await supabaseAdmin.from('proposals').select('*').eq('id', req.params.id).eq('tenant_id', tenantId).single();
       if (error || !proposal) return res.status(404).json({ error: "Proposal not found" });
-      const xml = proposalToXml(proposal);
+      const xml = proposalToXml(avecTotauxHonoraires(proposal));
       res.setHeader("Content-Type", "application/xml");
       res.setHeader("Content-Disposition", `attachment; filename=proposal_${(proposal as any).id}.xml`);
       res.send(xml);

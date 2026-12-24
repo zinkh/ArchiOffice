@@ -13,6 +13,7 @@
 // not via our session auth. It was missing from AUTH_EXEMPT, so the global
 // auth middleware 401'd it before the handler's own secret check ever ran
 // — the webhook has likely never received a single real notification.
+import { totalHonoraires } from '../../src/lib/totalHonoraires';
 import type { Express } from 'express';
 import { selectAllPages } from '../selectAllPages';
 import axios from 'axios';
@@ -277,7 +278,7 @@ export function registerRagicRoutes(app: Express, { supabaseAdmin, getTenantId, 
         const toRagic = (p: any) => ({
           title: p.title ?? '',
           client_name: p.client_name ?? '',
-          amount: p.amount ?? 0,
+          amount: totalHonoraires(p).netHT,
           status: p.status ?? '',
           description: p.description ?? '',
           created_at: p.created_at ?? '',

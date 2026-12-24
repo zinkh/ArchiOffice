@@ -3,6 +3,7 @@
 // (src/lib/feasibilityExport.ts) et le serveur, qui en tire le contexte donné
 // à l'IA (server/routes/proposalFeasibilityAi.ts). Aucune dépendance au
 // navigateur ni à Express : testée seule (src/lib/__tests__/feasibilityBlocks.test.ts).
+import { totalHonoraires } from './totalHonoraires';
 import type { Proposal } from '../types';
 
 /** Extrait de carte inséré dans une rubrique (image = ligne `documents`). */
@@ -176,7 +177,7 @@ export function buildFeasibilityBlock(kind: FeasibilityBlockKind, p: ProposalLik
     case 'enveloppe':
       return lines('Enveloppe financière', [
         ['Coût prévisionnel des travaux HT', formatEuros(p.construction_cost)],
-        ['Honoraires de maîtrise d\'œuvre HT', formatEuros(p.amount)],
+        ['Honoraires de maîtrise d\'œuvre HT', formatEuros(totalHonoraires(p).netHT || p.amount)],
       ]);
   }
 }

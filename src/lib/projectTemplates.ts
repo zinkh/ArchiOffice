@@ -1,6 +1,7 @@
 // Vocabulaire et petits utilitaires partagés entre l'écran des modèles de
 // projet, les écrans de création (affaire, contrat MOE, proposition) et le
 // serveur.
+import { MONTANTS_BRUTS } from './totalHonoraires';
 import type {
   ContratMOE, ContratMOEMission, ProjectTemplate, TemplateMarcheType, TemplateOperationType,
 } from '../types';
@@ -99,6 +100,7 @@ export function feeDistributionFromTemplate(
   const included = (missions ?? []).filter(m => m.incluse);
   if (!included.length) return undefined;
   return JSON.stringify({
+    montants: MONTANTS_BRUTS,
     missions: included.map((m: ContratMOEMission) => {
       const label = FEE_MISSION_NAMES[m.id];
       const complementaire = m.category === 'complementaire';

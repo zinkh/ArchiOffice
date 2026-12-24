@@ -43,7 +43,8 @@ function NumCell({ value, onCommit, style, label }: { value: number; onCommit: (
 
 export interface FeeDistributionDoc {
   id?: string;
-  amount?: number;
+  /** Base au pourcentage, avant remise et hors forfaits. */
+  fee_gross?: number | null;
   fee_distribution?: string;
   specialties_list?: { id?: string; specialty_name?: string; contact_id?: string }[];
   decimal_precision?: number;
@@ -142,10 +143,10 @@ export function FeeDistributionGrid({ doc, contacts, onChange, milestones, onMil
     onChange(newData);
   };
 
-  // Les Rel % se lisent par rapport aux honoraires de base du document (doc.amount) ; à
-  // défaut de montant global, par rapport au sous-total de base. Avec le sous-total
+  // Les Rel % se lisent par rapport aux honoraires de base du document (doc.fee_gross, jamais
+  // le total, qui contient aussi les forfaits) ; à défaut, par rapport au sous-total de base. Avec le sous-total
   // comme référence, le total de base valait toujours 100 % quoi qu'on saisisse.
-  const refAmount = (doc.amount && doc.amount > 0) ? doc.amount : totalBaseAmount;
+  const refAmount = (doc.fee_gross && doc.fee_gross > 0) ? doc.fee_gross : totalBaseAmount;
 
   // Saisir un Rel % fixe le montant HT de la seule mission concernée : les autres ne
   // bougent pas, et le sous-total de base montre l'écart avec 100 %.

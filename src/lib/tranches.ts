@@ -195,7 +195,7 @@ export function totauxParTranche(data: DonneesTranches | null | undefined): Tota
   const tranches = listeTranches(data);
   const parTranche = tranches.map(tranche => ({
     tranche,
-    total: arrondi(missionsDeTranche(missions, tranche, tranches).reduce((s, m) => s + (m.amount || 0), 0)),
+    total: arrondi(missionsDeTranche(missions, tranche, tranches).reduce((s, m) => s + arrondi(Number(m.amount) || 0), 0)),
   }));
   const somme = (type: TrancheType) => arrondi(parTranche.filter(p => p.tranche.type === type).reduce((s, p) => s + p.total, 0));
   const ferme = somme('ferme');

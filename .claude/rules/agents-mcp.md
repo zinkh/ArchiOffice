@@ -107,7 +107,8 @@ réécrit toute la fiche (jalons, critères, groupement) et exigerait de renvoye
   première tranche ferme) passent par `needs_confirmation` puis `confirm: true`. Un appel est accepté ou refusé en entier. Un JSON
   enregistré illisible est refusé, jamais traité comme vide.
 - **Pièges évités** : le `PUT /api/proposals/:id` supprime puis réinsère les spécialités (cotraitants) quand `specialties_list` manque :
-  l'outil renvoie toujours la liste lue. `amount` (honoraires HT du devis) n'est jamais écrit ; l'écart est signalé. Les cotraitants et
+  l'outil renvoie toujours la liste lue. `amount` n'est jamais envoyé : le serveur le recalcule
+  d'après toutes les missions, l'outil rend l'ancien (`honoraires_ht_avant`) et le nouveau total. Les cotraitants et
   leurs parts par défaut restent à l'écran : un intervenant absent de la proposition est refusé.
 - Test : `tests/agentFeeDistribution.test.ts`.
 

@@ -465,6 +465,40 @@ function phasesUniques(missions: ProposalPdfData['missions']): ProposalPdfData['
   return Array.from(vues.values());
 }
 
+/** Récapitulatif des honoraires : tranches, remise, puis net HT, TVA et TTC, chaque montant une seule fois. */
+function TotauxHonoraires({ d, t }: { d: ProposalPdfData; t: ProposalTemplate }) {
+  const conditionnelle = d.tranches.some(x => x.type === 'conditionnelle');
+  const lignes: Array<[string, string]> = [
+    ...(d.totauxTranches && conditionnelle ? [
+      ['Total tranches fermes HT', formatCurrency(d.totauxTranches.ferme)],
+      ['Total tranches conditionnelles HT', formatCurrency(d.totauxTranches.conditionnel)],
+    ] as Array<[string, string]> : []),
+    ...(d.montantHonorairesBrut !== d.montantHonorairesHT
+      ? [[d.partPcSeul !== null ? `Honoraires HT (PC seul, ${d.partPcSeul} %)` : 'Total HT avant remise', formatCurrency(d.montantHonorairesBrut)] as [string, string]] : []),
+    ...(d.remiseHonoraires > 0 ? [['Remise', `- ${formatCurrency(d.remiseHonoraires)}`] as [string, string]] : []),
+    ...(d.arrondiHonoraires !== 0 ? [['Arrondi', formatCurrency(d.arrondiHonoraires)] as [string, string]] : []),
+  ];
+  return (
+    <>
+      {lignes.map(([libelle, montant]) => (
+        <div key={libelle} style={{ ...TOTAL_ROW, padding: '1mm 0' }}><span>{libelle}</span><span style={AMOUNT}>{montant}</span></div>
+      ))}
+      <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
+        <span>Total Honoraires HT</span>
+        <span style={{ ...AMOUNT, fontWeight: 'bold' }}>{formatCurrency(d.montantHonorairesHT)}</span>
+      </div>
+      <div style={{ ...TOTAL_ROW, padding: '1mm 0', borderBottom: '1px solid #eee' }}>
+        <span>TVA ({d.tauxTVA}%)</span>
+        <span style={AMOUNT}>{formatCurrency(d.montantTVA)}</span>
+      </div>
+      <div style={{ ...TOTAL_ROW, padding: '2mm 0', fontSize: '11pt', fontWeight: 'bold', color: t.visual.primaryColor }}>
+        <span>TOTAL TTC</span>
+        <span style={AMOUNT}>{formatCurrency(d.montantTTC)}</span>
+      </div>
+    </>
+  );
+}
+
 const renderHonoraires: SectionRenderer = (d, t, ctx, newPage) => {
   const density = DENSITY_TOKENS[t.layout.tableDensity];
   const renderCategories = (missionsPool: ProposalPdfData['missions'], keyPrefix: string) => (
@@ -555,20 +589,6 @@ const renderHonoraires: SectionRenderer = (d, t, ctx, newPage) => {
                       </React.Fragment>
                     );
                   })}
-                  {d.totauxTranches && (
-                    <>
-                      <tr style={{ fontWeight: 'bold', background: '#f1f5f9' }}>
-                        <Td colSpan={2} style={{ textAlign: 'right' }}>Total tranches fermes HT</Td>
-                        <Td style={NOWRAP}>{formatCurrency(d.totauxTranches.ferme)}</Td>
-                      </tr>
-                      {d.tranches.some(x => x.type === 'conditionnelle') && (
-                        <tr style={{ fontWeight: 'bold', background: '#f1f5f9' }}>
-                          <Td colSpan={2} style={{ textAlign: 'right' }}>Total tranches conditionnelles HT</Td>
-                          <Td style={NOWRAP}>{formatCurrency(d.totauxTranches.conditionnel)}</Td>
-                        </tr>
-                      )}
-                    </>
-                  )}
                 </>
               ) : renderCategories(d.missions, 'all')}
             </tbody>
@@ -577,34 +597,7 @@ const renderHonoraires: SectionRenderer = (d, t, ctx, newPage) => {
       )}
 
       <div data-pdf-keep="true" style={{ marginTop: density.blockGap, marginLeft: 'auto', width: '80mm' }}>
-        {d.remiseHonoraires > 0 && (<>
-          <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
-            <span>Honoraires HT{d.partPcSeul !== null ? ` (PC seul, ${d.partPcSeul} %)` : ''}</span><span style={AMOUNT}>{formatCurrency(d.montantHonorairesBrut)}</span>
-          </div>
-          <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
-            <span>Remise</span><span style={AMOUNT}>- {formatCurrency(d.remiseHonoraires)}</span>
-          </div>
-        </>)}
-        {d.totauxTranches && d.tranches.some(x => x.type === 'conditionnelle') && (<>
-          <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
-            <span>dont tranches fermes</span><span style={AMOUNT}>{formatCurrency(d.totauxTranches.ferme)}</span>
-          </div>
-          <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
-            <span>dont tranches conditionnelles</span><span style={AMOUNT}>{formatCurrency(d.totauxTranches.conditionnel)}</span>
-          </div>
-        </>)}
-        <div style={{ ...TOTAL_ROW, padding: '1mm 0' }}>
-          <span>Total Honoraires HT</span>
-          <span style={{ ...AMOUNT, fontWeight: 'bold' }}>{formatCurrency(d.montantHonorairesHT)}</span>
-        </div>
-        <div style={{ ...TOTAL_ROW, padding: '1mm 0', borderBottom: '1px solid #eee' }}>
-          <span>TVA ({d.tauxTVA}%)</span>
-          <span style={AMOUNT}>{formatCurrency(d.montantTVA)}</span>
-        </div>
-        <div style={{ ...TOTAL_ROW, padding: '2mm 0', fontSize: '11pt', fontWeight: 'bold', color: t.visual.primaryColor }}>
-          <span>TOTAL TTC</span>
-          <span style={AMOUNT}>{formatCurrency(d.montantTTC)}</span>
-        </div>
+        <TotauxHonoraires d={d} t={t} />
       </div>
 
       {t.pages.mafCost && ctx.mafCost && (
@@ -624,23 +617,7 @@ const renderRepartition: SectionRenderer = (d, t, ctx, newPage) => {
       <Section key="repartition">
         <H2 template={t} newPage={newPage}>{ctx.num}. Répartition des Honoraires</H2>
         <div data-pdf-keep="true" style={{ marginTop: '6mm', width: '80mm' }}>
-          {d.remiseHonoraires > 0 && (<>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
-              <span>Honoraires HT{d.partPcSeul !== null ? ` (PC seul, ${d.partPcSeul} %)` : ''}</span><span>{formatCurrency(d.montantHonorairesBrut)}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
-              <span>Remise</span><span>- {formatCurrency(d.remiseHonoraires)}</span>
-            </div>
-          </>)}
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
-            <span>Total Honoraires HT</span><span style={{ fontWeight: 'bold' }}>{formatCurrency(d.montantHonorairesHT)}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1mm 0' }}>
-            <span>TVA ({d.tauxTVA}%)</span><span>{formatCurrency(d.montantTVA)}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2mm 0', fontWeight: 'bold', color: t.visual.primaryColor }}>
-            <span>TOTAL TTC</span><span>{formatCurrency(d.montantTTC)}</span>
-          </div>
+          <TotauxHonoraires d={d} t={t} />
         </div>
       </Section>
     );
@@ -698,8 +675,8 @@ const renderRepartition: SectionRenderer = (d, t, ctx, newPage) => {
         </tbody>
         <tfoot>
           <tr style={{ fontWeight: 'bold', background: '#f1f5f9' }}>
-            <Td style={tight}>TOTAL GÉNÉRAL HT</Td>
-            <Td style={money}>{formatCurrency(d.montantHonorairesHT)}</Td>
+            <Td style={tight}>{d.remiseHonoraires > 0 ? 'TOTAL HT AVANT REMISE' : 'TOTAL GÉNÉRAL HT'}</Td>
+            <Td style={money}>{formatCurrency(d.montantHonorairesBrut)}</Td>
             <Td style={money}>{formatPercent(100)}</Td>
             {allIntervenants.map(name => {
               const total = d.missions.reduce((acc, m) => acc + (m.intervenants.find(i => i.nom === name)?.montant || 0), 0);
@@ -1265,7 +1242,7 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
   };
 
   const handleExport = async () => {
-    if (!previewRef.current) return;
+    if (!previewRef.current || !data.honorairesCoherents) return;
     setIsGenerating(true);
     try {
       await withFullScale(() => exportProposalPdf(previewRef.current!, data));
@@ -1280,7 +1257,7 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
   // Envoi au client : le PDF est préparé comme pour l'export (sans téléchargement),
   // puis joint à un message prérempli que la personne relit avant de l'envoyer.
   const handleSend = async () => {
-    if (!previewRef.current) return;
+    if (!previewRef.current || !data.honorairesCoherents) return;
     setIsPreparingMail(true);
     try {
       const { blob, filename } = await withFullScale(() => exportProposalPdf(previewRef.current!, data, { download: false }));
@@ -1451,7 +1428,7 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
             <button
               onClick={handleSend}
               aria-label={t(intent === 'sign' ? 'proposal_sign_send' : 'proposals_send_to_client')}
-              disabled={isPreparingMail || isGenerating}
+              disabled={isPreparingMail || isGenerating || !data.honorairesCoherents}
               className={intent === 'send'
                 ? 'flex items-center gap-2 px-2.5 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-bold transition'
                 : 'flex items-center gap-2 px-2.5 sm:px-4 py-2 border border-blue-600 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-60 rounded-lg text-sm font-bold transition'}
@@ -1462,7 +1439,7 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
             <button
               onClick={handleExport}
               aria-label={t('proposals_export_pdf')}
-              disabled={isGenerating || isPreparingMail}
+              disabled={isGenerating || isPreparingMail || !data.honorairesCoherents}
               className={intent === 'send'
                 ? 'flex items-center gap-2 px-2.5 sm:px-4 py-2 border border-blue-600 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-60 rounded-lg text-sm font-bold transition'
                 : 'flex items-center gap-2 px-2.5 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-bold transition'}
@@ -1475,6 +1452,12 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
             </button>
           </div>
         </div>
+
+        {!data.honorairesCoherents && (
+          <p role="alert" className="shrink-0 px-4 py-2 text-sm font-bold border-b border-[var(--tblr-danger)] text-[var(--tblr-danger)] bg-[var(--tblr-surface)]">
+            {t('proposal_export_fees_mismatch', { total: formatCurrency(data.montantHonorairesBrut) })}
+          </p>
+        )}
 
         <div className="flex-1 flex overflow-hidden relative">
           {sidebarOpen && (

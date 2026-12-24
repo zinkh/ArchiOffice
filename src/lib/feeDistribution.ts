@@ -6,6 +6,7 @@
 // implémentation plutôt que deux qui dérivent avec le temps.
 import type { Contact } from '../types';
 import { listeTranches, tranchesActives, missionsDeTranche, type Tranche } from './tranches';
+import type { TotalHonoraires } from './totalHonoraires';
 import type { AgencySettings } from './proposalExport';
 import {
   ajouterFeuille, chargerLogo, enregistrerClasseur, nouveauClasseur, FORMAT_EURO,
@@ -138,6 +139,7 @@ export async function exportFeeDistributionToXlsx(
   filenameLabel: string,
   settings: AgencySettings = {},
   montantBase?: number,
+  total?: Pick<TotalHonoraires, 'brut' | 'netHT' | 'remise'>,
 ): Promise<void> {
   if (!feeDistribution) return;
   try {
@@ -275,7 +277,13 @@ export async function exportFeeDistributionToXlsx(
       }
     }
     f.total(["TOTAL GENERAL HT", { f: htSumFormula }]); ligne++;
-    const vat = vatRate || 20;
+    // Remise et arrondi portent sur le total de toutes les missions.
+    const deduction = total ? Math.round((total.brut - total.netHT) * 100) / 100 : 0;
+    if (deduction !== 0) {
+      f.ligne([total!.remise > 0 ? "Remise" : "Arrondi", -deduction]); ligne++;
+      f.total(["TOTAL NET HT", { f: `B${ligne - 1}+B${ligne}` }]); ligne++;
+    }
+    const vat = vatRate ?? 20;
     f.ligne([`TVA (${vat}%)`, { f: `B${ligne}*${vat}/100` }]); ligne++;
     f.total(["TOTAL GENERAL TTC", { f: `B${ligne - 1}+B${ligne}` }]);
 
