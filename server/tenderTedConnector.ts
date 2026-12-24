@@ -10,6 +10,7 @@
 // les champs disponibles.
 import axios from 'axios';
 import { randomUUID } from 'node:crypto';
+import { firstContactEmail } from '../shared/contactEmail';
 import { firstDceUrl } from '../shared/dceUrl';
 
 export const TED_API_URL = 'https://api.ted.europa.eu/v3/notices/search';
@@ -81,7 +82,7 @@ export const TED_FIELDS_FULL = [
   'publication-number', 'notice-title', 'buyer-name', 'buyer-country', 'publication-date',
   'deadline-receipt-tender-date-lot', 'place-of-performance', 'classification-cpv',
   'notice-type', 'form-type', 'procedure-type', 'estimated-value-lot', 'links',
-  'document-url-lot', 'buyer-profile',
+  'document-url-lot', 'buyer-profile', 'organisation-email-addinfo-lot', 'touchpoint-email-addinfo-lot', 'buyer-email',
 ];
 export const TED_FIELDS_MINIMAL = ['publication-number', 'notice-title', 'buyer-name', 'publication-date', 'links'];
 
@@ -204,6 +205,7 @@ export interface TedMatchRow {
   montant_travaux: number | null;
   date_limite_reponse: string | null;
   dce_url: string | null;
+  contact_email: string | null;
 }
 
 export function mapTedNotice(notice: TedNotice, source: { id: string; tenant_id: string }): TedMatchRow {
@@ -245,6 +247,9 @@ export function mapTedNotice(notice: TedNotice, source: { id: string; tenant_id:
     montant_travaux: montant,
     date_limite_reponse: dateLimite,
     dce_url: firstDceUrl([...asStringList(notice['document-url-lot']), ...asStringList(notice['buyer-profile'])]),
+    contact_email: firstContactEmail(
+      ['touchpoint-email-addinfo-lot', 'organisation-email-addinfo-lot', 'buyer-email'].flatMap(field => asStringList(notice[field])),
+    ),
   };
 }
 

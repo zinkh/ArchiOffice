@@ -6,7 +6,7 @@ import type { Express } from 'express';
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
 import { dceUrlOf, mapBoampRecord } from '../server/tenderBoampConnector';
 import { mapTedNotice } from '../server/tenderTedConnector';
-import { backfillDceUrls } from '../server/tenderDceBackfill';
+import { backfillNoticeFields } from '../server/tenderNoticeBackfill';
 import { dedupBuyerKey, dedupTitleKey } from '../server/tenderDedup';
 import { firstDceUrl, isPlatformHome } from '../shared/dceUrl';
 
@@ -61,7 +61,7 @@ describe('adresse du DCE (TED et helpers)', () => {
   });
 });
 
-describe('backfillDceUrls', () => {
+describe('backfillNoticeFields', () => {
   const row = (guid: string, title: string, buyer: string | null, dce_url: string | null) => ({
     source_id: 'src-boamp', guid, title, dedup_key: dedupTitleKey(title), dedup_buyer: dedupBuyerKey(buyer), dce_url,
   });
@@ -77,7 +77,7 @@ describe('backfillDceUrls', () => {
   it('complète une annonce RSS et son appel d\'offres depuis l\'avis BOAMP du même acheteur', async () => {
     const tenantId = makeTenant();
     seed(tenantId, 'dce-a', 'Réhabilitation de l\'école A', 'Commune A');
-    await backfillDceUrls(fakeSupabaseAdmin, tenantId, [row('26-1', 'Réhabilitation de l\'école A', 'Commune A', AWS)]);
+    await backfillNoticeFields(fakeSupabaseAdmin, tenantId, [row('26-1', 'Réhabilitation de l\'école A', 'Commune A', AWS)]);
     expect(fakeSupabaseAdmin.getTable('tender_rss_matches').find((m: any) => m.id === 'm-dce-a')?.dce_url).toBe(AWS);
     expect(tender(tenantId, 'dce-a')?.dce_url).toBe(AWS);
   });
@@ -87,7 +87,7 @@ describe('backfillDceUrls', () => {
     const other = makeTenant();
     seed(tenantId, 'dce-b', 'Extension de la mairie B', 'Commune B', 'https://saisie.example.fr/');
     seed(other, 'dce-c', 'Extension de la mairie B', 'Commune B');
-    await backfillDceUrls(fakeSupabaseAdmin, tenantId, [row('26-2', 'Extension de la mairie B', 'Commune B', AWS)]);
+    await backfillNoticeFields(fakeSupabaseAdmin, tenantId, [row('26-2', 'Extension de la mairie B', 'Commune B', AWS)]);
     expect(tender(tenantId, 'dce-b')?.dce_url).toBe('https://saisie.example.fr/');
     expect(tender(other, 'dce-c')?.dce_url).toBeNull();
   });
@@ -96,7 +96,7 @@ describe('backfillDceUrls', () => {
     const tenantId = makeTenant();
     seed(tenantId, 'dce-d', 'Construction d\'un groupe scolaire et d\'un périscolaire', null);
     seed(tenantId, 'dce-e', 'Maîtrise d\'œuvre', null);
-    await backfillDceUrls(fakeSupabaseAdmin, tenantId, [
+    await backfillNoticeFields(fakeSupabaseAdmin, tenantId, [
       row('26-3', 'Construction d\'un groupe scolaire et d\'un périscolaire', 'Commune D', AWS),
       row('26-4', 'Construction d\'un groupe scolaire et d\'un périscolaire', 'Commune E', 'https://autre.example.fr/1'),
       row('26-5', 'Maîtrise d\'œuvre', 'Commune F', AWS),

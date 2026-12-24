@@ -8,6 +8,7 @@ import { specialtyKey } from '../../shared/partnerMatch';
 import { ActivityNotes } from '../components/ActivityNotes';
 import { ProjectCategorySelect } from '../components/ProjectCategorySelect';
 import * as React from 'react';
+import { TenderContactMail } from '../components/TenderContactMail';
 import { TenderDceLink } from '../components/TenderDceLink';
 import { TenderDecision } from '../components/TenderDecision';
 import { useState, useEffect, useRef } from 'react';
@@ -787,6 +788,7 @@ export default function TenderDetail() {
           <div className="flex flex-wrap items-center gap-3 md:justify-end">
           <TenderDceLink key={'dce-' + tender.id} tenderId={tender.id} value={tender.dce_url}
             onSaved={dce_url => setTender(prev => prev?.id === tender.id ? { ...prev, dce_url } : prev)} />
+          <TenderContactMail key={'contact-' + tender.id} tender={tender} />
           <span className={cn('px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider')} style={{
             background: tender.status === 'Won' ? 'var(--tblr-success-lt)' : tender.status === 'Lost' ? 'var(--tblr-danger-lt)' : 'var(--tblr-primary-lt)',
             color: tender.status === 'Won' ? 'var(--tblr-success)' : tender.status === 'Lost' ? 'var(--tblr-danger)' : 'var(--tblr-primary)',

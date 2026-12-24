@@ -265,6 +265,7 @@ export function registerTenderRssRoutes(app: Express, { supabaseAdmin, getTenant
         adresse_terrain: usableSiteAddress(match.ville_execution),
         notes: match.link || '', archived: false,
         ...(match.dce_url ? { dce_url: match.dce_url } : {}),
+        ...(match.contact_email ? { contact_email: match.contact_email } : {}),
       });
       if (te) throw te;
 

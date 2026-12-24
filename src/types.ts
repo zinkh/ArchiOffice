@@ -860,6 +860,8 @@ export interface Tender {
   consultation_summary?: string | null;
   /** Adresse du DCE sur le profil d'acheteur (PUT /api/tenders/:id/dce-url). */
   dce_url?: string | null;
+  /** Mail de contact lu dans l'avis BOAMP ou TED. */
+  contact_email?: string | null;
   id: string;
   title: string;
   client: string;
