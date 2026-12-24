@@ -60,7 +60,9 @@ export async function getOrCreateSyncRecord(supabaseAdmin: any, tenantId: string
   return data;
 }
 
-async function dispatchPush(supabaseAdmin: any, tenantId: string, provider: AccountingProvider, invoice: any, idempotencyKey: string) {
+async function dispatchPush(
+  supabaseAdmin: any, tenantId: string, provider: AccountingProvider, invoice: any, idempotencyKey: string,
+): Promise<{ external_id: string; invoice_number: string; status: string; warning?: string | null }> {
   if (provider === 'zoho_invoice') return pushInvoiceToZohoInvoice(supabaseAdmin, tenantId, invoice, idempotencyKey);
   if (provider === 'zoho_books') return pushInvoiceToZohoBooks(supabaseAdmin, tenantId, invoice, idempotencyKey);
   if (provider === 'odoo') return pushInvoiceToOdoo(supabaseAdmin, tenantId, invoice, idempotencyKey);
@@ -82,7 +84,7 @@ export async function syncInvoiceToAccounting(supabaseAdmin: any, tenantId: stri
     const now = new Date().toISOString();
     await supabaseAdmin.from('invoice_accounting_sync').update({
       external_invoice_id: result.external_id, invoice_number: result.invoice_number,
-      sync_status: 'synced', last_synced_at: now, last_error: null, updated_at: now,
+      sync_status: 'synced', last_synced_at: now, last_error: result.warning ?? null, updated_at: now,
     }).eq('id', record.id).eq('tenant_id', tenantId);
     // Built without an `undefined` key for the id column the OTHER providers
     // don't use — a real supabase-js .update() would drop that key on

@@ -527,6 +527,23 @@ création d'une facture, au retry de synchro (`POST
 `ZohoAffaireInfo` (`projectCode`/`projectName`/`projectAddress`) donné au
 connecteur actif.
 
+### Montants échangés avec Zoho et Odoo
+
+`server/connectorTotals.ts` (`tests/connectorTotals.test.ts`) porte les règles :
+
+- **Import Zoho** : la liste des factures ne donne que le TTC. `avecMontantsZoho` lit le détail
+  (`GET /invoices/:id`) ; sans HT ni TVA, la facture n'est PAS importée et l'erreur s'affiche. Jamais de TTC
+  enregistré comme HT. HT = TTC moins TVA (tient compte d'une remise globale).
+- **Envoi** : chaque ligne porte la taxe de l'outil par son identifiant (`tax_id` Zoho lu dans `settings/taxes`,
+  `tax_ids` Odoo lu dans `account.tax`, prix hors taxe). Un taux absent de l'outil arrête l'envoi avec un message.
+  Zoho Invoice exige le droit `ZohoInvoice.settings.READ` : une connexion plus ancienne ne l'a pas, les lignes
+  partent alors sans `tax_id` et le contrôle suivant prend le relais jusqu'à la reconnexion.
+- **Contrôle du total** : `ecartTtc` compare le TTC de Zoho au nôtre ; l'écart est affiché (`warning` dans
+  `accounting_sync`, `last_error` de `invoice_accounting_sync`, `errors` de la synchro).
+- **Retour Odoo** : une facture au même HT mais sans TVA chez Odoo garde ses montants ici, avec un message. Un devis
+  Odoo se lit en HT (`amount_untaxed`) ; un devis à zéro chez Odoo n'écrase pas le montant local.
+- **Facture tirée d'une note d'honoraires** : le connecteur actif la numérote aussi, comme `POST /api/invoices`.
+
 ### Facturation IA atomique (réserve → exécute → règle)
 
 Le solde IA prépayé (`tenants.ai_credit_balance_eur_cents`) était jusqu'ici lu

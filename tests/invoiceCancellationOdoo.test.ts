@@ -28,6 +28,7 @@ function mockOdoo(moves: any[], opts: { cancelFails?: boolean; calls?: { model: 
   vi.spyOn(axios, 'post').mockImplementation(async (_url: string, body: any) => {
     const { model, method, args } = body.params;
     opts.calls?.push({ model, method, args });
+    if (model === 'account.tax') return { data: { result: [{ id: 9, name: '20% S', amount: 20, price_include: false }] } } as any;
     if (model !== 'account.move') {
       if (method === 'search_read') return { data: { result: [] } } as any;
       if (method === 'create') return { data: { result: 900 } } as any;
@@ -143,7 +144,7 @@ describe('Synchro Odoo : annulation répercutée dans ArchiOffice', () => {
     expect(calls.some(c => c.method === 'write' && c.args[0]?.[0] === 45)).toBe(false);
     const refund = moves.find(m => m.move_type === 'out_refund');
     expect(refund).toMatchObject({ reversed_entry_id: 45, partner_id: 7, ref: `archioffice:${tenantId}-av`, state: 'posted' });
-    expect(refund.invoice_line_ids[0][2].price_unit).toBe(100);
+    expect(refund.invoice_line_ids[0][2]).toMatchObject({ price_unit: 100, tax_ids: [[6, 0, [9]]] });
     const avoir = fakeSupabaseAdmin.getTable('invoices').find(i => i.id === `${tenantId}-av`);
     expect(avoir?.odoo_id).toBe(refund.id);
     expect(avoir?.invoice_number).toBe(`RINV/2026/${refund.id}`);

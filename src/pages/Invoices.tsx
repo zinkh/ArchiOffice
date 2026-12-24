@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { accountingSyncProblem, type AccountingSyncResult } from '../lib/accountingSyncNotice';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { IconPlus, IconFileInvoice, IconCircleCheck, IconClock, IconX, IconTrash, IconDeviceFloppy, IconSearch, IconEdit, IconFileCode, IconChevronDown, IconChevronRight, IconArrowsSort, IconSortAscending, IconSortDescending, IconLayoutGrid, IconList, IconRefresh, IconSend, IconInfoCircle, IconEye, IconCloudUpload, IconLoader2, IconBuildingBank, IconBan } from '@tabler/icons-react';
@@ -567,6 +568,8 @@ export default function Invoices() {
       };
       setInvoices([enrichedSaved, ...invoices]);
       setIsModalOpen(false);
+      const problem = accountingSyncProblem((saved as Invoice & { accounting_sync?: AccountingSyncResult | null }).accounting_sync);
+      if (problem !== null) alert(t('invoice_accounting_sync_problem', { error: problem }));
       setNewInvoice({
         project_id: '',
         amount: 0,

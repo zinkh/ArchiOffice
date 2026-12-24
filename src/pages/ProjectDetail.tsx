@@ -1,4 +1,5 @@
 import { centsHT, subcontractorAllowance, subcontractorBilling } from '../lib/subcontractorBilling';
+import { accountingSyncProblem } from '../lib/accountingSyncNotice';
 import { tauxTvaMembre, tauxTvaOu } from '../lib/invoiceTotals';
 import { SubcontractorBilling, formatCentsHT } from '../components/SubcontractorBilling';
 import React, { Fragment, useState, useEffect, useMemo, ChangeEvent, useRef, useId, type Dispatch, type SetStateAction } from 'react';
@@ -3054,6 +3055,8 @@ export default function ProjectDetail() {
                         duration: 8000,
                         action: invoiceId ? { label: t('projectdetail_open_invoice'), onClick: () => { if (confirmDiscard()) navigate(`/invoices?open=${invoiceId}`); } } : undefined,
                       });
+                      const syncProblem = accountingSyncProblem(created?.accounting_sync);
+                      if (syncProblem !== null) showToast(t('invoice_accounting_sync_problem', { error: syncProblem }), 'error', { duration: 12000 });
                       const listRes = await fetch(`/api/notes_honoraires?project_id=${id}`);
                       if (listRes.ok) setNotesHonoraires((await listRes.json()) || []);
                     } catch (err) {

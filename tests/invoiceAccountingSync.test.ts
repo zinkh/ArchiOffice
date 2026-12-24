@@ -55,6 +55,20 @@ describe('Invoice numbering with an active accounting connector', () => {
     expect(syncRows[0].sync_status).toBe('synced');
   });
 
+  it("laisse le connecteur numéroter aussi la facture tirée d'une note d'honoraires", async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    activateZohoInvoice(tenantId);
+    fakeSupabaseAdmin.seed('notes_honoraires', [{ id: `${tenantId}-nh`, tenant_id: tenantId, numero: 'NH-01', montant_ht: 100, tva_rate: 20 }]);
+    pushInvoiceToZohoInvoice.mockResolvedValueOnce({ external_id: 'zoho-nh', invoice_number: 'ZINV-NH', status: 'Draft', warning: 'Total différent' });
+
+    const res = await request(app).post(`/api/notes_honoraires/${tenantId}-nh/facture`).set(authHeader(token));
+    expect(res.status).toBe(201);
+    expect(res.body.invoice).toMatchObject({ invoice_number: 'ZINV-NH', zoho_invoice_id: 'zoho-nh', amount: 100, tax_amount: 20 });
+    expect(res.body.accounting_sync).toMatchObject({ ok: true, warning: 'Total différent' });
+    expect(pushInvoiceToZohoInvoice.mock.calls[0][2]).toMatchObject({ amount: 100, vat_rate: 20 });
+  });
+
   it('ignores a client-supplied invoice_number when a connector is active — the connector decides, not the client', async () => {
     const tenantId = makeTenant();
     const { token } = makeUser(tenantId);

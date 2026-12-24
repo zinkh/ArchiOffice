@@ -6064,6 +6064,7 @@ export default {
       "invoice_avoir_created": "Credit note created as draft.",
       "invoice_rectificative_created": "Corrective invoice created as draft.",
       "invoice_lines_mismatch": "The lines of this invoice do not match its net amount: check them in the invoice generator before sending.",
+      "invoice_accounting_sync_problem": "Invoice saved; check it in the accounting tool. {{error}}",
       "invoice_action_failed": "Action failed: {{error}}",
       "invoice_type_avoir": "Credit note",
       "projectdetail_edit_note": "Edit note",

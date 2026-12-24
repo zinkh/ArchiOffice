@@ -5,6 +5,7 @@
 // Proposals CRUD route handlers themselves. Explicit
 // `.eq('tenant_id', tenantId)` chains kept as-is rather than
 // tenantScopedFrom, matching zohoInvoice.ts/zohoBooks.ts/ragic.ts.
+import { lignesOdoo } from '../connectorTotals';
 import type { Express } from 'express';
 import { selectAllPages } from '../selectAllPages';
 import axios from 'axios';
@@ -177,17 +178,13 @@ export async function pushAvoirToOdoo(rpc: OdooRpc, avoir: any, originalOdooId: 
     const original = ((await rpc('account.move', 'search_read', [[['id', '=', originalOdooId]]],
       { fields: ['id', 'partner_id'], limit: 1 })) ?? [])[0];
     if (!original) throw new Error("facture d'origine introuvable dans Odoo");
-    const abs = (v: unknown) => Math.abs(Number(v) || 0);
-    const items = avoir.items || avoir.invoice_items || [];
     id = await rpc('account.move', 'create', [{
       move_type: 'out_refund',
       ref,
       reversed_entry_id: originalOdooId,
       partner_id: Array.isArray(original.partner_id) ? original.partner_id[0] : undefined,
       invoice_date: avoir.issue_date ? String(avoir.issue_date).split('T')[0] : false,
-      invoice_line_ids: items.length
-        ? items.map((it: any) => ([0, 0, { name: it.description ?? 'Avoir', quantity: it.quantity ?? 1, price_unit: abs(it.unit_price ?? it.amount), tax_ids: [] }]))
-        : [[0, 0, { name: avoir.description ?? 'Avoir', quantity: 1, price_unit: abs(avoir.amount), tax_ids: [] }]],
+      invoice_line_ids: await lignesOdoo(rpc, avoir, { avoir: true }),
     }]);
     if (!id) throw new Error("création de l'avoir Odoo échouée");
   }
@@ -231,12 +228,7 @@ export async function pushInvoiceToOdoo(
     partner_id: partnerId || undefined,
     invoice_date: inv.issue_date ? String(inv.issue_date).split('T')[0] : false,
     invoice_date_due: inv.due_date ? String(inv.due_date).split('T')[0] : false,
-    invoice_line_ids: (inv.items && inv.items.length)
-      ? inv.items.map((item: any) => ([0, 0, {
-          name: item.description ?? 'Prestation', quantity: item.quantity ?? 1,
-          price_unit: item.unit_price ?? item.amount ?? 0, tax_ids: [],
-        }]))
-      : [[0, 0, { name: inv.description ?? 'Honoraires', quantity: 1, price_unit: inv.amount ?? 0, tax_ids: [] }]],
+    invoice_line_ids: await lignesOdoo(rpc, inv),
   };
   const newId = await rpc('account.move', 'create', [vals]);
   if (!newId) throw new Error('Création Odoo échouée');
@@ -421,7 +413,7 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
       try {
         const out = { pushed: 0, pulled: 0, errors: [] as string[] };
 
-        const { data: invoices } = await supabaseAdmin.from('invoices').select('*').eq('tenant_id', tenantId);
+        const { data: invoices } = await supabaseAdmin.from('invoices').select('*, invoice_items(*)').eq('tenant_id', tenantId);
         // Une facture annulée ne se réécrit pas dans Odoo (l'annulation y est
         // faite par POST /api/invoices/:id/cancel), et un avoir part comme
         // `out_refund` à l'étape suivante, jamais comme facture.
@@ -435,14 +427,7 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
               partner_id: partnerId || undefined,
               invoice_date: inv.issue_date ? inv.issue_date.split('T')[0] : false,
               invoice_date_due: inv.due_date ? inv.due_date.split('T')[0] : false,
-              invoice_line_ids: (inv.items && (inv as any).items.length)
-                ? (inv as any).items.map((item: any) => ([0, 0, {
-                    name: item.description ?? 'Prestation',
-                    quantity: item.quantity ?? 1,
-                    price_unit: item.unit_price ?? item.amount ?? 0,
-                    tax_ids: [],
-                  }]))
-                : [[0, 0, { name: inv.description ?? 'Honoraires', quantity: 1, price_unit: inv.amount ?? 0, tax_ids: [] }]],
+              invoice_line_ids: inv.odoo_id ? [] : await lignesOdoo(rpc, inv),
             };
             if (inv.odoo_id) {
               await rpc('account.move', 'write', [[inv.odoo_id], { ref: vals.ref, invoice_date_due: vals.invoice_date_due, partner_id: vals.partner_id }]);
@@ -480,7 +465,7 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
             [[['move_type', 'in', ['out_invoice', 'out_refund']]]],
             { fields: ['id', 'name', 'move_type', 'state', 'amount_untaxed', 'amount_tax', 'amount_total', 'payment_state', 'invoice_date', 'invoice_date_due', 'ref', 'partner_id', 'reversed_entry_id', 'write_date'], limit: 500 }
           );
-          const { data: localLinked } = await supabaseAdmin.from('invoices').select('id, odoo_id, status').eq('tenant_id', tenantId);
+          const { data: localLinked } = await supabaseAdmin.from('invoices').select('id, odoo_id, status, invoice_number, amount, tax_amount').eq('tenant_id', tenantId);
           const localByOdooId = new Map<number, any>((localLinked ?? []).filter((r: any) => r.odoo_id).map((r: any) => [Number(r.odoo_id), r]));
           // Factures d'abord : l'avoir retrouve ainsi sa facture d'origine
           // même quand les deux arrivent dans la même synchro.
@@ -516,6 +501,13 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
                 ...(corrected ? { corrects_invoice_id: corrected.id } : {}),
               };
               const existing = localByOdooId.get(Number(oi.id));
+              // Facture partie d'ici sans TVA avant décembre 2026 : Odoo renvoie le
+              // même HT et une TVA nulle. Garder nos montants et le dire, plutôt
+              // que d'effacer la TVA de la facture d'origine.
+              if (existing && Number(existing.tax_amount) && !fields.tax_amount && Math.abs(Number(existing.amount) - Number(fields.amount)) < 0.01) {
+                delete fields.amount; delete fields.tax_amount; delete fields.total_amount;
+                out.errors.push(`${oi.name || existing.invoice_number || existing.id} : sans TVA dans Odoo alors qu'elle en porte dans ArchiOffice. Corrigez-la dans Odoo.`);
+              }
               if (existing) {
                 // Ni project_id ni created_at : la synchro ne défait pas le
                 // rattachement de la facture à son affaire. clientId only
@@ -573,25 +565,28 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
         try {
           const odooOrders = await rpc('sale.order', 'search_read',
             [[]],
-            { fields: ['id', 'name', 'amount_total', 'state', 'note', 'date_order', 'partner_id'], limit: 200 }
+            { fields: ['id', 'name', 'amount_untaxed', 'state', 'note', 'date_order', 'partner_id'], limit: 200 }
           );
           const saleStateMap: Record<string, string> = { draft: 'Draft', sent: 'Sent', sale: 'Accepted', done: 'Accepted', cancel: 'Rejected' };
           for (const so of (odooOrders ?? [])) {
             try {
               const mapped = {
                 title: so.name ?? '',
-                client_id: '',
                 client_name: so.partner_id?.[1] ?? '',
-                amount: so.amount_total ?? 0,
+                // Un devis ArchiOffice est en HT.
+                amount: so.amount_untaxed ?? 0,
                 status: saleStateMap[so.state] ?? 'Draft',
                 description: so.note ?? '',
                 created_at: so.date_order ?? new Date().toISOString(),
               };
               const { data: existing } = await supabaseAdmin.from('proposals').select('id').eq('odoo_id', so.id).eq('tenant_id', tenantId).maybeSingle();
               if (existing) {
-                await supabaseAdmin.from('proposals').update(mapped).eq('id', (existing as any).id).eq('tenant_id', tenantId);
+                // Un devis envoyé d'ici arrive chez Odoo sans ligne, donc à zéro :
+                // ce zéro n'écrase pas son montant.
+                const { amount: montantOdoo, ...reste } = mapped;
+                await supabaseAdmin.from('proposals').update(montantOdoo > 0 ? mapped : reste).eq('id', (existing as any).id).eq('tenant_id', tenantId);
               } else {
-                await supabaseAdmin.from('proposals').insert({ ...mapped, odoo_id: so.id, tenant_id: tenantId });
+                await supabaseAdmin.from('proposals').insert({ ...mapped, client_id: '', odoo_id: so.id, tenant_id: tenantId });
               }
               out.pulled++;
             } catch (err: any) {
