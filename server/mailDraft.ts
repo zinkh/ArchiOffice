@@ -147,7 +147,7 @@ async function addOutlookAttachments(accessToken: string, messageId: string, att
           'Content-Length': String(chunk.length),
           'Content-Range': `bytes ${start}-${start + chunk.length - 1}/${a.content.length}`,
         },
-        body: chunk,
+        body: chunk as Buffer<ArrayBuffer>,
       });
       if (!put.ok) throw new Error(`Échec du téléversement de la pièce jointe ${a.filename}`);
     }

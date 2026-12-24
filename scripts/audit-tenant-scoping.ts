@@ -21,12 +21,14 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import ts from 'typescript';
+import { isArrowFunction, isBlock, isCallExpression, isFunctionExpression, isIdentifier, isNoSubstitutionTemplateLiteral, isPropertyAccessExpression, isStringLiteral, type Node, type StringLiteral } from 'typescript/ast';
+import { API } from 'typescript/sync';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_TS = path.join(__dirname, '..', 'server.ts');
 const src = fs.readFileSync(SERVER_TS, 'utf8');
-const sourceFile = ts.createSourceFile(SERVER_TS, src, ts.ScriptTarget.ES2022, true);
+const api = new API();
+const { sourceFile } = api.createSourceFile(SERVER_TS, src);
 
 function lineOf(pos: number): number {
   return sourceFile.getLineAndCharacterOfPosition(pos).line + 1;
@@ -45,19 +47,19 @@ interface HandlerBlock {
 function extractHandlerBlocks(): HandlerBlock[] {
   const blocks: HandlerBlock[] = [];
 
-  function visit(node: ts.Node) {
+  function visit(node: Node) {
     if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      ts.isIdentifier(node.expression.expression) &&
+      isCallExpression(node) &&
+      isPropertyAccessExpression(node.expression) &&
+      isIdentifier(node.expression.expression) &&
       node.expression.expression.text === 'app' &&
       HTTP_METHODS.has(node.expression.name.text)
     ) {
       const method = node.expression.name.text;
-      const pathArg = node.arguments.find(a => ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a));
+      const pathArg = node.arguments.find(a => isStringLiteral(a) || isNoSubstitutionTemplateLiteral(a));
       const handlerArg = node.arguments[node.arguments.length - 1];
-      if (pathArg && handlerArg && (ts.isArrowFunction(handlerArg) || ts.isFunctionExpression(handlerArg)) && handlerArg.body && ts.isBlock(handlerArg.body)) {
-        const routePath = (pathArg as ts.StringLiteral).text;
+      if (pathArg && handlerArg && (isArrowFunction(handlerArg) || isFunctionExpression(handlerArg)) && handlerArg.body && isBlock(handlerArg.body)) {
+        const routePath = (pathArg as StringLiteral).text;
         const body = handlerArg.body;
         blocks.push({
           method,
@@ -68,7 +70,7 @@ function extractHandlerBlocks(): HandlerBlock[] {
         });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   }
   visit(sourceFile);
   return blocks;

@@ -8,7 +8,7 @@
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, TypeScript 5.8, Vite 6, Tailwind CSS 4 |
+| Frontend | React 19, TypeScript 7, Vite 6, Tailwind CSS 4 |
 | Backend | Express 4 (Node 22), served from `server.ts` |
 | Database | Supabase (PostgreSQL), Dexie (IndexedDB for offline) |
 | AI | Google Gemini (`@google/genai`) |

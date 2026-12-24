@@ -29,7 +29,7 @@ export function registerMcpUploadRoute(app: Express, getSupabaseAdmin: () => any
     try {
       const token = await issueMailRelayToken(getSupabaseAdmin(), payload.t, payload.u);
       const form = new FormData();
-      form.append('file', new Blob([buffer], { type: payload.m }), payload.n);
+      form.append('file', new Blob([buffer as Buffer<ArrayBuffer>], { type: payload.m }), payload.n);
       form.append('resource_type', payload.r);
       form.append('resource_id', payload.i);
       // Même règle que depositDocument (packages/archioffice-agents) : la GED classe sur project_id et phase.

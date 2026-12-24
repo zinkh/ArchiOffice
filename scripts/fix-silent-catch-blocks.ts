@@ -13,7 +13,7 @@
 // reserved for the security-sensitive routes already covered in Phase 6.
 // This pass's only job is "no more silent catches".
 //
-// Uses the real TypeScript AST (ts.createSourceFile), not brace/regex
+// Uses the real TypeScript AST (API.createSourceFile, TypeScript 7), not brace/regex
 // scanning on raw text — see scripts/audit-tenant-scoping.ts's own comment
 // for why a hand-rolled scanner breaks on regex literals with embedded
 // quotes elsewhere in this file.
@@ -24,12 +24,14 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import ts from 'typescript';
+import { isCallExpression, isCatchClause, isIdentifier, isNoSubstitutionTemplateLiteral, isPropertyAccessExpression, isStringLiteral, type Node, type StringLiteral } from 'typescript/ast';
+import { API } from 'typescript/sync';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_TS = path.join(__dirname, '..', 'server.ts');
 const src = fs.readFileSync(SERVER_TS, 'utf8');
-const sourceFile = ts.createSourceFile(SERVER_TS, src, ts.ScriptTarget.ES2022, true);
+const api = new API();
+const { sourceFile } = api.createSourceFile(SERVER_TS, src);
 
 function lineOf(pos: number): number {
   return sourceFile.getLineAndCharacterOfPosition(pos).line + 1;
@@ -54,31 +56,31 @@ const routeStack: string[] = [];
 let fixed = 0;
 let alreadyLogged = 0;
 
-function visit(node: ts.Node) {
+function visit(node: Node) {
   let pushedRoute = false;
 
   if (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    ts.isIdentifier(node.expression.expression) &&
+    isCallExpression(node) &&
+    isPropertyAccessExpression(node.expression) &&
+    isIdentifier(node.expression.expression) &&
     node.expression.expression.text === 'app' &&
     HTTP_METHODS.has(node.expression.name.text)
   ) {
     const method = node.expression.name.text;
-    const pathArg = node.arguments.find(a => ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a));
+    const pathArg = node.arguments.find(a => isStringLiteral(a) || isNoSubstitutionTemplateLiteral(a));
     if (pathArg) {
-      routeStack.push(`${method.toUpperCase()} ${(pathArg as ts.StringLiteral).text}`);
+      routeStack.push(`${method.toUpperCase()} ${(pathArg as StringLiteral).text}`);
       pushedRoute = true;
     }
   }
 
-  if (ts.isCatchClause(node) && node.block) {
+  if (isCatchClause(node) && node.block) {
     const blockText = src.slice(node.block.getStart(sourceFile), node.block.getEnd());
     if (LOGGING_CALL_RE.test(blockText)) {
       alreadyLogged++;
     } else {
       const label = routeStack.length > 0 ? routeStack[routeStack.length - 1] : `server.ts:${lineOf(node.getStart(sourceFile))}`;
-      const varName = node.variableDeclaration && ts.isIdentifier(node.variableDeclaration.name)
+      const varName = node.variableDeclaration && isIdentifier(node.variableDeclaration.name)
         ? node.variableDeclaration.name.text
         : null;
       const stmt = varName
@@ -90,7 +92,7 @@ function visit(node: ts.Node) {
     }
   }
 
-  ts.forEachChild(node, visit);
+  node.forEachChild(visit);
   if (pushedRoute) routeStack.pop();
 }
 

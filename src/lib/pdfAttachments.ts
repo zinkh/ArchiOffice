@@ -88,5 +88,5 @@ export async function appendAttachments(base: Blob, files: File[]): Promise<Blob
   }
 
   const out = await merged.save();
-  return new Blob([out], { type: 'application/pdf' });
+  return new Blob([out as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
 }
