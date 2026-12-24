@@ -5,7 +5,7 @@ import { appendAttachments, attachmentKind, checkAttachment, fitImage, MAX_ATTAC
 async function pdfWithPages(n: number): Promise<Blob> {
   const doc = await PDFDocument.create();
   for (let i = 0; i < n; i++) doc.addPage([595, 842]);
-  return new Blob([await doc.save()], { type: 'application/pdf' });
+  return new Blob([await doc.save() as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
 }
 
 const file = (bytes: BlobPart, name: string, type: string) => new File([bytes], name, { type });

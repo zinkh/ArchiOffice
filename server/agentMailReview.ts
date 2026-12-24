@@ -477,7 +477,7 @@ async function captureReviewMissions(
       // Un échange déjà rattaché à UNE affaire donne son périmètre à la mission :
       // l'agent ne consulte alors que les documents de cette affaire.
       const links = await findMessageLinks(supabaseAdmin, review.tenant_id, { externalMessageId: original.id })
-        .catch(() => []);
+        .catch((): Awaited<ReturnType<typeof findMessageLinks>> => []);
       const projectIds = [...new Set(links.filter(l => l.local_type === 'project').map(l => l.local_id))];
       const { mission, created } = await enqueueAgentMission(supabaseAdmin, {
         tenantId: review.tenant_id, userId: review.user_id,

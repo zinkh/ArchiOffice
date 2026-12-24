@@ -1,5 +1,6 @@
 // Static source index, deliberately not an OpenAPI contract or a runtime router dump.
-import ts from 'typescript';
+import { isArrayLiteralExpression, isCallExpression, isIdentifier, isNoSubstitutionTemplateLiteral, isPropertyAccessExpression, isStringLiteral } from 'typescript/ast';
+import { API } from 'typescript/sync';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,20 +9,24 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.join(root, 'docs/api-routes.md');
 const methods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
 
+// TypeScript 7 : l'analyseur est un processus natif, lancé au premier fichier puis réutilisé.
+const api = new API();
+
 export function extractRoutes(source, filename) {
-  const file = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
+  const parsed = api.createSourceFile(filename, source);
+  const file = parsed.sourceFile;
   const routes = [];
   const dynamic = [];
   function visit(node) {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    if (isCallExpression(node) && isPropertyAccessExpression(node.expression)) {
       const { expression: receiver, name } = node.expression;
       // Only Express app/router declarations; avoid HTTP clients and database builders.
-      if (ts.isIdentifier(receiver) && /^(app|router|.*Router)$/.test(receiver.text) && methods.has(name.text)) {
+      if (isIdentifier(receiver) && /^(app|router|.*Router)$/.test(receiver.text) && methods.has(name.text)) {
         const arg = node.arguments[0];
         const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
-        const args = arg && ts.isArrayLiteralExpression(arg) ? arg.elements : arg ? [arg] : [];
+        const args = arg && isArrayLiteralExpression(arg) ? arg.elements : arg ? [arg] : [];
         for (const value of args) {
-          if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
+          if (isStringLiteral(value) || isNoSubstitutionTemplateLiteral(value)) {
             routes.push({ method: name.text.toUpperCase(), path: value.text, file: filename, line });
           } else {
             dynamic.push({ method: name.text.toUpperCase(), expression: value.getText(file), file: filename, line });
@@ -29,9 +34,10 @@ export function extractRoutes(source, filename) {
         }
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   }
   visit(file);
+  parsed.dispose();
   return { routes, dynamic };
 }
 

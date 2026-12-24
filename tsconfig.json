@@ -13,6 +13,7 @@
     "moduleResolution": "bundler",
     "isolatedModules": true,
     "moduleDetection": "force",
+    "types": ["*"],
     "allowJs": true,
     "jsx": "react-jsx",
     "paths": {
@@ -26,6 +27,7 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "noEmit": true,
+    "strict": false,
     "strictNullChecks": true
   }
 }

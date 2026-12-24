@@ -87,7 +87,7 @@ export async function depositDocument(
   params: { resource: string; resourceId: string; fileName: string; buffer: Buffer; mimeType: string; category?: string; phase?: string; description?: string }
 ): Promise<DepositResult | { error: string }> {
   const form = new FormData();
-  form.append('file', new Blob([params.buffer], { type: params.mimeType }), params.fileName);
+  form.append('file', new Blob([params.buffer as Buffer<ArrayBuffer>], { type: params.mimeType }), params.fileName);
   form.append('resource_type', params.resource);
   form.append('resource_id', params.resourceId);
   // La GED classe sur project_id et phase, pas sur resource_type / resource_id.

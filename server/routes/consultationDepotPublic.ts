@@ -319,7 +319,7 @@ export function registerConsultationDepotPublicRoutes(app: Express, deps: RouteD
           .eq('tenant_id', tenantId).eq('project_id', inv.project_id).in('id', publies);
         pieces = (data as any[]) || [];
       }
-      const dce = await dceDeLinvitation(inv, lots).catch(() => []);
+      const dce = await dceDeLinvitation(inv, lots).catch((): Awaited<ReturnType<typeof dceDeLinvitation>> => []);
       const visite = await visiteDeLinvitation(inv).catch(() => null);
       const questions = await questionsDeLinvitation(inv).catch(() => null);
       const additifs = await additifsDeLinvitation(inv).catch(() => []);
@@ -395,7 +395,7 @@ export function registerConsultationDepotPublicRoutes(app: Express, deps: RouteD
       if (!publies.includes(req.params.docId)) {
         // Hors liste cochée : seule une pièce du DCE de CETTE entreprise reste téléchargeable.
         const lots = await lotsDeLinvitation(inv);
-        const dce = await dceDeLinvitation(inv, lots).catch(() => []);
+        const dce = await dceDeLinvitation(inv, lots).catch((): Awaited<ReturnType<typeof dceDeLinvitation>> => []);
         if (!dce.some(p => p.fichiers.some(f => f.id === req.params.docId))) return res.status(404).json({ error: 'Pièce introuvable.' });
       }
 
@@ -432,7 +432,7 @@ export function registerConsultationDepotPublicRoutes(app: Express, deps: RouteD
     let liberer: (() => void) | null = null;
     try {
       const lots = await lotsDeLinvitation(inv);
-      const dce = await dceDeLinvitation(inv, lots).catch(() => []);
+      const dce = await dceDeLinvitation(inv, lots).catch((): Awaited<ReturnType<typeof dceDeLinvitation>> => []);
       const publies: string[] = Array.isArray(reglages.published_document_ids) ? reglages.published_document_ids : [];
       const ids = [...new Set([...dce.flatMap(p => p.fichiers.map(f => f.id)), ...publies])];
       const { data: docs } = ids.length
