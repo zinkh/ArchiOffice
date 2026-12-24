@@ -187,7 +187,7 @@ Une palette de neutres ardoise légèrement bleutés, un seul accent bleu franc,
 
 **The One Blue Rule.** Un seul bleu d'action par thème. Deux bleus voisins à l'écran (Tabler `#206bc4` et Tailwind `#2563eb`) se lisent comme une erreur, pas comme une nuance.
 
-**The Status Is Not Decoration Rule.** Vert, orange et rouge ne portent que de l'état (payé, en retard, erreur). Les tuiles colorées de `StatTile` et les couleurs de données (graphiques, catégories de recherche) sont la seule exception admise. Les pastilles du « Plan d'actions » de la fiche affaire (`ActionTile`) reprennent la palette des étiquettes (`--kb-*`) pour repérer chaque action d'un coup d'œil ; le partage et l'archivage restent en gris.
+**The Status Is Not Decoration Rule.** Vert, orange et rouge ne portent que de l'état (payé, en retard, erreur). Les tuiles colorées de `StatTile` et les couleurs de données (graphiques, catégories de recherche) sont la seule exception admise. Les pastilles du « Plan d'actions » de la fiche affaire (`ActionTile`) reprennent la palette des étiquettes (`--kb-*`) pour repérer chaque action d'un coup d'œil ; le partage et l'archivage restent en gris. Les icônes d'actions des lignes de la liste des propositions (`.action-icon[data-action]`, variables `--action-*`) portent une couleur par fonction : relancer ciel, modifier ocre, exporter rose, envoyer bleu Tabler, accepter vert, archiver violet, refuser ou supprimer rouge. Une même fonction garde sa couleur si une autre liste reprend ces icônes, et chaque icône porte un libellé accessible.
 
 ### Adaptation native Windows
 

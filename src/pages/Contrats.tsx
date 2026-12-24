@@ -6,7 +6,7 @@ import {
   IconAlertTriangle, IconFileImport, IconInfoCircle, IconListCheck, IconScale,
 } from '@tabler/icons-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchJson, apiFetch } from '../lib/api';
 import type { ContratMOE, ContratMOEMission, ContratMissionCategory, ContratCotraitant, ContratSousTraitant, Contact, Project, ProjectTemplate, Proposal } from '../types';
 import { contratDefaultsFromTemplate, summarizeTemplate } from '../lib/projectTemplates';
@@ -1171,25 +1171,8 @@ function ContratModal({
 
 // ── Main page ────────────────────────────────────────────────────────────────
 
-function proposalToContrat(p: Proposal): Partial<ContratMOE> {
-  return {
-    type_contrat: 'construction_neuve',
-    type_moa: 'prive',
-    status: 'Brouillon',
-    mode_honoraires: 'forfait',
-    indice_revision: 'BT01',
-    clause_mediation: true,
-    clause_propriete_intellectuelle: true,
-    missions_list: DEFAULT_MISSIONS,
-    cotraitants: [],
-    sous_traitants: [],
-    ...contratFieldsFromProposal(p),
-  };
-}
-
 export default function Contrats() {
   const { t } = useTranslation();
-  const location = useLocation();
   const navigate = useNavigate();
   const [contrats, setContrats] = useState<ContratMOE[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -1228,15 +1211,6 @@ export default function Contrats() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  useEffect(() => {
-    const fromProposal = (location.state as any)?.fromProposal;
-    if (fromProposal) {
-      setEditingContrat(proposalToContrat(fromProposal) as ContratMOE);
-      setIsModalOpen(true);
-      window.history.replaceState({}, '');
-    }
-  }, [location.state]);
 
   const openNew = () => { setEditingContrat(null); setIsModalOpen(true); };
   const openEdit = (c: ContratMOE) => { setEditingContrat(c); setIsModalOpen(true); };

@@ -1,11 +1,14 @@
 import { ProposalFollowUp, updateProposalFollowUp } from '../components/proposal/ProposalFollowUp';
+import { ProposalRowActions } from '../components/proposal/ProposalRowActions';
+import { Toast } from '../components/ui/Toast';
+import { useToastWithUndo } from '../hooks/useToastWithUndo';
 import { proposalReminderDue, proposalArchiveDue, proposalCallbackDue } from '../lib/proposalFollowUp';
 import { clientFieldsFromContact, contactPatchFromProposal, fillMissingClientFields } from '../lib/proposalClient';
 import { formatPhoneFr } from '../lib/phoneFormat';
 import * as React from 'react';
 import { useState, useEffect, useId, useMemo, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { IconPlus, IconFileSpreadsheet, IconCircleCheck, IconClock, IconX, IconTrash, IconDeviceFloppy, IconSearch, IconFilter, IconEdit, IconFileText, IconContract, IconChevronDown, IconSend, IconPhoneCall } from '@tabler/icons-react';
+import { useSearchParams } from 'react-router-dom';
+import { IconPlus, IconFileSpreadsheet, IconClock, IconTrash, IconDeviceFloppy, IconSearch, IconFilter, IconFileText, IconChevronDown, IconPhoneCall } from '@tabler/icons-react';
 import { AnimatePresence } from 'motion/react';
 import { ModalShell } from '../components/ui/ModalShell';
 import { formatCurrency, cn } from '../lib/utils';
@@ -148,7 +151,8 @@ const FormField = ({ label, value, onChange, type = "text", required = false, op
 
 export default function Proposals() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const { toast, showToast } = useToastWithUndo();
+  const [archivingId, setArchivingId] = useState<string | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -565,6 +569,27 @@ export default function Proposals() {
     }
   };
 
+  const handleRestore = async (id: string) => {
+    try {
+      mergeFollowUp(await updateProposalFollowUp(id, 'restore'));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('proposals_unknown_error'), 'error');
+    }
+  };
+
+  // L'archivage est réversible : pas de confirmation, mais « Annuler » dans le message.
+  const handleArchive = async (proposal: Proposal) => {
+    setArchivingId(proposal.id);
+    try {
+      mergeFollowUp(await updateProposalFollowUp(proposal.id, 'archive'));
+      showToast(t('prop_a_archived'), 'success', { duration: 6000, action: { label: t('btn_cancel'), onClick: () => void handleRestore(proposal.id) } });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('proposals_unknown_error'), 'error');
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
   const addSpecialtyRow = () => {
     const newList = [...(newProposal.specialties_list || []), { id: `new-${Date.now()}`, proposal_id: '', specialty_name: '', contact_id: '' }];
     setNewProposal({ ...newProposal, specialties_list: newList });
@@ -844,12 +869,10 @@ export default function Proposals() {
               )},
             ]}
             actions={p => (
-              <div className="flex flex-wrap gap-2">
-                <button onClick={() => setFollowUpProposal(p)} title={t('proposal_fu_title')} aria-label={t('proposal_fu_title')} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-muted)', background: 'var(--tblr-surface)' }}><IconPhoneCall size={15} /></button>
-                <button disabled={!!p.archived_at} onClick={() => handleEditClick(p)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-muted)', background: 'var(--tblr-surface)' }}><IconEdit size={15} /></button>
-                <button disabled={!!p.archived_at} onClick={() => openExport(p, 'send')} title={t('proposals_send_to_client')} aria-label={t('proposals_send_to_client')} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconSend size={15} /></button>
-                {!p.archived_at && p.status !== 'Accepted' && <button onClick={() => handleUpdateStatus(p, 'Accepted')} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-success)', background: 'rgba(47,179,135,0.1)' }}><IconCircleCheck size={15} /></button>}
-              </div>
+              <ProposalRowActions compact proposal={p} archiving={archivingId === p.id}
+                onFollowUp={() => setFollowUpProposal(p)} onEdit={() => handleEditClick(p)} onExport={() => handleExport(p.id)}
+                onSend={() => openExport(p, 'send')} onAccept={() => handleUpdateStatus(p, 'Accepted')}
+                onArchive={() => handleArchive(p)} onReject={() => handleCrossClick(p)} />
             )}
           />
         </div>
@@ -912,72 +935,10 @@ export default function Proposals() {
                     )}
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => setFollowUpProposal(proposal)}
-                        className="p-1.5 rounded-lg transition-colors"
-                        style={{ color: 'var(--tblr-muted)' }}
-                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--tblr-surface-2)')}
-                        onMouseLeave={e => (e.currentTarget.style.background = '')}
-                        title={t('proposal_fu_title')}
-                        aria-label={t('proposal_fu_title')}
-                      >
-                        <IconPhoneCall size={20} />
-                      </button>
-                      <button
-                        disabled={!!proposal.archived_at} onClick={() => handleEditClick(proposal)}
-                        className="p-1.5 rounded-lg transition-colors"
-                        style={{ color: 'var(--tblr-muted)' }}
-                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--tblr-surface-2)')}
-                        onMouseLeave={e => (e.currentTarget.style.background = '')}
-                        title={t('prop_a_edit')}
-                      >
-                        <IconEdit size={20} />
-                      </button>
-                      <button
-                        onClick={() => handleExport(proposal.id)}
-                        className="p-1.5 rounded-lg transition-colors"
-                        style={{ color: 'var(--tblr-muted)' }}
-                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--tblr-surface-2)')}
-                        onMouseLeave={e => (e.currentTarget.style.background = '')}
-                        title={t('prop_a_export_xml')}
-                      >
-                        <IconFileText size={20} />
-                      </button>
-                      <button
-                        disabled={!!proposal.archived_at} onClick={() => openExport(proposal, 'send')}
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
-                        title={t('proposals_send_to_client')}
-                        aria-label={t('proposals_send_to_client')}
-                      >
-                        <IconSend size={20} />
-                      </button>
-                      <button
-                        onClick={() => navigate('/contrats', { state: { fromProposal: proposal } })}
-                        className="p-1.5 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg transition-colors"
-                        title={t('prop_a_convert_contract')}
-                      >
-                        <IconContract size={20} />
-                      </button>
-                      {!proposal.archived_at && proposal.status !== 'Accepted' && (
-                        <>
-                          <button 
-                            onClick={() => handleUpdateStatus(proposal, 'Accepted')}
-                            className="p-1.5 text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-lg transition-colors"
-                            title={t('prop_a_accept_create')}
-                          >
-                            <IconCircleCheck size={20} />
-                          </button>
-                          <button
-                            onClick={() => handleCrossClick(proposal)}
-                            className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                            title={proposal.status === 'Draft' ? t('prop_a_delete_draft') : t('prop_a_reject')}
-                          >
-                            <IconX size={20} />
-                          </button>
-                        </>
-                      )}
-                    </div>
+                    <ProposalRowActions proposal={proposal} archiving={archivingId === proposal.id}
+                      onFollowUp={() => setFollowUpProposal(proposal)} onEdit={() => handleEditClick(proposal)} onExport={() => handleExport(proposal.id)}
+                      onSend={() => openExport(proposal, 'send')} onAccept={() => handleUpdateStatus(proposal, 'Accepted')}
+                      onArchive={() => handleArchive(proposal)} onReject={() => handleCrossClick(proposal)} />
                   </td>
                 </tr>
               ))}
@@ -1880,6 +1841,7 @@ export default function Proposals() {
           onClose={() => setExportProposal(null)}
         />
       )}
+      <Toast toast={toast} />
     </div>
   );
 }

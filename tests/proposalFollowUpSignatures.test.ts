@@ -43,7 +43,18 @@ describe('proposal follow-up', () => {
     seed(); expect((await post('schedule', { date: '2026-02-30' })).status).toBe(400);
     expect((await post('reminded')).body.reminder_count).toBe(1);
     expect((await post('responded')).body.next_follow_up_at).toBeNull();
-    expect((await post('reminded')).status).toBe(409); expect((await post('archive')).status).toBe(409);
+    expect((await post('reminded')).status).toBe(409);
+    const archived = await post('archive'); expect(archived.status).toBe(200); expect(archived.body.archive_reason).toBe('manual');
+  });
+  it('archives a draft by hand and restores it without scheduling a reminder', async () => {
+    seed({ status: 'Draft', sent_at: null });
+    const archived = await post('archive'); expect(archived.status).toBe(200); expect(archived.body.archive_reason).toBe('manual'); expect(archived.body.status).toBe('Draft');
+    expect((await post('archive')).status).toBe(409);
+    const restored = await post('restore'); expect(restored.body.archived_at).toBeNull(); expect(restored.body.next_follow_up_at).toBeNull();
+  });
+  it('refuses to archive while a signature request is open', async () => {
+    seed({ signature_status: 'inprogress' }); expect((await post('archive')).status).toBe(409);
+    expect(db.getTable('proposals')[0].archived_at).toBeFalsy();
   });
   it('isolates cabinets and strips server-owned lifecycle metadata from form saves', async () => {
     seed(); expect((await request(app).post('/api/proposals/p/follow-up').set('x-user', 'other').send({ action: 'archive' })).status).toBe(404);

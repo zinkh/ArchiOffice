@@ -24,11 +24,12 @@ export function proposalCallbackDue(p: ProposalFollowUpSource, now = Date.now())
   const sent = Date.parse(p.sent_at);
   return Number.isFinite(sent) && sent + PROPOSAL_CALLBACK_DAYS * 86400000 <= now;
 }
+/** Toute proposition active s'archive (brouillon compris), sauf pendant une demande de signature. */
 export function canArchiveProposal(p: ProposalFollowUpSource): boolean {
-  return awaitingProposalReply(p) && !['creating', 'unknown', 'draft', 'inprogress', 'submitted'].includes(p.signature_status || '');
+  return !p.archived_at && !['creating', 'unknown', 'draft', 'inprogress', 'submitted'].includes(p.signature_status || '');
 }
 export function proposalArchiveDue(p: ProposalFollowUpSource, now = Date.now()): boolean {
-  return canArchiveProposal(p) && !!p.sent_at && Date.parse(followUpDate(p.sent_at, PROPOSAL_ARCHIVE_DAYS)) <= now;
+  return awaitingProposalReply(p) && canArchiveProposal(p) && !!p.sent_at && Date.parse(followUpDate(p.sent_at, PROPOSAL_ARCHIVE_DAYS)) <= now;
 }
 export const PROPOSAL_TRACKING_FIELDS = [
   'sent_at', 'archived_at', 'archive_reason', 'last_response_at', 'last_reminder_at', 'next_follow_up_at', 'reminder_count',

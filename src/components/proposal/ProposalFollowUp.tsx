@@ -132,7 +132,7 @@ export function ProposalFollowUp({ proposal: p, email, onChange, onClose, onSign
         {(p.archived_at || canArchiveProposal(p)) && <Section title={t('proposal_fu_archive_title')}>
           {p.archived_at
             ? <button className="btn btn-secondary" disabled={busy} onClick={() => action('restore')}>{t('proposal_fu_restore')}</button>
-            : <button className="btn btn-secondary inline-flex items-center gap-2" disabled={busy} onClick={() => action('archive')}><IconArchive size={16} aria-hidden="true" />{t('proposal_fu_archive')}</button>}
+            : <button className="btn btn-secondary inline-flex items-center gap-2" disabled={busy} onClick={() => action('archive')}><IconArchive size={16} aria-hidden="true" />{t(waiting ? 'proposal_fu_archive' : 'prop_a_archive')}</button>}
         </Section>}
       </div>
     </ModalShell>

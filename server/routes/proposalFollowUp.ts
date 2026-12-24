@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import { canArchiveProposal, followUpDate } from '../../src/lib/proposalFollowUp';
+import { awaitingProposalReply, canArchiveProposal, followUpDate } from '../../src/lib/proposalFollowUp';
 import type { RouteDeps } from './proposals';
 
 export function registerProposalFollowUpRoutes(app: Express, deps: Pick<RouteDeps, 'supabaseAdmin' | 'getTenantId' | 'getUserName' | 'logActivity'>) {
@@ -28,8 +28,8 @@ export function registerProposalFollowUpRoutes(app: Express, deps: Pick<RouteDep
           if (p.status !== 'Sent') return res.status(409).json({ error: 'Seules les propositions envoyées sont concernées.' });
           patch = { last_response_at: now, next_follow_up_at: null };
         } else if (action === 'archive') {
-          if (!canArchiveProposal(p)) return res.status(409).json({ error: 'Archivage réservé aux propositions sans réponse et sans signature en cours.' });
-          patch = { archived_at: now, archive_reason: 'no_response', next_follow_up_at: null };
+          if (!canArchiveProposal(p)) return res.status(409).json({ error: 'Terminez ou retirez la demande de signature avant d’archiver la proposition.' });
+          patch = { archived_at: now, archive_reason: awaitingProposalReply(p) ? 'no_response' : 'manual', next_follow_up_at: null };
         } else if (action === 'schedule') {
           if (p.status !== 'Sent' || p.last_response_at || p.signature_status === 'completed') return res.status(409).json({ error: 'Cette proposition ne nécessite plus de relance.' });
           const date = req.body?.date;
