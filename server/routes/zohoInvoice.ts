@@ -29,6 +29,7 @@ import {
   mapZohoStatus, zohoDate, zohoLineItems, zohoItemIdentity, localInvoicesByZohoId, isRateLimited,
   zohoInvoiceToLocalRow, flagInvoicesDeletedUpstream, applyZohoStatusToLocal, type ZohoAffaireInfo,
 } from '../zohoSync';
+import { avecMontantsZoho, ecartTtc, lignesAvecTaxeZoho } from '../connectorTotals';
 import { loadInvoiceClientContact, resolveOrCreateContactFromExternal, type ClientContactInfo } from '../invoiceClientContact';
 
 /**
@@ -87,6 +88,18 @@ async function getOrCreateZohoItem(apiBase: string, headers: any, name: string, 
   }
 }
 
+/** Taxes du compte Zoho ; null si la connexion n'a pas le droit de les lire (autorisée avant décembre 2026). */
+async function fetchZohoTaxes(apiBase: string, headers: any): Promise<any[] | null> {
+  try {
+    const resp = await axios.get(`${apiBase}/settings/taxes`, { headers, timeout: ZOHO_TIMEOUT_MS });
+    return Array.isArray(resp.data?.taxes) ? resp.data.taxes : null;
+  } catch (err: any) {
+    if (isRateLimited(err.response?.status, err.response?.data)) throw err;
+    console.warn('[zoho] taxes non lues :', err.response?.data?.message || err.message);
+    return null;
+  }
+}
+
 /**
  * Les lignes de zohoLineItems, chacune reliée à son article Zoho (`item_id`)
  * quand la résolution réussit — le numéro/nom d'affaire vit dans le nom de
@@ -94,8 +107,8 @@ async function getOrCreateZohoItem(apiBase: string, headers: any, name: string, 
  * montant/la quantité/la TVA de LA FACTURE restent portés par la ligne
  * elle-même : `item_id` fixe l'article facturé, il ne fige pas son prix.
  */
-async function buildZohoLineItemsWithArticles(apiBase: string, headers: any, inv: any, affaire: ZohoAffaireInfo): Promise<any[]> {
-  const lines = zohoLineItems(inv, affaire);
+async function buildZohoLineItemsWithArticles(apiBase: string, headers: any, inv: any, affaire: ZohoAffaireInfo, taxes: any[] | null): Promise<any[]> {
+  const lines = lignesAvecTaxeZoho(zohoLineItems(inv, affaire), taxes);
   return Promise.all(lines.map(async (line) => {
     const { name, description } = zohoItemIdentity(line.name, affaire);
     const item_id = await getOrCreateZohoItem(apiBase, headers, name, description, line.rate);
@@ -179,7 +192,7 @@ export async function pushInvoiceToZohoInvoice(
   tenantId: string,
   inv: any,
   idempotencyKey: string,
-): Promise<{ external_id: string; invoice_number: string; status: string }> {
+): Promise<{ external_id: string; invoice_number: string; status: string; warning?: string | null }> {
   const { apiBase, headers } = await openZohoInvoiceApi(supabaseAdmin, tenantId);
 
   // Idempotency check: an invoice already carrying this reference_number
@@ -220,13 +233,13 @@ export async function pushInvoiceToZohoInvoice(
     reference_number: idempotencyKey,
     date: zohoDate(inv.issue_date) || new Date().toISOString().split('T')[0],
     due_date: zohoDate(inv.due_date),
-    line_items: await buildZohoLineItemsWithArticles(apiBase, headers, inv, affaire),
+    line_items: await buildZohoLineItemsWithArticles(apiBase, headers, inv, affaire, await fetchZohoTaxes(apiBase, headers)),
     notes: inv.description || undefined,
   };
   const resp = await axios.post(`${apiBase}/invoices`, payload, { headers, timeout: ZOHO_TIMEOUT_MS });
   const created = resp.data?.invoice;
   if (!created?.invoice_id) throw new Error(resp.data?.message || 'Création Zoho échouée');
-  return { external_id: created.invoice_id, invoice_number: created.invoice_number, status: mapZohoStatus(created.status) || 'Draft' };
+  return { external_id: created.invoice_id, invoice_number: created.invoice_number, status: mapZohoStatus(created.status) || 'Draft', warning: ecartTtc(inv, created.total, 'Zoho') };
 }
 
 /**
@@ -295,9 +308,9 @@ async function pushCreditNoteToZohoInvoice(apiBase: string, headers: any, avoir:
   const already = (existing.data?.creditnotes || [])[0];
   if (already?.creditnote_id) return { id: already.creditnote_id, number: already.creditnote_number || null };
 
-  const lines = zohoLineItems({ ...avoir, amount: Math.abs(Number(avoir.amount) || 0),
+  const lines = lignesAvecTaxeZoho(zohoLineItems({ ...avoir, amount: Math.abs(Number(avoir.amount) || 0),
     items: (avoir.items || []).map((it: any) => ({ ...it, unit_price: Math.abs(Number(it.unit_price) || 0) })) })
-    .map((line: any) => ({ ...line, rate: Math.abs(Number(line.rate) || 0) }));
+    .map((line: any) => ({ ...line, rate: Math.abs(Number(line.rate) || 0) })), await fetchZohoTaxes(apiBase, headers));
   const payload: any = {
     customer_id: customerId,
     date: zohoDate(avoir.issue_date) || new Date().toISOString().split('T')[0],
@@ -417,7 +430,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
       }
       const dc = (settings as any).zoho_data_center || 'com';
       const redirectUri = getZohoRedirectUri(req);
-      const scope = 'ZohoInvoice.invoices.READ,ZohoInvoice.invoices.CREATE,ZohoInvoice.invoices.UPDATE,ZohoInvoice.contacts.READ,ZohoInvoice.contacts.CREATE';
+      const scope = 'ZohoInvoice.invoices.READ,ZohoInvoice.invoices.CREATE,ZohoInvoice.invoices.UPDATE,ZohoInvoice.contacts.READ,ZohoInvoice.contacts.CREATE,ZohoInvoice.settings.READ';
       const authUrl = new URL(`https://accounts.zoho.${dc}/oauth/v2/auth`);
       authUrl.searchParams.set('client_id', (settings as any).zoho_client_id);
       authUrl.searchParams.set('response_type', 'code');
@@ -530,7 +543,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
 
       // 1. Push local invoices not yet in Zoho
       const { data: localInvoices, error: localInvoicesErr } = await supabaseAdmin
-        .from('invoices').select('*, projects(name, project_code, address)').eq('tenant_id', tenantId)
+        .from('invoices').select('*, invoice_items(*), projects(name, project_code, address)').eq('tenant_id', tenantId)
         .or('zoho_invoice_id.is.null,zoho_invoice_id.eq.');
       // A failed query (e.g. a column PostgREST doesn't recognise — this table
       // was missing zoho_invoice_id in production for a while, see
@@ -544,7 +557,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
       const invoicesArr = (localInvoices || [])
         .filter((inv: any) => inv.invoice_type !== 'avoir' && inv.status !== 'Cancelled')
         .map((inv: any) => ({
-          ...inv, project_name: inv.projects?.name || null,
+          ...inv, items: inv.invoice_items || [], project_name: inv.projects?.name || null,
           project_code: inv.projects?.project_code || null, project_address: inv.projects?.address || null,
         }));
       // Bounded per run: the browser is waiting on this request, and each push
@@ -553,6 +566,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
       const toPush = invoicesArr.slice(0, ZOHO_MAX_PUSH_PER_RUN);
       let remaining = invoicesArr.length - toPush.length;
 
+      const taxes = toPush.length ? await fetchZohoTaxes(apiBase, headers) : null;
       for (const inv of toPush) {
         try {
           const clientInfo = await loadInvoiceClientContact(supabaseAdmin, tenantId, inv);
@@ -564,7 +578,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
             customer_id: customerId,
             date: zohoDate(inv.issue_date) || new Date().toISOString().split('T')[0],
             due_date: zohoDate(inv.due_date),
-            line_items: await buildZohoLineItemsWithArticles(apiBase, headers, inv, affaire),
+            line_items: await buildZohoLineItemsWithArticles(apiBase, headers, inv, affaire, taxes),
             notes: inv.description || undefined,
           };
           if (inv.invoice_number) payload.invoice_number = inv.invoice_number;
@@ -590,6 +604,8 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
               await supabaseAdmin.from('invoices').update({ zoho_invoice_id: zohoId }).eq('id', inv.id).eq('tenant_id', tenantId);
             }
             pushed++;
+            const ecart = ecartTtc(inv, resp.data?.invoice?.total, 'Zoho');
+            if (ecart) errors.push(`${inv.invoice_number || inv.id} : ${ecart}`);
           }
         } catch (err: any) {
           console.error("[POST /api/zoho/sync]", err);
@@ -708,9 +724,18 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
             // per genuinely new customer (never per invoice already known)
             // fetches the full Zoho contact so the local one is created with
             // real legal details instead of a bare name.
+            let complete: any;
+            try {
+              complete = await avecMontantsZoho(zohoInv, async () =>
+                (await axios.get(`${apiBase}/invoices/${encodeURIComponent(zohoInv.invoice_id)}`, { headers, timeout: ZOHO_TIMEOUT_MS })).data?.invoice);
+            } catch (err: any) {
+              if (isRateLimited(err.response?.status, err.response?.data)) throw err;
+              errors.push(`Import échoué (${zohoInv.invoice_number || zohoInv.invoice_id}): ${err.response?.data?.message || err.message}`);
+              continue;
+            }
             const clientId = await resolveZohoCustomerAsLocalContact(apiBase, headers, supabaseAdmin, tenantId, zohoInv.customer_id, zohoInv.customer_name);
             const { error: importErr } = await supabaseAdmin
-              .from('invoices').insert(zohoInvoiceToLocalRow(zohoInv, tenantId, clientId, 'zoho_invoice'));
+              .from('invoices').insert(zohoInvoiceToLocalRow(complete, tenantId, clientId, 'zoho_invoice'));
             if (importErr) {
               console.error("[POST /api/zoho/sync] import", importErr);
               errors.push(`Import échoué (${zohoInv.invoice_number || zohoInv.invoice_id}): ${importErr.message}`);

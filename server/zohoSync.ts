@@ -6,6 +6,7 @@
 // them to the capitalized values the app actually uses, so whichever
 // integration synced last decided whether `invoices.status` was readable.
 
+import { arrondiCentime, tauxTvaOu } from '../src/lib/invoiceTotals';
 import { applyRemoteStatusToLocal, type InvoiceEventSource } from './invoiceStatusEvents';
 
 /** The only values `invoices.status` is allowed to hold — see Invoice in src/types.ts. */
@@ -137,20 +138,23 @@ export function zohoPhasesText(inv: any): string {
  */
 export function zohoLineItems(inv: any, affaire?: ZohoAffaireInfo): any[] {
   const items = Array.isArray(inv?.items) ? inv.items : [];
+  const headerRate = tauxTvaOu(inv?.vat_rate);
   const lines = items.length
     ? items.map((item: any) => ({
         name: item.description || 'Honoraires',
         description: item.description || '',
-        quantity: item.quantity || 1,
-        rate: item.unit_price ?? item.amount ?? 0,
-        tax_percentage: item.vat_rate || 0,
+        // Zoho refuse une quantité nulle : la ligne part à 1 pour un prix nul,
+        // jamais à 1 au prix unitaire (elle serait facturée).
+        quantity: Number(item.quantity ?? 1) || 1,
+        rate: Number(item.quantity ?? 1) === 0 ? 0 : (item.unit_price ?? item.amount ?? 0),
+        tax_percentage: tauxTvaOu(item.vat_rate, headerRate),
       }))
     : [{
         name: inv?.description || 'Honoraires',
         description: inv?.description || '',
         quantity: 1,
         rate: inv?.amount || 0,
-        tax_percentage: inv?.vat_rate || 0,
+        tax_percentage: headerRate,
       }];
   const phases = zohoPhasesText(inv);
   if (phases) {
@@ -273,10 +277,12 @@ export function zohoInvoiceToLocalRow(
   zohoInv: any, tenantId: string, clientId: string | null = null, source: InvoiceEventSource = 'zoho_invoice',
 ): Record<string, unknown> {
   const total = Number(zohoInv?.total ?? 0);
-  const untaxed = zohoInv?.sub_total != null ? Number(zohoInv.sub_total) : null;
+  // L'appelant a complété `sub_total` / `tax_total` (avecMontantsZoho) : la
+  // liste de Zoho ne donne que le TTC. Le HT est le TTC moins la TVA, ce qui
+  // tient compte d'une remise globale, absente de `sub_total`.
   const tax = zohoInv?.tax_total != null
-    ? Number(zohoInv.tax_total)
-    : (untaxed != null ? Number((total - untaxed).toFixed(2)) : 0);
+    ? arrondiCentime(zohoInv.tax_total)
+    : arrondiCentime(total - Number(zohoInv?.sub_total ?? total));
 
   return {
     id: crypto.randomUUID(),
@@ -291,7 +297,7 @@ export function zohoInvoiceToLocalRow(
     // shouldn't make. Still null when the caller couldn't identify a
     // customer at all (no name and no email on the Zoho side).
     client_id: clientId,
-    amount: untaxed ?? total,
+    amount: arrondiCentime(total - tax),
     tax_amount: tax,
     total_amount: total,
     status: mapZohoStatus(zohoInv.status) ?? 'Draft',

@@ -22,6 +22,7 @@ import {
   mapZohoStatus, applyZohoStatusToLocal, zohoDate, zohoLineItems, zohoItemIdentity, localInvoicesByZohoId, isRateLimited,
   zohoInvoiceToLocalRow, flagInvoicesDeletedUpstream, type ZohoAffaireInfo,
 } from '../zohoSync';
+import { avecMontantsZoho, ecartTtc, lignesAvecTaxeZoho } from '../connectorTotals';
 import { loadInvoiceClientContact, resolveOrCreateContactFromExternal, type ClientContactInfo } from '../invoiceClientContact';
 
 /**
@@ -98,9 +99,21 @@ async function getOrCreateZohoBooksItem(apiBase: string, orgId: string, headers:
   }
 }
 
+/** Taxes du compte Zoho Books ; null si elles n'ont pas pu être lues. */
+async function fetchZohoBooksTaxes(apiBase: string, orgId: string, headers: any): Promise<any[] | null> {
+  try {
+    const resp = await fetchWithTimeout(`${apiBase}/settings/taxes?organization_id=${orgId}`, { headers }, ZOHO_TIMEOUT_MS);
+    const body = await resp.json() as any;
+    return Array.isArray(body?.taxes) ? body.taxes : null;
+  } catch (err: any) {
+    console.warn('[zoho-books] taxes non lues :', err?.message);
+    return null;
+  }
+}
+
 /** Books equivalent of zohoInvoice.ts's buildZohoLineItemsWithArticles. */
-async function buildZohoBooksLineItemsWithArticles(apiBase: string, orgId: string, headers: any, inv: any, affaire: ZohoAffaireInfo): Promise<any[]> {
-  const lines = zohoLineItems(inv, affaire);
+async function buildZohoBooksLineItemsWithArticles(apiBase: string, orgId: string, headers: any, inv: any, affaire: ZohoAffaireInfo, taxes: any[] | null): Promise<any[]> {
+  const lines = lignesAvecTaxeZoho(zohoLineItems(inv, affaire), taxes);
   return Promise.all(lines.map(async (line) => {
     const { name, description } = zohoItemIdentity(line.name, affaire);
     const item_id = await getOrCreateZohoBooksItem(apiBase, orgId, headers, name, description, line.rate);
@@ -198,7 +211,7 @@ export async function pushInvoiceToZohoBooks(
   tenantId: string,
   inv: any,
   idempotencyKey: string,
-): Promise<{ external_id: string; invoice_number: string; status: string }> {
+): Promise<{ external_id: string; invoice_number: string; status: string; warning?: string | null }> {
   const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).single();
   const s = settings as any;
   if (!s?.zoho_books_refresh_token) throw new Error('Zoho Books non connecté');
@@ -242,7 +255,7 @@ export async function pushInvoiceToZohoBooks(
     reference_number: idempotencyKey,
     date: zohoDate(inv.issue_date) || new Date().toISOString().split('T')[0],
     due_date: zohoDate(inv.due_date),
-    line_items: await buildZohoBooksLineItemsWithArticles(apiBase, orgId, headers, inv, affaire),
+    line_items: await buildZohoBooksLineItemsWithArticles(apiBase, orgId, headers, inv, affaire, await fetchZohoBooksTaxes(apiBase, orgId, headers)),
     notes: inv.description || undefined,
   };
   const resp = await fetchWithTimeout(`${apiBase}/invoices?organization_id=${orgId}`, {
@@ -251,7 +264,7 @@ export async function pushInvoiceToZohoBooks(
   const respData = await resp.json() as any;
   const created = respData?.invoice;
   if (!created?.invoice_id) throw new Error(respData?.message || 'Création Zoho Books échouée');
-  return { external_id: created.invoice_id, invoice_number: created.invoice_number, status: mapZohoStatus(created.status) || 'Draft' };
+  return { external_id: created.invoice_id, invoice_number: created.invoice_number, status: mapZohoStatus(created.status) || 'Draft', warning: ecartTtc(inv, created.total, 'Zoho Books') };
 }
 
 export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin }: RouteDeps) {
@@ -445,7 +458,7 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
       try {
         const { data: localInvoices, error: localInvoicesErr } = await supabaseAdmin
           .from('invoices')
-          .select('*, projects(name, project_code, address)')
+          .select('*, invoice_items(*), projects(name, project_code, address)')
           .eq('tenant_id', tenantId)
           .or('zoho_invoice_id.is.null,zoho_invoice_id.eq.');
         // See the matching note in zohoInvoice.ts: a failed query used to be
@@ -456,13 +469,14 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
         const invoicesArr = (localInvoices || [])
           .filter((inv: any) => inv.invoice_type !== 'avoir' && inv.status !== 'Cancelled')
           .map((inv: any) => ({
-          ...inv, project_name: inv.projects?.name || null,
+          ...inv, items: inv.invoice_items || [], project_name: inv.projects?.name || null,
           project_code: inv.projects?.project_code || null, project_address: inv.projects?.address || null,
         }));
         // Bounded per run — see the matching note in zohoInvoice.ts.
         const toPush = invoicesArr.slice(0, ZOHO_MAX_PUSH_PER_RUN);
         remaining = invoicesArr.length - toPush.length;
 
+        const taxes = toPush.length ? await fetchZohoBooksTaxes(apiBase, orgId, headers) : null;
         for (const inv of toPush) {
           try {
             // This payload used to read client_name, number and date — none of
@@ -480,7 +494,7 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
               invoice_number: inv.invoice_number || undefined,
               date: zohoDate(inv.issue_date) || new Date().toISOString().split('T')[0],
               due_date: zohoDate(inv.due_date),
-              line_items: await buildZohoBooksLineItemsWithArticles(apiBase, orgId, headers, inv, affaire),
+              line_items: await buildZohoBooksLineItemsWithArticles(apiBase, orgId, headers, inv, affaire, taxes),
               notes: inv.description || undefined,
             };
             const resp = await fetchWithTimeout(`${apiBase}/invoices?organization_id=${orgId}`, {
@@ -491,6 +505,8 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
             if (zohoId) {
               await supabaseAdmin.from('invoices').update({ zoho_invoice_id: zohoId }).eq('id', inv.id).eq('tenant_id', tenantId);
               pushed++;
+              const ecart = ecartTtc(inv, respData?.invoice?.total, 'Zoho Books');
+              if (ecart) errors.push(`${inv.invoice_number || inv.id} : ${ecart}`);
             } else if (isRateLimited(resp.status, respData)) {
               // Zoho's limiter only reopens on a timer — continuing would burn
               // the rest of the request on calls that are all going to be refused.
@@ -540,9 +556,22 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
             // matching note in zohoInvoice.ts. This used to `continue` here too,
             // so nothing already in Zoho Books at connection time ever appeared
             // in ArchiOffice. Same customer resolution as Zoho Invoice's pull.
+            let complete: any;
+            try {
+              complete = await avecMontantsZoho(zohoInv, async () => {
+                const resp = await fetchWithTimeout(`${apiBase}/invoices/${encodeURIComponent(zohoInv.invoice_id)}?organization_id=${orgId}`, { headers }, ZOHO_TIMEOUT_MS);
+                const body = await resp.json() as any;
+                if (isRateLimited(resp.status, body)) throw Object.assign(new Error('Limite de requêtes Zoho atteinte. Relancez la synchronisation dans quelques minutes.'), { rateLimited: true });
+                return body?.invoice;
+              });
+            } catch (err: any) {
+              if (err.rateLimited) throw err;
+              errors.push(`Import échoué (${zohoInv.invoice_number || zohoInv.invoice_id}): ${err.message}`);
+              continue;
+            }
             const clientId = await resolveZohoBooksCustomerAsLocalContact(apiBase, orgId, headers, supabaseAdmin, tenantId, zohoInv.customer_id, zohoInv.customer_name);
             const { error: importErr } = await supabaseAdmin
-              .from('invoices').insert(zohoInvoiceToLocalRow(zohoInv, tenantId, clientId, 'zoho_books'));
+              .from('invoices').insert(zohoInvoiceToLocalRow(complete, tenantId, clientId, 'zoho_books'));
             if (importErr) {
               console.error("[POST /api/zoho-books/sync] import", importErr);
               errors.push(`Import échoué (${zohoInv.invoice_number || zohoInv.invoice_id}): ${importErr.message}`);

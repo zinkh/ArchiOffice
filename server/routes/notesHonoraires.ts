@@ -8,6 +8,7 @@ import { montantsDuHt, tauxTvaOu } from '../../src/lib/invoiceTotals';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { firstForeignRelation } from '../assertTenantEntity';
 import { computeInvoiceDueDate, resolveInvoicePaymentTermsDays } from '../invoiceDueDate';
+import { getActiveAccountingProvider, syncInvoiceToAccounting } from '../invoiceAccountingSync';
 import { ensureCanWriteInvoices, getCallerRole, visibleProjectIds } from '../invoiceAccess';
 
 // Seule la part facturée par l'agence alimente la facture, à la création comme en édition.
@@ -205,7 +206,10 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
 
       const invoiceId = crypto.randomUUID();
       const created_at = new Date().toISOString();
-      const invoiceNumber = await getNextDocNumber(tenantId, 'num_prefix_facture', 'invoices', 'FAC');
+      // Un connecteur actif numérote : la facture naît sans numéro et le reçoit
+      // de lui, comme par POST /api/invoices. Deux séries légales, sinon.
+      const provider = await getActiveAccountingProvider(supabaseAdmin, tenantId);
+      const invoiceNumber = provider === 'none' ? await getNextDocNumber(tenantId, 'num_prefix_facture', 'invoices', 'FAC') : null;
       const affaireInvoiceNumber = (note as any).project_id ? await getNextAffaireInvoiceNumber(tenantId, (note as any).project_id) : null;
       const fields = invoiceFields(note);
       const issueDate = (note as any).date || created_at.split('T')[0];
@@ -227,11 +231,22 @@ export function registerNotesHonorairesRoutes(app: Express, { supabaseAdmin, get
       const { error: updErr } = await tenantScopedFrom(supabaseAdmin, tenantId, 'notes_honoraires').update({ invoice_id: invoiceId, updated_at: new Date().toISOString() }).eq('id', id);
       if (updErr) throw updErr;
 
+      let accounting_sync: any = null;
+      if (provider !== 'none') {
+        const { data: projet } = (note as any).project_id
+          ? await supabaseAdmin.from('projects').select('name, project_code, address').eq('id', (note as any).project_id).eq('tenant_id', tenantId).maybeSingle()
+          : { data: null };
+        accounting_sync = { provider, ...(await syncInvoiceToAccounting(supabaseAdmin, tenantId, invoiceId, provider, {
+          ...fields, invoice_type: 'acompte', project_id: (note as any).project_id, issue_date: issueDate, due_date: dueDate, items: [],
+          project_name: (projet as any)?.name || null, project_code: (projet as any)?.project_code || null, project_address: (projet as any)?.address || null,
+        })) };
+      }
+
       const { data: invoice } = await supabaseAdmin.from('invoices').select('*').eq('id', invoiceId).single();
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
       logActivity(tenantId, req.user.id, userName, `Facture brouillon créée depuis la note d'honoraires "${(note as any).numero || id.slice(0, 8)}"`, fields.description, invoiceId, 'invoice', 'Factures');
 
-      res.status(201).json({ invoice, already_existed: false });
+      res.status(201).json({ invoice, already_existed: false, accounting_sync });
     } catch (e: any) {
       captureWithContext(e, { route: 'POST /api/notes_honoraires/:id/facture', tenantId, userId: req.user?.id });
       res.status(500).json({ error: 'Failed to create draft invoice: ' + e.message });

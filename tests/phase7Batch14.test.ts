@@ -882,6 +882,8 @@ describe('Zoho Books', () => {
           }),
         } as any;
       }
+      // Le HT et la TVA ne sont que dans le détail.
+      if (u.includes('/invoices/zb-preexisting')) return { ok: true, json: async () => ({ invoice: { sub_total: 416.67, tax_total: 83.33, total: 500 } }) } as any;
       return { ok: true, json: async () => ({}) } as any;
     }) as any;
 
@@ -894,7 +896,7 @@ describe('Zoho Books', () => {
     expect(imported?.tenant_id).toBe(tenantId);
     expect(imported?.invoice_number).toBe('BOOKS-007');
     expect(imported?.status).toBe('Draft');
-    expect(imported?.total_amount).toBe(500);
+    expect(imported).toMatchObject({ amount: 416.67, tax_amount: 83.33, total_amount: 500 });
   });
 
   // See the matching Zoho Invoice test: PostgREST's real 400 (a missing
