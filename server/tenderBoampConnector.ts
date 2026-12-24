@@ -13,6 +13,7 @@
 // retentée avec le filtre minimal avant d'abandonner.
 import axios from 'axios';
 import { randomUUID } from 'node:crypto';
+import { contactEmailInText, firstContactEmail } from '../shared/contactEmail';
 import { firstDceUrl } from '../shared/dceUrl';
 
 export const BOAMP_API_URL = 'https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records';
@@ -210,6 +211,35 @@ export function dceUrlOf(record: BoampRecord): string | null {
   ].flat());
 }
 
+/** Identifiant porté par une rubrique eForms : « ORG-0002 » ou { "#text": "ORG-0002" }. */
+function partyId(party: unknown): string | null {
+  const id = (party as any)?.['cac:PartyIdentification']?.['cbc:ID'];
+  return asString(typeof id === 'object' ? id?.['#text'] : id);
+}
+
+/** Mails d'un avis eForms : point de contact pour les renseignements d'abord, puis l'acheteur. */
+function eformsContactEmails(donnees: unknown): unknown[] {
+  const organizations = valuesByKey(donnees, /^efac:Organization$/).flat()
+    .flatMap(o => Object.values((o || {}) as Record<string, unknown>)).flat();
+  const buyers = valuesByKey(donnees, /^cac:ContractingParty$/).flat().map(b => (b as any)?.['cac:Party']);
+  return [...valuesByKey(donnees, /^cac:AdditionalInformationParty$/).flat(), ...buyers]
+    .map(partyId).filter(Boolean)
+    .map(id => (organizations.find(o => partyId(o) === id) as any)?.['cac:Contact']?.['cbc:ElectronicMail']);
+}
+
+/**
+ * Mail de contact de l'acheteur. Les autres adresses d'un avis (plateforme qui publie, tribunal
+ * chargé des recours) ne sont jamais retenues.
+ */
+export function contactEmailOf(record: BoampRecord): string | null {
+  const donnees = parseDonnees(record);
+  const national = valuesByKey(donnees, /^(adresseMailContact|nomContact)$/);
+  // Anciens avis MAPA et DSP : les coordonnées sont sous « organisme ».
+  const organisme = valuesByKey(donnees, /^organisme$/).flatMap(o => valuesByKey(o, /^mel$/));
+  return firstContactEmail([...eformsContactEmails(donnees), ...national, ...organisme].flat())
+    ?? contactEmailInText(valuesByKey(donnees, /^(autresInformComplementaire|rensgComplt)$/).filter(v => typeof v === 'string').join('\n'));
+}
+
 export interface BoampMatchRow {
   id: string;
   tenant_id: string;
@@ -225,6 +255,7 @@ export interface BoampMatchRow {
   montant_travaux: number | null;
   date_limite_reponse: string | null;
   dce_url: string | null;
+  contact_email: string | null;
 }
 
 export function mapBoampRecord(record: BoampRecord, source: { id: string; tenant_id: string }): BoampMatchRow {
@@ -264,6 +295,7 @@ export function mapBoampRecord(record: BoampRecord, source: { id: string; tenant
     montant_travaux: null,
     date_limite_reponse: dateLimite,
     dce_url: dceUrlOf(record),
+    contact_email: contactEmailOf(record),
   };
 }
 

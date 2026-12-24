@@ -476,10 +476,19 @@ dans `proposal_revisions` (`supabase/migrate_proposal_revisions.sql`, appliquée
 `tenders.dce_url` et `tender_rss_matches.dce_url` (`supabase/migrate_tender_dce_url.sql`) : adresse des documents de la consultation sur le
 profil d'acheteur. Lue dans l'avis BOAMP (`dceUrlOf` : eForms BT-15, `urlDocConsul`, à défaut le profil d'acheteur) ou TED (`document-url-lot`,
 à défaut `buyer-profile`), copiée à la conversion, modifiable sur la fiche (`TenderDceLink.tsx`, `PUT /api/tenders/:id/dce-url`). Un flux RSS
-ne la donne pas : `server/tenderDceBackfill.ts` la complète, à chaque relève, quand le même avis est retrouvé au BOAMP ou au TED, sans jamais
+ne la donne pas : `server/tenderNoticeBackfill.ts` la complète, à chaque relève, quand le même avis est retrouvé au BOAMP ou au TED, sans jamais
 remplacer une adresse présente. `PUT /api/tenders/:id` ne l'écrit pas. Toute adresse passe par `normalizeWebLink` (`shared/webLink.ts`, http(s)
 seulement). `isPlatformHome` (`shared/dceUrl.ts`) change le libellé quand l'avis ne donne que l'accueil de la plateforme.
 Aucun téléchargement automatique du DCE : c'est l'architecte qui le retire. Tests : `tests/tenderDceUrl.test.ts`.
+
+### Bouton « Écrire au contact »
+
+À côté de « Ouvrir le DCE » (`TenderContactMail.tsx`) : ouvre `MailComposeModal` avec l'adresse, l'objet et un début de message, rien ne part sans
+validation. L'adresse est `tenders.contact_email` (`supabase/migrate_tender_contact_email.sql`), lue au BOAMP (`contactEmailOf`) ou au TED : point
+de contact pour les renseignements, à défaut l'acheteur ; copiée à la conversion et complétée par `tenderNoticeBackfill.ts` comme `dce_url`. À
+défaut, `contactEmailInText` (`shared/contactEmail.ts`) la cherche à l'affichage dans la description (flux RSS, annonces antérieures). Robots,
+plateformes (AWS) et tribunaux sont écartés (`NOT_A_CONTACT`). Sans adresse, la fenêtre s'ouvre avec « À » vide, à choisir dans les contacts.
+Tests : `tests/tenderContactEmail.test.ts`.
 
 ### RC, DCE et copies dans les demandes de collaboration
 
