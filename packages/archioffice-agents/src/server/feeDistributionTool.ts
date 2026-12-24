@@ -239,7 +239,7 @@ async function save(request: ToolRequest, proposalId: string, d: Data, specialti
   // specialties_list est renvoyée telle que lue : le PUT supprime puis réinsère les spécialités.
   const { res, json } = await request(`/api/proposals/${encodeURIComponent(proposalId)}`, 'PUT', {
     fee_distribution: JSON.stringify(d),
-    specialties_list: specialties.map(s => ({ id: s.id ?? null, specialty_name: text(s.specialty_name), contact_id: s.contact_id ?? null })),
+    specialties_list: specialties.map(s => ({ id: s.id ?? null, specialty_name: text(s.specialty_name), contact_id: s.contact_id ?? null, ...(s.role ? { role: s.role } : {}) })),
   });
   return res.ok ? null : (json?.error || `Enregistrement de la répartition impossible (HTTP ${res.status}).`);
 }

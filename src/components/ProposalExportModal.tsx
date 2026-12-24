@@ -734,7 +734,10 @@ function CotraitantsIdentityTable({ d, t }: { d: ProposalPdfData; t: ProposalTem
                   <img src={identite.logo} alt="" style={{ display: 'block', margin: '0 auto', maxHeight: '13mm', maxWidth: '100%', objectFit: 'contain' }} />
                 )}
               </Td>
-              <Td style={{ fontWeight: 'bold' }}>{c.specialite}</Td>
+              <Td>
+                <div style={{ fontWeight: 'bold' }}>{c.specialite}</div>
+                <div style={{ color: '#475569' }}>{c.role}</div>
+              </Td>
               <Td>
                 <div style={{ fontWeight: 'bold' }}>{identite?.titre || c.contact}</div>
                 {identite?.sousTitre && <div style={{ color: '#475569' }}>{identite.sousTitre}</div>}
@@ -1236,6 +1239,7 @@ export function ProposalExportModal({ proposal, onClose, clientEmail = '', onSen
     // Logos de la page de garde : ceux des cotraitants, dans l'ordre du groupement, sans doublon.
     const cotraitantLogos = [...new Set(
       rawData.cotraitants
+        .filter(c => c.role !== 'Sous-traitant')
         .map(c => (c.contactId ? identities[c.contactId]?.logo : undefined))
         .filter((logo): logo is string => !!logo),
     )];

@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1023 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1024 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -685,11 +685,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/projects/:projectId/study-requests` | [server/routes/projectStudyRequests.ts:89](../server/routes/projectStudyRequests.ts#L89) |
 | POST | `/api/projects/:projectId/tasks/sync` | [server/routes/tasks.ts:221](../server/routes/tasks.ts#L221) |
 | GET | `/api/projects/:projectId/time-by-phase` | [server/routes/timeTracking.ts:220](../server/routes/timeTracking.ts#L220) |
-| GET | `/api/proposals` | [server/routes/proposals.ts:32](../server/routes/proposals.ts#L32) |
-| POST | `/api/proposals` | [server/routes/proposals.ts:47](../server/routes/proposals.ts#L47) |
-| DELETE | `/api/proposals/:id` | [server/routes/proposals.ts:247](../server/routes/proposals.ts#L247) |
-| PUT | `/api/proposals/:id` | [server/routes/proposals.ts:85](../server/routes/proposals.ts#L85) |
-| GET | `/api/proposals/:id/export` | [server/routes/proposals.ts:268](../server/routes/proposals.ts#L268) |
+| GET | `/api/proposals` | [server/routes/proposals.ts:34](../server/routes/proposals.ts#L34) |
+| POST | `/api/proposals` | [server/routes/proposals.ts:49](../server/routes/proposals.ts#L49) |
+| DELETE | `/api/proposals/:id` | [server/routes/proposals.ts:207](../server/routes/proposals.ts#L207) |
+| PUT | `/api/proposals/:id` | [server/routes/proposals.ts:87](../server/routes/proposals.ts#L87) |
+| POST | `/api/proposals/:id/contrat` | [server/routes/proposals.ts:183](../server/routes/proposals.ts#L183) |
+| GET | `/api/proposals/:id/export` | [server/routes/proposals.ts:228](../server/routes/proposals.ts#L228) |
 | GET | `/api/proposals/:id/feasibility` | [server/routes/proposalFeasibility.ts:135](../server/routes/proposalFeasibility.ts#L135) |
 | POST | `/api/proposals/:id/feasibility` | [server/routes/proposalFeasibility.ts:152](../server/routes/proposalFeasibility.ts#L152) |
 | PUT | `/api/proposals/:id/feasibility-meta` | [server/routes/proposalFeasibility.ts:112](../server/routes/proposalFeasibility.ts#L112) |
@@ -700,7 +701,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/proposals/:id/feasibility/order` | [server/routes/proposalFeasibility.ts:177](../server/routes/proposalFeasibility.ts#L177) |
 | POST | `/api/proposals/:id/feasibility/prefill-sections` | [server/routes/proposalFeasibilityAi.ts:88](../server/routes/proposalFeasibilityAi.ts#L88) |
 | POST | `/api/proposals/:id/follow-up` | [server/routes/proposalFollowUp.ts:7](../server/routes/proposalFollowUp.ts#L7) |
-| PUT | `/api/proposals/:id/illustrations` | [server/routes/proposals.ts:233](../server/routes/proposals.ts#L233) |
+| PUT | `/api/proposals/:id/illustrations` | [server/routes/proposals.ts:193](../server/routes/proposals.ts#L193) |
 | GET | `/api/proposals/:id/revisions` | [server/routes/proposalRevisions.ts:39](../server/routes/proposalRevisions.ts#L39) |
 | GET | `/api/proposals/:id/revisions/:revisionId` | [server/routes/proposalRevisions.ts:56](../server/routes/proposalRevisions.ts#L56) |
 | PUT | `/api/proposals/:id/revisions/:revisionId` | [server/routes/proposalRevisions.ts:68](../server/routes/proposalRevisions.ts#L68) |
@@ -708,7 +709,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/proposals/:id/signature` | [server/routes/signatures.ts:70](../server/routes/signatures.ts#L70) |
 | GET | `/api/proposals/:id/signature/pdf` | [server/routes/signatures.ts:126](../server/routes/signatures.ts#L126) |
 | POST | `/api/proposals/:id/signature/sync` | [server/routes/signatures.ts:110](../server/routes/signatures.ts#L110) |
-| POST | `/api/proposals/import` | [server/routes/proposals.ts:280](../server/routes/proposals.ts#L280) |
+| POST | `/api/proposals/import` | [server/routes/proposals.ts:240](../server/routes/proposals.ts#L240) |
 | GET | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:529](../server/routes/consultationDepotPublic.ts#L529) |
 | POST | `/api/public/additif/accuse/:ticket` | [server/routes/consultationDepotPublic.ts:546](../server/routes/consultationDepotPublic.ts#L546) |
 | GET | `/api/public/chantier/:token` | [server/routes/panneaux.ts:179](../server/routes/panneaux.ts#L179) |
@@ -786,12 +787,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/rnb-buildings` | [server/routes/geoProxy.ts:945](../server/routes/geoProxy.ts#L945) |
 | GET | `/api/search` | [server/routes/globalSearch.ts:15](../server/routes/globalSearch.ts#L15) |
 | POST | `/api/send-email` | [server/routes/sendEmail.ts:33](../server/routes/sendEmail.ts#L33) |
-| GET | `/api/settings` | [server/routes/settings.ts:70](../server/routes/settings.ts#L70) |
-| PUT | `/api/settings` | [server/routes/settings.ts:101](../server/routes/settings.ts#L101) |
-| DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:299](../server/routes/settings.ts#L299) |
-| GET | `/api/settings/tenant-deletion` | [server/routes/settings.ts:271](../server/routes/settings.ts#L271) |
-| POST | `/api/settings/tenant-deletion` | [server/routes/settings.ts:282](../server/routes/settings.ts#L282) |
-| GET | `/api/settings/tenant-export` | [server/routes/settings.ts:255](../server/routes/settings.ts#L255) |
+| GET | `/api/settings` | [server/routes/settings.ts:71](../server/routes/settings.ts#L71) |
+| PUT | `/api/settings` | [server/routes/settings.ts:102](../server/routes/settings.ts#L102) |
+| DELETE | `/api/settings/tenant-deletion` | [server/routes/settings.ts:305](../server/routes/settings.ts#L305) |
+| GET | `/api/settings/tenant-deletion` | [server/routes/settings.ts:277](../server/routes/settings.ts#L277) |
+| POST | `/api/settings/tenant-deletion` | [server/routes/settings.ts:288](../server/routes/settings.ts#L288) |
+| GET | `/api/settings/tenant-export` | [server/routes/settings.ts:261](../server/routes/settings.ts#L261) |
 | GET | `/api/shared/projects` | [server/routes/projectShares.ts:344](../server/routes/projectShares.ts#L344) |
 | GET | `/api/shared/projects/:id` | [server/routes/projectShares.ts:369](../server/routes/projectShares.ts#L369) |
 | GET | `/api/shared/projects/:id/act` | [server/routes/projectShareChantier.ts:354](../server/routes/projectShareChantier.ts#L354) |
@@ -939,7 +940,7 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/tenders/:id/tracking` | [server/routes/tenders.ts:157](../server/routes/tenders.ts#L157) |
 | POST | `/api/tenders/rejection-letter/parse` | [server/routes/tenderRejectionLetter.ts:61](../server/routes/tenderRejectionLetter.ts#L61) |
 | POST | `/api/tenders/rejection-letter/price-rule` | [server/routes/tenderRejectionLetter.ts:73](../server/routes/tenderRejectionLetter.ts#L73) |
-| POST | `/api/test-smtp` | [server/routes/settings.ts:311](../server/routes/settings.ts#L311) |
+| POST | `/api/test-smtp` | [server/routes/settings.ts:317](../server/routes/settings.ts#L317) |
 | GET | `/api/time_entries` | [server/routes/timeTracking.ts:109](../server/routes/timeTracking.ts#L109) |
 | POST | `/api/time_entries` | [server/routes/timeTracking.ts:125](../server/routes/timeTracking.ts#L125) |
 | DELETE | `/api/time_entries/:id` | [server/routes/timeTracking.ts:174](../server/routes/timeTracking.ts#L174) |

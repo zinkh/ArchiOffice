@@ -12,6 +12,11 @@ paths:
   - "server/routes/proposal*.ts"
   - "server/routes/tender*.ts"
   - "server/feasibilitySiteData.ts"
+  - "server/proposalContrat.ts"
+  - "src/lib/contrat*.ts"
+  - "src/lib/conventions*.ts"
+  - "src/components/contrat/**"
+  - "src/pages/Contrats.tsx"
   - "server/tenderAiTriage.ts"
 ---
 
@@ -506,3 +511,18 @@ le RC seul ; au-delà du plafond l'envoi est bloqué. Le lien `dce_url` est ajou
 qui ne se télécharge pas annule l'envoi. `CopieCcField` : adresses en copie de chaque demande et relance, transmises en `cc` à
 `POST /api/send-email`. Les choix valent pour la visite en cours, ils ne sont pas enregistrés.
 Tests : `src/lib/__tests__/tenderSolicitationMail.test.ts`.
+
+### Contrat à l'acceptation, conventions, marchés publics
+
+- **Privé ou copropriété : toujours un contrat brouillon** à l'acceptation (`server/proposalContrat.ts`), avec la répartition
+  type (`src/lib/contratMissions.ts`) si la proposition n'en a pas. Le PUT rend `acceptance` (`project_id`, `contrat_id`,
+  `contrat_error`), jamais enregistré. Un échec est affiché avec « Réessayer », il ne défait pas l'affaire.
+- **Marché public (`proposals.type_moa = 'public'`) : jamais de contrat automatique.** Réglage `settings.contrat_marche_public` :
+  `demander` (créer ou importer) ou `importer` (pièces signées seulement). Création explicite : `POST /api/proposals/:id/contrat`,
+  un seul contrat par affaire (409 `CONTRAT_EXISTS`). Sans type renseigné, l'écran le demande avant d'accepter.
+- **Pièces signées** (acte d'engagement, CCAP, CCTP, autres) : documents de l'affaire, catégorie « Marché signé »
+  (`src/lib/piecesMarche.ts`), depuis l'acceptation ou la page Contrats.
+- **Rôle** `proposal_specialties.role` (`cotraitant` ou `sous_traitant`) : à conserver dans toute réécriture des spécialités. La
+  part d'un sous-traitant revient à l'agence (`part_agence`), qui le règle ; il ne figure pas dans l'en-tête du groupement.
+- **Conventions** annexées au PDF du contrat : textes purs dans `src/lib/conventionsMoe.ts`, dessin dans `conventionsPdf.ts`,
+  options dans `contrats_moe.conventions`. Une donnée inconnue s'imprime « à compléter », jamais inventée.

@@ -9,12 +9,14 @@ import { proposalToXml, xmlToProposal } from '../../src/lib/xmlHelper';
 import { validateBody } from '../../src/lib/validateRequest';
 import { proposalSchema } from '../../src/schemas/proposal.schema';
 import { assertTenantEntity } from '../assertTenantEntity';
-import { erreurTranchesJson, donneesPourContrat, totauxParTranche, tranchesActives, listeTranches, trancheDeMission } from '../../src/lib/tranches';
+import { erreurTranchesJson } from '../../src/lib/tranches';
 import { serializeProposalIllustrations } from '../../src/lib/proposalIllustrations';
 import { dispatchWebhookEvent } from '../webhookDispatch';
 
 import { projectRowFromProposal } from '../../src/lib/proposalToProject';
-import { partAgenceDeMission, partsMissionsDeContact } from '../../src/lib/repartitionContrat';
+import { cotraitantsDe } from '../../src/lib/contratFromProposal';
+import type { ProposalAcceptance } from '../../src/types';
+import { contratALAcceptation, creerContratPropositionAcceptee, sousTraitantsVersIntervenants } from '../proposalContrat';
 import { nextProjectCode } from '../projectCode';
 import { snapshotBeforeIndiceChange } from '../proposalRevisions';
 
@@ -52,7 +54,7 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
       if (erreurTranches) return res.status(400).json({ error: `Tranches invalides : ${erreurTranches}` });
       const id = p.id || crypto.randomUUID();
       const created_at = new Date().toISOString();
-      const { specialties_list, client_name: _cn, construction_cost_num: _ccn, ...proposalData } = p;
+      const { specialties_list, acceptance: _acc, client_name: _cn, construction_cost_num: _ccn, ...proposalData } = p;
       // `client_id` is a contacts.id accepted straight from the body — a
       // devis would otherwise happily point at another tenant's contact,
       // and the GET /api/proposals join would leak that contact's name back.
@@ -66,7 +68,7 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
       const { error: insErr } = await supabaseAdmin.from('proposals').insert({ ...proposalData, id, tenant_id: tenantId, created_at, ...(p.status === 'Sent' ? { sent_at: created_at, next_follow_up_at: followUpDate(created_at) } : {}), amount: p.amount || 0, status: p.status || 'Draft' });
       if (insErr) throw insErr;
       if (specialties_list && Array.isArray(specialties_list)) {
-        const specs = specialties_list.map((spec: any) => ({ id: crypto.randomUUID(), proposal_id: id, tenant_id: tenantId, specialty_name: spec.specialty_name, contact_id: spec.contact_id || null }));
+        const specs = specialties_list.map((spec: any) => ({ id: crypto.randomUUID(), proposal_id: id, tenant_id: tenantId, specialty_name: spec.specialty_name, contact_id: spec.contact_id || null, role: spec.role || 'cotraitant' }));
         if (specs.length > 0) { const { error: specErr } = await supabaseAdmin.from('proposal_specialties').insert(specs); if (specErr) throw specErr; }
       }
       const { data: proposal } = await supabaseAdmin.from('proposals').select('*, proposal_specialties(*), contacts(first_name, last_name)').eq('id', id).single();
@@ -97,7 +99,7 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
       if (!oldProposal) return res.status(404).json({ error: 'Proposition introuvable.' });
       if (['creating', 'draft', 'unknown', 'inprogress'].includes(oldProposal.signature_status)) return res.status(409).json({ error: 'Terminez ou retirez la demande de signature avant de modifier la proposition.' });
       if (oldProposal.archived_at) return res.status(409).json({ error: 'Restaurez cette proposition avant de la modifier.' });
-      const { specialties_list, proposal_specialties: _ps, id: _pid, tenant_id: _tid, created_at: _ca, client_name: _cn, construction_cost_num: _ccn2, ...updateData } = p;
+      const { specialties_list, proposal_specialties: _ps, acceptance: _acc, id: _pid, tenant_id: _tid, created_at: _ca, client_name: _cn, construction_cost_num: _ccn2, ...updateData } = p;
       if (updateData.client_id && !(await assertTenantEntity(supabaseAdmin, 'contacts', updateData.client_id, tenantId))) {
         return res.status(400).json({ error: "Client introuvable pour ce cabinet." });
       }
@@ -118,11 +120,12 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
       // Update specialties: delete + reinsert
       await supabaseAdmin.from('proposal_specialties').delete().eq('proposal_id', id).eq('tenant_id', tenantId);
       if (specialties_list && Array.isArray(specialties_list) && specialties_list.length > 0) {
-        const specs = specialties_list.map((spec: any) => ({ id: spec.id || crypto.randomUUID(), proposal_id: id, tenant_id: tenantId, specialty_name: spec.specialty_name, contact_id: spec.contact_id || null }));
+        const specs = specialties_list.map((spec: any) => ({ id: spec.id || crypto.randomUUID(), proposal_id: id, tenant_id: tenantId, specialty_name: spec.specialty_name, contact_id: spec.contact_id || null, role: spec.role || 'cotraitant' }));
         const { error: specErr } = await supabaseAdmin.from('proposal_specialties').insert(specs);
         if (specErr) throw specErr;
       }
 
+      let acceptance: ProposalAcceptance | undefined;
       // If status changed to Accepted, create a project
       if (p.status === 'Accepted' && oldProposal?.status !== 'Accepted') {
         const projectId = crypto.randomUUID();
@@ -141,71 +144,18 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
         if (projErr) throw projErr;
         // Les réunions préparées sur la proposition rejoignent l'affaire (le lien à la proposition reste).
         await supabaseAdmin.from('meetings').update({ project_id: projectId }).eq('proposal_id', id).eq('tenant_id', tenantId).is('project_id', null);
-        // Copy specialties to cotraitants
-        if (specialties_list && Array.isArray(specialties_list) && specialties_list.length > 0) {
-          const cots = specialties_list.map((spec: any) => ({ id: crypto.randomUUID(), project_id: projectId, tenant_id: tenantId, specialty: spec.specialty_name, contact_id: spec.contact_id || null }));
+        // Les cotraitants rejoignent le groupement de l'affaire, les sous-traitants ses intervenants.
+        const groupement = cotraitantsDe(specialties_list);
+        if (groupement.length > 0) {
+          const cots = groupement.map((spec: any) => ({ id: crypto.randomUUID(), project_id: projectId, tenant_id: tenantId, specialty: spec.specialty_name, contact_id: spec.contact_id || null }));
           await supabaseAdmin.from('project_cotraitants').insert(cots);
         }
+        await sousTraitantsVersIntervenants(supabaseAdmin, tenantId, specialties_list, projectId);
 
-        // Copy the fee-distribution mission breakdown into a new draft ContratMOE,
-        // so the project's HONOS tab has real mission %/cotraitant data instead of
-        // starting empty (fee_distribution otherwise stays orphaned on the proposal).
-        try {
-          const feeBrut = p.fee_distribution ? JSON.parse(p.fee_distribution) : null;
-          // Tranches : le contrat reprend la tranche ferme seule ou toutes les tranches,
-          // selon le choix enregistré avec la répartition (`contrat_tranches`).
-          const feeData = feeBrut && Array.isArray(feeBrut.missions) ? donneesPourContrat(feeBrut) : feeBrut;
-          const avecTranches = tranchesActives(feeData);
-          const listeT = listeTranches(feeData);
-          const missions: any[] = feeData?.missions || [];
-          if (missions.length > 0) {
-            const totalBaseAmount = missions
-              .filter((m: any) => m.category === 'Mission base')
-              .reduce((acc: number, m: any) => acc + (m.amount || 0), 0);
-            // Les catégories de la répartition des propositions (libellés en
-            // clair) se traduisent dans le vocabulaire fermé du contrat
-            // (`ContratMissionCategory`) : les deux écrans classent alors les
-            // missions de la même façon, sans que le contrat hérite de
-            // libellés d'affichage.
-            const categoryOf = (label?: string) =>
-              label === 'Mission Exécution' ? 'exe'
-                : label === 'Missions complémentaires' ? 'complementaire'
-                : 'base';
-            const missions_list = missions.map((m: any) => ({
-              id: m.id, name: m.name, incluse: true,
-              pct: totalBaseAmount > 0 ? (m.amount || 0) / totalBaseAmount * 100 : 0,
-              category: categoryOf(m.category),
-              ...(avecTranches ? { tranche: trancheDeMission(m, listeT).label } : {}),
-              ...(partAgenceDeMission(m) !== undefined ? { part_agence: partAgenceDeMission(m) } : {}),
-            }));
-            // Ferme seule : le montant du contrat est celui de la tranche ferme, pas le total.
-            const montantContrat = avecTranches && feeBrut.contrat_tranches === 'ferme'
-              ? totauxParTranche(feeData).ferme
-              : p.amount;
-            const totalHonoraires = montantContrat || totalBaseAmount || 1;
-            const cotraitants = (specialties_list || []).map((spec: any) => {
-              const montant_honoraires = missions.reduce((acc: number, m: any) =>
-                acc + (m.amount || 0) * ((m.percentages?.[spec.contact_id] || 0) / 100), 0);
-              // Part du cotraitant mission par mission (src/lib/repartitionContrat.ts) :
-              // la note d'honoraires en repart, `fee_pct` n'en est que la moyenne.
-              const parts_missions = partsMissionsDeContact(missions, spec.contact_id);
-              return {
-                id: crypto.randomUUID(), contact_id: spec.contact_id || null, contact_name: spec.contact_name || null,
-                specialty: spec.specialty_name, montant_honoraires, fee_pct: montant_honoraires / totalHonoraires * 100,
-                ...(parts_missions ? { parts_missions } : {}),
-              };
-            });
-            await supabaseAdmin.from('contrats_moe').insert({
-              id: crypto.randomUUID(), tenant_id: tenantId, project_id: projectId,
-              client_id: p.client_id || null, intitule_projet: p.title,
-              type_contrat: 'construction_neuve', type_moa: 'prive', status: 'Brouillon',
-              mode_honoraires: 'forfait', montant_honoraires: montantContrat || null,
-              missions_list, cotraitants,
-            });
-          }
-        } catch (err) {
-          console.error('Failed to auto-create ContratMOE from accepted proposal:', err);
-        }
+        // Contrat brouillon à chaque acceptation, sauf marché public (server/proposalContrat.ts).
+        acceptance = await contratALAcceptation(supabaseAdmin, tenantId, {
+          ...oldProposal, ...updateData, id, specialties_list: specialties_list || [],
+        }, projectId);
         // Une proposition convertie est rangée d'elle-même : elle n'attend plus de réponse
         // du client, donc ni relance ni rappel téléphonique. « Restaurer » la rouvre.
         const { error: archiveErr } = await supabaseAdmin.from('proposals')
@@ -221,11 +171,21 @@ export function registerProposalRoutes(app: Express, { supabaseAdmin, getTenantI
       const contact = (proposal as any)?.contacts;
       const client_name = contact ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() : '';
       const { contacts: _c, ...rest } = (proposal as any) || {};
-      res.json({ ...rest, client_name, specialties_list: (proposal as any)?.proposal_specialties || [] });
+      res.json({ ...rest, client_name, specialties_list: (proposal as any)?.proposal_specialties || [], ...(acceptance ? { acceptance } : {}) });
     } catch (error: any) {
       captureWithContext(error, { route: 'PUT /api/proposals/:id', tenantId, userId: req.user?.id });
       res.status(500).json({ error: "Failed to update proposal: " + error.message });
     }
+  });
+
+  // Contrat d'une proposition déjà acceptée : marché public dont on choisit de créer le contrat,
+  // ou contrat qui n'a pas pu l'être à l'acceptation. Un seul contrat par affaire.
+  app.post("/api/proposals/:id/contrat", async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const result = await creerContratPropositionAcceptee(supabaseAdmin, tenantId, req.params.id);
+      res.status(result.status).json(result.body);
+    } catch (e: any) { console.error(e); res.status(500).json({ error: "Le contrat n'a pas pu être créé." }); }
   });
 
   // Plan et photos de la proposition : enregistrés à part du formulaire, car les images sont

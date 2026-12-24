@@ -26,6 +26,14 @@
   --tblr-danger-ink:    #b91c1c;
   --tblr-text:          #1d273b;
   --tblr-muted:         #5f6d84;
+  /* Icônes d'actions des listes : une couleur par fonction (voir .action-icon). */
+  --action-relancer:     #0e86a8;
+  --action-modifier:     #b06f12;
+  --action-exporter:     #c2417f;
+  --action-envoyer:      var(--tblr-primary);
+  --action-accepter:     #00a63e;
+  --action-archiver:     #7a4fc9;
+  --action-refuser:      #e7000b;
   --tblr-shadow:        0 1px 3px rgba(29,39,59,.06), 0 1px 2px rgba(29,39,59,.04);
   --tblr-radius:        4px;
   --tblr-sidebar-w:     224px;
@@ -85,6 +93,13 @@ select:-webkit-autofill {
   --tblr-danger-ink:    #fca5a5;
   --tblr-text:          #c8d3e1;
   --tblr-muted:         #98a7bd;
+  --action-relancer:     #45b8d8;
+  --action-modifier:     #dca94a;
+  --action-exporter:     #e07aa9;
+  --action-envoyer:      var(--tblr-primary);
+  --action-accepter:     #2fc25f;
+  --action-archiver:     #b094f0;
+  --action-refuser:      #ff5a5f;
   --tblr-shadow:        0 1px 4px rgba(0,0,0,.3), 0 1px 2px rgba(0,0,0,.2);
   --tblr-success:       #2fb344;
   --tblr-warning:       #f76707;
@@ -907,3 +922,17 @@ button:focus-visible > .inspiration-image {
   outline: 2px solid var(--tblr-primary);
   outline-offset: 2px;
 }
+
+/* Icône d'action d'une ligne de liste : couleur au repos, voile de la même couleur au survol. */
+.action-icon { display: inline-flex; align-items: center; justify-content: center; padding: 0.375rem; border-radius: 8px; color: var(--tblr-muted); transition: background-color 150ms; }
+.action-icon[data-action="relancer"] { color: var(--action-relancer); }
+.action-icon[data-action="modifier"] { color: var(--action-modifier); }
+.action-icon[data-action="exporter"] { color: var(--action-exporter); }
+.action-icon[data-action="envoyer"] { color: var(--action-envoyer); }
+.action-icon[data-action="accepter"] { color: var(--action-accepter); }
+.action-icon[data-action="archiver"] { color: var(--action-archiver); }
+.action-icon[data-action="refuser"] { color: var(--action-refuser); }
+.action-icon:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
+.action-icon:focus-visible { outline: 2px solid var(--tblr-primary); outline-offset: 1px; }
+.action-icon:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (pointer: coarse) { .action-icon { min-width: 2rem; min-height: 2.75rem; } }

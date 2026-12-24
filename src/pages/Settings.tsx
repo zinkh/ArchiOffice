@@ -382,6 +382,7 @@ export default function Settings() {
     archiveRetentionYears: 10,
     desktopLockMode: 'advisory',
     chantierDefaultView: 'all',
+    contratMarchePublic: 'demander',
     defaultLeaveDaysCongesPayes: 25,
     defaultLeaveDaysRtt: 0,
     maf_enabled: false,
@@ -2824,6 +2825,30 @@ export default function Settings() {
             </div>
             {renderSaveButton('archiveRetention', () => saveSection('archiveRetention', {
               archiveRetentionYears: settings.archiveRetentionYears ?? 10,
+            }))}
+          </div>
+
+          {/* ── Contrat à l'acceptation d'un marché public ── */}
+          <div className="rounded-xl p-5 space-y-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{t('settings_public_contract_title')}</h2>
+              <p className="text-xs mt-1" style={{ color: 'var(--tblr-muted)' }}>{t('settings_public_contract_help')}</p>
+            </div>
+            <div className="max-w-md">
+              <label htmlFor="contrat-marche-public" className="block text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--tblr-muted)' }}>{t('settings_public_contract_label')}</label>
+              <select
+                id="contrat-marche-public"
+                className="w-full p-2 rounded-lg text-sm"
+                style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }}
+                value={settings.contratMarchePublic ?? 'demander'}
+                onChange={e => setSettings({ ...settings, contratMarchePublic: e.target.value })}
+              >
+                <option value="demander">{t('settings_public_contract_ask')}</option>
+                <option value="importer">{t('settings_public_contract_import')}</option>
+              </select>
+            </div>
+            {renderSaveButton('publicContract', () => saveSection('publicContract', {
+              contratMarchePublic: settings.contratMarchePublic ?? 'demander',
             }))}
           </div>
 

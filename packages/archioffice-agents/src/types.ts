@@ -89,7 +89,7 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
   // proposal that's already been sent can't be deleted, only rejected.
   { key: 'proposals', label: 'Devis', basePath: '/api/proposals', create: true, update: true, delete: true, list: true, identityField: 'title',
     knownFields: [
-      'title', 'client_id', 'amount', 'status', 'description', 'notes', 'reference', 'vat_rate',
+      'title', 'client_id', 'type_moa', 'amount', 'status', 'description', 'notes', 'reference', 'vat_rate',
       // Opération : le terrain, le programme et le coût des travaux se saisissent ICI, sur la proposition
       // (ils passent à l'affaire à l'acceptation) : pas besoin de créer un « projet » avant l'accord du client.
       'projet_detail', 'type_projet', 'categorie_projet', 'surface_plancher', 'surface_plancher_ext', 'construction_cost',
@@ -99,7 +99,7 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
       'adresse_client', 'cp_client', 'ville_client', 'telephone', 'portable', 'email_client',
     ],
     required: ['title'],
-    enums: { status: ['Draft', 'Sent', 'Accepted', 'Rejected'] },
+    enums: { status: ['Draft', 'Sent', 'Accepted', 'Rejected'], type_moa: ['prive', 'public', 'copropriete'] },
     defaults: { status: 'Draft', amount: 0 },
     fieldAliases: {
       programme: 'projet_detail', address: 'adresse_terrain', adresse: 'adresse_terrain', adresse_projet: 'adresse_terrain',
@@ -107,7 +107,7 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
       client_email: 'email_client', client_phone: 'telephone', client_telephone: 'telephone', client_mobile: 'portable',
       client_address: 'adresse_client', client_zip: 'cp_client', client_city: 'ville_client',
     },
-    fields: 'title*, client_id (id du contact, à créer avant si besoin), amount (honoraires HT), status (Draft/Sent/Accepted/Rejected), description, notes, vat_rate. ' +
+    fields: 'title*, client_id (id du contact, à créer avant si besoin), amount (honoraires HT), status (Draft/Sent/Accepted/Rejected), description, notes, vat_rate, type_moa (prive/public/copropriete : un marché public accepté ne crée pas de contrat automatique). ' +
       'Opération : projet_detail (programme), type_projet, categorie_projet, surface_plancher, construction_cost (coût prévisionnel des travaux). ' +
       'Terrain : adresse_terrain, cp_ville_terrain, ref_cadastrale, zone_plu, surface_parcelle. ' +
       "Maître d'ouvrage : adresse_client, cp_client, ville_client, telephone, portable, email_client, is_entreprise, nom_societe, rcs, representant, qualite. " +
