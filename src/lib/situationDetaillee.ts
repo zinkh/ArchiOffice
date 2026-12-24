@@ -9,9 +9,12 @@
 //
 // Les lignes sont FIGÉES dans la situation (désignation, quantité, prix) : un
 // DPGF modifié après coup ne change pas le montant d'une situation déjà
-// certifiée. Le prix est celui de l'offre de l'entreprise quand elle a été
-// importée dans le DPGF, à défaut celui du DPGF.
-import type { DPGF, Ligne, Lot, OffreDocument } from '../types/dpgf';
+// certifiée. Les lignes sont celles du marché (lignesMarche.ts) : l'offre figée
+// à sa constitution, à défaut l'offre importée dans le DPGF, à défaut les prix du DPGF.
+import type { DPGF, Lot, OffreDocument } from '../types/dpgf';
+import { chapitresDuLot, estHorsBase } from './comparatifPrix';
+import { aUnDetail, LIBELLE_REMISE_MARCHE, LIGNE_REMISE, offreRetenue, remiseDuMarche, type OffreRetenue } from './lignesMarche';
+import type { SnapshotOffre } from './marcheAct';
 
 export type ModeSaisie = 'simple' | 'detaille';
 
@@ -69,16 +72,6 @@ export function lotsDuMarche(dpgf: DPGF | null | undefined, marche: { lot_numero
   return titre ? lots.filter((l) => normaliser(l.titre) === titre) : [];
 }
 
-/** Lignes chiffrables : les ouvrages feuilles, hors lignes réservées au CCTP. */
-function ouvrages(lignes: Ligne[], acc: Ligne[] = []): Ligne[] {
-  for (const l of lignes ?? []) {
-    if (l.cctpOnly) continue;
-    if (l.children?.length) { ouvrages(l.children, acc); continue; }
-    if (l.type === 'ouvrage') acc.push(l);
-  }
-  return acc;
-}
-
 /** Offre retenue de l'entreprise du marché, si elle a été importée dans le DPGF. */
 export function offreDuMarche(offres: OffreDocument[] | null | undefined, entrepriseNom: string, lots: Lot[]): OffreDocument | null {
   const nom = normaliser(entrepriseNom);
@@ -91,22 +84,43 @@ export function offreDuMarche(offres: OffreDocument[] | null | undefined, entrep
   return candidates.find((o) => o.statut === 'validee') ?? candidates[0] ?? null;
 }
 
-/** Lignes du DPGF qui composent le marché, prix de l'offre quand il existe. */
+/** Prix et quantités du marché : l'offre figée à sa constitution fait foi, sinon l'offre importée. */
+function detailDuMarche(offres: OffreDocument[], marche: { entreprise_nom: string; offre_snapshot?: SnapshotOffre | null }, lots: Lot[]) {
+  const fige = marche.offre_snapshot;
+  if (fige?.prix) {
+    const detail: OffreRetenue = { prix: fige.prix, quantites: fige.quantites ?? {}, postes: fige.postes_ajoutes ?? [] };
+    if (aUnDetail(detail)) return { detail, nom: fige.entreprise_nom || marche.entreprise_nom, attribue: fige.total_ht };
+  }
+  const offre = offreDuMarche(offres, marche.entreprise_nom, lots);
+  if (!offre) return null;
+  const parLot = lots.map((l) => offreRetenue(offres, offre, l));
+  const detail: OffreRetenue = {
+    prix: Object.assign({}, ...parLot.map((d) => d.prix)),
+    quantites: Object.assign({}, ...parLot.map((d) => d.quantites)),
+    postes: parLot.flatMap((d) => d.postes),
+  };
+  return aUnDetail(detail) ? { detail, nom: offre.entrepriseNom, attribue: null } : null;
+}
+
+/**
+ * Lignes qui composent le marché. Avec une offre : ses prix (un article non
+ * chiffré vaut zéro, jamais l'estimation du cabinet), les quantités retenues,
+ * les postes ajoutés et la remise. Les options et variantes n'en font pas partie.
+ */
 export function lignesDuMarche(
   dpgf: DPGF | null | undefined,
   offres: OffreDocument[] | null | undefined,
-  marche: { entreprise_nom: string; lot_numero?: string | null; lot_titre?: string | null },
+  marche: { entreprise_nom: string; lot_numero?: string | null; lot_titre?: string | null; offre_snapshot?: SnapshotOffre | null },
 ): LignesDuMarche {
   const lots = lotsDuMarche(dpgf, marche);
-  const offre = offreDuMarche(offres, marche.entreprise_nom, lots);
+  const retenue = detailDuMarche(offres ?? [], marche, lots);
   const lignes: AvancementLigne[] = [];
   for (const lot of lots) {
-    for (const chap of lot.chapitres ?? []) {
-      if (chap.cctpOnly) continue;
-      for (const l of ouvrages(chap.lignes)) {
-        const quantite = Number(l.quantite) || 0;
-        const puOffre = offre?.prix?.[l.id];
-        const prixUnitaire = typeof puOffre === 'number' ? puOffre : Number(l.prixUnitaire) || 0;
+    for (const chap of chapitresDuLot(lot)) {
+      for (const l of chap.lignes) {
+        if (estHorsBase(l) || (!retenue && l.pourMemoire)) continue;
+        const quantite = retenue?.detail.quantites[l.id] ?? (Number(l.quantite) || 0);
+        const prixUnitaire = Number(retenue ? retenue.detail.prix[l.id] : l.prixUnitaire) || 0;
         lignes.push({
           ligneId: l.id,
           numero: l.numero ?? '',
@@ -121,10 +135,23 @@ export function lignesDuMarche(
       }
     }
   }
+  if (lots.length) for (const p of retenue?.detail.postes ?? []) {
+    const quantite = p.quantite ?? 1;
+    const prixUnitaire = p.prixUnitaire ?? 0;
+    lignes.push({
+      ligneId: p.id, numero: p.numero ?? '', designation: p.designation ?? '', chapitre: "Postes ajoutés par l'entreprise",
+      unite: p.unite ?? '', quantite, prixUnitaire, montantHt: arrondi(quantite * prixUnitaire), avancementPct: 0,
+    });
+  }
+  const remise = lignes.length ? remiseDuMarche(lignes.reduce((t, l) => t + l.montantHt, 0), retenue?.attribue, lignes.length) : 0;
+  if (remise) lignes.push({
+    ligneId: LIGNE_REMISE, numero: '', designation: LIBELLE_REMISE_MARCHE, chapitre: 'Remise',
+    unite: 'forf', quantite: 1, prixUnitaire: remise, montantHt: remise, avancementPct: 0,
+  });
   return {
     lots, lignes,
-    source: offre ? 'offre' : 'dpgf',
-    offreNom: offre?.entrepriseNom,
+    source: retenue ? 'offre' : 'dpgf',
+    offreNom: retenue?.nom,
     totalHt: arrondi(lignes.reduce((t, l) => t + l.montantHt, 0)),
   };
 }
@@ -136,9 +163,26 @@ export function bornerPct(v: unknown): number {
   return Math.min(100, Math.max(0, Math.round(n * 100) / 100));
 }
 
-/** Cumul HT d'une situation détaillée : Σ montant de la ligne × avancement cumulé. */
-export function montantDepuisLignes(lignes: Pick<AvancementLigne, 'montantHt' | 'avancementPct'>[] | null | undefined): number {
-  return arrondi((lignes ?? []).reduce((t, l) => t + (Number(l.montantHt) || 0) * bornerPct(l.avancementPct) / 100, 0));
+type LigneAvancee = Pick<AvancementLigne, 'montantHt' | 'avancementPct'> & { ligneId?: string };
+const estRemise = (l: { ligneId?: string }) => l.ligneId === LIGNE_REMISE;
+
+/** Part des travaux exécutés (0 à 1), hors remise : l'avancement que suit la ligne de remise. */
+export function partExecutee(lignes: LigneAvancee[] | null | undefined): number {
+  const travaux = (lignes ?? []).filter((l) => !estRemise(l));
+  const total = travaux.reduce((t, l) => t + (Number(l.montantHt) || 0), 0);
+  return total > 0 ? travaux.reduce((t, l) => t + (Number(l.montantHt) || 0) * bornerPct(l.avancementPct) / 100, 0) / total : 0;
+}
+
+/**
+ * Cumul HT d'une situation détaillée : Σ montant de la ligne × avancement
+ * cumulé. La remise se déduit à la même part que les travaux, sans saisie :
+ * oubliée, elle ferait payer trop.
+ */
+export function montantDepuisLignes(lignes: LigneAvancee[] | null | undefined): number {
+  const part = partExecutee(lignes);
+  return arrondi((lignes ?? []).reduce(
+    (t, l) => t + (Number(l.montantHt) || 0) * (estRemise(l) ? part : bornerPct(l.avancementPct) / 100), 0,
+  ));
 }
 
 /**

@@ -114,4 +114,22 @@ describe('Marchés constitués depuis l’ACT', () => {
     const bad = await post({ revision_active: true, revision_formule: { ...formule, indices: [{ code: 'BT01', poids: 0.5 }] } });
     expect(bad.status).toBe(400);
   });
+
+  it('reprend un marché saisi à la main sans montant, signale celui dont le montant diffère', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    seed(tenantId, 'ma-doublon');
+    const h = authHeader(token);
+    const manuel = await request(app).post('/api/marches-entreprises').set(h).send({ project_id: 'ma-doublon', entreprise_nom: 'DUPONT Sarl', lot_numero: '2', montant_ht: 0 });
+    const post = (extra: object) => request(app).post('/api/projects/ma-doublon/marches-act').set(h).send({ marches: [marche(extra)] });
+    const repris = await post({ lot_numero: '02' });
+    expect(repris.body).toMatchObject({ crees: 0, misAJour: 1, doublons: [] });
+    expect(repris.body.marches).toHaveLength(1);
+    expect(repris.body.marches[0]).toMatchObject({ id: manuel.body.id, montant_ht: 1000, act_lot_id: 'L2', statut_signature: 'a_signer' });
+
+    await request(app).post('/api/marches-entreprises').set(h).send({ project_id: 'ma-doublon', entreprise_nom: 'Martin', lot_numero: '05', montant_ht: 700 });
+    const signale = await post({ act_lot_id: 'L5', lot_numero: '05', entreprise_nom: 'Martin', montant_ht: 900 });
+    expect(signale.body).toMatchObject({ crees: 0, misAJour: 0, doublons: [{ lot_numero: '05', entreprise_nom: 'Martin', montant_existant_ht: 700 }] });
+    expect(signale.body.marches).toHaveLength(2);
+  });
 });

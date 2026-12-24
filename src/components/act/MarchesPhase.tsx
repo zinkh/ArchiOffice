@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   IconChevronDown, IconDownload, IconFileDescription, IconGavel, IconLoader2, IconSignature, IconAlertTriangle, IconCheck,
 } from '@tabler/icons-react';
+import type { BaseQuantites } from '../../lib/quantitesOffre';
 import type { Contact, ProjectLot } from '../../types';
 import type { DPGF, OffreDocument } from '../../types/dpgf';
 import { cn } from '../../lib/utils';
@@ -24,6 +25,7 @@ import {
 import type { OperationMarche } from './MarcheDocumentsPanel';
 
 interface ConsultationLue extends DonneesNegociation {
+  base_quantites?: BaseQuantites;
   marche?: ParametresMarche;
   attributions: AttributionLue[];
   entreprises: EntrepriseConsultee[];
@@ -39,6 +41,9 @@ interface Props {
   consultation: ConsultationLue;
   operation: OperationMarche;
 }
+
+/** Repli réservé à l'absence de document (404) ; toute autre erreur remonte. */
+const si404 = <T,>(repli: T) => (e: { status?: number }): T => { if (e?.status === 404) return repli; throw e; };
 
 type Piece = 'cctp' | 'dpgf' | 'acte';
 
@@ -65,6 +70,8 @@ export default function MarchesPhase({ projectId, projectName, projectImageUrl, 
   const [dpgf, setDpgf] = useState<DPGF | null>(null);
   const [offres, setOffres] = useState<OffreDocument[]>([]);
   const [chargement, setChargement] = useState(true);
+  /** Marchés, DPGF et offres lus : rien ne se constitue avant. */
+  const [lu, setLu] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
@@ -80,14 +87,17 @@ export default function MarchesPhase({ projectId, projectName, projectImageUrl, 
     try {
       const [m, d, o] = await Promise.all([
         apiFetch<MarcheActLu[]>(`/api/marches-entreprises/${encodeURIComponent(projectId)}`),
-        // Pas de DPGF : 404, ce n'est pas une panne.
-        apiFetch<DPGF>(`/api/projects/${encodeURIComponent(projectId)}/dpgf`).catch(() => null),
-        apiFetch<OffreDocument[]>(`/api/projects/${encodeURIComponent(projectId)}/dpgf/offres`).catch(() => []),
+        // Pas de DPGF : 404, ce n'est pas une panne. Toute autre erreur arrête la
+        // lecture : constituer sans les offres effacerait les prix figés.
+        apiFetch<DPGF>(`/api/projects/${encodeURIComponent(projectId)}/dpgf`).catch(si404(null)),
+        apiFetch<OffreDocument[]>(`/api/projects/${encodeURIComponent(projectId)}/dpgf/offres`).catch(si404([])),
       ]);
       setMarches(m ?? []);
       setDpgf(d);
       setOffres(o ?? []);
+      setLu(true);
     } catch (e: any) {
+      setLu(false);
       setErreur(e?.message || 'Impossible de charger les marchés.');
     } finally {
       setChargement(false);
@@ -101,6 +111,12 @@ export default function MarchesPhase({ projectId, projectName, projectImageUrl, 
     [consultation.attributions, consultation.entreprises, lots, marches],
   );
   const aFaire = lignes.filter(aConstituer);
+  /** Écart entre le montant de chaque marché et le détail de son offre figée. */
+  const ecartsDetail = useMemo(
+    () => new Map(lignes.flatMap(l => l.marche?.offre_snapshot && dpgf
+      ? [[l.marche.id, dpgfDuMarche(dpgf, l.lot.lot_number, l.marche.offre_snapshot).ecart] as const] : [])),
+    [lignes, dpgf],
+  );
 
   const parametres = { ...PARAMETRES_MARCHE_DEFAUT, ...(consultation.marche ?? {}) } as ParametresMarche;
   const contexte = (agence: { nom?: string; adresse?: string }): ContexteMarche => ({
@@ -128,18 +144,22 @@ export default function MarchesPhase({ projectId, projectName, projectImageUrl, 
   // ── Constitution ───────────────────────────────────────────────────────────
 
   const constituer = (cibles: LigneMarche[]) => executer('constituer', async () => {
+    if (!lu) throw new Error('Les marchés et les offres n\'ont pas pu être lus : rechargez la page avant de constituer.');
     const payload = cibles.map(l => {
       const offre = trouverOffre(offres, l.entreprise);
       const lotDoc = trouverLotDocument(dpgf, l.lot);
-      return { ...marcheACreer(l, snapshotOffre(offre, lotDoc, l.entreprise, l.montant), tvaPct), ...variationPrixMarche(consultation.marche, l.lot.id) };
+      return { ...marcheACreer(l, snapshotOffre(offre, lotDoc, l.entreprise, l.montant, new Date(), { offres, base: consultation.base_quantites }), tvaPct), ...variationPrixMarche(consultation.marche, l.lot.id) };
     });
-    const res = await apiFetch<{ marches: MarcheActLu[]; crees: number; misAJour: number; ignores: number }>(
+    const res = await apiFetch<{ marches: MarcheActLu[]; crees: number; misAJour: number; ignores: number; doublons?: { lot_numero: string; entreprise_nom: string; montant_existant_ht: number }[] }>(
       `/api/projects/${encodeURIComponent(projectId)}/marches-act`,
       { method: 'POST', body: JSON.stringify({ marches: payload }) },
     );
     setMarches(res.marches);
     const morceaux = [res.crees && `${res.crees} marché${res.crees > 1 ? 's' : ''} constitué${res.crees > 1 ? 's' : ''}`, res.misAJour && `${res.misAJour} mis à jour`].filter(Boolean);
     setInfo(morceaux.join(', ') || 'Rien à constituer.');
+    if (res.doublons?.length) {
+      setErreur(`Un marché saisi à la main existe déjà : ${res.doublons.map(d => `lot ${d.lot_numero}, ${d.entreprise_nom} (${euros(d.montant_existant_ht)} HT)`).join(' ; ')}. Corrigez son montant ou supprimez-le dans l'onglet RDT, puis constituez le marché : un second marché compterait l'entreprise deux fois.`);
+    }
   });
 
   // ── Pièces ─────────────────────────────────────────────────────────────────
@@ -309,6 +329,7 @@ export default function MarchesPhase({ projectId, projectName, projectImageUrl, 
             const sansOffre = marche && !marche.offre_snapshot;
             const sig = marche ? etatSignature(marche.id) : null;
             const signe = l.statut === 'signe';
+            const ecartDetail = (marche && ecartsDetail.get(marche.id)) || 0;
             return (
               <li key={cle} className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
                 <button type="button" aria-expanded={deplie} disabled={!marche}
@@ -332,6 +353,19 @@ export default function MarchesPhase({ projectId, projectName, projectImageUrl, 
                     </span>
                     {!signe && <button type="button" className="font-bold underline" disabled={occupe} onClick={() => void constituer([l])}>Mettre le marché à jour</button>}
                   </div>
+                )}
+
+                {marche && !(marche.montant_ht > 0) && (
+                  <p className="mx-4 mb-3 flex items-start gap-2 text-xs text-[var(--tblr-warning)]">
+                    <IconAlertTriangle size={14} className="mt-0.5 shrink-0" />
+                    Marché à 0 € : renseignez le montant de l'offre retenue, sans quoi l'avancement et le décompte sont faux.
+                  </p>
+                )}
+                {marche && Math.abs(ecartDetail) >= 1 && (
+                  <p className="mx-4 mb-3 flex items-start gap-2 text-xs text-[var(--tblr-warning)]">
+                    <IconAlertTriangle size={14} className="mt-0.5 shrink-0" />
+                    Le détail de l'offre n'explique pas le montant du marché : écart de {euros(ecartDetail)} HT sur le DPGF joint. Vérifiez les prix, les quantités et les options de l'offre.
+                  </p>
                 )}
 
                 {marche && deplie && (

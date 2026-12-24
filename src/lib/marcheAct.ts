@@ -14,6 +14,8 @@ import { sumLigne, recomputeLot } from '../components/pro/treeOps';
 import { totauxDocument } from '../components/pro/selectionOps';
 import { filtrerPourExport } from './exportPerimetre';
 import { montantPoste } from './postesAjoutes';
+import { LIBELLE_REMISE_MARCHE, LIGNE_REMISE, offreRetenue, remiseDuMarche } from './lignesMarche';
+import type { BaseQuantites } from './quantitesOffre';
 import { nomChamp, CHAMPS_ENTREPRISE, type CleEntreprise } from './actEngagementForm';
 import { formuleDepuisMarche, type ParametresMarche } from './actMarche';
 import type { FormuleRevision } from './revisionPrix';
@@ -38,7 +40,10 @@ export interface SnapshotOffre {
   fige_le: string;
   /** articleId -> P.U. HT remis, limité aux articles du lot ; `null` : non chiffré. */
   prix: Record<string, number | null>;
+  /** Quantités retenues qui diffèrent du DPGF (absent sur un marché constitué avant leur prise en compte). */
+  quantites?: Record<string, number>;
   postes_ajoutes: PosteAjoute[];
+  /** Montant attribué, remise déduite. */
   total_ht: number;
 }
 
@@ -105,14 +110,6 @@ export function aConstituer(l: LigneMarche): boolean {
 
 // ── Offre figée ──────────────────────────────────────────────────────────────
 
-/** Identifiants des articles (feuilles et parents) d'un lot du document. */
-function idsArticles(lot: Lot): Set<string> {
-  const ids = new Set<string>();
-  const parcourir = (lignes: Ligne[]) => lignes.forEach(l => { ids.add(l.id); if (l.children?.length) parcourir(l.children); });
-  lot.chapitres.forEach(c => parcourir(c.lignes));
-  return ids;
-}
-
 export function trouverLotDocument(doc: DPGF | null | undefined, lot: ProjectLot): Lot | undefined {
   if (!doc) return undefined;
   const numero = lot.lot_number.trim().toUpperCase();
@@ -128,16 +125,14 @@ export function trouverOffre(offres: OffreDocument[], entreprise: EntrepriseCons
 }
 
 export function snapshotOffre(
-  offre: OffreDocument | undefined, lotDoc: Lot | undefined, entreprise: EntrepriseConsultee, montant: number, maintenant = new Date(),
+  offre: OffreDocument | undefined, lotDoc: Lot | undefined, entreprise: EntrepriseConsultee, montant: number,
+  maintenant = new Date(), { offres = [], base = 'moe' }: { offres?: OffreDocument[]; base?: BaseQuantites } = {},
 ): SnapshotOffre | null {
   if (!offre || !lotDoc) return null;
-  const ids = idsArticles(lotDoc);
-  const prix: Record<string, number | null> = {};
-  for (const [id, p] of Object.entries(offre.prix ?? {})) if (ids.has(id)) prix[id] = p;
-  const postes = (offre.postesAjoutes ?? []).filter(p => p.lotId === lotDoc.id);
+  const { prix, quantites, postes } = offreRetenue(offres.length ? offres : [offre], offre, lotDoc, base);
   return {
     source: 'dpgf', offre_id: offre.id, entreprise_nom: entreprise.nom, fige_le: maintenant.toISOString(),
-    prix, postes_ajoutes: postes, total_ht: arrondi(montant),
+    prix, quantites, postes_ajoutes: postes, total_ht: arrondi(montant),
   };
 }
 
@@ -149,21 +144,26 @@ export interface DpgfMarche {
   source: 'offre' | 'absent';
   /** Articles du lot sans prix dans l'offre (comptés à zéro). */
   manquants: number;
+  /** Montant attribué moins total du DPGF : non nul quand le détail n'explique pas le marché. */
+  ecart: number;
 }
 
 /**
  * DPGF d'un lot aux prix de l'offre figée. Un article absent de l'offre vaut
  * zéro et est compté, jamais complété par l'estimation du cabinet : le marché
  * ne doit pas mêler deux prix. Les postes ajoutés par l'entreprise sont rangés
- * sous un chapitre dédié.
+ * sous un chapitre dédié, la remise ou la négociation sur une dernière ligne :
+ * le total est celui du marché (voir lignesMarche.ts).
  */
 export function dpgfDuMarche(doc: DPGF, lotNumero: string, snapshot: SnapshotOffre | null | undefined): DpgfMarche {
   const filtre = filtrerPourExport(doc, { lotNumeros: [lotNumero], batimentCodes: null, phaseCodes: null });
   let manquants = 0;
+  let nbLignes = 0;
   const appliquer = (l: Ligne): Ligne => {
     if (l.children?.length) {
       const children = l.children.map(appliquer);
-      return { ...l, children, prixTotal: arrondi(children.reduce((s, c) => s + sumLigne(c), 0)) };
+      const chiffre = children.some(c => sumLigne(c) !== 0);
+      return { ...l, pourMemoire: chiffre ? false : l.pourMemoire, children, prixTotal: arrondi(children.reduce((s, c) => s + sumLigne(c), 0)) };
     }
     if (!snapshot) return { ...l, prixUnitaire: 0, prixTotal: 0 };
     // Un titre resté sans sous-article ne se chiffre pas : ni prix, ni « manquant » (ligneChiffrable.ts).
@@ -171,7 +171,10 @@ export function dpgfDuMarche(doc: DPGF, lotNumero: string, snapshot: SnapshotOff
     const p = snapshot.prix[l.id];
     if (p === undefined) manquants++;
     const pu = typeof p === 'number' ? p : 0;
-    return { ...l, prixUnitaire: pu, prixTotal: arrondi((Number(l.quantite) || 0) * pu) };
+    if (l.nature === undefined || l.nature === 'base') nbLignes++;
+    const quantite = snapshot.quantites?.[l.id] ?? (Number(l.quantite) || 0);
+    // Un article « pour mémoire » que l'entreprise a chiffré est compté, comme dans l'attribution.
+    return { ...l, quantite, pourMemoire: pu !== 0 ? false : l.pourMemoire, prixUnitaire: pu, prixTotal: arrondi(quantite * pu) };
   };
 
   let lots: Lot[] = filtre.lots.map(lot => recomputeLot({
@@ -189,7 +192,21 @@ export function dpgfDuMarche(doc: DPGF, lotNumero: string, snapshot: SnapshotOff
     lots = [recomputeLot({
       ...lot,
       chapitres: [...lot.chapitres, { id: `postes-ajoutes-${lot.id}`, numero: `${lot.numero}.A`, titre: 'Postes ajoutés par l\'entreprise', lignes }],
-    })];
+    }), ...lots.slice(1)];
+  }
+
+  const attribue = snapshot?.total_ht;
+  const remise = snapshot && lots.length ? remiseDuMarche(totauxDocument(lots, filtre.TVA).totalHT, attribue, nbLignes + postes.length) : 0;
+  if (remise) {
+    const lot = lots[0];
+    const ligne: Ligne = {
+      id: LIGNE_REMISE, numero: '', designation: LIBELLE_REMISE_MARCHE, unite: 'forf',
+      quantite: 1, prixUnitaire: remise, prixTotal: remise, type: 'ouvrage',
+    };
+    lots = [recomputeLot({
+      ...lot,
+      chapitres: [...lot.chapitres, { id: `remise-${lot.id}`, numero: `${lot.numero}.R`, titre: 'Remise', lignes: [ligne] }],
+    }), ...lots.slice(1)];
   }
 
   const t = totauxDocument(lots, filtre.TVA);
@@ -197,6 +214,7 @@ export function dpgfDuMarche(doc: DPGF, lotNumero: string, snapshot: SnapshotOff
     dpgf: { ...filtre, lots, totalHT: arrondi(t.totalHT), totalTTC: arrondi(t.totalTTC) },
     source: snapshot ? 'offre' : 'absent',
     manquants: snapshot ? manquants : 0,
+    ecart: attribue ? arrondi(attribue - t.totalHT) : 0,
   };
 }
 

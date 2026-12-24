@@ -43,7 +43,9 @@ describe('lignesDuMarche', () => {
     const r = lignesDuMarche(dpgf, offres, { entreprise_nom: 'maconnerie dupont', lot_numero: '02' });
     expect(r.source).toBe('offre');
     expect(r.lignes.find((l) => l.ligneId === 'a')?.montantHt).toBe(900);
-    expect(r.lignes.find((l) => l.ligneId === 'c1')?.prixUnitaire).toBe(500);
+    // Non chiffré par l'entreprise : zéro, jamais l'estimation du cabinet (le montant attribué ne la compte pas).
+    expect(r.lignes.find((l) => l.ligneId === 'c1')?.prixUnitaire).toBe(0);
+    expect(r.totalHt).toBe(900);
   });
 });
 

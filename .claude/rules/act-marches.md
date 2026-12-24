@@ -633,6 +633,20 @@ consultation : ces lignes n'ont pas d'`act_lot_id` et n'apparaissent pas dans la
   phase ACT). `POST /api/marches-entreprises/:id/signature` puis `.../signature/rouvrir` ; la date, le mode et le
   document sont validés par le serveur.
 
+- **Attribution = DPGF du marché = situation à 100 %** : une seule lecture du détail (`src/lib/lignesMarche.ts`,
+  règle de `totalLotQuantites`), utilisée par `snapshotOffre` / `dpgfDuMarche` et par `lignesDuMarche`
+  (`situationDetaillee.ts`). Quantités acceptées figées dans `offre_snapshot.quantites`, postes ajoutés compris,
+  options et variantes exclues, article « pour mémoire » compté dès que l'entreprise l'a chiffré, article non
+  chiffré à zéro. La remise ou la négociation (montant attribué plus bas que le détail) est une ligne à part
+  (`LIGNE_REMISE`) ; en situation, elle suit la part exécutée des travaux et ne se saisit pas. Un montant attribué
+  plus HAUT que le détail n'est jamais complété : l'écart s'affiche. Tests : `src/lib/__tests__/lignesMarche.test.ts`.
+- **Pas de second marché** : un marché saisi à la main pour le même lot et la même entreprise est repris s'il est à
+  zéro ou au même montant, sinon il est renvoyé dans `doublons` et rien n'est créé. Un marché à 0 € est signalé.
+- **Rien ne se constitue sans lecture réussie** du DPGF et des offres (seul un 404 vaut « absent ») : sinon les prix
+  figés seraient effacés.
+- **Agents** : `set_offre` et `set_postes` donnent un montant AVANT remise ; la remise déjà saisie s'y applique
+  (`montantsAvecRemise`, copie dans `consultationPostes.ts`, testée contre celle de `src/`).
+
 ### Qualifications des entreprises et recherche d'entreprises
 
 `contact_qualifications` (`supabase/migrate_contact_qualifications.sql`) : une ligne par qualification

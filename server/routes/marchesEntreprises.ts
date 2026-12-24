@@ -56,6 +56,9 @@ function sansColonnesAct(body: any): Record<string, unknown> {
 
 const MAX_SNAPSHOT_CHARS = 500_000;
 const texte = (v: unknown, max = 300): string => String(v ?? '').trim().slice(0, max);
+const cleNom = (v: unknown): string => texte(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** « 02 », « 2 » et « Lot 2 » désignent le même lot. */
+const cleLot = (v: unknown): string => cleNom(v).replace(/^lot /, '').replace(/^0+(?=\d)/, '');
 const montant = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.'));
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
@@ -178,21 +181,36 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
       }
 
       const { data: existants, error: errLecture } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-        .select('id, act_lot_id, statut_signature, revision_active, revision_formule')
+        .select('id, act_lot_id, type_marche, entreprise_nom, lot_numero, montant_ht, statut_signature, revision_active, revision_formule')
         .eq('project_id', projectId);
       if (errLecture) throw errLecture;
       const parLot = new Map<string, any>((existants ?? []).filter((m: any) => m.act_lot_id).map((m: any) => [m.act_lot_id, m]));
 
+      // Marché saisi à la main, sans lien avec l'ACT, pour le même lot et la même
+      // entreprise : il est repris s'il n'a pas de montant ou porte le même,
+      // sinon signalé. En créer un second compterait l'entreprise deux fois.
+      const manuels = (existants ?? []).filter((m: any) => !m.act_lot_id && (m.type_marche ?? 'marche') === 'marche');
+      const doublons: { lot_numero: unknown; entreprise_nom: unknown; montant_existant_ht: number }[] = [];
+
       let crees = 0, misAJour = 0, ignores = 0;
       const maintenant = new Date().toISOString();
       for (const { _variation, ...ligne } of lignes) {
-        const deja = parLot.get(ligne.act_lot_id as string);
+        let deja = parLot.get(ligne.act_lot_id as string);
+        if (!deja) {
+          const manuel = manuels.find((m: any) => cleLot(m.lot_numero) && cleLot(m.lot_numero) === cleLot(ligne.lot_numero) && cleNom(m.entreprise_nom) === cleNom(ligne.entreprise_nom));
+          const existantHt = montant(manuel?.montant_ht) ?? 0;
+          if (manuel && (manuel.statut_signature === 'signe' || (existantHt > 0 && existantHt !== ligne.montant_ht))) {
+            doublons.push({ lot_numero: ligne.lot_numero, entreprise_nom: ligne.entreprise_nom, montant_existant_ht: existantHt });
+            continue;
+          }
+          deja = manuel;
+        }
         if (deja?.statut_signature === 'signe') { ignores++; continue; }
         if (deja) {
           // Une formule déjà réglée sur le marché (index saisis à la main) n'est pas écrasée par la consultation.
           const formuleReglee = !!deja.revision_active && (deja.revision_formule?.indices?.length ?? 0) > 0;
           const { error } = await tenantScopedFrom(supabaseAdmin, tenantId, 'marches_entreprises')
-            .update({ ...ligne, ...(formuleReglee ? {} : (_variation as Record<string, unknown>)), updated_at: maintenant })
+            .update({ ...ligne, ...(deja.act_lot_id ? {} : { statut_signature: 'a_signer' }), ...(formuleReglee ? {} : (_variation as Record<string, unknown>)), updated_at: maintenant })
             .eq('id', deja.id);
           if (error) throw error;
           misAJour++;
@@ -209,7 +227,7 @@ export function registerMarchesEntreprisesRoutes(app: Express, { supabaseAdmin, 
         .eq('project_id', projectId)
         .order('created_at', { ascending: true });
       if (error) throw error;
-      res.json({ marches: marches ?? [], crees, misAJour, ignores });
+      res.json({ marches: marches ?? [], crees, misAJour, ignores, doublons });
     } catch (e: any) {
       console.error("[POST /api/projects/:projectId/marches-act]", e); res.status(500).json({ error: e.message }); }
   });

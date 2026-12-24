@@ -1,7 +1,8 @@
 import { Fragment, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconSearch } from '@tabler/icons-react';
-import { bornerPct, montantDepuisLignes, type LigneSaisie } from '../../../lib/situationDetaillee';
+import { LIGNE_REMISE } from '../../../lib/lignesMarche';
+import { bornerPct, montantDepuisLignes, partExecutee, type LigneSaisie } from '../../../lib/situationDetaillee';
 import { inputClass, boutonSecondaire, formatEuros } from './DialogShell';
 
 /**
@@ -36,7 +37,11 @@ export function AvancementLignesTable({
 
   const totalHt = lignes.reduce((s, l) => s + l.montantHt, 0);
   const cumul = montantDepuisLignes(lignes);
-  const precedent = montantDepuisLignes(lignes.map((l) => ({ montantHt: l.montantHt, avancementPct: l.avancementPrecedentPct })));
+  const precedentes = lignes.map((l) => ({ ligneId: l.ligneId, montantHt: l.montantHt, avancementPct: l.avancementPrecedentPct }));
+  // La remise suit l'avancement des travaux : elle ne se saisit pas.
+  const pctRemise = Math.round(partExecutee(lignes) * 10000) / 100;
+  const pctRemisePrecedent = Math.round(partExecutee(precedentes) * 10000) / 100;
+  const precedent = montantDepuisLignes(precedentes);
 
   let chapitreCourant: string | undefined;
 
@@ -77,7 +82,9 @@ export function AvancementLignesTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--tblr-border)]">
-            {visibles.map((l) => {
+            {visibles.map((brute) => {
+              const remise = brute.ligneId === LIGNE_REMISE;
+              const l = remise ? { ...brute, avancementPct: pctRemise, avancementPrecedentPct: pctRemisePrecedent } : brute;
               const enTete = l.chapitre && l.chapitre !== chapitreCourant ? l.chapitre : null;
               chapitreCourant = l.chapitre;
               const periode = l.montantHt * (l.avancementPct - l.avancementPrecedentPct) / 100;
@@ -108,7 +115,7 @@ export function AvancementLignesTable({
                       <div className="inline-flex items-center gap-1">
                         <input
                           id={inputId}
-                          type="text" inputMode="decimal" disabled={disabled}
+                          type="text" inputMode="decimal" disabled={disabled || remise}
                           aria-invalid={recul || undefined}
                           className={inputClass + ' w-[4.5rem] py-1 text-right tabular-nums' + (recul ? ' border-[var(--tblr-warning)]' : '')}
                           value={brouillons[l.ligneId] ?? String(l.avancementPct).replace('.', ',')}
