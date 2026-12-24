@@ -53,6 +53,13 @@ avec annulation. Migration `supabase/migrate_tender_rss_ai_triage.sql` (colonnes
 - **Pas encore fait** : scan automatique à chaque relève du poller (coût en jetons non borné par une action humaine),
   notification des annonces « pertinentes ».
 
+### Carte de situation d'une annonce de la veille
+
+`MatchLocationMap` montre `noticeLocation()` (`src/lib/tenderNoticeLocation.ts`, pur, testé) : lieu d'exécution s'il est
+précis (un département, une région ou un code NUTS ne l'est pas), sinon celui resté dans le texte, sinon l'**adresse du maître
+d'ouvrage** lue dans l'annonce, titrée comme telle. Calcul à l'affichage, rien n'est enregistré : cette adresse n'est jamais
+recopiée dans `ville_execution` ni dans l'adresse du terrain. Sans code postal ni commune, aucune adresse n'est devinée.
+
 ### Rédaction assistée de la note méthodologique d'un appel d'offres
 
 Onglet Note méthodologique de `/appels-offres/:id` (`src/pages/TenderDetail.tsx`,
