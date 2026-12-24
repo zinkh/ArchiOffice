@@ -1,4 +1,5 @@
 import { centsHT, subcontractorAllowance, subcontractorBilling } from '../lib/subcontractorBilling';
+import { cumulGroupement, pctCumulGroupement } from '../lib/noteHonorairesCumul';
 import { accountingSyncProblem } from '../lib/accountingSyncNotice';
 import { tauxTvaMembre, tauxTvaOu } from '../lib/invoiceTotals';
 import { SubcontractorBilling, formatCentsHT } from '../components/SubcontractorBilling';
@@ -2222,14 +2223,16 @@ export default function ProjectDetail() {
                       const cumul = cumulAvenantsApprouves;
                       const honRevises = honInit + cumul;
                       const encaisses = totalInvoicesPaid;
-                      const restant = honRevises - encaisses;
+                      // Les factures sont celles de l'agence : à comparer à sa part, pas aux honoraires de toute l'équipe.
+                      const partAgence = honRevises * (partInteretContrat ?? 100) / 100;
+                      const restant = partAgence - encaisses;
                       return (
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                           {[
                             { label: t('projectdetail_fees_initial'), value: honInit, color: 'blue', sub: contratHonoraires ? t('projectdetail_fees_initial_sub_contract') : t('projectdetail_fees_initial_sub_manual') },
                             { label: t('projectdetail_fees_amendments'), value: cumul, color: cumul >= 0 ? 'green' : 'red', sub: t('projectdetail_fees_amendments_sub', { count: moeAvenantsApprouves.length }) },
                             { label: t('projectdetail_fees_revised'), value: honRevises, color: 'indigo', sub: t('projectdetail_fees_revised_sub') },
-                            { label: t('projectdetail_fees_remaining'), value: restant, color: restant > 0 ? 'amber' : 'green', sub: t('projectdetail_fees_remaining_sub', { amount: new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(encaisses) }) },
+                            { label: t('projectdetail_fees_remaining'), value: restant, color: restant > 0 ? 'amber' : 'green', sub: t((partInteretContrat ?? 100) < 100 ? 'projectdetail_fees_remaining_sub_share' : 'projectdetail_fees_remaining_sub', { pct: Number((partInteretContrat ?? 100).toFixed(2)), amount: new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(encaisses) }) },
                           ].map(kpi => (
                             <StatTile
                               key={kpi.label}
@@ -2950,7 +2953,7 @@ export default function ProjectDetail() {
                     const contratId = contratIdForCaps;
                     const montant_cumule_precedent_ht = priorNotes.reduce((s: number, n: any) => s + (Number(n.montant_ht) || 0), 0);
                     const montant_cumule_ht = montant_cumule_precedent_ht + montant_ht;
-                    const pct_facturation_cumule = honRevises > 0 ? Math.min(100, parseFloat((montant_cumule_ht / honRevises * 100).toFixed(2))) : 0;
+                    const pct_facturation_cumule = pctCumulGroupement([...priorNotes, { ...noteForm, montant_ht }], honRevises);
                     const payload = {
                       ...noteForm, project_id: id, contrat_id: contratId, montant_ht, montant_tva, montant_ttc,
                       // Figer le cumul avec la note, comme pour le cumul HT.
@@ -2993,6 +2996,12 @@ export default function ProjectDetail() {
                   };
 
                   const deleteNote = (noteId: string) => {
+                    // Le serveur refuse aussi (409) ; le dire avant d'annoncer une suppression.
+                    const facture = invoices.find(i => i.id === notesHonoraires.find(n => n.id === noteId)?.invoice_id);
+                    if (facture && facture.status !== 'Cancelled') {
+                      showToast(t(facture.status === 'Draft' ? 'projectdetail_note_delete_draft_invoice' : 'projectdetail_note_delete_invoiced', { number: facture.invoice_number || '' }), 'error', { duration: 6000 });
+                      return;
+                    }
                     deleteWithUndo(setNotesHonoraires, noteId, `/api/notes_honoraires/${noteId}`, 'projectdetail_deleted_note');
                   };
 
@@ -3005,7 +3014,7 @@ export default function ProjectDetail() {
                       avancement_precedent_pct: phase.avancement_precedent_pct ?? previousProgress(history, phase.phase_id),
                     }));
                     await exportNoteHonorairesToPDF(
-                      { ...note, phases }, note.contrat_id ? contratAvecNomsContacts(linkedContratsMoe.find(c => c.id === note.contrat_id), contacts) : contrat,
+                      { ...note, phases, pct_facturation_cumule: honRevises > 0 ? pctCumulGroupement([...history, note], honRevises) : note.pct_facturation_cumule }, note.contrat_id ? contratAvecNomsContacts(linkedContratsMoe.find(c => c.id === note.contrat_id), contacts) : contrat,
                       { name: project.name, client: project.client },
                       settings ?? {}, history, ordresDeService,
                     );
@@ -3107,7 +3116,7 @@ export default function ProjectDetail() {
                           {[
                             { label: t('projectdetail_notes_kpi_ht'), value: totalNotesHT, color: 'blue' },
                             { label: t('projectdetail_notes_kpi_ttc'), value: totalNotesTTC, color: 'indigo' },
-                            { label: t('projectdetail_notes_kpi_remaining'), value: Math.max(0, honRevises - totalNotesHT), color: 'amber' },
+                            { label: t('projectdetail_notes_kpi_remaining'), value: Math.max(0, honRevises - cumulGroupement(notesHonoraires)), color: 'amber' },
                           ].map(kpi => (
                             <StatTile
                               key={kpi.label}
@@ -3479,6 +3488,8 @@ export default function ProjectDetail() {
                         <div className="divide-y divide-[var(--tblr-border)]">
                           {notesHonoraires.map((note: any) => {
                             const phases = (note.phases || []).filter((p: any) => p.montant_phase > 0);
+                            // Recalculé : les notes antérieures portent un pourcentage de la seule agence.
+                            const pctCumule = pctCumulGroupement([...previousNotesFor(note.contrat_id ?? null, note.date, note.id), note], honRevises);
                             return (
                               <div key={note.id} className="p-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
                                 <div className="flex items-start justify-between gap-4">
@@ -3501,12 +3512,12 @@ export default function ProjectDetail() {
                                     <div className="flex gap-4 mt-1 text-xs text-[var(--tblr-muted)]">
                                       <span className="font-bold text-blue-600">{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(note.montant_ht)} {t('projectdetail_ht')}</span>
                                       <span>{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(note.montant_ttc)} {t('projectdetail_ttc')}</span>
-                                      {note.pct_facturation_cumule != null && (
+                                      {honRevises > 0 && (
                                         <span className="flex items-center gap-1">
                                           <span className="inline-block w-16 h-1.5 rounded-full bg-[var(--tblr-surface-2)] overflow-hidden align-middle">
-                                            <span className="block h-full bg-blue-600" style={{ width: `${Math.max(0, Math.min(100, note.pct_facturation_cumule))}%` }} />
+                                            <span className="block h-full bg-blue-600" style={{ width: `${pctCumule}%` }} />
                                           </span>
-                                          {t('projectdetail_note_cumulative_pct', { pct: note.pct_facturation_cumule.toFixed(1) })}
+                                          {t('projectdetail_note_cumulative_pct', { pct: pctCumule.toFixed(1) })}
                                         </span>
                                       )}
                                       {note.invoice_id && (

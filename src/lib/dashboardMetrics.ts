@@ -10,6 +10,8 @@
 //    français ou importé (« étude », « En cours (Études) ») disparaissait du
 //    donut, dont le total ne correspondait plus au nombre de projets.
 
+import { montantTtc } from './invoiceTotals';
+
 export type ProjectStatusGroup = 'active' | 'planning' | 'on_hold' | 'completed' | 'other';
 
 const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -67,12 +69,30 @@ export interface InvoiceLike {
   issue_date?: string | null;
   created_at?: string | null;
   project_id?: string | null;
+  vat_rate?: number | null;
+  invoice_type?: string | null;
+  corrects_invoice_id?: string | null;
+  id?: string;
 }
 
-export const invoiceTotal = (inv: InvoiceLike) => Number(inv.total_amount || inv.amount || 0);
+/** TTC : ce que le client doit. */
+export const invoiceTotal = (inv: InvoiceLike) => (inv.amount == null ? Number(inv.total_amount || 0) : montantTtc(inv));
+/** HT : la seule mesure comparable à des honoraires, qui sont en HT. */
+export const invoiceNet = (inv: InvoiceLike) => Number(inv.amount ?? inv.total_amount ?? 0);
 export const isPaid = (inv: InvoiceLike) => strip(inv.status ?? '') === 'paid';
-/** Émise = tout sauf un brouillon (envoyée, payée, en retard). */
-export const isIssued = (inv: InvoiceLike) => !!inv.status && strip(inv.status) !== 'draft';
+/** Émise = ni brouillon ni annulée (envoyée, payée, en retard). */
+export const isIssued = (inv: InvoiceLike) => !!inv.status && !['draft', 'cancelled'].includes(strip(inv.status));
+
+/**
+ * Factures qui comptent dans les montants. L'avoir d'une facture annulée part
+ * avec elle : la facture ne compte plus, déduire aussi son avoir l'ôterait
+ * deux fois. Un avoir sur une facture maintenue reste une déduction.
+ */
+export function countedInvoices<T extends InvoiceLike>(invoices: readonly T[]): T[] {
+  const cancelled = new Set(invoices.filter(i => strip(i.status ?? '') === 'cancelled').map(i => i.id));
+  return invoices.filter(i => isIssued(i)
+    && !(i.invoice_type === 'avoir' && i.corrects_invoice_id && cancelled.has(i.corrects_invoice_id)));
+}
 export const isOverdue = (inv: InvoiceLike) => strip(inv.status ?? '') === 'overdue';
 
 /**
@@ -89,8 +109,7 @@ export function monthlyRevenue(invoices: InvoiceLike[], now = new Date(), months
     index.set(key, series.length);
     series.push({ key, label, invoiced: 0, paid: 0 });
   }
-  invoices.forEach(inv => {
-    if (!isIssued(inv)) return;
+  countedInvoices(invoices).forEach(inv => {
     const date = (inv.issue_date || inv.created_at || '').slice(0, 7);
     const i = index.get(date);
     if (i === undefined) return;
@@ -104,7 +123,7 @@ export function monthlyRevenue(invoices: InvoiceLike[], now = new Date(), months
  * Avancement de la facturation par affaire, rapporté aux honoraires
  * (`remuneration`) et jamais au `budget` : ce dernier porte le plus souvent le
  * coût des travaux, et comparer des honoraires encaissés à un coût travaux
- * donnait un taux d'avancement sans signification.
+ * donnait un taux d'avancement sans signification. Tout est en HT.
  */
 export function feesProgressByProject(
   projects: { id: string; name: string; remuneration?: number | null }[],
@@ -112,11 +131,11 @@ export function feesProgressByProject(
   limit = 6,
 ) {
   const byProject = new Map<string, { invoiced: number; paid: number }>();
-  invoices.forEach(inv => {
-    if (!inv.project_id || !isIssued(inv)) return;
+  countedInvoices(invoices).forEach(inv => {
+    if (!inv.project_id) return;
     const row = byProject.get(inv.project_id) ?? { invoiced: 0, paid: 0 };
-    row.invoiced += invoiceTotal(inv);
-    if (isPaid(inv)) row.paid += invoiceTotal(inv);
+    row.invoiced += invoiceNet(inv);
+    if (isPaid(inv)) row.paid += invoiceNet(inv);
     byProject.set(inv.project_id, row);
   });
   return projects
@@ -139,4 +158,13 @@ export function deliveredThisMonth(
   return projects.filter(p =>
     normalizeProjectStatus(p.status) === 'completed' && (p.date_fin_reelle || p.end_date || '').slice(0, 7) === month,
   ).length;
+}
+
+/** Encaissé HT par affaire, à comparer aux honoraires. */
+export function paidFeesByProject(invoices: readonly InvoiceLike[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  countedInvoices(invoices).filter(isPaid).forEach(inv => {
+    if (inv.project_id) out[inv.project_id] = (out[inv.project_id] || 0) + invoiceNet(inv);
+  });
+  return out;
 }

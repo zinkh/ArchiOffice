@@ -453,11 +453,11 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/milestones` | [server/routes/milestones.ts:28](../server/routes/milestones.ts#L28) |
 | DELETE | `/api/milestones/:id` | [server/routes/milestones.ts:59](../server/routes/milestones.ts#L59) |
 | PUT | `/api/milestones/:id` | [server/routes/milestones.ts:48](../server/routes/milestones.ts#L48) |
-| GET | `/api/notes_honoraires` | [server/routes/notesHonoraires.ts:49](../server/routes/notesHonoraires.ts#L49) |
-| POST | `/api/notes_honoraires` | [server/routes/notesHonoraires.ts:66](../server/routes/notesHonoraires.ts#L66) |
-| DELETE | `/api/notes_honoraires/:id` | [server/routes/notesHonoraires.ts:171](../server/routes/notesHonoraires.ts#L171) |
-| PUT | `/api/notes_honoraires/:id` | [server/routes/notesHonoraires.ts:95](../server/routes/notesHonoraires.ts#L95) |
-| POST | `/api/notes_honoraires/:id/facture` | [server/routes/notesHonoraires.ts:190](../server/routes/notesHonoraires.ts#L190) |
+| GET | `/api/notes_honoraires` | [server/routes/notesHonoraires.ts:58](../server/routes/notesHonoraires.ts#L58) |
+| POST | `/api/notes_honoraires` | [server/routes/notesHonoraires.ts:75](../server/routes/notesHonoraires.ts#L75) |
+| DELETE | `/api/notes_honoraires/:id` | [server/routes/notesHonoraires.ts:180](../server/routes/notesHonoraires.ts#L180) |
+| PUT | `/api/notes_honoraires/:id` | [server/routes/notesHonoraires.ts:104](../server/routes/notesHonoraires.ts#L104) |
+| POST | `/api/notes_honoraires/:id/facture` | [server/routes/notesHonoraires.ts:213](../server/routes/notesHonoraires.ts#L213) |
 | DELETE | `/api/notes/:noteId` | [server/routes/siteReports.ts:302](../server/routes/siteReports.ts#L302) |
 | PUT | `/api/notes/:noteId` | [server/routes/siteReports.ts:230](../server/routes/siteReports.ts#L230) |
 | POST | `/api/notes/:noteId/photos` | [server/routes/siteReports.ts:257](../server/routes/siteReports.ts#L257) |

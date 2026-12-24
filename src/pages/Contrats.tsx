@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { honorairesDuContrat } from '../lib/conventionsMoe';
 import { tauxTvaMembre } from '../lib/invoiceTotals';
 import {
   IconPlus, IconX, IconCheck, IconClock, IconSend, IconBan,
@@ -473,7 +474,7 @@ function ContratModal({
                     <Field label="Surface de plancher (m²)">
                       <input type="number" min={0} className={inputCls} style={inputStyle} value={form.surface_plancher ?? ''} onChange={e => set('surface_plancher', e.target.value ? parseFloat(e.target.value) : undefined)} />
                     </Field>
-                    <Field label="Budget prévisionnel TTC (€)">
+                    <Field label="Budget prévisionnel HT (€)">
                       <input type="number" min={0} className={inputCls} style={inputStyle} value={form.budget_previsionnel ?? ''} onChange={e => set('budget_previsionnel', e.target.value ? parseFloat(e.target.value) : undefined)} />
                     </Field>
                   </div>
@@ -1072,7 +1073,7 @@ export default function Contrats() {
     total: contrats.length,
     signes: contrats.filter(c => c.status === 'Signé').length,
     envoyes: contrats.filter(c => c.status === 'Envoyé').length,
-    montantTotal: contrats.filter(c => c.status === 'Signé').reduce((s, c) => s + (c.montant_honoraires || 0), 0),
+    montantTotal: contrats.filter(c => c.status === 'Signé').reduce((s, c) => s + honorairesDuContrat(c), 0),
   };
 
   return (

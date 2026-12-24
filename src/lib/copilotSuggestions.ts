@@ -8,6 +8,7 @@
 // computeCopilotSuggestions() returns raw descriptors (type + params) rather
 // than final text, so the i18n formatting stays entirely on the client via
 // formatCopilotSuggestion() — the server never needs a translation layer.
+import { montantTtc } from './invoiceTotals';
 import type { Project, Milestone } from '../types';
 import { resumeQualifications, resumeAssurance, resumeRge, parContact, joursAvant, normaliserSiret, type Qualification } from './qualifications';
 
@@ -52,6 +53,7 @@ export interface CopilotInvoiceInput {
   status: string;
   total_amount?: number;
   amount?: number;
+  invoice_type?: string | null;
   due_date?: string | null;
   issue_date?: string | null;
   created_at?: string | null;
@@ -158,7 +160,7 @@ function parseDate(v: string | null | undefined): Date | null {
 }
 
 const daysBetween = (from: Date, to: Date) => Math.floor((to.getTime() - from.getTime()) / DAY_MS);
-const invoiceAmount = (inv: CopilotInvoiceInput) => inv.total_amount || inv.amount || 0;
+const invoiceAmount = (inv: CopilotInvoiceInput) => (inv.amount == null ? Number(inv.total_amount || 0) : montantTtc(inv));
 const joinTitles = (titles: string[]) => {
   const shown = titles.slice(0, MAX_TITLES).join(', ');
   return titles.length > MAX_TITLES ? `${shown}…` : shown;
@@ -637,7 +639,7 @@ function invoicesDueSoon(invoices: CopilotInvoiceInput[], now: Date): CopilotSug
   const soon = invoices.filter(inv => {
     const status = strip(inv.status);
     // Émise et pas encore réglée ; une facture déjà « overdue » a sa propre règle.
-    if (!status || status === 'draft' || status === 'paid' || status === 'overdue') return false;
+    if (!status || ['draft', 'paid', 'overdue', 'cancelled'].includes(status) || inv.invoice_type === 'avoir') return false;
     const d = parseDate(inv.due_date);
     if (!d) return false;
     const days = (d.getTime() - now.getTime()) / DAY_MS;

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { paidFeesByProject } from '../../lib/dashboardMetrics';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -79,12 +80,7 @@ export default function ResponsibleDashboard() {
   const myProjects = useMemo(() => projects.filter(p => myProjectIds.has(p.id)), [projects, myProjectIds]);
 
   const budgetByProject = useMemo(() => {
-    const paidByProjectId: Record<string, number> = {};
-    invoices
-      .filter(inv => (inv.status === 'paid' || inv.status === 'Paid') && myProjectIds.has(inv.project_id))
-      .forEach(inv => {
-        paidByProjectId[inv.project_id] = (paidByProjectId[inv.project_id] || 0) + (inv.total_amount || inv.amount || 0);
-      });
+    const paidByProjectId = paidFeesByProject(invoices);
     return myProjects
       .filter(p => (p.remuneration || 0) > 0)
       .map(p => ({
@@ -98,7 +94,7 @@ export default function ResponsibleDashboard() {
 
   const totalFees = useMemo(() => myProjects.reduce((s, p) => s + (p.remuneration || 0), 0), [myProjects]);
   const totalConsumed = useMemo(
-    () => invoices.filter(inv => (inv.status === 'paid' || inv.status === 'Paid') && myProjectIds.has(inv.project_id)).reduce((s, inv) => s + (inv.total_amount || inv.amount || 0), 0),
+    () => Object.values(paidFeesByProject(invoices.filter(inv => myProjectIds.has(inv.project_id)))).reduce((s, n) => s + n, 0),
     [invoices, myProjectIds]
   );
 

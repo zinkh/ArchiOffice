@@ -187,6 +187,28 @@ describe('Notes d\'honoraires', () => {
     });
   });
 
+  it('recalcule TVA et TTC de la note, quoi qu\'envoie le navigateur', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    fakeSupabaseAdmin.seed('projects', [{ id: `${tenantId}-p`, tenant_id: tenantId, name: 'P' }]);
+    const created = await request(app).post('/api/notes_honoraires').set(authHeader(token))
+      .send({ project_id: `${tenantId}-p`, montant_ht: 100.004, tva_rate: 10, montant_tva: 0, montant_ttc: 999 });
+    expect(created.body).toMatchObject({ montant_ht: 100, montant_tva: 10, montant_ttc: 110 });
+    const updated = await request(app).put(`/api/notes_honoraires/${created.body.id}`).set(authHeader(token)).send({ tva_rate: 0 });
+    expect(updated.body).toMatchObject({ montant_ht: 100, montant_tva: 0, montant_ttc: 100 });
+  });
+
+  it.each([['Sent', 409], ['Draft', 409], ['Cancelled', 200]])('suppression d\'une note dont la facture est %s : %i', async (status, attendu) => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId);
+    const nid = `${tenantId}-nh`;
+    fakeSupabaseAdmin.seed('notes_honoraires', [{ id: nid, tenant_id: tenantId, invoice_id: `${tenantId}-f` }]);
+    fakeSupabaseAdmin.seed('invoices', [{ id: `${tenantId}-f`, tenant_id: tenantId, status, invoice_number: 'FAC-1' }]);
+    const res = await request(app).delete(`/api/notes_honoraires/${nid}`).set(authHeader(token));
+    expect(res.status).toBe(attendu);
+    expect(fakeSupabaseAdmin.getTable('notes_honoraires').some(n => n.id === nid)).toBe(attendu !== 200);
+  });
+
   it.each(['Paid', 'Sent', 'Draft'])('protects issued or synced invoices (%s)', async status => {
     const tenantId = makeTenant();
     const { token } = makeUser(tenantId);

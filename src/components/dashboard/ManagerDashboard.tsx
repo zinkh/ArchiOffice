@@ -20,7 +20,7 @@ import { computeTreasury } from '../../lib/dashboardTreasury';
 import RoleHero from './RoleHero';
 import AgentPendingBanner from '../agents/AgentPendingBanner';
 import type { OpsKpis } from '../../lib/dashboardOps';
-import { invoiceTotal, isPaid } from '../../lib/dashboardMetrics';
+import { paidFeesByProject } from '../../lib/dashboardMetrics';
 import type { Project, TeamMember } from '../../types';
 import {
   SectionCard,
@@ -80,17 +80,12 @@ export default function ManagerDashboard() {
   const treasury = useMemo(() => computeTreasury(teamInvoices), [teamInvoices]);
 
   const budgetByProject = useMemo(() => {
-    const paidByProjectId: Record<string, number> = {};
-    teamInvoices
-      .filter(isPaid)
-      .forEach(inv => {
-        paidByProjectId[inv.project_id] = (paidByProjectId[inv.project_id] || 0) + invoiceTotal(inv);
-      });
+    const paidByProjectId = paidFeesByProject(teamInvoices);
     return teamProjects
-      .filter(p => (p.budget || 0) > 0)
+      .filter(p => (p.remuneration || 0) > 0)
       .map(p => ({
         name: p.name.length > 16 ? `${p.name.slice(0, 15)}…` : p.name,
-        estimated: p.budget || 0,
+        estimated: p.remuneration || 0,
         actual: paidByProjectId[p.id] || 0,
       }))
       .sort((a, b) => b.estimated - a.estimated)

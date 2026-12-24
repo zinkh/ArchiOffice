@@ -97,7 +97,7 @@ export async function generateContratPdf(contrat: ContratMOE) {
   y = field('Adresse des travaux', contrat.adresse_travaux || 'À compléter', margin, W - 2 * margin) + 1;
   const savedY2 = y;
   field('Surface de plancher', contrat.surface_plancher ? `${contrat.surface_plancher} m²` : 'À compléter', margin, colW);
-  field('Budget prévisionnel TTC', fmtMontant(contrat.budget_previsionnel), margin + colW + 5, colW);
+  field('Budget prévisionnel HT', fmtMontant(contrat.budget_previsionnel), margin + colW + 5, colW);
   y = savedY2 + 10;
 
   // Missions
