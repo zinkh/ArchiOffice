@@ -55,7 +55,7 @@ function formatSize(bytes: number | null): string {
 // ActivityFeed.tsx/MailComposeModal.tsx : un fetch nu, le token en tête,
 // le reste (en-tête de cabinet compris) posé par l'intercepteur global de
 // window.fetch (src/lib/authInterceptor.ts) puisque l'URL est sous /api/.
-async function postForm<T>(url: string, form: FormData): Promise<T> {
+export async function postForm<T>(url: string, form: FormData): Promise<T> {
   const token = await getAccessToken();
   const res = await fetch(url, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
   const data = await res.json().catch(() => null);

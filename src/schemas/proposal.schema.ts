@@ -17,6 +17,7 @@ export const proposalSpecialtySchema = z.object({
   id: z.string().optional().nullable(),
   specialty_name: z.string(),
   contact_id: z.string().optional().nullable(),
+  role: z.enum(['cotraitant', 'sous_traitant']).optional().nullable(),
 });
 
 export const proposalSchema = z.object({
@@ -24,6 +25,7 @@ export const proposalSchema = z.object({
   title: z.string().optional().nullable(),
   client_id: z.string().optional().nullable(),
   amount: z.number().optional().nullable(),
+  type_moa: z.enum(['prive', 'public', 'copropriete']).optional().nullable(),
   status: z.enum(['Draft', 'Sent', 'Accepted', 'Rejected']).optional(),
   description: z.string().optional().nullable(),
   reference: z.string().optional().nullable(),

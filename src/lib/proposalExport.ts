@@ -675,7 +675,7 @@ export function mapProposalToPdfData(p: Proposal, settings: AgencySettings): Pro
     cotraitants: (p.specialties_list || []).map(s => ({
       specialite: s.specialty_name,
       contact: s.contact_name || '',
-      role: '',
+      role: s.role === 'sous_traitant' ? 'Sous-traitant' : 'Cotraitant',
       contactId: s.contact_id || undefined,
     })),
     missions,

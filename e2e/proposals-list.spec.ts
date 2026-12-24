@@ -53,3 +53,50 @@ test('propose l’archivage sur téléphone', async ({ page, isMobile }) => {
   await page.getByText("Extension d'une maison").first().click();
   await expect(page.getByRole('button', { name: 'Archiver la proposition' }).first()).toBeVisible();
 });
+
+/** Accepte la proposition « Réhabilitation de bureaux » en précisant le type de maître d'ouvrage. */
+async function accepter(page: Page, type: string) {
+  const envois: Record<string, unknown>[] = [];
+  const documents: string[] = [];
+  await open(page);
+  await page.route('**/api/proposals/p2', route => {
+    const corps = route.request().postDataJSON();
+    envois.push(corps);
+    const publique = corps.type_moa === 'public';
+    return route.fulfill({ json: { ...corps, acceptance: { project_id: 'a1', type_moa: corps.type_moa, contrat_id: publique ? null : 'k1' } } });
+  });
+  await page.route('**/api/documents', route => {
+    documents.push(route.request().postDataBuffer()!.toString('latin1'));
+    return route.fulfill({ status: 201, json: { id: 'd1' } });
+  });
+  const row = page.getByRole('row').filter({ hasText: 'Réhabilitation de bureaux' });
+  await row.getByRole('button', { name: 'Accepter et créer l’affaire' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Accepter la proposition' });
+  await dialog.getByLabel(type).check();
+  await dialog.getByRole('button', { name: 'Accepter' }).click();
+  return { envois, documents };
+}
+
+test('demande le type de maître d’ouvrage puis annonce le contrat créé', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Tableau du bureau');
+  const { envois } = await accepter(page, 'Privé');
+  await expect(page.getByRole('button', { name: 'Ouvrir le contrat' })).toBeVisible();
+  expect(envois).toEqual([expect.objectContaining({ status: 'Accepted', type_moa: 'prive' })]);
+});
+
+test('marché public : importe les pièces signées, sans contrat automatique', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Tableau du bureau');
+  const { documents } = await accepter(page, 'Public');
+  const dialog = page.getByRole('dialog', { name: 'Affaire créée, marché public' });
+  await expect(dialog.getByRole('button', { name: 'Créer le contrat' })).toBeVisible();
+  await dialog.locator('input[type=file]').setInputFiles([
+    { name: 'AE signé.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-') },
+    { name: 'CCAP.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-') },
+  ]);
+  await expect(dialog.getByLabel('Type de pièce : AE signé.pdf')).toHaveValue('acte_engagement');
+  await dialog.getByRole('button', { name: 'Importer 2 pièces' }).click();
+  await expect(dialog.getByText('Importée')).toHaveCount(2);
+  await expect(dialog.getByRole('button', { name: 'Terminer' })).toBeVisible();
+  expect(documents).toHaveLength(2);
+  expect(documents[0]).toContain('a1');
+});

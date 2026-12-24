@@ -251,7 +251,9 @@ CREATE TABLE IF NOT EXISTS tender_specialties (
   id TEXT PRIMARY KEY,
   tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE NOT NULL,
   tender_id TEXT REFERENCES tenders(id) ON DELETE CASCADE,
-  specialty_name TEXT NOT NULL, contact_id TEXT
+  specialty_name TEXT NOT NULL, contact_id TEXT,
+  -- Cotraitant du groupement ou sous-traitant (voir migrate_contrats_moe_acceptation.sql)
+  role TEXT NOT NULL DEFAULT 'cotraitant' CONSTRAINT proposal_specialties_role_check CHECK (role IN ('cotraitant', 'sous_traitant'))
 );
 
 -- Dossier de candidature d'un appel d'offres — voir migrate_tender_dossier.sql
@@ -321,6 +323,7 @@ CREATE TABLE IF NOT EXISTS proposals (
   id TEXT PRIMARY KEY,
   tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE NOT NULL,
   title TEXT NOT NULL, client_id TEXT REFERENCES contacts(id), amount NUMERIC, status TEXT NOT NULL,
+  type_moa TEXT CONSTRAINT proposals_type_moa_check CHECK (type_moa IN ('prive', 'public', 'copropriete')),
   description TEXT, created_at TEXT, reference TEXT, projet_detail TEXT,
   is_entreprise BOOLEAN DEFAULT false, nom_societe TEXT, rcs TEXT,
   representant TEXT, qualite TEXT, adresse_client TEXT, cp_client TEXT,
@@ -927,6 +930,8 @@ CREATE TABLE IF NOT EXISTS settings (
   seller_iban TEXT, seller_bic TEXT,
   -- Apparence des documents générés (voir migrate_add_document_theme.sql) ; NULL = charte sobre en gris.
   document_theme JSONB,
+  -- Acceptation d'un marché public : demander s'il faut créer le contrat, ou importer les pièces signées.
+  contrat_marche_public TEXT NOT NULL DEFAULT 'demander' CONSTRAINT settings_contrat_marche_public_check CHECK (contrat_marche_public IN ('demander', 'importer')),
   smtp_host TEXT, smtp_port TEXT, smtp_user TEXT, smtp_pass TEXT,
   zoho_client_id TEXT, zoho_client_secret TEXT, zoho_org_id TEXT,
   zoho_data_center TEXT, zoho_refresh_token TEXT,

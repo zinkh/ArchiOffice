@@ -1210,9 +1210,24 @@ export interface ProposalSpecialty {
   specialty_name: string;
   contact_id?: string;
   contact_name?: string;
+  /** Membre du groupement (par défaut) ou sous-traitant : décide de la convention annexée au contrat. */
+  role?: RoleIntervenant;
+}
+
+export type RoleIntervenant = 'cotraitant' | 'sous_traitant';
+
+/** Ce que l'acceptation a créé, joint à la réponse du PUT (jamais enregistré). */
+export interface ProposalAcceptance {
+  project_id: string;
+  type_moa: TypeMoa;
+  contrat_id: string | null;
+  /** Le contrat devait être créé et ne l'a pas été. */
+  contrat_error?: string;
 }
 
 export interface Proposal {
+  /** Type de maître d'ouvrage. Absent : à préciser à l'acceptation. */
+  type_moa?: TypeMoa | null;
   sent_at?: string | null;
   archived_at?: string | null;
   archive_reason?: string | null;
@@ -1929,12 +1944,24 @@ export interface ContratSousTraitant extends ContratMembreTVA {
   paiement_direct_moa?: boolean;
 }
 
+export type TypeMoa = 'prive' | 'public' | 'copropriete';
+
+/** Forme du groupement : chacun répond de sa part, ou le mandataire (ou tous) répond de l'ensemble. */
+export type FormeGroupement = 'conjoint' | 'conjoint_mandataire_solidaire' | 'solidaire';
+
+/** Conventions annexées au contrat (colonne jsonb `conventions`). Absent vaut « annexée ». */
+export interface ContratConventions {
+  forme?: FormeGroupement;
+  cotraitance?: boolean;
+  sous_traitance?: boolean;
+}
+
 export interface ContratMOE {
   id: string;
   tenant_id?: string;
   numero?: string;
   type_contrat: 'construction_neuve' | 'rehabilitation' | 'concours' | 'amo' | 'diagnostic' | 'urbanisme';
-  type_moa: 'prive' | 'public' | 'copropriete';
+  type_moa: TypeMoa;
   status: 'Brouillon' | 'Envoyé' | 'Signé' | 'Résilié';
   client_id?: string;
   client_name?: string;
@@ -1953,6 +1980,7 @@ export interface ContratMOE {
   missions_list?: ContratMOEMission[];
   cotraitants?: ContratCotraitant[];
   sous_traitants?: ContratSousTraitant[];
+  conventions?: ContratConventions;
   delai_execution?: number;
   penalites_retard?: number;
   clause_resiliation?: string;

@@ -31,6 +31,7 @@ import {
 import type { Proposal } from '../../types';
 import type { AgencySettings } from '../../lib/proposalExport';
 import { useActiveGroupement } from '../../hooks/useActiveGroupement';
+import { cotraitantsDe } from '../../lib/contratFromProposal';
 
 /** Blocs qui ont besoin des données publiques du terrain (lues à la demande). */
 const SITE_BLOCKS: FeasibilityBlockKind[] = ['urbanisme', 'risques', 'patrimoine'];
@@ -51,7 +52,7 @@ interface Props {
 export function FeasibilityStudy({ proposalId, proposal, parcelGeometry, settings, onCount }: Props) {
   const { t } = useTranslation();
   // Les logos des cotraitants de la proposition figurent sur l'étude exportée.
-  useActiveGroupement(proposal.specialties_list);
+  useActiveGroupement(cotraitantsDe(proposal.specialties_list));
   const { tenantPlan } = useUser();
   const isEnterprise = tenantPlan === 'enterprise';
 

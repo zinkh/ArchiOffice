@@ -80,5 +80,6 @@ export function projectRowFromProposal(p: ProposalForProject, ctx: ProjectRowCon
     address: p.adresse_terrain ? `${p.adresse_terrain}, ${p.cp_ville_terrain || ''}` : '',
     nature_travaux_maf: natureTravauxMaf(p),
     source_proposal_id: p.id ?? null,
+    ...(p.type_moa === 'public' ? { is_public_client: true } : {}),
   };
 }

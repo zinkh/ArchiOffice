@@ -1,5 +1,6 @@
 import { ProposalFollowUp, updateProposalFollowUp } from '../components/proposal/ProposalFollowUp';
 import { ProposalRowActions } from '../components/proposal/ProposalRowActions';
+import { MarchePublicDialog, TypeMoaDialog } from '../components/proposal/AcceptProposalDialog';
 import { Toast } from '../components/ui/Toast';
 import { useToastWithUndo } from '../hooks/useToastWithUndo';
 import { proposalReminderDue, proposalArchiveDue, proposalCallbackDue } from '../lib/proposalFollowUp';
@@ -7,14 +8,14 @@ import { clientFieldsFromContact, contactPatchFromProposal, fillMissingClientFie
 import { formatPhoneFr } from '../lib/phoneFormat';
 import * as React from 'react';
 import { useState, useEffect, useId, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { IconPlus, IconFileSpreadsheet, IconClock, IconTrash, IconDeviceFloppy, IconSearch, IconFilter, IconFileText, IconChevronDown, IconPhoneCall } from '@tabler/icons-react';
 import { AnimatePresence } from 'motion/react';
 import { ModalShell } from '../components/ui/ModalShell';
 import { formatCurrency, cn } from '../lib/utils';
 import { statusLabel } from '../lib/statusLabel';
-import { fetchJson } from '../lib/api';
-import type { Proposal, Contact, Milestone, MiqcpAssessment, ProjectTemplate } from '../types';
+import { apiFetch, fetchJson } from '../lib/api';
+import type { Proposal, ProposalAcceptance, ProposalSpecialty, TypeMoa, Contact, Milestone, MiqcpAssessment, ProjectTemplate } from '../types';
 import { OPERATION_LABELS, feeDistributionFromTemplate, summarizeTemplate } from '../lib/projectTemplates';
 import { useTranslation } from 'react-i18next';
 import { GeorisquesInfo, RNBInfo, BDNBInfo } from '../components/LocationMaps';
@@ -204,6 +205,9 @@ export default function Proposals() {
   };
   const [followUpProposal, setFollowUpProposal] = useState<Proposal | null>(null);
   const [followUpView, setFollowUpView] = useState('active');
+  /** Acceptation demandée sans type de maître d'ouvrage, puis marché public accepté. */
+  const [aPreciser, setAPreciser] = useState<Proposal | null>(null);
+  const [marchePublic, setMarchePublic] = useState<{ proposal: Proposal; projectId: string } | null>(null);
   const mergeFollowUp = (updated: Proposal) => {
     const merge = (p: Proposal) => p.id === updated.id ? { ...p, ...updated } : p;
     setProposals(prev => prev.map(merge));
@@ -213,6 +217,7 @@ export default function Proposals() {
   const initialProposalState: Partial<Proposal> = {
     title: '',
     client_id: '',
+    type_moa: null,
     amount: 0,
     description: '',
     status: 'Draft',
@@ -362,6 +367,7 @@ export default function Proposals() {
 
   // Lien direct depuis un agent (?open=<id>, voir recordLinks.ts côté
   // serveur) : ouvre la même modale qu'un clic sur la ligne.
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     const openId = searchParams.get('open');
@@ -406,6 +412,10 @@ export default function Proposals() {
     if (isSubmitting) return;
     const suite = apres ?? (editingProposal ? 'rester' : 'fermer');
     setSubmitError(null);
+    if (editingProposal && newProposal.status === 'Accepted' && editingProposal.status !== 'Accepted' && !newProposal.type_moa) {
+      setSubmitError(t('prop_accept_type_required'));
+      return;
+    }
     setIsSubmitting(true);
     try {
       const url = editingProposal ? `/api/proposals/${editingProposal.id}` : '/api/proposals';
@@ -426,7 +436,8 @@ export default function Proposals() {
         body: JSON.stringify(payload)
       });
       if (res.ok) {
-        const saved = await res.json();
+        const { acceptance, ...saved } = await res.json();
+        apresAcceptation(saved, acceptance);
         // Ce qui est saisi ici complète les champs vides de la fiche du client, sans rien écraser.
         const client = contacts.find(c => c.id === newProposal.client_id);
         const patch = contactPatchFromProposal(newProposal, client);
@@ -527,6 +538,38 @@ export default function Proposals() {
     setIsModalOpen(true);
   };
 
+  const creerContrat = async (proposal: Proposal) => {
+    let contratId: string | undefined;
+    try {
+      contratId = (await apiFetch<{ contrat_id: string }>(`/api/proposals/${proposal.id}/contrat`, { method: 'POST' })).contrat_id;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('proposals_unknown_error'), 'error');
+      return;
+    }
+    setMarchePublic(null);
+    annoncerContrat(contratId);
+  };
+
+  const annoncerContrat = (contratId: string) => showToast(t('prop_accept_contract_created'), 'success', {
+    duration: 8000, action: { label: t('prop_accept_open_contract'), onClick: () => navigate(`/contrats?open=${contratId}`) },
+  });
+
+  // Suite de l'acceptation : contrat créé, contrat à recréer, ou marché public sans contrat automatique.
+  const apresAcceptation = (proposal: Proposal, acceptance: ProposalAcceptance | undefined) => {
+    if (!acceptance) return;
+    if (acceptance.type_moa === 'public') setMarchePublic({ proposal, projectId: acceptance.project_id });
+    else if (acceptance.contrat_id) annoncerContrat(acceptance.contrat_id);
+    else showToast(t('prop_accept_contract_failed'), 'error', {
+      duration: 12000, action: { label: t('prop_accept_retry'), onClick: () => void creerContrat(proposal) },
+    });
+  };
+
+  // Accepter sans savoir si le marché est public créerait un contrat à tort : on le demande d'abord.
+  const handleAccept = (proposal: Proposal) => {
+    if (proposal.type_moa) return handleUpdateStatus(proposal, 'Accepted');
+    setAPreciser(proposal);
+  };
+
   const handleUpdateStatus = async (proposal: Proposal, newStatus: Proposal['status']) => {
     try {
       const res = await fetch(`/api/proposals/${proposal.id}`, {
@@ -535,14 +578,16 @@ export default function Proposals() {
         body: JSON.stringify({ ...proposal, status: newStatus })
       });
       if (res.ok) {
-        const updated = await res.json();
-        setProposals(proposals.map(p => p.id === updated.id ? updated : p));
-        if (newStatus === 'Accepted') {
-          alert(t('proposals_accepted_project_created'));
-        }
+        const { acceptance, ...updated } = await res.json();
+        setProposals(prev => prev.map(p => p.id === updated.id ? updated : p));
+        apresAcceptation(updated, acceptance);
+      } else {
+        const body = await res.json().catch(() => ({}));
+        showToast(body.error || t('proposals_unknown_error'), 'error');
       }
     } catch (err) {
       console.error(err);
+      showToast(t('prop_err_network'), 'error');
     }
   };
 
@@ -591,7 +636,7 @@ export default function Proposals() {
   };
 
   const addSpecialtyRow = () => {
-    const newList = [...(newProposal.specialties_list || []), { id: `new-${Date.now()}`, proposal_id: '', specialty_name: '', contact_id: '' }];
+    const newList = [...(newProposal.specialties_list || []), { id: `new-${Date.now()}`, proposal_id: '', specialty_name: '', contact_id: '', role: 'cotraitant' as const }];
     setNewProposal({ ...newProposal, specialties_list: newList });
   };
 
@@ -871,7 +916,7 @@ export default function Proposals() {
             actions={p => (
               <ProposalRowActions compact proposal={p} archiving={archivingId === p.id}
                 onFollowUp={() => setFollowUpProposal(p)} onEdit={() => handleEditClick(p)} onExport={() => handleExport(p.id)}
-                onSend={() => openExport(p, 'send')} onAccept={() => handleUpdateStatus(p, 'Accepted')}
+                onSend={() => openExport(p, 'send')} onAccept={() => handleAccept(p)}
                 onArchive={() => handleArchive(p)} onReject={() => handleCrossClick(p)} />
             )}
           />
@@ -937,7 +982,7 @@ export default function Proposals() {
                   <td className="px-6 py-4 text-right">
                     <ProposalRowActions proposal={proposal} archiving={archivingId === proposal.id}
                       onFollowUp={() => setFollowUpProposal(proposal)} onEdit={() => handleEditClick(proposal)} onExport={() => handleExport(proposal.id)}
-                      onSend={() => openExport(proposal, 'send')} onAccept={() => handleUpdateStatus(proposal, 'Accepted')}
+                      onSend={() => openExport(proposal, 'send')} onAccept={() => handleAccept(proposal)}
                       onArchive={() => handleArchive(proposal)} onReject={() => handleCrossClick(proposal)} />
                   </td>
                 </tr>
@@ -1086,6 +1131,7 @@ export default function Proposals() {
                         addNewLabel={t('proposals_add_client')}
                       />
                     </div>
+                    <FormField label={t('prop_f_type_moa')} type="select" options={(['prive', 'copropriete', 'public'] as TypeMoa[]).map(id => ({ id, name: t(`type_moa_${id}`) }))} value={newProposal.type_moa} onChange={(v: any) => setNewProposal(prev => ({...prev, type_moa: v || null}))} />
                     <FormField label={t('prop_f_is_company')} type="checkbox" value={newProposal.is_entreprise} onChange={(v: any) => setNewProposal(prev => ({...prev, is_entreprise: v}))} />
                     {(newProposal.is_entreprise || newProposal.nom_societe || newProposal.rcs || newProposal.representant) && (
                       <>
@@ -1563,6 +1609,7 @@ export default function Proposals() {
                         <tr>
                           <th className="px-4 py-3 text-left font-bold text-[var(--tblr-muted)] uppercase tracking-wider">{t('proposals_specialty_col')}</th>
                           <th className="px-4 py-3 text-left font-bold text-[var(--tblr-muted)] uppercase tracking-wider">{t('proposals_contact_col')}</th>
+                          <th className="px-4 py-3 text-left font-bold text-[var(--tblr-muted)] uppercase tracking-wider">{t('proposals_role_col')}</th>
                           <th className="px-4 py-3 text-right font-bold text-[var(--tblr-muted)] uppercase tracking-wider w-10"></th>
                         </tr>
                       </thead>
@@ -1586,6 +1633,13 @@ export default function Proposals() {
                                 onAddNew={() => { setContactModalContext({ type: 'specialty', idx }); setIsContactModalOpen(true); }}
                               />
                             </td>
+                            <td className="px-4 py-3">
+                              <select className="tblr-input" aria-label={t('proposals_role_of', { name: spec.specialty_name || idx + 1 })}
+                                value={spec.role || 'cotraitant'} onChange={e => updateSpecialty(idx, 'role', e.target.value as ProposalSpecialty['role'] & string)}>
+                                <option value="cotraitant">{t('role_cotraitant')}</option>
+                                <option value="sous_traitant">{t('role_sous_traitant')}</option>
+                              </select>
+                            </td>
                             <td className="px-4 py-3 text-right">
                               <button 
                                 type="button"
@@ -1600,7 +1654,7 @@ export default function Proposals() {
                         })}
                         {(!newProposal.specialties_list || newProposal.specialties_list.length === 0) && (
                           <tr>
-                            <td colSpan={3} className="px-4 py-8 text-center text-[var(--tblr-muted)] italic">
+                            <td colSpan={4} className="px-4 py-8 text-center text-[var(--tblr-muted)] italic">
                               {t('proposals_no_cotraitants')}
                             </td>
                           </tr>
@@ -1841,6 +1895,19 @@ export default function Proposals() {
           onClose={() => setExportProposal(null)}
         />
       )}
+      <AnimatePresence>
+        {aPreciser && (
+          <TypeMoaDialog key="type-moa" proposal={aPreciser} onClose={() => setAPreciser(null)}
+            onConfirm={async type_moa => { await handleUpdateStatus({ ...aPreciser, type_moa }, 'Accepted'); setAPreciser(null); }} />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {marchePublic && (
+          <MarchePublicDialog key="marche-public" proposal={marchePublic.proposal} projectId={marchePublic.projectId}
+            proposerContrat={settings?.contratMarchePublic !== 'importer'}
+            onCreerContrat={() => creerContrat(marchePublic.proposal)} onClose={() => setMarchePublic(null)} />
+        )}
+      </AnimatePresence>
       <Toast toast={toast} />
     </div>
   );

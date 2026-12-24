@@ -16,27 +16,15 @@ import { useTranslation } from 'react-i18next';
 import { ContactAutocomplete } from '../components/ContactAutocomplete';
 import { ContactModal } from '../components/ContactModal';
 import { CONTACT_CATEGORY_CLIENT, CONTACT_CATEGORY_ENTREPRISE, CONTACT_CATEGORY_COTRAITANT } from '../lib/contactCategories';
+import { MarcheSigneDialog } from '../components/contrat/MarcheSigneDialog';
+import { ConventionsContrat } from '../components/contrat/ConventionsContrat';
 import { cn } from '../lib/utils';
 import { Pagination } from '../components/ui/Pagination';
 import { usePagination } from '../hooks/usePagination';
-import { drawAgencyHeader, drawAgencyFooters, loadLogoDataUrl, loadGroupementHeader, fetchAgencySettings } from '../lib/pdfLetterhead';
+import { DEFAULT_CONTRAT_MISSIONS } from '../lib/contratMissions';
+import { TYPE_CONTRAT_LABELS, TYPE_MOA_LABELS, fmtMontant as fmt, generateContratPdf } from '../lib/contratPdf';
 
 // ── Constants ────────────────────────────────────────────────────────────────
-
-const TYPE_CONTRAT_LABELS: Record<string, string> = {
-  construction_neuve: 'Construction neuve',
-  rehabilitation: 'Réhabilitation / Rénovation',
-  concours: "Concours d'architecture",
-  amo: 'Mission AMO',
-  diagnostic: 'Diagnostic / Audit',
-  urbanisme: 'Urbanisme / PLU',
-};
-
-const TYPE_MOA_LABELS: Record<string, string> = {
-  prive: 'Maître d\'ouvrage privé',
-  public: 'Maître d\'ouvrage public',
-  copropriete: 'Copropriété',
-};
 
 const STATUS_CONFIG = {
   Brouillon: { label: 'Brouillon', bg: '#f1f3f6', color: '#6c7a91', icon: IconClock },
@@ -46,19 +34,6 @@ const STATUS_CONFIG = {
 } as const;
 
 const INDICES_REVISION = ['BT01', 'BT02', 'BT50', 'Ingénierie BT', 'ICC', 'IRL'];
-
-const DEFAULT_MISSIONS: ContratMOEMission[] = [
-  { id: 'esquisse',  name: 'Esquisse (ESQ)',           pct: 10, incluse: true,  category: 'base' },
-  { id: 'aps',       name: 'Avant-Projet Sommaire (APS)', pct: 12, incluse: true, category: 'base' },
-  { id: 'apd',       name: 'Avant-Projet Détaillé (APD)', pct: 14, incluse: true, category: 'base' },
-  { id: 'pro',       name: 'Projet (PRO)',              pct: 18, incluse: true,  category: 'base' },
-  { id: 'act',       name: 'Assistance Contrats de Travaux (ACT)', pct: 7, incluse: true, category: 'base' },
-  { id: 'visa',      name: 'Visa',                     pct: 7,  incluse: true,  category: 'exe' },
-  { id: 'det',       name: 'Direction de l\'Exécution des Travaux (DET)', pct: 25, incluse: true, category: 'exe' },
-  { id: 'aor',       name: 'Assistance aux Opérations de Réception (AOR)', pct: 7, incluse: true, category: 'exe' },
-  { id: 'opc',       name: 'OPC',                      pct: 0,  incluse: false, category: 'complementaire' },
-  { id: 'diag',      name: 'Diagnostic',               pct: 0,  incluse: false, category: 'complementaire' },
-];
 
 /**
  * Les trois catégories de la répartition, dans l'ordre d'affichage. Mêmes
@@ -95,11 +70,6 @@ const labelStyle: React.CSSProperties = { color: 'var(--tblr-muted)' };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function fmt(n?: number | null) {
-  if (n == null) return '—';
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n);
-}
-
 // Un taux d'honoraires se négocie parfois au fraction près (9,166667 % pour
 // 55/6) : on affiche jusqu'à 10 décimales, sans jamais en forcer, pour qu'un
 // taux rond reste écrit « 12 % » et qu'un taux long ne soit pas arrondi.
@@ -117,171 +87,6 @@ function StatusBadge({ status }: { status: string }) {
       {cfg.label}
     </span>
   );
-}
-
-// ── PDF Generation ───────────────────────────────────────────────────────────
-
-async function generateContratPdf(contrat: ContratMOE, agencyName?: string) {
-  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
-    import('jspdf'),
-    import('jspdf-autotable'),
-  ]);
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const W = 210;
-  const margin = 20;
-  const GRIS_TEXTE: [number, number, number] = [17, 24, 39];
-  const GRIS_DOUX: [number, number, number] = [107, 114, 128];
-  const GRIS_FOND: [number, number, number] = [243, 244, 246];
-
-  // En-tête et pied du cabinet, comme les autres documents.
-  const settings = await fetchAgencySettings();
-  const logo = await loadLogoDataUrl(settings.logoUrl);
-  // Le mandataire (cotraitant) tient l'en-tête principal ; le cabinet et les
-  // autres cotraitants passent dans le bandeau « En groupement avec ».
-  const { mandataire, partnerLogos } = await loadGroupementHeader(contrat.cotraitants);
-  const letterhead = {
-    title: "Contrat de maîtrise d'œuvre",
-    subtitle: TYPE_CONTRAT_LABELS[contrat.type_contrat] ?? contrat.type_contrat,
-    reference: contrat.numero ? `Réf. : ${contrat.numero}` : undefined,
-    margin, logo, partnerLogos, mandataire,
-  };
-  const headerEnd = drawAgencyHeader(doc, settings, letterhead);
-  doc.setTextColor(...GRIS_DOUX);
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'bold');
-  doc.text(TYPE_MOA_LABELS[contrat.type_moa] ?? contrat.type_moa, margin, headerEnd + 1);
-
-  let y = headerEnd + 9;
-
-  const sectionTitle = (title: string) => {
-    doc.setFillColor(...GRIS_FOND);
-    doc.rect(margin, y, W - 2 * margin, 7, 'F');
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...GRIS_TEXTE);
-    doc.text(title, margin + 3, y + 5);
-    y += 10;
-  };
-
-  const field = (label: string, value: string, x: number, colW: number) => {
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...GRIS_DOUX);
-    doc.text(label.toUpperCase(), x, y);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...GRIS_TEXTE);
-    doc.text(value || '—', x, y + 5);
-    return y + 10;
-  };
-
-  // Parties
-  sectionTitle('1. PARTIES AU CONTRAT');
-  const colW = (W - 2 * margin - 5) / 2;
-  field('Maître d\'Ouvrage', contrat.client_name || '—', margin, colW);
-  const savedY = y;
-  field('Cabinet d\'Architecture (MOE)', agencyName || '—', margin + colW + 5, colW);
-  y = savedY + 10;
-
-  // Objet
-  sectionTitle('2. OBJET DE LA MISSION');
-  field('Intitulé du projet', contrat.intitule_projet || '—', margin, W - 2 * margin);
-  y += 2;
-  field('Adresse des travaux', contrat.adresse_travaux || '—', margin, W - 2 * margin);
-  y += 2;
-  const savedY2 = y;
-  field('Surface de plancher', contrat.surface_plancher ? `${contrat.surface_plancher} m²` : '—', margin, colW);
-  field('Budget prévisionnel TTC', fmt(contrat.budget_previsionnel), margin + colW + 5, colW);
-  y = savedY2 + 10;
-
-  // Missions
-  sectionTitle('3. MISSIONS CONFIÉES');
-  const missionsIncluses = (contrat.missions_list || []).filter(m => m.incluse);
-  if (missionsIncluses.length > 0) {
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin },
-      head: [['Mission', 'Part honoraires (%)']],
-      body: missionsIncluses.map(m => [m.name, m.pct != null && m.pct > 0 ? `${m.pct} %` : '—']),
-      styles: { fontSize: 8, cellPadding: 2 },
-      headStyles: { fillColor: [60, 60, 60], textColor: 255 },
-      alternateRowStyles: { fillColor: GRIS_FOND },
-    });
-    y = (doc as any).lastAutoTable.finalY + 8;
-  }
-
-  // Honoraires
-  sectionTitle('4. HONORAIRES');
-  if (contrat.mode_honoraires === 'forfait') {
-    field('Mode', 'Forfait', margin, colW);
-    const savedY3 = y;
-    field('Montant HT', fmt(contrat.montant_honoraires), margin + colW + 5, colW);
-    y = savedY3 + 10;
-  } else {
-    field('Mode', 'Pourcentage du coût travaux', margin, colW);
-    const savedY3 = y;
-    field('Taux', contrat.taux_honoraires ? `${contrat.taux_honoraires} %` : '—', margin + colW + 5, colW);
-    y = savedY3 + 10;
-  }
-  field('Indice de révision', contrat.indice_revision || 'BT01', margin, colW);
-  y += 2;
-
-  // Calendrier
-  if (contrat.date_debut || contrat.date_fin) {
-    sectionTitle('5. CALENDRIER');
-    const savedY4 = y;
-    field('Date de début', contrat.date_debut ? new Date(contrat.date_debut).toLocaleDateString('fr-FR') : '—', margin, colW);
-    field('Date de fin prévisionnelle', contrat.date_fin ? new Date(contrat.date_fin).toLocaleDateString('fr-FR') : '—', margin + colW + 5, colW);
-    y = savedY4 + 10;
-  }
-
-  // Clauses
-  if (y > 240) { doc.addPage(); y = 20; }
-  sectionTitle('6. CLAUSES PARTICULIÈRES');
-  const clauses: string[][] = [];
-  if (contrat.clause_mediation) clauses.push(['Médiation', 'En cas de litige, les parties s\'engagent à recourir à la médiation avant toute procédure judiciaire.']);
-  if (contrat.clause_propriete_intellectuelle) clauses.push(['Propriété intellectuelle', 'Les plans, documents et créations produits par le MOE demeurent sa propriété intellectuelle. Leur utilisation est soumise au respect du droit d\'auteur.']);
-  if (contrat.clause_resiliation) clauses.push(['Résiliation', contrat.clause_resiliation]);
-  if (clauses.length > 0) {
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin },
-      head: [['Clause', 'Contenu']],
-      body: clauses,
-      styles: { fontSize: 8, cellPadding: 2 },
-      headStyles: { fillColor: [60, 60, 60], textColor: 255 },
-      columnStyles: { 0: { cellWidth: 35, fontStyle: 'bold' } },
-    });
-    y = (doc as any).lastAutoTable.finalY + 8;
-  }
-
-  // Assurance
-  if (contrat.assureur || contrat.numero_police) {
-    sectionTitle('7. ASSURANCE PROFESSIONNELLE');
-    field('Assureur', contrat.assureur || '—', margin, colW);
-    const savedY5 = y;
-    field('N° de police', contrat.numero_police || '—', margin + colW + 5, colW);
-    y = savedY5 + 10;
-  }
-
-  // Signatures
-  if (y > 240) { doc.addPage(); y = 20; }
-  y += 10;
-  doc.setFillColor(...GRIS_FOND);
-  doc.rect(margin, y, W - 2 * margin, 35, 'F');
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(...GRIS_TEXTE);
-  doc.text('Fait en deux exemplaires originaux', W / 2, y + 6, { align: 'center' });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text('Le Maître d\'Ouvrage', margin + colW / 2, y + 15, { align: 'center' });
-  doc.text('Le Maître d\'Œuvre', margin + colW + 5 + colW / 2, y + 15, { align: 'center' });
-  doc.text('Signature et cachet :', margin + 5, y + 25);
-  doc.text('Signature et cachet :', margin + colW + 10, y + 25);
-
-  drawAgencyFooters(doc, settings, letterhead);
-
-  doc.save(`Contrat_MOE_${contrat.numero || contrat.intitule_projet || 'nouveau'}.pdf`);
 }
 
 // ── Form Field ───────────────────────────────────────────────────────────────
@@ -328,7 +133,7 @@ function ContratModal({
     indice_revision: 'BT01',
     clause_mediation: true,
     clause_propriete_intellectuelle: true,
-    missions_list: DEFAULT_MISSIONS,
+    missions_list: DEFAULT_CONTRAT_MISSIONS,
     cotraitants: [],
     sous_traitants: [],
   });
@@ -350,19 +155,19 @@ function ContratModal({
 
   const set =(key: keyof ContratMOE, val: any) => setForm(f => ({ ...f, [key]: val }));
 
-  const missions = form.missions_list || DEFAULT_MISSIONS;
+  const missions = form.missions_list || DEFAULT_CONTRAT_MISSIONS;
 
   const toggleMission = (id: string) => {
     setForm((f: Partial<ContratMOE>) => ({
       ...f,
-      missions_list: (f.missions_list || DEFAULT_MISSIONS).map((m: ContratMOEMission) => m.id === id ? { ...m, incluse: !m.incluse } : m),
+      missions_list: (f.missions_list || DEFAULT_CONTRAT_MISSIONS).map((m: ContratMOEMission) => m.id === id ? { ...m, incluse: !m.incluse } : m),
     }));
   };
 
   const updateMission = (id: string, patch: Partial<ContratMOEMission>) => {
     setForm((f: Partial<ContratMOE>) => ({
       ...f,
-      missions_list: (f.missions_list || DEFAULT_MISSIONS).map((m: ContratMOEMission) => m.id === id ? { ...m, ...patch } : m),
+      missions_list: (f.missions_list || DEFAULT_CONTRAT_MISSIONS).map((m: ContratMOEMission) => m.id === id ? { ...m, ...patch } : m),
     }));
   };
 
@@ -372,7 +177,7 @@ function ContratModal({
   const removeMission = (id: string) => {
     setForm((f: Partial<ContratMOE>) => ({
       ...f,
-      missions_list: (f.missions_list || DEFAULT_MISSIONS).filter((m: ContratMOEMission) => m.id !== id),
+      missions_list: (f.missions_list || DEFAULT_CONTRAT_MISSIONS).filter((m: ContratMOEMission) => m.id !== id),
     }));
   };
 
@@ -384,7 +189,7 @@ function ContratModal({
       incluse: true,
       category,
     };
-    setForm((f: Partial<ContratMOE>) => ({ ...f, missions_list: [...(f.missions_list || DEFAULT_MISSIONS), mission] }));
+    setForm((f: Partial<ContratMOE>) => ({ ...f, missions_list: [...(f.missions_list || DEFAULT_CONTRAT_MISSIONS), mission] }));
   };
 
   // Un modèle de projet fixe d'un geste le type de contrat, le type de maître
@@ -426,10 +231,10 @@ function ContratModal({
   // personnalisées sont conservées à la suite.
   const applyPreset = (cats: readonly ContratMissionCategory[]) => {
     setForm(f => {
-      const current = f.missions_list || DEFAULT_MISSIONS;
+      const current = f.missions_list || DEFAULT_CONTRAT_MISSIONS;
       const currentById = new Map(current.map(m => [m.id, m]));
-      const standard = DEFAULT_MISSIONS.map(d => currentById.get(d.id) ?? d);
-      const defaultIds = new Set(DEFAULT_MISSIONS.map(d => d.id));
+      const standard = DEFAULT_CONTRAT_MISSIONS.map(d => currentById.get(d.id) ?? d);
+      const defaultIds = new Set(DEFAULT_CONTRAT_MISSIONS.map(d => d.id));
       const custom = current.filter(m => !defaultIds.has(m.id));
       return {
         ...f,
@@ -1086,6 +891,13 @@ function ContratModal({
                 </div>
               )}
 
+              {tab === 'equipe' && (
+                <ConventionsContrat
+                  contrat={form}
+                  onChange={conventions => set('conventions', conventions)}
+                />
+              )}
+
               {/* TAB: Clauses */}
               {tab === 'clauses' && (
                 <div className="space-y-4">
@@ -1181,6 +993,7 @@ export default function Contrats() {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [marcheSigneOpen, setMarcheSigneOpen] = useState(false);
   const [editingContrat, setEditingContrat] = useState<ContratMOE | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
@@ -1265,7 +1078,7 @@ export default function Contrats() {
     <div className="flex flex-col h-full" style={{ background: 'var(--tblr-body-bg)' }}>
       {/* Header */}
       <div className="px-6 py-4 border-b shrink-0" style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)' }}>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: '#e8f0fb' }}>
               <IconContract size={18} style={{ color: '#206bc4' }} />
@@ -1275,10 +1088,16 @@ export default function Contrats() {
               <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>Générateur de contrats de maîtrise d'œuvre — modèles MAF</p>
             </div>
           </div>
-          <button onClick={openNew} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors">
-            <IconPlus size={15} />
-            Nouveau contrat
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setMarcheSigneOpen(true)} className="btn btn-secondary flex items-center gap-2">
+              <IconFileImport size={16} />
+              {t('marche_import_title')}
+            </button>
+            <button onClick={openNew} className="btn btn-primary flex items-center gap-2">
+              <IconPlus size={16} />
+              Nouveau contrat
+            </button>
+          </div>
         </div>
 
         {/* Stats */}
@@ -1301,8 +1120,8 @@ export default function Contrats() {
       </div>
 
       {/* Filters */}
-      <div className="px-6 py-3 border-b shrink-0 flex items-center gap-3" style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)' }}>
-        <div className="relative flex-1 max-w-xs">
+      <div className="px-6 py-3 border-b shrink-0 flex flex-wrap items-center gap-3" style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)' }}>
+        <div className="relative flex-1 basis-48 max-w-xs">
           <IconFilter size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--tblr-muted)' }} />
           <input
             className="w-full pl-8 pr-3 py-2 rounded-lg text-sm outline-none"
@@ -1446,6 +1265,9 @@ export default function Contrats() {
       </div>
 
       {/* Modal */}
+      <AnimatePresence>
+        {marcheSigneOpen && <MarcheSigneDialog key="marche-signe" projects={projects} onClose={() => setMarcheSigneOpen(false)} />}
+      </AnimatePresence>
       <AnimatePresence>
         {isModalOpen && (
           <ContratModal
