@@ -62,6 +62,12 @@ export function uniqueImages(items: readonly InspirationItem[]): InspirationItem
   return [...byOrigin.values()];
 }
 
+/** Références publiques des autres cabinets, sans celles que le cabinet a déjà reprises (ou dont elles sont issues). */
+export function sharedNotOwned(shared: readonly InspirationItem[], own: readonly InspirationItem[]): InspirationItem[] {
+  const owned = new Set(own.map(originOf));
+  return shared.filter(item => !owned.has(originOf(item)));
+}
+
 const byRecency = (a: InspirationItem, b: InspirationItem) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? ''));
 
 /**

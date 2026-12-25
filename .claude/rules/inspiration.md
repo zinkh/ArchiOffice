@@ -19,10 +19,16 @@ paths:
 - **Reprendre une image dans une affaire** (`POST /api/inspiration-items/:id/copy`) copie physiquement le fichier :
   supprimer l'original ne casse pas la copie. `origin_item_id` désigne la première image de la chaîne et évite
   les doublons, dans le catalogue comme dans les propositions.
+- **Publique ou privée** (`visibility`, privée par défaut) : une référence publique est visible par tous les cabinets.
+  La RLS reste fermée au cabinet ; la lecture entre cabinets passe par `server/routes/inspirationPublic.ts`, dont
+  `publicView` ne rend ni cabinet, ni affaire, ni auteur, ni chemin de fichier. Ne jamais rendre une ligne brute.
+  Le choix de voir celles des autres est personnel (`profiles.show_public_inspirations`). La reprise dans une affaire
+  crée une copie privée qui garde le lien. Migration `supabase/migrate_inspiration_visibility.sql` ; sans elle : 503
+  `INSPIRATION_VISIBILITY_NOT_MIGRATED`, et l'écran masque les interrupteurs.
 - **Propositions** (`src/lib/inspirationProposals.ts`) : classement par catégorie, mots communs, phase et date, sans IA.
   Une image déjà reprise dans l'affaire n'est plus proposée.
 - **Extension navigateur** (dépôt distinct) : `POST /api/inspiration-items` en multipart, champs `file`, `title`,
   `source_url`, `phase`, `category`, et `general=1` (catalogue) ou `project_id` (affaire). Sans l'un des deux : 400.
 - **Migration** `supabase/migrate_inspiration_catalogue.sql` (`project_id` facultatif, `origin_item_id`). Tant qu'elle
   n'est pas appliquée, la copie et le dépôt sans affaire répondent 503 `INSPIRATION_CATALOGUE_NOT_MIGRATED`.
-- **Tests** : `tests/inspirationCatalogue.test.ts`, `src/lib/__tests__/inspiration*.test.ts`.
+- **Tests** : `tests/inspirationCatalogue.test.ts`, `tests/inspirationPublic.test.ts`, `src/lib/__tests__/inspiration*.test.ts`.

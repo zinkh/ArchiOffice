@@ -729,6 +729,10 @@ export interface InspirationItem {
   storage_backend?: 'supabase' | 'external' | null;
   /** Première référence dont celle-ci est une copie, reprise dans une autre affaire. */
   origin_item_id?: string | null;
+  /** Publique : visible par les utilisateurs de tous les cabinets. Absente tant que la base n'est pas migrée. */
+  visibility?: 'private' | 'public';
+  /** Référence publique d'un autre cabinet : lecture seule, à reprendre dans une affaire. */
+  shared?: boolean;
   created_at?: string;
   updated_at?: string;
   pendingSync?: boolean;

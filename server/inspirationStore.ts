@@ -25,6 +25,29 @@ export const CATALOGUE_NOT_MIGRATED = {
   code: 'INSPIRATION_CATALOGUE_NOT_MIGRATED',
 };
 
+/** Colonne d'avant supabase/migrate_inspiration_visibility.sql. */
+export function isVisibilityNotMigrated(error: any): boolean {
+  const text = `${error?.code ?? ''} ${error?.message ?? ''}`;
+  return /42703|PGRST204/.test(text) && /visibility|show_public_inspirations/.test(text);
+}
+
+export const VISIBILITY_NOT_MIGRATED = {
+  error: 'Le partage des références n’est pas encore activé sur cette installation.',
+  code: 'INSPIRATION_VISIBILITY_NOT_MIGRATED',
+};
+
+/** Lien d'une référence : http(s) seulement. Il est montré aux autres cabinets quand elle est publique. */
+export function httpUrlOf(value: unknown): string | null {
+  const text = cleanText(value, 3000);
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createInspirationStore(supabaseAdmin: any) {
   const loadProject = async (projectId: string, tenantId: string) => {
     const { data } = await supabaseAdmin.from('projects')
@@ -51,6 +74,17 @@ export function createInspirationStore(supabaseAdmin: any) {
       .eq('tenant_id', tenantId)
       .maybeSingle();
     return data as any;
+  };
+
+  /** Référence publique, quel que soit son cabinet. À ne rendre au client qu'à travers `publicView`. */
+  const loadPublicItem = async (itemId: string) => {
+    const { data, error } = await supabaseAdmin.from('inspiration_items')
+      .select('*')
+      .eq('id', itemId)
+      .eq('visibility', 'public')
+      .maybeSingle();
+    if (error && !isVisibilityNotMigrated(error)) throw error;
+    return (data ?? null) as any;
   };
 
   const ensurePlacement = async (
@@ -86,5 +120,5 @@ export function createInspirationStore(supabaseAdmin: any) {
     return data;
   };
 
-  return { loadProject, loadBoard, loadItem, ensurePlacement };
+  return { loadProject, loadBoard, loadItem, loadPublicItem, ensurePlacement };
 }

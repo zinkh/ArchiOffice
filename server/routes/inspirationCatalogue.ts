@@ -31,7 +31,7 @@ export function registerInspirationCatalogueRoutes(
   app: Express,
   { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile }: RouteDeps,
 ) {
-  const { loadProject, loadBoard, loadItem, ensurePlacement } = createInspirationStore(supabaseAdmin);
+  const { loadProject, loadBoard, loadItem, loadPublicItem, ensurePlacement } = createInspirationStore(supabaseAdmin);
 
   app.get('/api/inspiration-catalogue', async (req: any, res: any) => {
     try {
@@ -76,7 +76,8 @@ export function registerInspirationCatalogueRoutes(
           return res.status(400).json({ error: 'Planche introuvable pour ce projet.' });
         }
       }
-      const source = await loadItem(req.params.id, tenantId);
+      // À défaut d'une référence du cabinet, une référence publique d'un autre : la copie est privée et garde son lien.
+      const source = await loadItem(req.params.id, tenantId) ?? await loadPublicItem(req.params.id);
       if (!source) return res.status(404).json({ error: 'Inspiration introuvable.' });
 
       const place = (itemId: string) => boardId
@@ -99,7 +100,7 @@ export function registerInspirationCatalogueRoutes(
       let fileUrl: string | null = null;
       let storageBackend: string | null = null;
       if (source.file_url) {
-        const buffer = await lireFichierStocke(supabaseAdmin, tenantId, source.file_url, MAX_COPY_BYTES);
+        const buffer = await lireFichierStocke(supabaseAdmin, source.tenant_id, source.file_url, MAX_COPY_BYTES);
         if (!buffer) return res.status(502).json({ error: 'L’image d’origine ne peut pas être lue. Réessayez plus tard.' });
         const { fileName, mimetype } = copiedFileName(source);
         const stored = await storeBusinessFile({

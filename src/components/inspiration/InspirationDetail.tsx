@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { IconArrowLeft, IconExternalLink, IconPencil, IconTrash } from '@tabler/icons-react';
 import { itemTitle, safeHttpUrl, sourceHost } from '../../lib/inspirationMasonry';
 import { openSignedUrl } from '../../lib/signedStorageUrl';
+import { Switch } from '../ui/Switch';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
 import type { InspirationItem, InspirationPhase } from '../../types';
 import { InspirationMedia } from './InspirationMedia';
@@ -12,7 +13,8 @@ export const INSPIRATION_PHASES: InspirationPhase[] = ['ESQ', 'APS', 'APD', 'PRO
 
 interface InspirationDetailProps {
   item: InspirationItem;
-  projectLabel: string;
+  /** Absent pour la référence publique d'un autre cabinet : son affaire n'est pas communiquée. */
+  projectLabel?: string;
   backLabel: string;
   onBack: () => void;
   categories: string[];
@@ -43,6 +45,13 @@ export function InspirationDetail({
   const [editing, setEditing] = useState(false);
   const title = itemTitle(item, t('inspiration_untitled'));
   const source = safeHttpUrl(item.source_url);
+
+  const [savingVisibility, setSavingVisibility] = useState(false);
+  const setPublic = async (isPublic: boolean) => {
+    setSavingVisibility(true);
+    await onUpdate?.({ visibility: isPublic ? 'public' : 'private' });
+    setSavingVisibility(false);
+  };
 
   const remove = async () => {
     const accepted = await confirm({
@@ -92,8 +101,15 @@ export function InspirationDetail({
                     ? <a href={source} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{sourceHost(source)}</a>
                     : t('inspiration_source_file')}
                 </Fact>
-                <Fact label={t('inspiration_project')}>{projectLabel}</Fact>
+                {projectLabel && <Fact label={t('inspiration_project')}>{projectLabel}</Fact>}
+                {item.shared && <Fact label={t('inspiration_visibility')}>{t('inspiration_shared_by_other')}</Fact>}
               </dl>
+              {onUpdate && item.visibility && (
+                <Switch
+                  checked={item.visibility === 'public'} disabled={savingVisibility} onChange={isPublic => void setPublic(isPublic)}
+                  label={t('inspiration_make_public')} hint={t(item.visibility === 'public' ? 'inspiration_public_hint' : 'inspiration_private_hint')}
+                />
+              )}
             </>
           )}
           <section aria-label={pickerTitle}>
@@ -113,13 +129,18 @@ function DetailForm({ item, categories, onSave, onCancel }: {
   const { t } = useTranslation();
   const [form, setForm] = useState({
     title: item.title ?? '', caption: item.caption ?? '', phase: item.phase, category: item.category ?? '',
+    source_url: item.source_url ?? '',
   });
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm(prev => ({ ...prev, ...patch }));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    await onSave({ title: form.title.trim(), caption: form.caption.trim(), phase: form.phase, category: form.category.trim() });
+    const link = form.source_url.trim();
+    await onSave({
+      title: form.title.trim(), caption: form.caption.trim(), phase: form.phase, category: form.category.trim(),
+      ...(link !== (item.source_url ?? '') ? { source_url: link || null } : {}),
+    });
     setSaving(false);
   };
   const phases = INSPIRATION_PHASES.includes(form.phase) ? INSPIRATION_PHASES : [...INSPIRATION_PHASES, form.phase];
@@ -131,6 +152,9 @@ function DetailForm({ item, categories, onSave, onCancel }: {
       </label>
       <label className="flex flex-col gap-1"><span className={LABEL}>{t('inspiration_caption')}</span>
         <textarea rows={3} value={form.caption} maxLength={4000} onChange={e => set({ caption: e.target.value })} className="tblr-input" />
+      </label>
+      <label className="flex flex-col gap-1"><span className={LABEL}>{t('inspiration_link')}</span>
+        <input type="url" value={form.source_url} maxLength={3000} required={!item.file_url} placeholder="https://" onChange={e => set({ source_url: e.target.value })} className="tblr-input" />
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1"><span className={LABEL}>{t('inspiration_phase')}</span>
