@@ -1,5 +1,5 @@
 // Choix des images à proposer à une affaire parmi les références du cabinet (logique pure, sans IA) :
-// même catégorie, mots en commun dans le titre et la description, même phase.
+// même catégorie, mots en commun dans le titre, la description et les tags, même phase.
 import type { InspirationItem } from '../types';
 
 /** Catégorie posée d'office à l'ajout : la partager ne dit rien de la ressemblance. */
@@ -37,7 +37,7 @@ export function categoryKey(item: Pick<InspirationItem, 'category'>): string | n
 function traitsOf(item: InspirationItem): Traits {
   // Une adresse prise pour titre ne décrit pas l'image.
   const title = item.title && item.title !== item.source_url ? item.title : '';
-  const words = normalize(`${title} ${item.caption ?? ''}`).split(/[^\p{L}\p{N}]+/u)
+  const words = normalize(`${title} ${item.caption ?? ''} ${(item.tags ?? []).join(' ')}`).split(/[^\p{L}\p{N}]+/u)
     .filter(word => word.length >= MIN_WORD_LENGTH && !/\d/.test(word) && !COMMON_WORDS.has(word))
     .map(singular);
   return { category: categoryKey(item), words: new Set(words), phase: item.phase };

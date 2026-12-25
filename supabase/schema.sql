@@ -812,6 +812,7 @@ CREATE TABLE IF NOT EXISTS inspiration_items (
   origin_item_id TEXT,
   -- 'public' : visible par les autres cabinets, via le serveur seulement (migrate_inspiration_visibility.sql).
   visibility TEXT NOT NULL DEFAULT 'private' CONSTRAINT inspiration_items_visibility_check CHECK (visibility IN ('private', 'public')),
+  tags TEXT[] NOT NULL DEFAULT '{}',
   created_by TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),

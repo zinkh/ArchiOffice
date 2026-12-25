@@ -36,6 +36,17 @@ export const VISIBILITY_NOT_MIGRATED = {
   code: 'INSPIRATION_VISIBILITY_NOT_MIGRATED',
 };
 
+/** Colonne d'avant supabase/migrate_inspiration_tags.sql. */
+export function isTagsNotMigrated(error: any): boolean {
+  const text = `${error?.code ?? ''} ${error?.message ?? ''}`;
+  return /42703|PGRST204/.test(text) && /\btags\b/.test(text);
+}
+
+export const TAGS_NOT_MIGRATED = {
+  error: 'Les tags des références ne sont pas encore activés sur cette installation.',
+  code: 'INSPIRATION_TAGS_NOT_MIGRATED',
+};
+
 /** Lien d'une référence : http(s) seulement. Il est montré aux autres cabinets quand elle est publique. */
 export function httpUrlOf(value: unknown): string | null {
   const text = cleanText(value, 3000);

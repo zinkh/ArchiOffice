@@ -80,10 +80,10 @@ export function itemTitle(item: Pick<InspirationItem, 'title' | 'source_url'>, u
 
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-/** Recherche sans accents ni casse sur le titre, la description, la catégorie et le site d'origine. */
+/** Recherche sans accents ni casse sur le titre, la description, la catégorie, les tags et le site d'origine. */
 export function matchesSearch(item: InspirationItem, query: string): boolean {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const text = normalize([item.title, item.caption, item.category, sourceHost(item.source_url)].filter(Boolean).join(' '));
+  const text = normalize([item.title, item.caption, item.category, ...(item.tags ?? []), sourceHost(item.source_url)].filter(Boolean).join(' '));
   return words.every(word => text.includes(word));
 }

@@ -56,7 +56,7 @@ describe('Références publiques', () => {
     const item = await add('public');
     const view = await seen(reader.token, item.id);
     expect(Object.keys(view).sort()).toEqual([
-      'caption', 'category', 'created_at', 'file_url', 'id', 'origin_item_id', 'phase', 'project_id', 'shared', 'source_url', 'title', 'visibility',
+      'caption', 'category', 'created_at', 'file_url', 'id', 'origin_item_id', 'phase', 'project_id', 'shared', 'source_url', 'tags', 'title', 'visibility',
     ]);
     expect(view.project_id).toBeNull();
     expect(JSON.stringify(view)).not.toContain(owner.tenantId);

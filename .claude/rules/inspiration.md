@@ -28,7 +28,12 @@ paths:
 - **Propositions** (`src/lib/inspirationProposals.ts`) : classement par catégorie, mots communs, phase et date, sans IA.
   Une image déjà reprise dans l'affaire n'est plus proposée.
 - **Extension navigateur** (dépôt distinct) : `POST /api/inspiration-items` en multipart, champs `file`, `title`,
-  `source_url`, `phase`, `category`, et `general=1` (catalogue) ou `project_id` (affaire). Sans l'un des deux : 400.
+  `source_url`, `phase`, `category`, `tags`, `visibility`, et `general=1` (catalogue) ou `project_id` (affaire). Sans l'un des deux : 400.
+- **Tags** (`tags`, tableau de textes, `src/lib/inspirationTags.ts`) : saisis dans l'extension ou dans la fiche, filtrés
+  dans le catalogue, pris en compte par la recherche et les propositions. `GET /api/inspiration-tags` rend ceux du
+  cabinet, les plus utilisés d'abord. `POST` et `PUT` acceptent un tableau, un tableau JSON (multipart) ou une saisie
+  à virgules. Une copie et une référence publique gardent leurs tags. Migration `supabase/migrate_inspiration_tags.sql` ;
+  sans elle : 503 `INSPIRATION_TAGS_NOT_MIGRATED` à l'écriture, `enabled: false` à la lecture.
 - **Migration** `supabase/migrate_inspiration_catalogue.sql` (`project_id` facultatif, `origin_item_id`). Tant qu'elle
   n'est pas appliquée, la copie et le dépôt sans affaire répondent 503 `INSPIRATION_CATALOGUE_NOT_MIGRATED`.
 - **Tests** : `tests/inspirationCatalogue.test.ts`, `tests/inspirationPublic.test.ts`, `src/lib/__tests__/inspiration*.test.ts`.

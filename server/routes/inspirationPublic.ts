@@ -21,6 +21,7 @@ function publicView(item: any) {
     caption: item.caption,
     phase: item.phase,
     category: item.category,
+    tags: item.tags ?? [],
     // Résolue en URL signée par src/lib/signedStorageUrl.ts, comme une référence de fichier ordinaire.
     file_url: item.file_url ? `/api/inspiration-public/${encodeURIComponent(item.id)}/file` : null,
     source_url: sourceUrl,

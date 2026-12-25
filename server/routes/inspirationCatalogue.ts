@@ -8,8 +8,9 @@ import { buildInspirationFolderPath } from '../externalStorage/businessFolderPat
 import { isOwnStorageRef, parseExternalRef } from '../externalStorage/externalRef';
 import { parseStorageRef } from '../storagePaths';
 import {
-  CATALOGUE_NOT_MIGRATED, cleanText, createInspirationStore, isCatalogueNotMigrated, phaseOf,
+  CATALOGUE_NOT_MIGRATED, cleanText, createInspirationStore, isCatalogueNotMigrated, isTagsNotMigrated, phaseOf,
 } from '../inspirationStore';
+import { countTags } from '../../src/lib/inspirationTags';
 import type { RouteDeps } from './inspirations';
 
 /** Les plus récentes d'abord ; au-delà, la réponse signale qu'elle est tronquée. */
@@ -58,6 +59,22 @@ export function registerInspirationCatalogueRoutes(
     } catch (e: any) {
       console.error('[GET /api/inspiration-catalogue]', e);
       res.status(e.status || 500).json({ error: e.message || 'Impossible de charger le catalogue.' });
+    }
+  });
+
+  // Tags déjà posés dans le cabinet, pour les proposer à la saisie (extension navigateur).
+  app.get('/api/inspiration-tags', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data, error } = await supabaseAdmin.from('inspiration_items').select('tags')
+        .eq('tenant_id', tenantId)
+        .order('created_at', { ascending: false })
+        .limit(CATALOGUE_LIMIT);
+      if (error && !isTagsNotMigrated(error)) throw error;
+      res.json({ enabled: !error, tags: countTags(data || []) });
+    } catch (e: any) {
+      console.error('[GET /api/inspiration-tags]', e);
+      res.status(e.status || 500).json({ error: 'Impossible de charger les tags.' });
     }
   });
 
@@ -119,6 +136,7 @@ export function registerInspirationCatalogueRoutes(
         id, tenant_id: tenantId, project_id: projectId,
         title: source.title, caption: source.caption, phase, category: source.category,
         file_url: fileUrl, source_url: source.source_url, storage_backend: storageBackend,
+        ...(source.tags?.length ? { tags: source.tags } : {}),
         origin_item_id: originId, created_by: req.user.id, created_at: now, updated_at: now,
       }).select().single();
       if (error) {

@@ -8,6 +8,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useToastWithUndo } from '../hooks/useToastWithUndo';
 import { matchesSearch } from '../lib/inspirationMasonry';
 import { categoryKey, originOf, sharedNotOwned, similarImages, uniqueImages } from '../lib/inspirationProposals';
+import { countTags, tagKey } from '../lib/inspirationTags';
 import type { InspirationItem } from '../types';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { Switch } from '../components/ui/Switch';
@@ -37,6 +38,7 @@ export default function InspirationCatalogue() {
   const touch = useMediaQuery('(hover: none)');
   const [category, setCategory] = useState(ALL);
   const [project, setProject] = useState(ALL);
+  const [tag, setTag] = useState(ALL);
   const [query, setQuery] = useState('');
   const [linkOpen, setLinkOpen] = useState(false);
   const [pickerItem, setPickerItem] = useState<InspirationItem | null>(null);
@@ -64,6 +66,8 @@ export default function InspirationCatalogue() {
     return [...byKey.values()].sort((a, b) => b.count - a.count).slice(0, MAX_CATEGORIES);
   }, [images]);
 
+  const tags = useMemo(() => countTags(images), [images]);
+
   const projectNames = (item: InspirationItem) => {
     if (item.shared && !ownersOf(item).size) return [t('inspiration_shared_by_other')];
     const names = [...ownersOf(item)].map(id => projectById.get(id)?.name ?? t('inspiration_other_project'));
@@ -72,6 +76,7 @@ export default function InspirationCatalogue() {
 
   const shown = images.filter(item =>
     (category === ALL || categoryKey(item) === category)
+    && (tag === ALL || (item.tags ?? []).some(own => tagKey(own) === tag))
     && (project === ALL || (project === NO_PROJECT ? !item.shared && !ownersOf(item).size : ownersOf(item).has(project)))
     && (matchesSearch(item, query) || projectNames(item).some(name => matchesSearch({ ...item, title: name }, query))));
 
@@ -138,7 +143,16 @@ export default function InspirationCatalogue() {
             {categories.length > 0 && (
               <FilterChips label={t('inspiration_category_filter')} options={[{ id: ALL, label: t('inspiration_all') }, ...categories]} active={category} onChange={setCategory} />
             )}
-            <label className="flex min-w-0 items-center gap-2 text-[0.8125rem] text-[var(--tblr-muted)] sm:ml-auto">
+            {tags.length > 0 && (
+              <label className="flex min-w-0 items-center gap-2 text-[0.8125rem] text-[var(--tblr-muted)] sm:ml-auto">
+                {t('inspiration_tag')}
+                <select value={tag} onChange={e => setTag(e.target.value)} className="tblr-input min-h-9 min-w-0 max-w-60">
+                  <option value={ALL}>{t('inspiration_all_tags')}</option>
+                  {tags.map(({ tag: name, count }) => <option key={tagKey(name)} value={tagKey(name)}>{name} ({count})</option>)}
+                </select>
+              </label>
+            )}
+            <label className={`flex min-w-0 items-center gap-2 text-[0.8125rem] text-[var(--tblr-muted)] ${tags.length ? '' : 'sm:ml-auto'}`}>
               {t('inspiration_project')}
               <select value={project} onChange={e => setProject(e.target.value)} className="tblr-input min-h-9 min-w-0 max-w-60">
                 <option value={ALL}>{t('inspiration_all_projects')}</option>
