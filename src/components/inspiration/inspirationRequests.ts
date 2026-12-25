@@ -9,7 +9,7 @@ export interface CreatedItem {
   placement?: InspirationBoardItem | null;
 }
 
-export type ItemPatch = Partial<Pick<InspirationItem, 'title' | 'caption' | 'phase' | 'category'>>;
+export type ItemPatch = Partial<Pick<InspirationItem, 'title' | 'caption' | 'phase' | 'category' | 'source_url' | 'visibility'>>;
 
 export const DEFAULT_CATEGORY = 'architecture';
 const TRANSIENT_STATUSES = [502, 503, 504];

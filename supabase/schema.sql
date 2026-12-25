@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS profiles (
   -- Préférence personnelle : afficher ou non ses propres contacts personnels
   -- dans la liste — voir migrate_contacts_personal_visibility.sql.
   show_personal_contacts BOOLEAN NOT NULL DEFAULT true,
+  -- Préférence personnelle : voir ou non les inspirations publiques des autres cabinets
+  -- (migrate_inspiration_visibility.sql).
+  show_public_inspirations BOOLEAN NOT NULL DEFAULT true,
   -- Signature de courrier personnelle — voir migrate_profile_mail_signature.sql.
   mail_signature TEXT,
   created_at  TIMESTAMPTZ DEFAULT NOW()
@@ -807,6 +810,8 @@ CREATE TABLE IF NOT EXISTS inspiration_items (
   source_url TEXT,
   storage_backend TEXT,
   origin_item_id TEXT,
+  -- 'public' : visible par les autres cabinets, via le serveur seulement (migrate_inspiration_visibility.sql).
+  visibility TEXT NOT NULL DEFAULT 'private' CONSTRAINT inspiration_items_visibility_check CHECK (visibility IN ('private', 'public')),
   created_by TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),

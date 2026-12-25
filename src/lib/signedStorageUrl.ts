@@ -52,6 +52,9 @@ export function forgetSignedUrls(fileUrl?: string): void {
   else cache.clear();
 }
 
+/** Image d'une référence publique d'un autre cabinet : sa propre route vérifie qu'elle est toujours publique. */
+const PUBLIC_INSPIRATION_FILE = /^\/api\/inspiration-public\/[^/?#]+\/file$/;
+
 export async function resolveSignedUrl(fileUrl: string): Promise<string> {
   const cached = cache.get(fileUrl);
   if (cached && cached.expiresAt > Date.now()) return cached.url;
@@ -60,7 +63,8 @@ export async function resolveSignedUrl(fileUrl: string): Promise<string> {
   if (pending) return pending;
 
   const request = withSlot(async () => {
-    const { url, expiresIn } = await apiFetch<{ url: string; expiresIn?: number }>(`/api/storage/signed-url?url=${encodeURIComponent(fileUrl)}`);
+    const { url, expiresIn } = await apiFetch<{ url: string; expiresIn?: number }>(
+      PUBLIC_INSPIRATION_FILE.test(fileUrl) ? fileUrl : `/api/storage/signed-url?url=${encodeURIComponent(fileUrl)}`);
     remember(fileUrl, url, expiresIn);
     return url;
   }).finally(() => { inFlight.delete(fileUrl); });

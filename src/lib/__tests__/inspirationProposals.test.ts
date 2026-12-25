@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryKey, rankProposals, similarImages, uniqueImages } from '../inspirationProposals';
+import { categoryKey, rankProposals, sharedNotOwned, similarImages, uniqueImages } from '../inspirationProposals';
 import type { InspirationItem } from '../../types';
 
 const item = (id: string, over: Partial<InspirationItem> = {}): InspirationItem => ({
@@ -51,5 +51,13 @@ describe('images dans le même esprit', () => {
 
   it('garde l’original quand sa copie arrive en premier', () => {
     expect(ids(uniqueImages([item('c', { origin_item_id: 'o' }), item('o')]))).toEqual(['o']);
+  });
+});
+
+describe('références publiques des autres cabinets', () => {
+  it('écarte celles déjà reprises, et les copies de nos propres images', () => {
+    const own = [item('notre'), item('copie', { origin_item_id: 'publique' })];
+    const shared = [item('publique'), item('leur-copie', { origin_item_id: 'notre' }), item('nouvelle')];
+    expect(ids(sharedNotOwned(shared, own))).toEqual(['nouvelle']);
   });
 });

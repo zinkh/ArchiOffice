@@ -1,4 +1,5 @@
-// Catalogue d'inspirations du cabinet : les références de toutes les affaires, et celles ajoutées sans affaire.
+// Catalogue d'inspirations du cabinet : les références de toutes les affaires, celles ajoutées sans affaire, et,
+// si la personne le souhaite, les références publiques des autres cabinets.
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence } from 'motion/react';
@@ -6,9 +7,10 @@ import { useImageDrop } from '../hooks/useImageDrop';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useToastWithUndo } from '../hooks/useToastWithUndo';
 import { matchesSearch } from '../lib/inspirationMasonry';
-import { categoryKey, originOf, similarImages, uniqueImages } from '../lib/inspirationProposals';
+import { categoryKey, originOf, sharedNotOwned, similarImages, uniqueImages } from '../lib/inspirationProposals';
 import type { InspirationItem } from '../types';
 import { BottomSheet } from '../components/ui/BottomSheet';
+import { Switch } from '../components/ui/Switch';
 import { Toast } from '../components/ui/Toast';
 import { InspirationDetail } from '../components/inspiration/InspirationDetail';
 import { AddMenu, LinkDialog } from '../components/inspiration/InspirationDialogs';
@@ -19,6 +21,7 @@ import {
 import { ProjectChecklist } from '../components/inspiration/InspirationPicker';
 import type { PinActions } from '../components/inspiration/InspirationPin';
 import { useInspirationCatalogue, type CatalogueProject } from '../components/inspiration/useInspirationCatalogue';
+import { useInspirationPublic } from '../components/inspiration/useInspirationPublic';
 import { useInspirationNavigation } from '../components/inspiration/useInspirationNavigation';
 
 const ALL = 'ALL';
@@ -28,6 +31,7 @@ const MAX_CATEGORIES = 10;
 export default function InspirationCatalogue() {
   const { t } = useTranslation();
   const data = useInspirationCatalogue();
+  const others = useInspirationPublic();
   const { rootRef, view, previous, open, back } = useInspirationNavigation();
   const { toast, showToast } = useToastWithUndo();
   const touch = useMediaQuery('(hover: none)');
@@ -38,7 +42,9 @@ export default function InspirationCatalogue() {
   const [pickerItem, setPickerItem] = useState<InspirationItem | null>(null);
 
   const { items, projects, projectById } = data;
-  const images = useMemo(() => uniqueImages(items), [items]);
+  const own = useMemo(() => uniqueImages(items), [items]);
+  const shared = useMemo(() => uniqueImages(sharedNotOwned(others.data?.items ?? [], items)), [others.data, items]);
+  const images = useMemo(() => [...own, ...shared], [own, shared]);
   const ownersByOrigin = useMemo(() => {
     const map = new Map<string, Set<string>>();
     for (const item of items) {
@@ -59,13 +65,14 @@ export default function InspirationCatalogue() {
   }, [images]);
 
   const projectNames = (item: InspirationItem) => {
+    if (item.shared && !ownersOf(item).size) return [t('inspiration_shared_by_other')];
     const names = [...ownersOf(item)].map(id => projectById.get(id)?.name ?? t('inspiration_other_project'));
     return names.length ? names : [t('inspiration_no_project_label')];
   };
 
   const shown = images.filter(item =>
     (category === ALL || categoryKey(item) === category)
-    && (project === ALL || (project === NO_PROJECT ? !ownersOf(item).size : ownersOf(item).has(project)))
+    && (project === ALL || (project === NO_PROJECT ? !item.shared && !ownersOf(item).size : ownersOf(item).has(project)))
     && (matchesSearch(item, query) || projectNames(item).some(name => matchesSearch({ ...item, title: name }, query))));
 
   const addTo = async (item: InspirationItem, chosen: CatalogueProject) => {
@@ -84,29 +91,30 @@ export default function InspirationCatalogue() {
     openPickerId: pickerItem?.id ?? null,
     onPicker: setPickerItem,
     onOpen: item => { setPickerItem(null); open({ kind: 'item', id: item.id }); },
-    metaOf: item => [projectNames(item).join(', '), categoryKey(item) && item.category].filter(Boolean).join(' · '),
+    metaOf: item => [projectNames(item).join(', '), categoryKey(item) && item.category, !item.shared && item.visibility === 'public' && t('inspiration_public')].filter(Boolean).join(' · '),
     isKept: item => ownersOf(item).size > 0,
     trigger: { label: t('inspiration_add_to_project'), describedAs: t('inspiration_add_to_project') },
     pickerTitle: t('inspiration_add_to_project'),
     renderPicker: picker,
     primary: null,
   };
-  const opened = view.kind === 'item' ? items.find(item => item.id === view.id) : undefined;
-  const similar = opened ? similarImages(opened, items) : [];
+  const opened = view.kind === 'item' ? [...items, ...(others.data?.items ?? [])].find(item => item.id === view.id) : undefined;
+  const similar = opened ? similarImages(opened, images) : [];
 
   return (
     <div ref={rootRef} {...dropProps} className="relative min-h-[70vh] scroll-mt-4">
       <DropHint visible={isOver} />
       {!linkOpen && <ErrorBanner message={data.error} onClose={() => data.setError(null)} />}
+      <ErrorBanner message={others.error} onClose={() => others.setError(null)} />
       {opened ? (
         <>
           <InspirationDetail
             key={opened.id}
-            item={opened} projectLabel={projectNames(opened).join(', ')} busy={data.busy}
+            item={opened} projectLabel={opened.shared ? undefined : projectNames(opened).join(', ')} busy={data.busy}
             backLabel={t(previous.kind === 'item' ? 'inspiration_back_item' : 'inspiration_back_catalogue')} onBack={back}
             categories={categories.map(c => c.label)}
-            onUpdate={patch => data.updateItem(opened, patch)}
-            onDelete={async () => { if (await data.deleteItem(opened)) back(); }}
+            onUpdate={opened.shared ? undefined : patch => data.updateItem(opened, patch)}
+            onDelete={opened.shared ? undefined : async () => { if (await data.deleteItem(opened)) back(); }}
             pickerTitle={t('inspiration_add_to_project')} picker={picker(opened)}
           />
           {similar.length > 0 && (
@@ -121,7 +129,7 @@ export default function InspirationCatalogue() {
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-[1_1_10rem]">
               <h1 className="m-0 text-xl font-bold text-[var(--tblr-text)]">{t('inspiration_catalogue_title')}</h1>
-              <p className="mt-0.5 text-sm text-[var(--tblr-muted)]">{t('inspiration_catalogue_count', { count: images.length })}</p>
+              <p className="mt-0.5 text-sm text-[var(--tblr-muted)]">{t('inspiration_catalogue_count', { count: own.length })}</p>
             </div>
             <SearchField value={query} onChange={setQuery} />
             <AddMenu busy={data.busy} onFiles={addFiles} onLink={() => { data.setError(null); setLinkOpen(true); }} />
@@ -139,6 +147,15 @@ export default function InspirationCatalogue() {
               </select>
             </label>
           </div>
+          {others.data && (
+            <Switch
+              className="mb-4" checked={others.data.enabled} disabled={others.busy} onChange={enabled => void others.setEnabled(enabled)}
+              label={t('inspiration_show_public')}
+              hint={!others.data.enabled ? undefined
+                : others.data.truncated ? t('inspiration_public_truncated')
+                : t(shared.length ? 'inspiration_public_count' : 'inspiration_public_none', { count: shared.length })}
+            />
+          )}
           {data.truncated && <p className="mb-4 text-xs text-[var(--tblr-muted)]">{t('inspiration_catalogue_truncated')}</p>}
           {shown.length
             ? <InspirationMasonry items={shown} actions={actions} />
