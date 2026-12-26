@@ -9,18 +9,19 @@ import '@xyflow/react/dist/base.css';
 import { useTranslation } from 'react-i18next';
 import {
   IconArrowBackUp, IconArrowForwardUp, IconCircle, IconCopy, IconFileTypePdf, IconLayersIntersect, IconLayersSubtract,
-  IconLoader2, IconNote, IconPhoto, IconSquare, IconTrash, IconTypography,
+  IconFrame, IconLoader2, IconNote, IconPencil, IconPhoto, IconPresentation, IconSquare, IconTrash, IconTypography,
 } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
 import { useAutosavedDoc } from '../../hooks/useAutosavedDoc';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type History } from '../../lib/croquis/history';
 import {
-  createStudyNode, duplicateStudyNodes, emptyStudyScene, removeFromStudyScene, reorderStudyNodes, updateStudyNode,
-  type StudyNode, type StudyNodeType, type StudyScene, type StudySide,
+  createStrokeNode, createStudyNode, duplicateStudyNodes, emptyStudyScene, frameMembers, MAX_BOARD_VALUES, strokeValues, MAX_STUDY_NODES, orderedFrames, STROKE_WIDTHS, removeFromStudyScene, reorderStudyNodes, updateStudyNode,
+  type StudyNode, type StudyNodeType, type StudyScene, type StudySide, type StudyTextSize,
 } from '../../lib/studyBoard';
 import { useModeSombre } from '../validation/CircuitNodes';
 import { STUDY_NODE_COMPONENTS, type StudyFlowNode, type StudyNodeData } from './nodes';
 import { ImagePicker, type PickableImage } from './ImagePicker';
+import { DrawLayer } from './DrawLayer';
 
 interface Props {
   projectId: string;
@@ -158,7 +159,10 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
     if (scene.current) apply(updateStudyNode(scene.current, id, { text }));
   }, [apply]);
 
-  const nodes = useMemo<StudyFlowNode[]>(() => (doc?.nodes ?? []).map(node => ({
+  // Les cadres sont dessinés sous les éléments qu'ils contiennent.
+  const nodes = useMemo<StudyFlowNode[]>(() => [...(doc?.nodes ?? [])]
+    .sort((a, b) => Number(b.type === 'frame') - Number(a.type === 'frame'))
+    .map(node => ({
     id: node.id, type: node.type, position: { x: node.x, y: node.y }, width: node.w, height: node.h,
     selected: selected.has(node.id), measured: measured[node.id],
     data: {
@@ -183,6 +187,9 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
     });
   };
 
+  /** Contenu de chaque cadre en cours de déplacement, relevé au premier mouvement. */
+  const carried = useRef(new Map<string, string[]>());
+
   const onNodesChange = (changeset: NodeChangeset<StudyFlowNode>) => {
     const current = scene.current;
     if (!current) return;
@@ -191,16 +198,26 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
     const removed = new Set<string>();
     const selection: { id: string; selected: boolean }[] = [];
     const sizes: Record<string, { width: number; height: number }> = {};
-    for (const c of changeset.toArray()) {
+    const changes = changeset.toArray();
+    const moving = new Set(changes.filter(c => c.type === 'position').map(c => (c as { id: string }).id));
+    for (const c of changes) {
       if (c.type === 'select') selection.push(c);
       else if (c.type === 'remove') removed.add(c.id);
       else if (c.type === 'dimensions' && c.dimensions) sizes[c.id] = c.dimensions;
       else if (c.type === 'position') {
         const moved = next.nodes.find(n => n.id === c.id);
         if (c.position && moved && (moved.x !== c.position.x || moved.y !== c.position.y)) {
+          if (moved.type === 'frame') {
+            const members = carried.current.get(c.id) ?? frameMembers(next, moved).map(n => n.id);
+            carried.current.set(c.id, members);
+            const [dx, dy] = [c.position.x - moved.x, c.position.y - moved.y];
+            // Un élément lui aussi sélectionné se déplace déjà par son propre changement.
+            const follow = new Set(members.filter(id => !moving.has(id)));
+            next = { ...next, nodes: next.nodes.map(n => (follow.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) };
+          }
           next = updateStudyNode(next, c.id, { x: c.position.x, y: c.position.y });
         }
-        if (c.dragging === false) commit = true;
+        if (c.dragging === false) { commit = true; carried.current.delete(c.id); }
       }
     }
     select(selection);
@@ -232,6 +249,22 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
     });
   };
 
+  // Dessin libre : chaque trait est un élément, donc une étape d'annulation.
+  const [drawing, setDrawing] = useState(false);
+  const [pen, setPen] = useState<StudyTextSize>('m');
+  const addStroke = (screen: { x: number; y: number }[]) => {
+    const current = scene.current;
+    if (!current || !flow.current) return;
+    const points = screen.map(p => flow.current!.screenToFlowPosition(p));
+    const node = createStrokeNode(newId(), points, pen, 2 / flow.current.getZoom());
+    if (!node) return;
+    if (current.nodes.length >= MAX_STUDY_NODES || strokeValues(current.nodes) + node.points!.length > MAX_BOARD_VALUES) {
+      setMessage(t('studyboard_full'));
+      return;
+    }
+    apply({ ...current, nodes: [...current.nodes, node] });
+  };
+
   const chosen = doc?.nodes.filter(n => selected.has(n.id)) ?? [];
   const patchChosen = (patch: Partial<StudyNode>) => {
     if (!scene.current) return;
@@ -255,6 +288,7 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
   // Écouté sur la fenêtre : après une suppression, le focus ne reste pas dans le tableau.
   const shortcut = useRef<(e: KeyboardEvent) => void>(() => {});
   shortcut.current = e => {
+    if (e.key === 'Escape') setDrawing(false);
     if (picker || !(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest?.('textarea, input, select, [role="dialog"]')) return;
     const key = e.key.toLowerCase();
     if (key === 'z') { e.preventDefault(); step(e.shiftKey ? redoHistory : undoHistory); }
@@ -267,7 +301,7 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
   }, []);
 
   const [exporting, setExporting] = useState(false);
-  const exportPdf = async () => {
+  const exportPdf = async (planches: boolean) => {
     if (!scene.current) return;
     setExporting(true);
     setMessage(null);
@@ -278,7 +312,7 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
       await exportStudyBoardToPDF({
         title: boardTitle, scene: scene.current, images: imagesByKey,
         project: { name: projectName ?? '', code: projectCode }, settings: await fetchAgencySettings(),
-      });
+      }, planches);
     } catch (e) {
       console.error('[StudyBoardEditor] export PDF', e);
       setMessage(t('studyboard_export_failed'));
@@ -313,6 +347,15 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
         <button type="button" className="btn btn-secondary text-xs" onClick={() => add('note')}><IconNote size={15} /> {t('studyboard_note')}</button>
         {tool(t('studyboard_rect'), IconSquare, () => add('shape', { shape: 'rect' }))}
         {tool(t('studyboard_ellipse'), IconCircle, () => add('shape', { shape: 'ellipse' }))}
+        <button type="button" className="btn btn-secondary text-xs" onClick={() => add('frame', { text: t('studyboard_frame_title', { n: orderedFrames(doc).length + 1 }) })}><IconFrame size={15} /> {t('studyboard_frame')}</button>
+        <button type="button" className={`btn text-xs ${drawing ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={drawing} onClick={() => { setDrawing(d => !d); setSelected(new Set()); }}><IconPencil size={15} /> {t('studyboard_draw')}</button>
+        {drawing && (
+          <select aria-label={t('studyboard_pen')} className="tblr-input text-xs" style={{ width: 'auto' }} value={pen} onChange={e => setPen(e.target.value as StudyTextSize)}>
+            <option value="s">{t('studyboard_pen_s')}</option>
+            <option value="m">{t('studyboard_pen_m')}</option>
+            <option value="l">{t('studyboard_pen_l')}</option>
+          </select>
+        )}
         {tool(t('studyboard_undo'), IconArrowBackUp, () => step(undoHistory), !history || !canUndo(history))}
         {tool(t('studyboard_redo'), IconArrowForwardUp, () => step(redoHistory), !history || !canRedo(history))}
         {selected.size > 0 && (
@@ -332,7 +375,7 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
                 <option value="l">{t('studyboard_size_l')}</option>
               </select>
             )}
-            {chosen.some(n => n.type === 'note' || n.type === 'shape') && (
+            {chosen.some(n => n.type === 'note' || n.type === 'shape' || n.type === 'draw') && (
               <select aria-label={t('studyboard_tone')} className="tblr-input text-xs" style={{ width: 'auto' }} value="" onChange={e => e.target.value && patchChosen({ tone: Number(e.target.value) as StudyNode['tone'] })}>
                 <option value="">{t('studyboard_tone')}</option>
                 <option value="0">{t('studyboard_tone_0')}</option>
@@ -348,9 +391,14 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
           {saveStatus === 'saved' && t('studyboard_saved')}
           {saveStatus === 'error' && <button type="button" className="underline" onClick={() => void saveNow().catch(() => {})}>{t('studyboard_save_failed')}</button>}
         </span>
-        <button type="button" className="btn btn-secondary text-xs" onClick={() => void exportPdf()} disabled={exporting || !doc.nodes.length}>
+        <button type="button" className="btn btn-secondary text-xs" onClick={() => void exportPdf(false)} disabled={exporting || !doc.nodes.length}>
           {exporting ? <IconLoader2 size={15} className="animate-spin" /> : <IconFileTypePdf size={15} />} PDF
         </button>
+        {doc.nodes.some(n => n.type === 'frame') && (
+          <button type="button" className="btn btn-secondary text-xs" onClick={() => void exportPdf(true)} disabled={exporting}>
+            <IconPresentation size={15} /> {t('studyboard_boards')}
+          </button>
+        )}
       </div>
 
       {message && <p role="alert" className="text-xs" style={{ color: 'var(--tblr-danger)' }}>{message}</p>}
@@ -375,7 +423,7 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
         </div>
       )}
 
-      <div ref={area} className="study-flow h-[70dvh] min-h-[420px]" style={{ border: '1px solid var(--tblr-border)', borderRadius: 8, background: 'var(--tblr-bg)' }}>
+      <div ref={area} className="study-flow relative h-[70dvh] min-h-[420px]" style={{ border: '1px solid var(--tblr-border)', borderRadius: 8, background: 'var(--tblr-bg)' }}>
         <ReactFlow<StudyFlowNode, Edge>
           nodes={nodes}
           edges={edges}
@@ -397,6 +445,7 @@ export function StudyBoardEditor({ projectId, projectName, projectCode, boardId,
           <Background gap={24} size={1} color="var(--tblr-border)" />
           <Controls showInteractive={false} />
         </ReactFlow>
+        {drawing && <DrawLayer width={STROKE_WIDTHS[pen]} zoom={() => flow.current?.getZoom() ?? 1} onStroke={addStroke} />}
       </div>
       <p className="text-[0.6875rem] text-[var(--tblr-muted)]">{t('studyboard_help')}</p>
 

@@ -942,6 +942,11 @@ body.mail-compose-open .agent-chat-layer { z-index: 70; }
 @media (pointer: coarse) { .study-flow .react-flow__node .react-flow__handle { opacity: 1; } }
 .study-flow .react-flow__edge.selected .react-flow__edge-path { stroke-width: 3 !important; }
 
+/* Un trait ne capte le pointeur que sur lui-même, pas sur tout son rectangle. */
+.study-flow .react-flow__node-draw { pointer-events: none !important; }
+.study-flow .study-stroke-hit { pointer-events: stroke; cursor: move; }
+.study-flow .react-flow__node-draw .react-flow__resize-control { pointer-events: auto; }
+
 /* Images d'inspiration : seule exception aux deux rayons (DESIGN.md, « Images d'inspiration »).
    16 px sur l'image elle-même, jamais sur les boutons, listes et fenêtres posés autour. */
 .inspiration-image,

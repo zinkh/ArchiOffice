@@ -5,7 +5,7 @@ import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflo
 import { useTranslation } from 'react-i18next';
 import { IconPhotoOff } from '@tabler/icons-react';
 import { SignedImage } from '../SignedImage';
-import { MAX_STUDY_TEXT, STUDY_MIN_SIDE, type StudyNode, type StudyNodeType } from '../../lib/studyBoard';
+import { MAX_STUDY_TEXT, STROKE_WIDTHS, STUDY_MIN_SIDE, type StudyNode, type StudyNodeType } from '../../lib/studyBoard';
 
 export interface StudyImageRef {
   /** Fichier du cabinet (URL signée à la demande). */
@@ -36,8 +36,8 @@ const SIDES = [
   ['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left],
 ] as const;
 
-function Frame({ id, data, selected, keepRatio, children }: {
-  id: string; data: StudyNodeData; selected?: boolean; keepRatio?: boolean; children: React.ReactNode;
+function Frame({ id, data, selected, keepRatio, linkable = true, children }: {
+  id: string; data: StudyNodeData; selected?: boolean; keepRatio?: boolean; linkable?: boolean; children: React.ReactNode;
 }) {
   const report = (done: boolean) => (_: unknown, p: { x: number; y: number; width: number; height: number }) =>
     data.onResize(id, { x: p.x, y: p.y, w: p.width, h: p.height }, done);
@@ -48,7 +48,7 @@ function Frame({ id, data, selected, keepRatio, children }: {
         color="var(--tblr-primary)" onResize={report(false)} onResizeEnd={report(true)}
       />
       {children}
-      {SIDES.map(([side, position]) => <Handle key={side} id={side} type="source" position={position} />)}
+      {linkable && SIDES.map(([side, position]) => <Handle key={side} id={side} type="source" position={position} />)}
     </>
   );
 }
@@ -141,4 +141,33 @@ function ShapeNode({ id, data, selected }: NodeProps<StudyFlowNode>) {
   );
 }
 
-export const STUDY_NODE_COMPONENTS = { image: ImageNode, text: TextNode, note: NoteNode, shape: ShapeNode };
+/** Cadre : une planche à l'export. Le titre se modifie par double-clic. */
+function FrameNode({ id, data, selected }: NodeProps<StudyFlowNode>) {
+  return (
+    <Frame id={id} data={data} selected={selected} linkable={false}>
+      <div className="w-full h-full p-2" style={{ border: '1.5px dashed var(--tblr-muted)', borderRadius: 4 }}>
+        <div className="h-7">
+          <EditableText id={id} data={data} className="font-bold" style={{ fontSize: TEXT_SIZES.s, color: 'var(--tblr-text)' }} />
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/** Trait à main levée. Seul le trait capte le pointeur (voir .react-flow__node-draw dans index.css). */
+function DrawNode({ id, data, selected }: NodeProps<StudyFlowNode>) {
+  const { node } = data;
+  const points = node.points ?? [];
+  const path = points.reduce((d, v, i) => d + (i % 2 ? ` ${v}` : `${i ? ' L' : 'M'} ${v}`), '');
+  const width = STROKE_WIDTHS[node.size ?? 'm'];
+  return (
+    <Frame id={id} data={data} selected={selected} linkable={false}>
+      <svg className="block w-full h-full overflow-visible" viewBox={`0 0 ${node.bw ?? node.w} ${node.bh ?? node.h}`} preserveAspectRatio="none" aria-hidden>
+        <path className="study-stroke-hit" d={path} fill="none" stroke="transparent" strokeWidth={width + 14} />
+        <path d={path} fill="none" stroke={node.tone === 1 ? 'var(--tblr-muted)' : 'var(--tblr-text)'} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </Frame>
+  );
+}
+
+export const STUDY_NODE_COMPONENTS = { image: ImageNode, text: TextNode, note: NoteNode, shape: ShapeNode, frame: FrameNode, draw: DrawNode };
