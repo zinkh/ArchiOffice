@@ -12,7 +12,8 @@ export interface SourceDocument { id: string; name: string; file_url: string; mi
 export async function extractDocumentSource(
   db: any, tenantId: string, doc: SourceDocument,
   /** `full` : classeur entier (index de recherche), sinon extrait borné. */
-  { full = false }: { full?: boolean } = {},
+  // `pages` : rempli avec le texte de chaque page d'un PDF lisible sans OCR.
+  { full = false, pages }: { full?: boolean; pages?: Map<number, string> } = {},
 ):Promise<{ text: string | null; unreadable?: boolean }> {
   // Ne jamais utiliser le parseur Nomic : son moteur optionnel est externe.
   const { extractKnowledgeDocText, readStorageObject } = await import('@zinkh/archioffice-agents/server');
@@ -24,5 +25,5 @@ export async function extractDocumentSource(
       .map((sheet) => XLSX.utils.sheet_to_csv(workbook.Sheets[sheet]).slice(0, full ? undefined : 12000)).join('\n');
     return { text };
   }
-  return { text: await extractKnowledgeDocText(db, tenantId, doc, false) };
+  return { text: await extractKnowledgeDocText(db, tenantId, doc, false, pages) };
 }

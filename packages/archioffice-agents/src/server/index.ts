@@ -1,6 +1,7 @@
 export { registerAgentRoutes } from './routes.js';
 export { buildAgentSystemPrompt } from './systemPrompts.js';
 export { buildAgentContext, extractKnowledgeDocText, readStorageObject } from './context.js';
+export { OCR_PARTIAL_MARKER } from './ocr.js';
 export { parseArtifactFromText, generateArtifact } from './artifacts.js';
 export { startAgentScheduler, runDueSchedules, runSchedule, computeNextRun, backfillNextRuns } from './scheduler.js';
 export { executeMailTool } from './mailTools.js';

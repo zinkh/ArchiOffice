@@ -3,15 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
 import { chunkRagDocument, MAX_CHARS, MAX_CHUNKS } from '../server/rag/chunks';
 import { embedTexts } from '../server/rag/embeddings';
-import { indexRagDocument, TRUNCATED_WARNING } from '../server/rag/worker';
+import { indexRagDocument, TRUNCATED_WARNING, SCAN_PARTIAL_WARNING } from '../server/rag/worker';
+import { rasterizeFirstPages, partialScanNote } from '../packages/archioffice-agents/src/server/ocr';
+import request from 'supertest';
 import { extractDocumentSource } from '../server/knowledge/documentSource';
-import { fakeSupabaseAdmin, makeTenant } from './testServer';
+import { fakeSupabaseAdmin, makeTenant, makeUser, authHeader, getTestApp } from './testServer';
 
-const source = vi.hoisted(() => ({ text: '', buffer: null as Buffer | null }));
+const source = vi.hoisted(() => ({ text: '', buffer: null as Buffer | null, pages: [] as string[] }));
 
 vi.mock('@zinkh/archioffice-agents/server', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  extractKnowledgeDocText: async () => source.text,
+  extractKnowledgeDocText: async (...args: unknown[]) => {
+    const pages = args[4] as Map<number, string> | undefined;
+    source.pages.forEach((content, i) => pages?.set(i + 1, content));
+    return source.pages.length ? source.pages.join('\n\n') : source.text;
+  },
   readStorageObject: async () => (source.buffer ? { buffer: source.buffer, contentType: '' } : null),
 }));
 
@@ -33,7 +39,48 @@ function seed(extra: Record<string, unknown> = {}) {
 const chunksOf = (id: string) => fakeSupabaseAdmin.getTable('rag_chunks').filter(c => c.rag_document_id === id);
 const stored = (id: string) => fakeSupabaseAdmin.getTable('rag_documents').find(d => d.id === id)!;
 
-beforeEach(() => { source.text = ''; source.buffer = null; });
+beforeEach(() => { source.text = ''; source.buffer = null; source.pages = []; });
+
+describe('numéros de page', () => {
+  const pages = () => new Map([
+    [1, 'CHAPITRE GÉNÉRALITÉS\n\nObjet du marché.'],
+    [3, 'Étanchéité de la toiture-terrasse. '.repeat(120)],
+    [4, 'Menuiseries extérieures.'],
+  ]);
+
+  it('donne à chaque passage la page dont il vient, sans mélanger deux pages', () => {
+    const { chunks } = chunkRagDocument('', pages());
+
+    expect([...new Set(chunks.map(c => c.page_number))]).toEqual([1, 3, 4]);
+    expect(chunks.filter(c => c.page_number === 3).length).toBeGreaterThan(1);
+    expect(chunks.find(c => c.page_number === 4)!.content).toBe('Menuiseries extérieures.');
+    expect(chunks.map(c => c.ordinal)).toEqual(chunks.map((_, i) => i));
+  });
+
+  it('signale aussi un PDF paginé trop long', () => {
+    const long = new Map([[1, 'a '.repeat(MAX_CHARS / 2)], [2, 'DERNIÈRE PAGE']]);
+
+    expect(chunkRagDocument('', long).truncated).toBe(true);
+  });
+
+  it('enregistre la page dans l’index', async () => {
+    source.pages = ['Page de garde.', 'Couverture en zinc à joint debout.'];
+    const { id, row } = seed();
+
+    await indexRagDocument(fakeSupabaseAdmin, row);
+
+    expect(chunksOf(id).map(c => c.page_number)).toEqual([1, 2]);
+  });
+
+  it('laisse la page vide quand le document n’est pas paginé', async () => {
+    source.text = 'Compte rendu de réunion.';
+    const { id, row } = seed();
+
+    await indexRagDocument(fakeSupabaseAdmin, row);
+
+    expect(chunksOf(id).map(c => c.page_number)).toEqual([null]);
+  });
+});
 
 describe('découpage des longs documents', () => {
   it('garde la fin d’un document qui dépasse 160 passages', () => {
@@ -73,6 +120,29 @@ describe('indexation des longs documents', () => {
     stored(id).status = 'queued';
     await indexRagDocument(fakeSupabaseAdmin, { ...stored(id) });
     expect(stored(id).last_error).toBe(TRUNCATED_WARNING);
+  });
+});
+
+describe('PDF scanné lu en partie', () => {
+  const render = (total: number) => async (_: Buffer, max: number) => Array.from({ length: Math.min(total, max) }, () => Buffer.from('p'));
+
+  it('sait qu’il reste des pages au-delà de la limite, et seulement alors', async () => {
+    expect((await rasterizeFirstPages(Buffer.alloc(0), 5, render(12)))).toMatchObject({ truncated: true, pages: { length: 5 } });
+    expect((await rasterizeFirstPages(Buffer.alloc(0), 5, render(5)))).toMatchObject({ truncated: false, pages: { length: 5 } });
+  });
+
+  it('avertit le cabinet dans les réglages, en nommant le document', async () => {
+    source.text = `${partialScanNote(5)}\n\nProcès-verbal de réception.`;
+    const { id, row } = seed();
+    const tenant = row.tenant_id;
+    const { token } = makeUser(tenant, 'admin');
+
+    await indexRagDocument(fakeSupabaseAdmin, row);
+    const res = await request(await getTestApp()).get('/api/rag/settings').set(authHeader(token));
+
+    expect(stored(id).last_error).toBe(SCAN_PARTIAL_WARNING);
+    expect(res.body.partial_total).toBe(1);
+    expect(res.body.partial_documents).toEqual([{ document_id: row.document_id, name: 'CCTP.pdf', reason: SCAN_PARTIAL_WARNING }]);
   });
 });
 

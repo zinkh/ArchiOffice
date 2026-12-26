@@ -745,12 +745,12 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | DELETE | `/api/qualifications/:id` | [server/routes/qualifications.ts:100](../server/routes/qualifications.ts#L100) |
 | PUT | `/api/qualifications/:id` | [server/routes/qualifications.ts:72](../server/routes/qualifications.ts#L72) |
 | POST | `/api/qualifications/:id/verify` | [server/routes/qualifications.ts:114](../server/routes/qualifications.ts#L114) |
-| POST | `/api/rag/reindex` | [server/routes/rag.ts:89](../server/routes/rag.ts#L89) |
-| POST | `/api/rag/search` | [server/routes/rag.ts:111](../server/routes/rag.ts#L111) |
+| POST | `/api/rag/reindex` | [server/routes/rag.ts:102](../server/routes/rag.ts#L102) |
+| POST | `/api/rag/search` | [server/routes/rag.ts:124](../server/routes/rag.ts#L124) |
 | GET | `/api/rag/settings` | [server/routes/rag.ts:12](../server/routes/rag.ts#L12) |
-| PATCH | `/api/rag/settings` | [server/routes/rag.ts:28](../server/routes/rag.ts#L28) |
-| PATCH | `/api/rag/shared-settings` | [server/routes/rag.ts:44](../server/routes/rag.ts#L44) |
-| GET | `/api/rag/source/:chunkId` | [server/routes/rag.ts:59](../server/routes/rag.ts#L59) |
+| PATCH | `/api/rag/settings` | [server/routes/rag.ts:41](../server/routes/rag.ts#L41) |
+| PATCH | `/api/rag/shared-settings` | [server/routes/rag.ts:57](../server/routes/rag.ts#L57) |
+| GET | `/api/rag/source/:chunkId` | [server/routes/rag.ts:72](../server/routes/rag.ts#L72) |
 | DELETE | `/api/ragic/disconnect` | [server/routes/ragic.ts:67](../server/routes/ragic.ts#L67) |
 | GET | `/api/ragic/status` | [server/routes/ragic.ts:54](../server/routes/ragic.ts#L54) |
 | POST | `/api/ragic/sync` | [server/routes/ragic.ts:86](../server/routes/ragic.ts#L86) |
