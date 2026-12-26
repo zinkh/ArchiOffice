@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconArrowLeft, IconExternalLink, IconPencil, IconTrash } from '@tabler/icons-react';
 import { itemTitle, safeHttpUrl, sourceHost } from '../../lib/inspirationMasonry';
+import { parseTags } from '../../lib/inspirationTags';
 import { openSignedUrl } from '../../lib/signedStorageUrl';
 import { Switch } from '../ui/Switch';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
@@ -96,6 +97,7 @@ export function InspirationDetail({
               <dl className="flex flex-wrap gap-x-8 gap-y-3">
                 <Fact label={t('inspiration_phase')}>{item.phase}</Fact>
                 {item.category && <Fact label={t('inspiration_category')}><span className="first-letter:uppercase inline-block">{item.category}</span></Fact>}
+                {!!item.tags?.length && <Fact label={t('inspiration_tags')}>{item.tags.join(', ')}</Fact>}
                 <Fact label={t('inspiration_source')}>
                   {source
                     ? <a href={source} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{sourceHost(source)}</a>
@@ -129,7 +131,7 @@ function DetailForm({ item, categories, onSave, onCancel }: {
   const { t } = useTranslation();
   const [form, setForm] = useState({
     title: item.title ?? '', caption: item.caption ?? '', phase: item.phase, category: item.category ?? '',
-    source_url: item.source_url ?? '',
+    source_url: item.source_url ?? '', tags: (item.tags ?? []).join(', '),
   });
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm(prev => ({ ...prev, ...patch }));
@@ -139,6 +141,7 @@ function DetailForm({ item, categories, onSave, onCancel }: {
     const link = form.source_url.trim();
     await onSave({
       title: form.title.trim(), caption: form.caption.trim(), phase: form.phase, category: form.category.trim(),
+      ...(item.tags ? { tags: parseTags(form.tags) } : {}),
       ...(link !== (item.source_url ?? '') ? { source_url: link || null } : {}),
     });
     setSaving(false);
@@ -168,6 +171,11 @@ function DetailForm({ item, categories, onSave, onCancel }: {
         </label>
       </div>
       <p className="text-xs text-[var(--tblr-muted)]">{t('inspiration_category_hint')}</p>
+      {item.tags && (
+        <label className="flex flex-col gap-1"><span className={LABEL}>{t('inspiration_tags')}</span>
+          <input value={form.tags} maxLength={900} placeholder={t('inspiration_tags_placeholder')} onChange={e => set({ tags: e.target.value })} className="tblr-input" />
+        </label>
+      )}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} disabled={saving} className="btn btn-secondary">{t('projectdetail_dialog_cancel')}</button>
         <button type="submit" disabled={saving} className="btn btn-primary">{t('inspiration_save')}</button>

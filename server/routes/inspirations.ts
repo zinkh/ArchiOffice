@@ -6,8 +6,9 @@ import { buildInspirationFolderPath } from '../externalStorage/businessFolderPat
 import { isOwnStorageRef } from '../externalStorage/externalRef';
 import {
   cleanText, createInspirationStore, httpUrlOf, isCatalogueNotMigrated, isVisibilityNotMigrated, CATALOGUE_NOT_MIGRATED, phaseOf,
-  VISIBILITY_NOT_MIGRATED,
+  isTagsNotMigrated, TAGS_NOT_MIGRATED, VISIBILITY_NOT_MIGRATED,
 } from '../inspirationStore';
+import { parseTags } from '../../src/lib/inspirationTags';
 import type { RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 
 export interface RouteDeps {
@@ -198,6 +199,7 @@ export function registerInspirationRoutes(
       }
 
       const phase = phaseOf(body.phase);
+      const tags = parseTags(body.tags);
       let fileUrl: string | null = null;
       let storageBackend: string | null = null;
       if (req.file) {
@@ -226,6 +228,7 @@ export function registerInspirationRoutes(
         storage_backend: storageBackend,
         // Absente quand elle est privée : c'est le défaut de la base, migrée ou non.
         ...(body.visibility === 'public' ? { visibility: 'public' } : {}),
+        ...(tags.length ? { tags } : {}),
         created_by: req.user.id,
         created_at: body.created_at || now,
         updated_at: now,
@@ -254,6 +257,7 @@ export function registerInspirationRoutes(
     } catch (e: any) {
       console.error('[POST /api/inspiration-items]', e);
       if (isVisibilityNotMigrated(e)) return res.status(503).json(VISIBILITY_NOT_MIGRATED);
+      if (isTagsNotMigrated(e)) return res.status(503).json(TAGS_NOT_MIGRATED);
       if (isCatalogueNotMigrated(e)) return res.status(503).json(CATALOGUE_NOT_MIGRATED);
       res.status(e.status || 500).json({ error: e.message || 'Impossible d’ajouter cette inspiration.' });
     }
@@ -276,6 +280,7 @@ export function registerInspirationRoutes(
         if (asked && !patch.source_url) return res.status(400).json({ error: 'Le lien doit commencer par http:// ou https://.' });
         if (!asked && !item.file_url) return res.status(400).json({ error: 'Cette référence n’a pas d’image : son lien ne peut pas être retiré.' });
       }
+      if (req.body?.tags !== undefined) patch.tags = parseTags(req.body.tags);
       if (req.body?.visibility !== undefined) {
         if (!['private', 'public'].includes(req.body.visibility)) {
           return res.status(400).json({ error: 'La visibilité doit être « private » ou « public ».' });
@@ -291,6 +296,7 @@ export function registerInspirationRoutes(
     } catch (e: any) {
       console.error('[PUT /api/inspiration-items/:id]', e);
       if (isVisibilityNotMigrated(e)) return res.status(503).json(VISIBILITY_NOT_MIGRATED);
+      if (isTagsNotMigrated(e)) return res.status(503).json(TAGS_NOT_MIGRATED);
       res.status(500).json({ error: e.message || 'Impossible de modifier cette inspiration.' });
     }
   });

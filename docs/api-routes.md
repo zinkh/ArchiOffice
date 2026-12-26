@@ -4,7 +4,7 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1027 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1028 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
@@ -313,21 +313,22 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/index-btp/sync` | [server/routes/indexBtp.ts:75](../server/routes/indexBtp.ts#L75) |
 | GET | `/api/index-btp/valeurs` | [server/routes/indexBtp.ts:46](../server/routes/indexBtp.ts#L46) |
 | PUT | `/api/index-btp/valeurs` | [server/routes/indexBtp.ts:94](../server/routes/indexBtp.ts#L94) |
-| GET | `/api/inspiration-boards` | [server/routes/inspirations.ts:39](../server/routes/inspirations.ts#L39) |
-| POST | `/api/inspiration-boards` | [server/routes/inspirations.ts:73](../server/routes/inspirations.ts#L73) |
-| DELETE | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:140](../server/routes/inspirations.ts#L140) |
-| PUT | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:112](../server/routes/inspirations.ts#L112) |
-| POST | `/api/inspiration-boards/:id/items` | [server/routes/inspirations.ts:317](../server/routes/inspirations.ts#L317) |
-| DELETE | `/api/inspiration-boards/:id/items/:itemId` | [server/routes/inspirations.ts:362](../server/routes/inspirations.ts#L362) |
-| PUT | `/api/inspiration-boards/:id/items/:itemId` | [server/routes/inspirations.ts:341](../server/routes/inspirations.ts#L341) |
-| GET | `/api/inspiration-catalogue` | [server/routes/inspirationCatalogue.ts:36](../server/routes/inspirationCatalogue.ts#L36) |
-| POST | `/api/inspiration-items` | [server/routes/inspirations.ts:153](../server/routes/inspirations.ts#L153) |
-| DELETE | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:298](../server/routes/inspirations.ts#L298) |
-| PUT | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:262](../server/routes/inspirations.ts#L262) |
-| POST | `/api/inspiration-items/:id/copy` | [server/routes/inspirationCatalogue.ts:65](../server/routes/inspirationCatalogue.ts#L65) |
-| GET | `/api/inspiration-public` | [server/routes/inspirationPublic.ts:57](../server/routes/inspirationPublic.ts#L57) |
-| PUT | `/api/inspiration-public` | [server/routes/inspirationPublic.ts:69](../server/routes/inspirationPublic.ts#L69) |
-| GET | `/api/inspiration-public/:id/file` | [server/routes/inspirationPublic.ts:83](../server/routes/inspirationPublic.ts#L83) |
+| GET | `/api/inspiration-boards` | [server/routes/inspirations.ts:40](../server/routes/inspirations.ts#L40) |
+| POST | `/api/inspiration-boards` | [server/routes/inspirations.ts:74](../server/routes/inspirations.ts#L74) |
+| DELETE | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:141](../server/routes/inspirations.ts#L141) |
+| PUT | `/api/inspiration-boards/:id` | [server/routes/inspirations.ts:113](../server/routes/inspirations.ts#L113) |
+| POST | `/api/inspiration-boards/:id/items` | [server/routes/inspirations.ts:323](../server/routes/inspirations.ts#L323) |
+| DELETE | `/api/inspiration-boards/:id/items/:itemId` | [server/routes/inspirations.ts:368](../server/routes/inspirations.ts#L368) |
+| PUT | `/api/inspiration-boards/:id/items/:itemId` | [server/routes/inspirations.ts:347](../server/routes/inspirations.ts#L347) |
+| GET | `/api/inspiration-catalogue` | [server/routes/inspirationCatalogue.ts:37](../server/routes/inspirationCatalogue.ts#L37) |
+| POST | `/api/inspiration-items` | [server/routes/inspirations.ts:154](../server/routes/inspirations.ts#L154) |
+| DELETE | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:304](../server/routes/inspirations.ts#L304) |
+| PUT | `/api/inspiration-items/:id` | [server/routes/inspirations.ts:266](../server/routes/inspirations.ts#L266) |
+| POST | `/api/inspiration-items/:id/copy` | [server/routes/inspirationCatalogue.ts:82](../server/routes/inspirationCatalogue.ts#L82) |
+| GET | `/api/inspiration-public` | [server/routes/inspirationPublic.ts:58](../server/routes/inspirationPublic.ts#L58) |
+| PUT | `/api/inspiration-public` | [server/routes/inspirationPublic.ts:70](../server/routes/inspirationPublic.ts#L70) |
+| GET | `/api/inspiration-public/:id/file` | [server/routes/inspirationPublic.ts:84](../server/routes/inspirationPublic.ts#L84) |
+| GET | `/api/inspiration-tags` | [server/routes/inspirationCatalogue.ts:66](../server/routes/inspirationCatalogue.ts#L66) |
 | GET | `/api/invoices` | [server/routes/invoices.ts:72](../server/routes/invoices.ts#L72) |
 | POST | `/api/invoices` | [server/routes/invoices.ts:135](../server/routes/invoices.ts#L135) |
 | DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:514](../server/routes/invoices.ts#L514) |
