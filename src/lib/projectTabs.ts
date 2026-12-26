@@ -33,6 +33,13 @@ export const PROJECT_TAB_GROUPS: readonly ProjectTabGroup[] = [
 /** Onglets qui n'existent qu'en mission chantier (`project.is_chantier`). */
 export const CHANTIER_ONLY_TABS: readonly ProjectTabId[] = ['ACT', 'VISA', 'DET', 'RDT', 'AOR', 'GPA'];
 
+/** Onglets nommés par un vrai sigle de mission ; INSPIRATION, TABLEAU et NOTICES sont des mots entiers. */
+const MISSION_CODES = new Set<string>(['DIAG', 'CT', 'CSPS', 'PRO', 'ACT', 'VISA', 'DET', 'RDT', 'AOR', 'GPA']);
+
+export function isMissionCode(tab: string): boolean {
+  return MISSION_CODES.has(tab);
+}
+
 export const DEFAULT_PROJECT_TAB: ProjectTabId = 'INFOS';
 
 const ALL_TABS = new Set<string>(PROJECT_TAB_GROUPS.flatMap(g => g.tabs));

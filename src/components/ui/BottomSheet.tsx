@@ -67,7 +67,7 @@ export function SheetOption({
       type="button"
       aria-current={selected ? 'true' : undefined}
       onClick={onSelect}
-      className={`w-full min-h-11 flex items-center gap-3 rounded-lg px-3 py-2 text-left text-[0.9375rem] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-500 hover:bg-[var(--tblr-surface-2)] ${indent ? 'pl-9' : ''} ${selected ? 'font-semibold' : 'font-medium'}`}
+      className={`w-full min-h-11 flex items-center gap-3 rounded-lg px-3 py-2 text-left text-[0.9375rem] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-500 hover:bg-[var(--tblr-surface-2)] ${indent ? 'pl-[2.625rem]' : ''} ${selected ? 'font-semibold' : 'font-medium'}`}
       style={{
         color: selected ? 'var(--tblr-text)' : 'var(--tblr-muted)',
         background: selected ? 'var(--tblr-primary-lt)' : undefined,

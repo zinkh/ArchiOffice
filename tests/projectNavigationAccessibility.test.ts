@@ -3,14 +3,17 @@ import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProjectTabBar } from '../src/components/projectDetail/ProjectTabBar';
+import { PROJECT_TAB_GROUPS } from '../src/lib/projectTabs';
+import fr from '../src/locales/fr';
+import en from '../src/locales/en';
 import { AutosaveIndicator } from '../src/components/projectDetail/AutosaveIndicator';
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 let root: Root;
 let container: HTMLDivElement;
 afterEach(async () => { if (root) await act(async () => root.unmount()); container?.remove(); vi.unstubAllGlobals(); });
-async function mount(element: React.ReactElement) {
+async function mount(element: React.ReactElement, desktop = true) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal('matchMedia', () => ({ matches: desktop, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => root.render(element));
 }
@@ -34,6 +37,24 @@ describe('project navigation accessibility', () => {
     await key('ArrowRight'); expect(document.activeElement).toBe(buttons[0]);
     await key('ArrowLeft'); expect(document.activeElement).toBe(buttons.at(-1));
     await key('Home'); expect(document.activeElement).toBe(buttons[0]);
+  });
+  it('lists sub-sections by short title, with the mission code apart and no monospace', async () => {
+    await mount(React.createElement(Tabs), false);
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+    const sheet = document.querySelector('[role="dialog"]')!;
+    const rows = [...sheet.querySelectorAll('button')].map(b => b.textContent);
+    expect(rows).toContain('project_tab_short_inspiration');
+    expect(rows).toContain('project_tab_short_tableau');
+    expect(rows).toContain('project_tab_short_detDET');
+    expect(sheet.querySelector('.font-mono')).toBeNull();
+  });
+  it('has a short title in both languages for every grouped tab', () => {
+    const keys = PROJECT_TAB_GROUPS.filter(g => g.tabs.length > 1).flatMap(g => g.tabs)
+      .map(tab => `project_tab_short_${tab.toLowerCase()}`);
+    for (const locale of [fr, en]) {
+      const strings = JSON.stringify(locale);
+      expect(keys.filter(key => !strings.includes(`"${key}"`))).toEqual([]);
+    }
   });
   it('keeps invalid-autosave alert text accessible at mobile widths', async () => {
     await mount(React.createElement(AutosaveIndicator, { status: 'invalid', onRetry: vi.fn() }));
