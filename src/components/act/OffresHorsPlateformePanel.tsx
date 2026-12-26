@@ -10,11 +10,12 @@ import { IconCheck, IconChevronDown, IconDownload, IconEye, IconFileText, IconIn
 import { cn } from '../../lib/utils';
 import { openSignedUrl, resolveSignedUrl } from '../../lib/signedStorageUrl';
 import ApercuDocumentDialog, { octetsDepuisUrl } from '../ApercuDocumentDialog';
-import { estLisible, formatOctets, marquerOffreRecue, type OffreFichierRecu } from '../../lib/offresRecues';
+import { estLisible, formatOctets, marquerOffreRecue, type NaturePiece, type OffreFichierRecu } from '../../lib/offresRecues';
 import {
   FILTRE_OFFRES_VIDE, cleEntrepriseOffre, estAFaire, estPieceAdministrative, filtreOffresActif, filtrerOffres, libelleActionOffres,
   pieceMarquableOffre, replierVersionsOffres, syntheseOffres, type FiltreOffres,
 } from '../../lib/offresHorsPlateformeSynthese';
+import { LIBELLES_NATURES, NATURES_PIECES, grouperParNature, natureDe } from '../../lib/piecesOffreClassement';
 import { appliquerSaisie, type ConsultationApplicable } from '../../lib/consultationDepotApply';
 import { formaterDate } from '../../lib/depotAffichage';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
@@ -30,6 +31,8 @@ interface Props {
   onMarquer: (id: string, statut: OffreFichierRecu['statut']) => void;
   /** Marque plusieurs pièces en UNE seule mise à jour de la consultation. */
   onMarquerPlusieurs?: (ids: string[], statut: OffreFichierRecu['statut']) => void;
+  /** Corrige la nature proposée d'après le nom du fichier. */
+  onClasser: (id: string, nature: NaturePiece) => void;
   onRetirer: (id: string) => void;
 }
 
@@ -44,7 +47,7 @@ const bascule = <T,>(ensemble: ReadonlySet<T>, valeur: T): Set<T> => {
   return suivant;
 };
 
-export default function OffresHorsPlateformePanel({ projectId, offres, lots, consultation, onChangeConsultation, onMarquer, onMarquerPlusieurs, onRetirer }: Props) {
+export default function OffresHorsPlateformePanel({ projectId, offres, lots, consultation, onChangeConsultation, onMarquer, onMarquerPlusieurs, onClasser, onRetirer }: Props) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [analyse, setAnalyse] = useState<OffreFichierRecu | null>(null);
   const [apercuId, setApercuId] = useState<string | null>(null);
@@ -78,7 +81,7 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
   const repliDe = (lignes: OffreFichierRecu[]) => replierVersionsOffres(lignesVisibles(lignes));
 
   // Aperçu : pièces dans l'ordre de l'écran, pour passer de l'une à l'autre sans fermer la fenêtre.
-  const pieces = groupes.filter(g => estDeplie(g.id)).flatMap(g => repliDe(g.lignes).visibles);
+  const pieces = groupes.filter(g => estDeplie(g.id)).flatMap(g => grouperParNature(repliDe(g.lignes).visibles, natureDe).flatMap(n => n.pieces));
   const offreApercu = apercuId ? offres.find(o => o.id === apercuId) ?? null : null;
   const rang = offreApercu ? pieces.findIndex(p => p.id === offreApercu.id) : -1;
   const marquerDepuisApercu = (o: OffreFichierRecu) => {
@@ -147,6 +150,9 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
           : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300')}>
           {o.statut === 'recu' ? 'Reçu' : 'Traité'}
         </span>
+        <select className={SELECT} aria-label={`Nature de ${o.nom}`} value={natureDe(o)} onChange={e => onClasser(o.id, e.target.value as NaturePiece)}>
+          {NATURES_PIECES.map(n => <option key={n} value={n}>{LIBELLES_NATURES[n]}</option>)}
+        </select>
       </div>
       <p className="mt-1.5 break-words flex items-start gap-1.5">
         <IconFileText size={13} className="mt-0.5 shrink-0" />
@@ -193,29 +199,34 @@ export default function OffresHorsPlateformePanel({ projectId, offres, lots, con
             <IconCheck size={12} /> {g.lignes.length} pièce{g.lignes.length > 1 ? 's' : ''} traitée{g.lignes.length > 1 ? 's' : ''}
           </p>
         )}
-        <ul className="mt-2 space-y-2">
-          {visibles.map(o => {
-            const anciennes = anterieures.get(o.id) ?? [];
-            const ouvertes = versionsDepliees.has(o.id);
-            return (
-              <div key={o.id}>
-                {ligneOffre(o)}
-                {anciennes.length > 0 && (
-                  <div className="mt-1 ml-3">
-                    <button
-                      type="button" className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold" style={{ color: 'var(--tblr-muted)' }}
-                      aria-expanded={ouvertes} onClick={() => setVersionsDepliees(prec => bascule(prec, o.id))}
-                    >
-                      <IconChevronDown size={12} className={cn('transition-transform', !ouvertes && '-rotate-90')} />
-                      {anciennes.length} version{anciennes.length > 1 ? 's' : ''} précédente{anciennes.length > 1 ? 's' : ''}
-                    </button>
-                    {ouvertes && <ul className="mt-1 space-y-2">{anciennes.map(ligneOffre)}</ul>}
+        {grouperParNature(visibles, natureDe).map(groupe => (
+          <section key={groupe.nature} className="mt-3" aria-label={`Pièces : ${LIBELLES_NATURES[groupe.nature]}`}>
+            <h4 className="text-[0.6875rem] font-semibold" style={{ color: 'var(--tblr-muted)' }}>{LIBELLES_NATURES[groupe.nature]} ({groupe.pieces.length})</h4>
+            <ul className="mt-1.5 space-y-2">
+              {groupe.pieces.map(o => {
+                const anciennes = anterieures.get(o.id) ?? [];
+                const ouvertes = versionsDepliees.has(o.id);
+                return (
+                  <div key={o.id}>
+                    {ligneOffre(o)}
+                    {anciennes.length > 0 && (
+                      <div className="mt-1 ml-3">
+                        <button
+                          type="button" className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold" style={{ color: 'var(--tblr-muted)' }}
+                          aria-expanded={ouvertes} onClick={() => setVersionsDepliees(prec => bascule(prec, o.id))}
+                        >
+                          <IconChevronDown size={12} className={cn('transition-transform', !ouvertes && '-rotate-90')} />
+                          {anciennes.length} version{anciennes.length > 1 ? 's' : ''} précédente{anciennes.length > 1 ? 's' : ''}
+                        </button>
+                        {ouvertes && <ul className="mt-1 space-y-2">{anciennes.map(ligneOffre)}</ul>}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </ul>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
       </div>
     );
   };

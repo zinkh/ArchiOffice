@@ -41,6 +41,10 @@ interface Props {
   onChangeConsultation: (next: any) => void;
   onImporterActe: (res: ResultatImport) => void;
   onOpenSettings: () => void;
+  /** Ouvre l'import d'une offre reçue autrement que par le lien de dépôt (e-mail, clé USB, papier numérisé). */
+  onImporterOffre?: () => void;
+  /** Pourquoi cet import est impossible pour l'instant ; absent : il est ouvert. */
+  importIndisponible?: string;
   /** Ouvre la saisie poste par poste de l'entreprise sur ce lot (le détail de son offre). */
   onSaisirDetail?: (entrepriseId: string, lotId: string) => void;
 }
@@ -69,7 +73,7 @@ const bascule = <T,>(ensemble: ReadonlySet<T>, valeur: T): Set<T> => {
   return suivant;
 };
 
-export default function DepotsRecusPanel({ projectId, depot, lots, contacts, consultation, onChangeConsultation, onImporterActe, onOpenSettings, onSaisirDetail }: Props) {
+export default function DepotsRecusPanel({ projectId, depot, lots, contacts, consultation, onChangeConsultation, onImporterActe, onOpenSettings, onImporterOffre, importIndisponible, onSaisirDetail }: Props) {
   const { eligibilite, depots, scelle, deadlineAt, loading, aTraiter } = depot;
   const [ouvert, setOuvert] = useState(true);
   // Les remises traitées (intégrées, rejetées, retirées) se masquent au fur et à mesure : seul ce qui reste à faire s'affiche.
@@ -89,11 +93,19 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
   if (loading) return null;
 
   // Hors éligibilité et sans rien de reçu : une ligne qui dit pourquoi, sans bruit.
+  const boutonImporter = onImporterOffre && (
+    <button type="button" className={BOUTON_PRIMAIRE} disabled={!!importIndisponible} title={importIndisponible} onClick={onImporterOffre}>
+      <IconUpload size={13} /> Importer une offre
+    </button>
+  );
+
+  // Sans dépôt en ligne, les offres n'arrivent qu'à la main : l'import reste proposé.
   if (!eligibilite?.eligible && depots.length === 0) {
     return (
-      <div className="rounded-lg px-4 py-3 text-xs flex items-start gap-2" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>
+      <div className="rounded-lg px-4 py-3 text-xs flex flex-wrap items-start gap-2" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>
         <IconUpload size={14} className="mt-0.5 shrink-0" />
-        <span><strong style={{ color: 'var(--tblr-text)' }}>Dépôt en ligne des offres.</strong> {eligibilite?.message || 'Indisponible.'}</span>
+        <span className="min-w-0 flex-1 basis-56"><strong style={{ color: 'var(--tblr-text)' }}>Dépôt en ligne des offres.</strong> {eligibilite?.message || 'Indisponible.'}</span>
+        {boutonImporter}
       </div>
     );
   }
@@ -440,6 +452,7 @@ export default function DepotsRecusPanel({ projectId, depot, lots, contacts, con
               {afficherTraites ? 'Masquer les traités' : `Afficher les ${nbTraites} traités`}
             </button>
           )}
+          {boutonImporter}
           <button type="button" className={BOUTON} onClick={onOpenSettings}><IconSettings size={13} /> Réglages du dépôt</button>
         </div>
       </div>

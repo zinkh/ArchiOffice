@@ -77,8 +77,9 @@ import DepotsRecusPanel from './act/DepotsRecusPanel';
 import OffresHorsPlateformePanel from './act/OffresHorsPlateformePanel';
 import { getAccessToken } from '../lib/authToken';
 import {
-  ajouterOffresRecues, CATEGORIE_OFFRES_RECUES, marquerOffreRecue, marquerOffresRecues, offresRecues, retirerOffreRecue, type OffreFichierRecu, type PieceRecue,
+  ajouterOffresRecues, CATEGORIE_OFFRES_RECUES, classerOffreRecue, marquerOffreRecue, marquerOffresRecues, offresRecues, retirerOffreRecue, type OffreFichierRecu, type PieceRecue,
 } from '../lib/offresRecues';
+import { classerPiece } from '../lib/piecesOffreClassement';
 import type { ContexteDocumentsRecus } from './pro/OffreImportDialog';
 import DepotSettingsDialog from './act/DepotSettingsDialog';
 import InviterDepotDialog from './act/InviterDepotDialog';
@@ -1176,7 +1177,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
           id: crypto.randomUUID(), entreprise_id: ctx.entrepriseId, entreprise_nom: ctx.entrepriseNom,
           lots_ids: entreprise?.lots_ids ?? [], document_id: doc.id, file_url: doc.file_url, nom: p.file.name,
           chemin: p.chemin !== p.file.name ? p.chemin : undefined, archive: p.archive, taille: p.file.size,
-          recu_le: ctx.dateReception, statut: 'recu', origine: 'hors_plateforme',
+          recu_le: ctx.dateReception, statut: p.traitee ? 'traite' : 'recu', origine: 'hors_plateforme',
+          nature: p.nature ?? classerPiece(p.chemin),
         });
       } catch {
         restantes.push(p);
@@ -1960,6 +1962,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             onChangeConsultation={next => update(next as Consultation)}
             onImporterActe={res => update({ ...consultation, entreprises: res.entreprises as EntrepriseConsultee[], offres: res.offres as Offre[] })}
             onOpenSettings={() => setReglagesDepotOuverts(true)}
+            onImporterOffre={() => setImportOuvert({})}
+            importIndisponible={docs.document ? undefined : docs.chargement ? 'Lecture du document de référence…' : (problemeDocument ?? `Le ${libelleDocument} n’est pas disponible (onglet PRO)`)}
             onSaisirDetail={(entrepriseId, lotId) => {
               const e = consultation.entreprises.find(x => x.id === entrepriseId);
               if (!e) return;
@@ -1975,6 +1979,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             onChangeConsultation={next => update(next as Consultation)}
             onMarquer={(id, statut) => update(marquerOffreRecue(consultation, id, statut))}
             onMarquerPlusieurs={(ids, statut) => update(marquerOffresRecues(consultation, ids, statut))}
+            onClasser={(id, nature) => update(classerOffreRecue(consultation, id, nature))}
             onRetirer={id => update(retirerOffreRecue(consultation, id))}
           />
           <RegularisationPanel

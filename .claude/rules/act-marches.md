@@ -255,8 +255,17 @@ La fenêtre « Importer une offre » (`OffreImportDialog`, appelée depuis l'ACT
   Excel, ODS, ODT, CSV, ou un **dossier ZIP** (`lireDepot`, `src/lib/offresRecues.ts`, testé). Le ZIP est ouvert en
   mémoire, sous-dossiers compris ; sont écartés avec motif les formats non acceptés, les chemins non sûrs (`..`,
   absolu, lecteur), les parasites (`__MACOSX`, fichiers cachés), les doublons, et au-delà des plafonds (50 Mo par
-  pièce, 200 Mo d'archive, 400 Mo décompressés, 100 pièces). Le premier tableur déposé sert de bordereau à analyser
-  (flux existant) ; le reste devient pièce de l'offre. Sans bordereau, le bouton devient « Enregistrer N documents ».
+  pièce, 200 Mo d'archive, 400 Mo décompressés, 100 pièces). Sans bordereau à analyser, le bouton devient « Enregistrer N documents ».
+- **Bordereau trouvé dans un ZIP** (`choisirBordereau`, `src/lib/piecesOffreClassement.ts`, testé) : un tableur déposé seul
+  passe avant ceux d'un ZIP ; dans un ZIP, le mieux nommé (DPGF, BPU, DQE, puis pièce financière, puis nom muet) est
+  proposé, jamais une pièce technique ou administrative. À égalité (un DPGF par lot), rien n'est choisi : l'architecte
+  désigne le bon (« Analyser ce tableur », « Ne pas analyser »). Un bordereau tiré d'un ZIP est AUSSI rangé avec les pièces,
+  déjà traité (`PieceRecue.traitee`).
+- **Classement des pièces** (`classerPiece`, même fichier) : financier, technique, administratif, à classer, d'après le nom
+  du fichier puis ses dossiers, jamais le contenu. Corrigeable dans la fenêtre et dans le panneau ; le choix est enregistré
+  (`OffreFichierRecu.nature`, jsonb, aucune migration) et l'emporte. Une pièce antérieure sans `nature` se lit au nom (`natureDe`).
+- **Bouton « Importer une offre »** dans « Dépôts des entreprises » (y compris sans dépôt en ligne) : même fenêtre que
+  « Importer un bordereau chiffré ».
 - **Rangement** (`enregistrerDocumentsRecus`, `ACTModule`) : chaque pièce est envoyée par `POST /api/documents`
   (catégorie « Consultation - offres reçues », phase ACT) puis référencée dans `consultation.offres_recues_fichiers`
   (jsonb, `OffreFichierRecu`, **aucune migration**, aucune lecture du contenu). Les pièces non envoyées sont rendues à la

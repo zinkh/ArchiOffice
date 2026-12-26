@@ -15,7 +15,8 @@ import {
 } from '../../lib/porteeImport';
 import { formatCurrency } from '../../lib/utils';
 import { quantitesUtiles } from '../../lib/quantitesEntreprise';
-import { estTableur, formatOctets, lireDepot, type PieceIgnoree, type PieceRecue } from '../../lib/offresRecues';
+import { estTableur, formatOctets, lireDepot, type NaturePiece, type PieceIgnoree, type PieceRecue } from '../../lib/offresRecues';
+import { LIBELLES_NATURES, NATURES_PIECES, choisirBordereau, classerPiece, grouperParNature } from '../../lib/piecesOffreClassement';
 import { EntrepriseConsulteeCombobox } from '../act/EntrepriseConsulteeCombobox';
 
 /** `lots_ids` : lots de projet (`project_lots.id`) pour lesquels l'entreprise est consultée. */
@@ -76,7 +77,9 @@ export const OffreImportDialog: React.FC<Props> = ({
   fichierInitial, entrepriseInitiale, dateReceptionInitiale, lotProjetInitial,
 }) => {
   const [etape, setEtape] = useState<Etape>('fichier');
-  const [fichier, setFichier] = useState<File | null>(fichierInitial ?? null);
+  // Tableur à analyser, avec sa provenance : tiré d'un ZIP, il est aussi rangé avec les autres pièces.
+  const [bordereau, setBordereau] = useState<PieceRecue | null>(fichierInitial ? { chemin: fichierInitial.name, file: fichierInitial } : null);
+  const fichier = bordereau?.file ?? null;
   const [entrepriseNom, setEntrepriseNom] = useState(entrepriseInitiale?.nom ?? '');
   const [entrepriseId, setEntrepriseId] = useState<string | undefined>(entrepriseInitiale?.id);
   const [dateReception, setDateReception] = useState(dateReceptionInitiale ?? new Date().toISOString().slice(0, 10));
@@ -110,24 +113,20 @@ export const OffreImportDialog: React.FC<Props> = ({
   const [lectureDepot, setLectureDepot] = useState(false);
   const [survol, setSurvol] = useState(false);
 
-  /** Trie ce qui est déposé : le premier tableur sert de bordereau à analyser, le reste devient pièce de l'offre. */
+  /** Trie ce qui est déposé : le tableur qui ressemble le plus au bordereau est à analyser, le reste devient pièce de l'offre. */
   const deposer = useCallback(async (liste: File[]) => {
     if (liste.length === 0) return;
     setErreur(null); setLectureDepot(true);
     try {
       if (!accepteDocuments) {
         // Sans rangement des documents : comportement d'origine, un seul bordereau.
-        setFichier(liste[0]);
+        setBordereau({ chemin: liste[0].name, file: liste[0] });
         return;
       }
       const lecture = await lireDepot(liste);
-      let bordereau = fichier;
-      const autres: PieceRecue[] = [];
-      for (const p of lecture.pieces) {
-        if (!bordereau && !p.archive && estTableur(p.file.name)) bordereau = p.file;
-        else autres.push(p);
-      }
-      setFichier(bordereau);
+      const choisi = bordereau ?? choisirBordereau(lecture.pieces).bordereau;
+      const autres = lecture.pieces.filter(p => p !== choisi);
+      setBordereau(choisi);
       setPieces(prev => {
         const dejaLa = new Set(prev.map(p => `${p.chemin}|${p.file.size}`));
         return [...prev, ...autres.filter(p => !dejaLa.has(`${p.chemin}|${p.file.size}`))];
@@ -139,7 +138,26 @@ export const OffreImportDialog: React.FC<Props> = ({
     } finally {
       setLectureDepot(false);
     }
-  }, [accepteDocuments, fichier]);
+  }, [accepteDocuments, bordereau]);
+
+  /** Analyse ce tableur à la place du bordereau courant, qui redevient une simple pièce de l'offre. */
+  const analyserCommeBordereau = (piece: PieceRecue) => {
+    setPieces(prev => [...(bordereau ? [bordereau] : []), ...prev.filter(p => p !== piece)]);
+    setBordereau(piece);
+  };
+  /** Range le bordereau avec les autres pièces, sans l'analyser. */
+  const nePasAnalyser = () => {
+    if (!bordereau) return;
+    setPieces(prev => [bordereau, ...prev]);
+    setBordereau(null);
+  };
+  const changerNature = (piece: PieceRecue, nature: NaturePiece) =>
+    setPieces(prev => prev.map(p => (p === piece ? { ...p, nature } : p)));
+
+  const natureDePiece = (p: PieceRecue): NaturePiece => p.nature ?? classerPiece(p.chemin);
+  const piecesParNature = grouperParNature(pieces, natureDePiece);
+  /** Plusieurs tableurs possibles et aucun retenu : l'architecte désigne celui qui porte les prix. */
+  const bordereauADesigner = !bordereau && choisirBordereau(pieces).ambigu;
 
   // Un rapprochement approximatif ne compte que si l'architecte l'a coché.
   const [approxValides, setApproxValides] = useState<Set<number>>(new Set());
@@ -350,11 +368,14 @@ export const OffreImportDialog: React.FC<Props> = ({
         totalOffreHT: totalOffre + totalPostes,
         statut: 'validee',
       });
-      if (pieces.length > 0) {
-        const restantes = await onDocumentsRecus?.(pieces, contexteDocuments);
+      // Un bordereau tiré d'un ZIP reste une pièce du dossier remis : il est rangé avec les autres, déjà traité.
+      const aRanger: PieceRecue[] = bordereau?.archive
+        ? [{ ...bordereau, nature: 'financier', traitee: true }, ...pieces] : pieces;
+      if (aRanger.length > 0) {
+        const restantes = await onDocumentsRecus?.(aRanger, contexteDocuments);
         if (restantes && restantes.length > 0) {
           // L'offre est enregistrée : on revient à l'étape 1 avec les seuls documents restants, sans rejouer l'offre.
-          setPieces(restantes); setFichier(null); setResultat(null); setEtape('fichier');
+          setPieces(restantes); setBordereau(null); setResultat(null); setEtape('fichier');
           setErreur(`L'offre est enregistrée, mais ${restantes.length} document(s) n'ont pas pu l'être. Réessayez, ou retirez-les de la liste.`);
           setEnregistrement(false);
           return;
@@ -397,7 +418,7 @@ export const OffreImportDialog: React.FC<Props> = ({
           </div>
         )}
         {etape === 'fichier' && !(fichierInitial && analyse && !erreur) && (
-          <div className="p-5 space-y-4">
+          <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
             <div>
               <label className={label}>
                 {modeDocument
@@ -423,31 +444,48 @@ export const OffreImportDialog: React.FC<Props> = ({
                 {modeDocument
                   ? 'Les lignes qui ne sont pas déjà dans le document pourront être créées comme articles, rangées sous leur lot.'
                   : accepteDocuments
-                    ? "Offre remise hors plateforme : les PDF et le contenu d'un ZIP sont rangés avec l'entreprise ; un tableur peut en plus être analysé comme bordereau chiffré."
+                    ? "Offre remise hors plateforme : les PDF et le contenu d'un ZIP sont rangés avec l'entreprise ; le bordereau chiffré, même dans le ZIP, est proposé à l'analyse."
                     : "Une offre reçue en PDF se saisit à la main sur l'écran suivant, dans la même structure."}
               </p>
 
-              {accepteDocuments && (fichier || pieces.length > 0) && (
-                <ul className="mt-3 divide-y divide-zinc-100 border border-zinc-200 rounded text-xs">
-                  {fichier && (
-                    <li className="flex items-center gap-2 px-3 py-1.5">
-                      <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold shrink-0">Bordereau à analyser</span>
-                      <span className="truncate flex-1">{fichier.name}</span>
-                      <span className="text-zinc-400 shrink-0">{formatOctets(fichier.size)}</span>
-                      <button type="button" aria-label={`Retirer ${fichier.name}`} className="text-zinc-400 hover:text-zinc-700" onClick={() => setFichier(null)}><IconX size={13} /></button>
-                    </li>
-                  )}
-                  {pieces.map((p, i) => (
-                    <li key={`${p.chemin}-${i}`} className="flex items-center gap-2 px-3 py-1.5">
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold shrink-0">Document</span>
-                      <span className="truncate flex-1" title={p.chemin}>{p.chemin}</span>
-                      {p.archive && <span className="text-zinc-400 shrink-0 truncate max-w-[10rem]" title={p.archive}>{p.archive}</span>}
-                      <span className="text-zinc-400 shrink-0">{formatOctets(p.file.size)}</span>
-                      <button type="button" aria-label={`Retirer ${p.chemin}`} className="text-zinc-400 hover:text-zinc-700" onClick={() => setPieces(prev => prev.filter((_, j) => j !== i))}><IconX size={13} /></button>
-                    </li>
-                  ))}
-                </ul>
+              {accepteDocuments && bordereauADesigner && (
+                <p role="status" className="mt-3 flex items-start gap-1.5 text-xs text-[var(--tblr-text)]">
+                  <IconAlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  Plusieurs tableurs peuvent être le bordereau chiffré. Désignez celui à analyser, ou enregistrez les documents sans analyse.
+                </p>
               )}
+              {accepteDocuments && bordereau && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 border border-[var(--tblr-border)] rounded text-xs">
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--tblr-primary-lt)] text-[var(--tblr-primary)] font-semibold shrink-0">Bordereau à analyser</span>
+                  <span className="min-w-0 flex-1 basis-40 break-words">{bordereau.chemin}</span>
+                  <span className="text-[var(--tblr-muted)] shrink-0">{formatOctets(bordereau.file.size)}</span>
+                  <button type="button" className="underline text-[var(--tblr-primary)] shrink-0" onClick={nePasAnalyser}>Ne pas analyser</button>
+                  <button type="button" aria-label={`Retirer ${bordereau.chemin}`} className="p-1 text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]" onClick={() => setBordereau(null)}><IconX size={13} /></button>
+                </div>
+              )}
+              {accepteDocuments && piecesParNature.map(g => (
+                <section key={g.nature} className="mt-3" aria-label={`Pièces : ${LIBELLES_NATURES[g.nature]}`}>
+                  <h3 className="mb-1 text-[0.6875rem] font-semibold text-[var(--tblr-muted)]">{LIBELLES_NATURES[g.nature]} ({g.pieces.length})</h3>
+                  <ul className="divide-y divide-[var(--tblr-border)] border border-[var(--tblr-border)] rounded text-xs">
+                    {g.pieces.map(p => (
+                      <li key={`${p.archive ?? ''}|${p.chemin}|${p.file.size}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5">
+                        <span className="min-w-0 flex-1 basis-40 break-words" title={p.archive ? `Dans ${p.archive}` : undefined}>{p.chemin}</span>
+                        <span className="text-[var(--tblr-muted)] shrink-0">{formatOctets(p.file.size)}</span>
+                        {estTableur(p.file.name) && (
+                          <button type="button" className="underline text-[var(--tblr-primary)] shrink-0" onClick={() => analyserCommeBordereau(p)}>Analyser ce tableur</button>
+                        )}
+                        <select
+                          aria-label={`Nature de ${p.chemin}`} value={g.nature} onChange={e => changerNature(p, e.target.value as NaturePiece)}
+                          className="px-1.5 py-0.5 rounded text-[0.6875rem] bg-[var(--tblr-surface)] border border-[var(--tblr-border)]"
+                        >
+                          {NATURES_PIECES.map(n => <option key={n} value={n}>{LIBELLES_NATURES[n]}</option>)}
+                        </select>
+                        <button type="button" aria-label={`Retirer ${p.chemin}`} className="p-1 text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]" onClick={() => setPieces(prev => prev.filter(x => x !== p))}><IconX size={13} /></button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
               {accepteDocuments && ignoreesDepot.length > 0 && (
                 <details className="mt-2 text-[0.6875rem] text-amber-800">
                   <summary className="cursor-pointer">{ignoreesDepot.length} fichier(s) ignoré(s)</summary>
