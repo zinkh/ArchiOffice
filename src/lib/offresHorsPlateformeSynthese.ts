@@ -2,38 +2,21 @@
 // adaptées à des pièces qui n'ont ni nature ni numéro de version. Fonctions pures, sans écran ni réseau.
 //
 //  - UNE LIGNE DE SYNTHÈSE par entreprise ;
-//  - le MARQUAGE GROUPÉ des pièces administratives (reconnues au nom du fichier, jamais au contenu) ;
+//  - le MARQUAGE GROUPÉ des pièces administratives (classées à la main ou reconnues au nom, jamais au contenu) ;
 //  - des FILTRES (à traiter, un lot, une entreprise) ;
 //  - le REPLI des anciennes versions d'un même document (même nom comparable, même lots), sans jamais
 //    cacher une pièce encore à traiter.
 import { nomComparable } from './depotsSynthese';
 import type { OffreFichierRecu } from './offresRecues';
+import { natureDe } from './piecesOffreClassement';
 
-type PieceLue = Pick<OffreFichierRecu, 'id' | 'entreprise_id' | 'entreprise_nom' | 'lots_ids' | 'nom' | 'chemin' | 'recu_le' | 'statut'>;
-
-/** Mots qui désignent une pièce administrative dans un nom de fichier (accents et casse ignorés). */
-const MOTS_ADMINISTRATIFS = [
-  'kbis', 'k bis', 'extrait', 'attestation', 'assurance', 'decennale', 'urssaf', 'vigilance', 'fiscale', 'fiscal', 'regularite',
-  'rib', 'iban', 'siret', 'siren', 'qualibat', 'qualifelec', 'qualit enr', 'rge', 'certificat', 'habilitation', 'cni', 'identite',
-  'pouvoir', 'delegation', 'statuts',
-];
-/** Mots qui désignent au contraire le contenu de l'offre : ils l'emportent sur les précédents. */
-const MOTS_OFFRE = [
-  'devis', 'offre', 'bpu', 'dpgf', 'dqe', 'bordereau', 'acte d engagement', 'memoire', 'chiffrage', 'detail estimatif', 'planning', 'variante', 'option',
-];
-
-// Un mot entier, au singulier ou au pluriel (« Attestations », « Certificats »), jamais dans un autre mot.
-const contient = (texte: string, mots: string[]): boolean => mots.some(m => new RegExp(`(^| )${m}s?( |$)`).test(texte));
+type PieceLue = Pick<OffreFichierRecu, 'id' | 'entreprise_id' | 'entreprise_nom' | 'lots_ids' | 'nom' | 'chemin' | 'recu_le' | 'statut' | 'nature'>;
 
 /**
- * Une pièce est administrative quand son nom (dossier compris) le dit et ne parle pas de l'offre elle-même.
- * Une heuristique de nom, volontairement prudente : en cas de doute la pièce reste à traiter à la main.
+ * Une pièce est administrative quand l'architecte l'a classée ainsi, ou à défaut quand son nom le dit sans parler
+ * de l'offre elle-même (`classerPiece`) : en cas de doute elle reste à traiter à la main.
  */
-export function estPieceAdministrative(o: Pick<OffreFichierRecu, 'nom' | 'chemin'>): boolean {
-  const texte = nomComparable(o.chemin || o.nom);
-  if (!texte) return false;
-  return contient(texte, MOTS_ADMINISTRATIFS) && !contient(texte, MOTS_OFFRE);
-}
+export const estPieceAdministrative = (o: Pick<OffreFichierRecu, 'nom' | 'chemin' | 'nature'>): boolean => natureDe(o) === 'administratif';
 
 export const estAFaire = (o: Pick<OffreFichierRecu, 'statut'>): boolean => o.statut === 'recu';
 

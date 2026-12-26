@@ -19,12 +19,19 @@ export const TAILLE_MAX_ARCHIVE = 200 * 1024 * 1024;
 export const TAILLE_MAX_DECOMPRESSEE = 400 * 1024 * 1024;
 export const NB_MAX_PIECES = 100;
 
+/** Rôle d'une pièce dans l'offre (`piecesOffreClassement.ts`) ; « autre » : à classer. */
+export type NaturePiece = 'financier' | 'technique' | 'administratif' | 'autre';
+
 export interface PieceRecue {
   /** Nom d'affichage : chemin dans l'archive, sinon nom du fichier. */
   chemin: string;
   file: File;
   /** Fichier extrait d'une archive ZIP (nom de l'archive). */
   archive?: string;
+  /** Nature corrigée à la main ; absente : celle que propose le nom. */
+  nature?: NaturePiece;
+  /** Pièce déjà exploitée (bordereau analysé) : rangée comme traitée. */
+  traitee?: boolean;
 }
 
 export interface PieceIgnoree { nom: string; motif: string }
@@ -47,6 +54,8 @@ export interface OffreFichierRecu {
   recu_le: string;
   statut: 'recu' | 'traite';
   origine: 'hors_plateforme';
+  /** Absente des pièces antérieures au classement : lue alors au nom (`natureDe`). */
+  nature?: NaturePiece;
 }
 
 export const extensionDe = (nom: string): string => {
@@ -177,6 +186,11 @@ export function marquerOffreRecue<C extends ConsultationAvecOffresRecues>(c: C, 
 export function marquerOffresRecues<C extends ConsultationAvecOffresRecues>(c: C, ids: readonly string[], statut: OffreFichierRecu['statut']): C {
   const cibles = new Set(ids);
   return { ...c, offres_recues_fichiers: offresRecues(c).map(o => (cibles.has(o.id) ? { ...o, statut } : o)) };
+}
+
+/** Corrige la nature d'une pièce ; ce choix l'emporte ensuite sur celle que propose le nom. */
+export function classerOffreRecue<C extends ConsultationAvecOffresRecues>(c: C, id: string, nature: NaturePiece): C {
+  return { ...c, offres_recues_fichiers: offresRecues(c).map(o => (o.id === id ? { ...o, nature } : o)) };
 }
 
 /** Retire la pièce de la consultation ; le document reste dans les documents de l'affaire. */
