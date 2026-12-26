@@ -937,9 +937,13 @@ body.mail-compose-open .agent-chat-layer { z-index: 70; }
   cursor: crosshair;
   opacity: 0;
 }
-.study-flow .react-flow__node:hover .react-flow__handle,
-.study-flow .react-flow__node.selected .react-flow__handle { opacity: 1; }
+.study-flow .react-flow__node:hover .react-flow__handle { opacity: 1; }
 @media (pointer: coarse) { .study-flow .react-flow__node .react-flow__handle { opacity: 1; } }
+/* Un élément sélectionné se redimensionne (huit poignées) ; les points de flèche, placés au même
+   endroit, ne s'affichent que sur un élément non sélectionné. */
+.study-flow .react-flow__node.selected .react-flow__handle { opacity: 0; pointer-events: none; }
+.study-flow .react-flow__resize-control.handle { width: 10px; height: 10px; border-radius: 4px; }
+@media (pointer: coarse) { .study-flow .react-flow__resize-control.handle { width: 18px; height: 18px; } }
 .study-flow .react-flow__edge.selected .react-flow__edge-path { stroke-width: 3 !important; }
 
 /* Un trait ne capte le pointeur que sur lui-même, pas sur tout son rectangle. */

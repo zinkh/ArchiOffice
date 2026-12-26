@@ -7996,7 +7996,7 @@ export default {
   "studyboard_recovered": "Des modifications non enregistrées ont été retrouvées sur ce poste.",
   "studyboard_restore": "Les reprendre",
   "studyboard_discard": "Les abandonner",
-  "studyboard_help": "Glissez le fond pour vous déplacer, molette pour zoomer. Double-clic pour écrire. Un cadre emporte son contenu et devient une planche PDF. En mode dessin, Échap revient à la sélection. Suppr retire la sélection.",
+  "studyboard_help": "Glissez le fond pour vous déplacer, molette pour zoomer. Double-clic pour écrire. Élément sélectionné : huit poignées pour le redimensionner. Élément non sélectionné : survolez-le pour tirer une flèche. Un cadre emporte son contenu et devient une planche PDF. En mode dessin, Échap revient à la sélection. Suppr retire la sélection.",
   "studyboard_default_title": "Tableau {{n}}",
   "studyboard_delete_title": "Supprimer ce tableau ?",
   "studyboard_delete_message": "« {{title}} » sera supprimé. Les images restent dans les inspirations et les croquis.",

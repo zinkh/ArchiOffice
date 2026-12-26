@@ -1,7 +1,7 @@
 // Éléments du tableau d'étude dessinés avec React Flow. Nuances de gris seulement (DESIGN.md) :
 // les images sont la seule couleur du tableau.
 import { useEffect, useState } from 'react';
-import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizeControl, NodeResizer, Position, type Node, type NodeProps } from '@xyflow/react';
 import { useTranslation } from 'react-i18next';
 import { IconPhotoOff } from '@tabler/icons-react';
 import { SignedImage } from '../SignedImage';
@@ -47,6 +47,13 @@ function Frame({ id, data, selected, keepRatio, linkable = true, children }: {
         isVisible={!!selected} keepAspectRatio={keepRatio} minWidth={STUDY_MIN_SIDE} minHeight={STUDY_MIN_SIDE}
         color="var(--tblr-primary)" onResize={report(false)} onResizeEnd={report(true)}
       />
+      {/* Poignées de côté : une seule dimension à la fois, y compris pour une image (elle est alors rognée). */}
+      {selected && SIDES.map(([side]) => (
+        <NodeResizeControl
+          key={`resize-${side}`} position={side} minWidth={STUDY_MIN_SIDE} minHeight={STUDY_MIN_SIDE}
+          color="var(--tblr-primary)" onResize={report(false)} onResizeEnd={report(true)}
+        />
+      ))}
       {children}
       {linkable && SIDES.map(([side, position]) => <Handle key={side} id={side} type="source" position={position} />)}
     </>

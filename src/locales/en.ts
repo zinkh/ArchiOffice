@@ -7995,7 +7995,7 @@ export default {
   "studyboard_recovered": "Unsaved changes were found on this device.",
   "studyboard_restore": "Restore them",
   "studyboard_discard": "Discard them",
-  "studyboard_help": "Drag the background to move, scroll to zoom. Double-click to write. A frame carries its content and becomes a PDF sheet. In draw mode, Escape returns to selection. Delete removes the selection.",
+  "studyboard_help": "Drag the background to move, scroll to zoom. Double-click to write. Selected element: eight handles to resize it. Unselected element: hover it to draw an arrow. A frame carries its content and becomes a PDF sheet. In draw mode, Escape returns to selection. Delete removes the selection.",
   "studyboard_default_title": "Board {{n}}",
   "studyboard_delete_title": "Delete this board?",
   "studyboard_delete_message": "“{{title}}” will be deleted. Images stay in inspirations and sketches.",
