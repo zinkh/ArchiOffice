@@ -106,6 +106,22 @@ export async function rasterizePdf(buffer: Buffer, maxPages: number): Promise<Bu
   }
 }
 
+/** Début de l'avertissement posé en tête d'un scan lu en partie (repéré par l'index). */
+export const OCR_PARTIAL_MARKER = '[Lecture partielle :';
+
+export function partialScanNote(pages: number): string {
+  return `${OCR_PARTIAL_MARKER} document scanné, seules les ${pages} premières pages ont été lues. La suite n'a pas été analysée : le signaler à l'utilisateur.]`;
+}
+
+/** Les `maxPages` premières pages, et si le PDF en compte davantage. */
+export async function rasterizeFirstPages(
+  buffer: Buffer, maxPages: number, rasterize: typeof rasterizePdf = rasterizePdf,
+): Promise<{ pages: Buffer[]; truncated: boolean } | null> {
+  // Une page de plus que demandé suffit à savoir qu'il en reste.
+  const pages = await rasterize(buffer, maxPages + 1);
+  return pages && { pages: pages.slice(0, maxPages), truncated: pages.length > maxPages };
+}
+
 export interface OcrResult {
   text: string;
   pages: number;
@@ -162,13 +178,16 @@ export async function ocrDocument(fileName: string, buffer: Buffer): Promise<Ocr
 
   if (!lower.endsWith('.pdf')) return null;
 
-  const pages = await rasterizePdf(buffer, ocrMaxPages());
-  if (pages === null) {
+  const rendered = await rasterizeFirstPages(buffer, ocrMaxPages());
+  if (rendered === null) {
     return {
       text: '', pages: 0,
       unavailableReason: "conversion des pages impossible (utilitaire pdftoppm/poppler-utils absent de ce serveur)",
     };
   }
+  const { pages, truncated } = rendered;
   if (pages.length === 0) return { text: '', pages: 0, unavailableReason: 'aucune page exploitable dans ce PDF' };
-  return recognize(pages);
+  const result = await recognize(pages);
+  // En tête, pour survivre aux coupures de longueur faites plus loin.
+  return truncated && result.text ? { ...result, text: `${partialScanNote(pages.length)}\n\n${result.text}` } : result;
 }

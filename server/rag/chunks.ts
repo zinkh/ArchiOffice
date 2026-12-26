@@ -4,22 +4,36 @@ export interface RagChunk { ordinal: number; content: string; section_title: str
 
 const TARGET = 1500;
 const OVERLAP = 180;
-const MAX_CHUNKS = 160;
+// Garde-fous contre un fichier aberrant, pas une limite d'usage : environ un
+// millier de pages de texte. Tout dépassement est signalé (`truncated`).
+export const MAX_CHARS = 3_000_000;
+export const MAX_CHUNKS = 2500;
 const HEADING_RE = /^(?:lot\s*\d+[\w.-]*|chapitre\s+\d+[\w.-]*|article\s+\d+[\w.-]*|\d+(?:\.\d+){1,5}\s+\S|[A-ZÀ-ÖØ-Ý][A-ZÀ-ÖØ-Ý\s-]{8,})/i;
 
 export function chunkRagText(input: string): RagChunk[] {
-  const text = String(input || '').replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g,' ').trim().slice(0, 500000);
-  if (!text) return [];
-  const paragraphs = text.split(/\n\s*\n|(?<=\.)\n(?=\d+(?:\.\d+)*\s)/).map(p => p.trim()).filter(Boolean);
+  return chunkRagDocument(input).chunks;
+}
+
+const normalize = (value: string) => String(value || '').replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g,' ').trim();
+
+/**
+ * `pages` (texte par page physique d'un PDF) remplace `input` : un passage ne
+ * chevauche alors jamais deux pages, pour que la page citée soit exacte.
+ */
+export function chunkRagDocument(input: string, pages?: Map<number, string>): { chunks: RagChunk[]; truncated: boolean } {
+  const segments: Array<{ page: number | null; text: string }> = pages?.size
+    ? [...pages].sort(([a], [b]) => a - b).map(([page, value]) => ({ page, text: normalize(value) }))
+    : [{ page: null, text: normalize(input) }];
   const chunks: RagChunk[] = [];
+  let page: number | null = null;
   let section: string | null = null;
   let current = '';
   const flush = () => {
-    if (!current.trim() || chunks.length >= MAX_CHUNKS) return;
-    chunks.push({ ordinal: chunks.length, content: current.trim(), section_title: section, page_number: null });
+    if (!current.trim()) return;
+    chunks.push({ ordinal: chunks.length, content: current.trim(), section_title: section, page_number: page });
     current = '';
   };
-  for (const para of paragraphs) {
+  const addParagraph = (para: string) => {
     const first = para.split('\n')[0].slice(0,160).trim();
     if (first.length < 120 && HEADING_RE.test(first)) {
       if (current.length > TARGET / 2) flush();
@@ -28,7 +42,6 @@ export function chunkRagText(input: string): RagChunk[] {
     // Split exceptionally long paragraphs without losing text or indexing huge blobs.
     let rest = para;
     while (rest) {
-      if (chunks.length >= MAX_CHUNKS) break;
       const room = TARGET - current.length - (current ? 2 : 0);
       if (room < 180) {
         const tail = current.slice(-OVERLAP);
@@ -49,8 +62,23 @@ export function chunkRagText(input: string): RagChunk[] {
         current = tail;
       }
     }
-    if (chunks.length >= MAX_CHUNKS) break;
+  };
+  let room = MAX_CHARS;
+  let cut = false;
+  for (const segment of segments) {
+    if (chunks.length > MAX_CHUNKS) break;
+    if (segment.text.length > room) cut = true;
+    const text = segment.text.slice(0, room);
+    room -= text.length;
+    page = segment.page;
+    for (const para of text.split(/\n\s*\n|(?<=\.)\n(?=\d+(?:\.\d+)*\s)/).map(p => p.trim()).filter(Boolean)) {
+      if (chunks.length > MAX_CHUNKS) break;
+      addParagraph(para);
+    }
+    flush();
   }
-  flush();
-  return chunks;
+  return {
+    chunks: chunks.slice(0, MAX_CHUNKS),
+    truncated: cut || chunks.length > MAX_CHUNKS,
+  };
 }

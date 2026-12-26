@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import { tenantAllowsRemoteEmbeddings } from '../rag/embeddings';
 import { retrieveRag, isSharedKnowledgeEnabled } from '../rag/retrieval';
+import { TRUNCATED_WARNING, SCAN_PARTIAL_WARNING, MIXED_SCAN_WARNING } from '../rag/worker';
 
 interface RagRouteDeps {
   db: any;
@@ -13,11 +14,28 @@ export function registerRagRoutes(app: Express,{db,getTenantId,requireRole}: Rag
       const tenantId=await getTenantId(req.user.id);
       const enabled=await tenantAllowsRemoteEmbeddings(db,tenantId);
       const sharedEnabled=await isSharedKnowledgeEnabled(db,tenantId);
-      const {data,error}=await db.from('rag_documents').select('status').eq('tenant_id',tenantId).limit(5000);
+      const {data,error}=await db.from('rag_documents').select('document_id,status,last_error').eq('tenant_id',tenantId).limit(5000);
       if(error) throw error;
       const statuses={queued:0,processing:0,indexed:0,failed:0};
-      for(const item of data||[]) if(item.status in statuses) (statuses as any)[item.status]++;
-      res.json({external_embeddings_enabled:enabled, shared_knowledge_enabled:sharedEnabled, provider_configured:!!process.env.MISTRAL_API_KEY,documents:statuses});
+      const partial:Array<{document_id:string;reason:string}>=[];
+      for(const item of data||[]) {
+        if(item.status in statuses) (statuses as any)[item.status]++;
+        const reason=[...[TRUNCATED_WARNING,SCAN_PARTIAL_WARNING].filter(w=>item.last_error?.includes(w)),
+          item.last_error?.match(MIXED_SCAN_WARNING)?.[0]].filter(Boolean).join(' ');
+        if(item.status==='indexed' && reason) partial.push({document_id:item.document_id,reason});
+      }
+      // Les noms des vingt premiers suffisent à agir ; le total reste exact.
+      const listed=partial.slice(0,20);
+      let names=new Map<string,string>();
+      if(listed.length) {
+        const docs=await db.from('documents').select('id,name').eq('tenant_id',tenantId)
+          .in('id',listed.map(p=>p.document_id));
+        if(docs.error) throw docs.error;
+        names=new Map((docs.data||[]).map((d:any)=>[d.id,d.name]));
+      }
+      res.json({external_embeddings_enabled:enabled, shared_knowledge_enabled:sharedEnabled, provider_configured:!!process.env.MISTRAL_API_KEY,documents:statuses,
+        partial_total:partial.length,
+        partial_documents:listed.map(p=>({...p,name:names.get(p.document_id)||'Document'}))});
     }catch(e:any){res.status(500).json({error:e?.message||'Index indisponible.'});}
   });
 

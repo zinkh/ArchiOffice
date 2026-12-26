@@ -6,6 +6,8 @@ interface Status {
   shared_knowledge_enabled: boolean;
   provider_configured: boolean;
   documents: { queued: number; processing: number; indexed: number; failed: number };
+  partial_total: number;
+  partial_documents: Array<{ document_id: string; name: string; reason: string }>;
 }
 export function RagSettingsCard() {
   const [state,setState]=useState<Status|null>(null);
@@ -60,6 +62,14 @@ export function RagSettingsCard() {
         En cours : <strong>{state.documents.processing}</strong> ·
         En erreur : <strong>{state.documents.failed}</strong>
       </p>
+      <p className="text-xs" style={{color:'var(--tblr-muted)'}}>Pour un PDF scanné, seules les premières pages sont lues (5 par défaut), dans la recherche comme par les agents.</p>
+      {state.partial_total > 0 && <div role="alert" className="rounded-lg p-3 text-xs space-y-1" style={{border:'1px solid var(--tblr-warning)'}}>
+        <strong>Documents indexés en partie seulement : {state.partial_total}</strong>
+        <ul className="list-disc pl-4">
+          {state.partial_documents.map(d => <li key={d.document_id}>{d.name} : {d.reason}</li>)}
+        </ul>
+        {state.partial_total > state.partial_documents.length && <p>Et {state.partial_total - state.partial_documents.length} autre(s).</p>}
+      </div>}
       <div className="rounded-lg p-3 space-y-2" style={{background:'var(--tblr-surface-2)'}}>
         <strong className="text-sm">Recherche sémantique Mistral : {state.external_embeddings_enabled?'autorisée':'désactivée'}</strong>
         <p className="text-xs" style={{color:'var(--tblr-muted)'}}>Cette option transmet les extraits indexés et les questions de recherche à Mistral afin de calculer leurs vecteurs. Elle est facultative et indépendante du partage documentaire mutualisé. Sans elle, seule la recherche lexicale est utilisée.</p>

@@ -10,9 +10,10 @@ import { AGENT_RESOURCES } from '../types.js';
 import pdfParse from 'pdf-parse';
 import mammoth from 'mammoth';
 import { parseWithActiveEngine } from './documentParser.js';
-import { ocrDocument, isOcrCandidate, OCR_IMAGE_EXTENSIONS, rasterizePdf, visionMimeType, ocrMaxPages, OCR_MIN_TEXT_CHARS } from './ocr.js';
+import { ocrDocument, isOcrCandidate, OCR_IMAGE_EXTENSIONS, rasterizeFirstPages, partialScanNote, visionMimeType, ocrMaxPages, OCR_MIN_TEXT_CHARS } from './ocr.js';
 import { readExternalFile } from './externalFiles.js';
 import { isSpreadsheetName, spreadsheetToText } from './spreadsheetText.js';
+import { findScannedPages, scannedPagesNote } from './scannedPages.js';
 
 const MAX_DOC_BYTES = 80_000; // ~80KB per document injected into context
 
@@ -269,6 +270,10 @@ export async function extractKnowledgeDocText(
       pdfPages?.clear();
       text = ocr.text;
     }
+  }
+
+  if (lowerName.endsWith('.pdf') && !isOcrCandidate(lowerName, text)) {
+    text = scannedPagesNote(await findScannedPages(buffer)) + text;
   }
 
   return text && text.trim() ? text : null;
@@ -606,11 +611,16 @@ export async function buildAgentContext(
         // n'est pas plus "plat" qu'une photo, et mérite la même lecture
         // directe plutôt qu'un détour par Tesseract.
         if (lowerName.endsWith('.pdf') && visionAllowed && imageSlots() >= 1 && (!text || text.trim().length < OCR_MIN_TEXT_CHARS)) {
-          const pages = await rasterizePdf(buffer, ocrMaxPages()).catch(() => null);
-          // Toutes les pages ou aucune : un plan lu à moitié serait pris pour
-          // complet. Si elles ne tiennent plus dans le budget d'images, le
-          // document retombe sur l'OCR texte ci-dessous.
+          const rendered = await rasterizeFirstPages(buffer, ocrMaxPages()).catch(() => null);
+          const pages = rendered?.pages;
+          // Toutes les pages lues ou aucune : si elles ne tiennent plus dans le
+          // budget d'images, le document retombe sur l'OCR texte ci-dessous.
+          // Au-delà de la limite de lecture, l'agent est prévenu : un plan lu à
+          // moitié serait sinon pris pour complet.
           if (pages && pages.length > 0 && pages.length <= imageSlots()) {
+            if (rendered!.truncated) {
+              ctx.documentContents.push({ id: doc.id, name: doc.name, content: partialScanNote(pages.length) });
+            }
             pages.forEach((page, i) => {
               ctx.documentImages.push({ id: doc.id, name: `${doc.name} (page ${i + 1})`, mimeType: 'image/png', data: page });
             });
@@ -649,10 +659,13 @@ export async function buildAgentContext(
           markUnread(doc, 'le fichier ne contient aucun texte exploitable');
           return;
         }
+        const scanNote = lowerName.endsWith('.pdf') && !ocrNote
+          ? scannedPagesNote(await findScannedPages(buffer))
+          : '';
         ctx.documentContents.push({
           id: doc.id,
           name: doc.name,
-          content: ocrNote + text.slice(0, MAX_DOC_BYTES),
+          content: scanNote + ocrNote + text.slice(0, MAX_DOC_BYTES),
         });
         console.log(`[agent context] document "${doc.name}" extracted in ${Date.now() - docStart}ms (${text.length} chars)`);
       } catch (e: any) {

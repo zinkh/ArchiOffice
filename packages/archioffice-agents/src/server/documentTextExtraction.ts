@@ -10,6 +10,7 @@ import mammoth from 'mammoth';
 import { ocrDocument, isOcrCandidate } from './ocr.js';
 import { parseWithActiveEngine } from './documentParser.js';
 import { isSpreadsheetName, spreadsheetToText } from './spreadsheetText.js';
+import { findScannedPages, scannedPagesNote } from './scannedPages.js';
 
 // Un devis ou une notice technique dépasse vite quelques milliers de
 // caractères — 20000 reste un ordre de grandeur raisonnable pour un document
@@ -71,5 +72,7 @@ export async function extractDocumentText(filename: string, mimeType: string, bu
       return { text: null, note: `Ce document ne contient pas de texte sélectionnable et n'a pas pu être lu : ${ocr.unavailableReason}.` };
     }
   }
-  return { text, note: '' };
+  const isPdf = lower.endsWith('.pdf') || mimeType === 'application/pdf';
+  const scanned = isPdf && text && !isOcrCandidate(lower, text) ? await findScannedPages(buffer) : [];
+  return { text, note: scannedPagesNote(scanned) };
 }
