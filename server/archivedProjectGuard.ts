@@ -25,6 +25,7 @@ export const TABLES_RATTACHEES: Record<string, string> = {
   courriers: 'courriers',
   plans: 'plans',
   croquis: 'croquis',
+  'study-boards': 'study_boards',
   avenants_moe: 'avenants_moe',
   'time-entries': 'time_entries',
   time_entries: 'time_entries',

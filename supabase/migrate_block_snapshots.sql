@@ -7,7 +7,7 @@
 --
 -- Additive et rejouable : une nouvelle table, jamais une modification de l'existant. Une instance qui ne l'a pas encore
 -- jouée continue de fonctionner (le module ignore la table absente et le journalise).
--- `block` : 'act_data' | 'bpu_data' | 'dpgfs' | 'project_chantier_planning'.
+-- `block` : 'act_data' | 'bpu_data' | 'dpgfs' | 'project_chantier_planning' | 'study_boards'.
 -- `content` : la ligne entière lue avant l'écriture (colonnes de contenu seulement, jamais d'identifiants de cabinet).
 
 CREATE TABLE IF NOT EXISTS block_snapshots (

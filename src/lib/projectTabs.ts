@@ -1,4 +1,4 @@
-// Navigation de la fiche affaire : seize onglets regroupés par famille.
+// Navigation de la fiche affaire : dix-huit onglets regroupés par famille.
 //
 // L'inspiration rejoint la famille Études sans ajouter une famille principale.
 // Les missions de chantier restent regroupées pour préserver une barre compacte.
@@ -6,7 +6,7 @@
 // INSPIRATION et NOTICES s'ajoutent sous Études.
 
 export type ProjectTabId =
-  | 'INFOS' | 'TACHES' | 'HONOS' | 'INSPIRATION' | 'DIAG' | 'CT' | 'CSPS' | 'PRO' | 'NOTICES' | 'ACT'
+  | 'INFOS' | 'TACHES' | 'HONOS' | 'INSPIRATION' | 'TABLEAU' | 'DIAG' | 'CT' | 'CSPS' | 'PRO' | 'NOTICES' | 'ACT'
   | 'VISA' | 'DET' | 'RDT' | 'AOR' | 'GPA' | 'DOCS' | 'CORRESPONDANCE';
 
 export type ProjectTabGroupId =
@@ -22,7 +22,7 @@ export const PROJECT_TAB_GROUPS: readonly ProjectTabGroup[] = [
   // Hors du filtre chantier : des tâches existent dès la phase études.
   { id: 'TACHES', tabs: ['TACHES'] },
   { id: 'HONOS', tabs: ['HONOS'] },
-  { id: 'ETUDES', tabs: ['INSPIRATION', 'DIAG', 'CT', 'CSPS', 'PRO', 'NOTICES'] },
+  { id: 'ETUDES', tabs: ['INSPIRATION', 'TABLEAU', 'DIAG', 'CT', 'CSPS', 'PRO', 'NOTICES'] },
   { id: 'CONSULTATION', tabs: ['ACT'] },
   { id: 'CHANTIER', tabs: ['VISA', 'DET', 'RDT', 'AOR', 'GPA'] },
   // Les documents de l'affaire (vue simple par phase) : la vue GED générale vit sur /documents.
