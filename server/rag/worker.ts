@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { OCR_PARTIAL_MARKER } from '@zinkh/archioffice-agents/server';
+import { OCR_PARTIAL_MARKER, SCANNED_PAGES_MARKER } from '@zinkh/archioffice-agents/server';
 import { extractDocumentSource, MAX_SOURCE_BYTES } from '../knowledge/documentSource';
 import { chunkRagDocument } from './chunks';
 import { embedTexts, tenantAllowsRemoteEmbeddings, vectorLiteral } from './embeddings';
@@ -15,6 +15,14 @@ const MAX_ATTEMPTS = 3;
 const CHUNKER_VERSION = 'v3';
 export const TRUNCATED_WARNING = 'Document trop long : la fin n’est pas indexée.';
 export const SCAN_PARTIAL_WARNING = 'Document scanné : seules les premières pages sont indexées.';
+export const MIXED_SCAN_WARNING = /Pages scannées non indexées : [^.]+\./;
+
+/** Pages scannées d'un PDF mixte, d'après l'avertissement posé en tête du texte. */
+function mixedScanWarning(text: string): string | null {
+  if (!text.startsWith(SCANNED_PAGES_MARKER)) return null;
+  const pages = text.slice(SCANNED_PAGES_MARKER.length, text.indexOf('.')).trim();
+  return `Pages scannées non indexées : ${pages}.`;
+}
 
 async function claim(db: any, candidate: any): Promise<any | null> {
   let q = db.from('rag_documents')
@@ -69,6 +77,7 @@ export async function indexRagDocument(db: any, candidate: any): Promise<boolean
     const truncationWarning = [
       truncated ? TRUNCATED_WARNING : null,
       extracted.text.startsWith(OCR_PARTIAL_MARKER) ? SCAN_PARTIAL_WARNING : null,
+      mixedScanWarning(extracted.text),
     ].filter(Boolean).join(' ') || null;
     if (row.content_sha256 === digest && row.indexed_version !== null && !remoteAllowed) {
       return await transition(db,row,{ status:'indexed', indexed_version:row.source_version, last_error:truncationWarning });

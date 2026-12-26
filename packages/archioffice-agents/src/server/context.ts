@@ -13,6 +13,7 @@ import { parseWithActiveEngine } from './documentParser.js';
 import { ocrDocument, isOcrCandidate, OCR_IMAGE_EXTENSIONS, rasterizeFirstPages, partialScanNote, visionMimeType, ocrMaxPages, OCR_MIN_TEXT_CHARS } from './ocr.js';
 import { readExternalFile } from './externalFiles.js';
 import { isSpreadsheetName, spreadsheetToText } from './spreadsheetText.js';
+import { findScannedPages, scannedPagesNote } from './scannedPages.js';
 
 const MAX_DOC_BYTES = 80_000; // ~80KB per document injected into context
 
@@ -269,6 +270,10 @@ export async function extractKnowledgeDocText(
       pdfPages?.clear();
       text = ocr.text;
     }
+  }
+
+  if (lowerName.endsWith('.pdf') && !isOcrCandidate(lowerName, text)) {
+    text = scannedPagesNote(await findScannedPages(buffer)) + text;
   }
 
   return text && text.trim() ? text : null;
@@ -654,10 +659,13 @@ export async function buildAgentContext(
           markUnread(doc, 'le fichier ne contient aucun texte exploitable');
           return;
         }
+        const scanNote = lowerName.endsWith('.pdf') && !ocrNote
+          ? scannedPagesNote(await findScannedPages(buffer))
+          : '';
         ctx.documentContents.push({
           id: doc.id,
           name: doc.name,
-          content: ocrNote + text.slice(0, MAX_DOC_BYTES),
+          content: scanNote + ocrNote + text.slice(0, MAX_DOC_BYTES),
         });
         console.log(`[agent context] document "${doc.name}" extracted in ${Date.now() - docStart}ms (${text.length} chars)`);
       } catch (e: any) {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
 import { chunkRagDocument, MAX_CHARS, MAX_CHUNKS } from '../server/rag/chunks';
 import { embedTexts } from '../server/rag/embeddings';
@@ -39,6 +39,7 @@ function seed(extra: Record<string, unknown> = {}) {
 const chunksOf = (id: string) => fakeSupabaseAdmin.getTable('rag_chunks').filter(c => c.rag_document_id === id);
 const stored = (id: string) => fakeSupabaseAdmin.getTable('rag_documents').find(d => d.id === id)!;
 
+beforeAll(async () => { await getTestApp(); }, 60_000);
 beforeEach(() => { source.text = ''; source.buffer = null; source.pages = []; });
 
 describe('numéros de page', () => {

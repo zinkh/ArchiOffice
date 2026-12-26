@@ -1,7 +1,7 @@
 import type { Express } from 'express';
 import { tenantAllowsRemoteEmbeddings } from '../rag/embeddings';
 import { retrieveRag, isSharedKnowledgeEnabled } from '../rag/retrieval';
-import { TRUNCATED_WARNING, SCAN_PARTIAL_WARNING } from '../rag/worker';
+import { TRUNCATED_WARNING, SCAN_PARTIAL_WARNING, MIXED_SCAN_WARNING } from '../rag/worker';
 
 interface RagRouteDeps {
   db: any;
@@ -20,7 +20,8 @@ export function registerRagRoutes(app: Express,{db,getTenantId,requireRole}: Rag
       const partial:Array<{document_id:string;reason:string}>=[];
       for(const item of data||[]) {
         if(item.status in statuses) (statuses as any)[item.status]++;
-        const reason=[TRUNCATED_WARNING,SCAN_PARTIAL_WARNING].filter(w=>item.last_error?.includes(w)).join(' ');
+        const reason=[...[TRUNCATED_WARNING,SCAN_PARTIAL_WARNING].filter(w=>item.last_error?.includes(w)),
+          item.last_error?.match(MIXED_SCAN_WARNING)?.[0]].filter(Boolean).join(' ');
         if(item.status==='indexed' && reason) partial.push({document_id:item.document_id,reason});
       }
       // Les noms des vingt premiers suffisent à agir ; le total reste exact.
