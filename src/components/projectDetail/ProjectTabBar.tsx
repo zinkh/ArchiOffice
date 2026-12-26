@@ -11,7 +11,7 @@ import { cn } from '../../lib/utils';
 import { navigateTabList } from '../../lib/tabListNavigation';
 import { useHorizontalScrollHints } from '../../hooks/useHorizontalScrollHints';
 import {
-  CHANTIER_ONLY_TABS, groupOfTab, tabForGroup, visibleTabGroups,
+  CHANTIER_ONLY_TABS, groupOfTab, isMissionCode, tabForGroup, visibleTabGroups,
   type ProjectTabGroupId, type ProjectTabId,
 } from '../../lib/projectTabs';
 
@@ -42,10 +42,10 @@ const GROUP_ICONS: Record<ProjectTabGroupId, React.ElementType> = {
   CORRESPONDANCE: IconMail,
 };
 
-/** Sigle de mission MOP accolé au nom de famille, là où une seule mission la compose. */
 /** Sous-onglets dont le sigle suffit : pas d'intitulé long à côté (il reste en infobulle). */
 const ONGLETS_SANS_INTITULE = new Set(['INSPIRATION', 'TABLEAU', 'DIAG', 'CT', 'CSPS', 'PRO', 'NOTICES']);
 
+/** Sigle de mission MOP accolé au nom de famille, là où une seule mission la compose. */
 const GROUP_HINTS: Partial<Record<ProjectTabGroupId, string>> = { ETUDES: 'ESQ–PRO', CONSULTATION: 'ACT' };
 
 /**
@@ -100,7 +100,9 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
     const CurrentIcon = currentGroup ? GROUP_ICONS[currentGroup.id] : IconInfoCircle;
     const currentGroupLabel = currentGroup ? t(`project_tab_group_${currentGroup.id.toLowerCase()}`) : '';
     const showMission = !!currentGroup && currentGroup.tabs.length > 1 && !!activeGroup && (currentGroup.tabs as string[]).includes(activeTab);
-    const currentLabel = showMission ? `${currentGroupLabel} · ${activeTab}` : currentGroupLabel;
+    const shortTitle = (tab: string) => t(`project_tab_short_${tab.toLowerCase()}`);
+    const currentMission = isMissionCode(activeTab) ? activeTab : shortTitle(activeTab);
+    const currentLabel = showMission ? `${currentGroupLabel} · ${currentMission}` : currentGroupLabel;
     const choose = (tab: ProjectTabId) => { setSheetOpen(false); onChange(tab); };
 
     return (
@@ -115,9 +117,9 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
           style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
         >
           <CurrentIcon size={18} aria-hidden className="shrink-0" style={{ color: 'var(--tblr-primary)' }} />
-          <span className="truncate">{currentGroupLabel}</span>
+          <span className="shrink-0">{currentGroupLabel}</span>
           {showMission && (
-            <span className="font-mono text-[0.8125rem] font-bold shrink-0" style={{ color: 'var(--tblr-muted)' }}>· {activeTab}</span>
+            <span className="truncate min-w-0 font-medium" style={{ color: 'var(--tblr-muted)' }}>· {currentMission}</span>
           )}
           {currentGroup && horsMission(activeTab) && (
             <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-semibold shrink-0" style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)' }}>
@@ -147,7 +149,7 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
             return (
               <div key={g.id} role="group" aria-label={groupLabel} className="py-1">
                 <div className="flex items-center gap-3 px-3 pt-2 pb-1 text-[0.6875rem] font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>
-                  <Icon size={16} aria-hidden className="shrink-0" />
+                  <Icon size={18} aria-hidden className="shrink-0" />
                   {groupLabel}
                 </div>
                 {g.tabs.map(tab => (
@@ -156,10 +158,15 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
                     indent
                     selected={tab === activeTab}
                     onSelect={() => choose(tab)}
-                    trailing={horsMission(tab) ? <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span> : undefined}
+                    trailing={(isMissionCode(tab) || horsMission(tab)) ? (
+                      <span className="flex items-center gap-2">
+                        {horsMission(tab) && <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span>}
+                        {isMissionCode(tab) && <span style={{ color: 'var(--tblr-muted)' }}>{tab}</span>}
+                      </span>
+                    ) : undefined}
                   >
-                    <span className="font-mono font-bold w-10 shrink-0">{tab}</span>
-                    <span className="truncate">{t(`project_tab_title_${tab.toLowerCase()}`)}</span>
+                    {/* Même police et même taille que les autres rangées ; un intitulé long passe à la ligne. */}
+                    <span className="min-w-0">{shortTitle(tab)}</span>
                   </SheetOption>
                 ))}
               </div>
@@ -209,7 +216,7 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
                   color: isActive ? 'var(--tblr-text)' : 'var(--tblr-muted)',
                 }}
               >
-                <span className="font-mono text-[0.8125rem] font-bold">{tab}</span>
+                <span className="font-bold">{tab}</span>
                 {!ONGLETS_SANS_INTITULE.has(tab) && <span className="hidden md:inline">{t(`project_tab_title_${tab.toLowerCase()}`)}</span>}
                 {horsMission(tab) && (
                   <span

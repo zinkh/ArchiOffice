@@ -207,7 +207,7 @@ Le fond utilise la couleur système `COLOR_WINDOW` et les séparateurs `COLOR_3D
 - **Body** (400, 0.875rem, interligne 1.5715) : tout le texte courant, les cellules de tableau, les champs. En `rem` pour suivre la taille choisie dans le navigateur.
 - **Nav** (500, 0.8125rem) : éléments de la sidebar.
 - **Label** (600, 0.6875rem, 0,04 em, majuscules) : en-têtes de tableau, sous-titres de section (`.subheader`), badges, libellés de tuiles.
-- **Mono** (400, 0.8125rem) : numéros d'affaire, codes, jetons.
+- **Mono** (400, 0.8125rem) : numéros d'affaire, codes, jetons. Les sigles de mission (PRO, VISA, DET...) et les libellés de navigation restent en Inter, à la taille de leur rangée.
 
 ### Named Rules
 **The Eleven Pixel Floor Rule.** Aucun texte sous 0.6875rem (11 px). 10 px n'est toléré que dans une pastille de taille fixe (initiales dans un cercle de 20 px).

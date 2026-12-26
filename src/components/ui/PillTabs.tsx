@@ -65,7 +65,7 @@ export function PillTabs({ tabs, activeId, onChange, className, ariaLabel }: Pil
             {Icon && <Icon size={16} aria-hidden />}
             {tab.label}
             {tab.hint && (
-              <span className="font-mono text-[0.6875rem] font-medium" style={{ color: 'var(--tblr-muted)' }}>
+              <span className="tabular-nums text-[0.6875rem] font-medium" style={{ color: 'var(--tblr-muted)' }}>
                 {tab.hint}
               </span>
             )}
