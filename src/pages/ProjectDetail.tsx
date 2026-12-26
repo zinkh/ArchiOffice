@@ -3,7 +3,7 @@ import { cumulGroupement, pctCumulGroupement } from '../lib/noteHonorairesCumul'
 import { accountingSyncProblem } from '../lib/accountingSyncNotice';
 import { tauxTvaMembre, tauxTvaOu } from '../lib/invoiceTotals';
 import { SubcontractorBilling, formatCentsHT } from '../components/SubcontractorBilling';
-import React, { Fragment, useState, useEffect, useMemo, ChangeEvent, useRef, useId, type Dispatch, type SetStateAction } from 'react';
+import React, { Fragment, useState, useEffect, useMemo, ChangeEvent, useRef, useId, lazy, Suspense, type Dispatch, type SetStateAction } from 'react';
 import { MISSION_PHASES, MISSION_ID_TO_PHASE } from '../lib/profitability';
 import { contratAvecNomsContacts } from '../lib/noteHonorairesNoms';
 import { partAgenceMission, partCotraitantMission } from '../lib/repartitionContrat';
@@ -147,6 +147,9 @@ import { PanneauPermisDialog } from '../components/PanneauPermisDialog';
 import { generatePermitDraftPanel } from '../lib/panneaux';
 
 import { useTranslation } from 'react-i18next';
+
+// Chargé à la demande : React Flow ne pèse que sur l'onglet qui l'utilise.
+const StudyBoardTab = lazy(() => import('../components/studyBoard/StudyBoardTab').then(m => ({ default: m.StudyBoardTab })));
 
 // Champ de la fiche complète : libellé relié au contrôle (htmlFor), quel que soit son type.
 const FormField = ({ label, value, onChange, type = 'text', options = [], required = false, id: idProp, placeholder, readOnly, hint }: any) => {
@@ -2123,7 +2126,7 @@ export default function ProjectDetail() {
           />
         ) : (
           <div className={`lg:h-full overflow-visible ${activeTab === 'PRO' ? 'lg:overflow-hidden' : 'lg:overflow-y-auto'} ${(activeTab === 'PRO' || activeTab === 'INSPIRATION') ? 'p-0' : 'p-4 sm:p-6'}`}>
-            <div className={activeTab === 'PRO' ? 'w-full lg:h-full' : activeTab === 'INSPIRATION' || activeTab === 'DOCS' || activeTab === 'DET' || activeTab === 'AOR' || activeTab === 'GPA' || activeTab === 'ACT' ? 'w-full space-y-8 pb-20' : 'max-w-6xl mx-auto space-y-8 pb-20'}>
+            <div className={activeTab === 'PRO' ? 'w-full lg:h-full' : activeTab === 'INSPIRATION' || activeTab === 'TABLEAU' || activeTab === 'DOCS' || activeTab === 'DET' || activeTab === 'AOR' || activeTab === 'GPA' || activeTab === 'ACT' ? 'w-full space-y-8 pb-20' : 'max-w-6xl mx-auto space-y-8 pb-20'}>
             {activeTab === 'INFOS' && showFullEditor && (
               <div className="flex items-center justify-between -mt-2 mb-2">
                 <button
@@ -3587,6 +3590,11 @@ export default function ProjectDetail() {
               </div>
             )}
             {activeTab === 'INSPIRATION' && <InspirationBoards projectId={id!} projectName={project?.name} projectCode={project?.project_code || project?.reference || undefined} />}
+            {activeTab === 'TABLEAU' && (
+              <Suspense fallback={null}>
+                <StudyBoardTab projectId={id!} projectName={project?.name} projectCode={project?.project_code || project?.reference || undefined} />
+              </Suspense>
+            )}
             {activeTab === 'DIAG' && project && <DiagTab project={project} />}
             {activeTab === 'CT' && project && <StudyRequestTab kind="controle_technique" project={project} />}
             {activeTab === 'CSPS' && project && <StudyRequestTab kind="csps" project={project} />}

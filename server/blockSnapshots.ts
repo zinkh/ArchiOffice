@@ -15,7 +15,7 @@ import type { Request, Response } from 'express';
 import { tenantScopedFrom } from './tenantScopedFrom';
 import { contentCount, emptyConfirmed, isStrongShrink, refuseEmptyReplace, wouldEmptyBlock } from './blockReplaceGuard';
 
-export const SNAPSHOT_BLOCKS = ['act_data', 'bpu_data', 'dpgfs', 'project_chantier_planning'] as const;
+export const SNAPSHOT_BLOCKS = ['act_data', 'bpu_data', 'dpgfs', 'project_chantier_planning', 'study_boards'] as const;
 export type SnapshotBlock = typeof SNAPSHOT_BLOCKS[number];
 export type SnapshotReason = 'remplacement_fort' | 'vidage_confirme' | 'conflit_version_locale' | 'conflit_version_stockee';
 

@@ -5,10 +5,10 @@ import {
 } from '../projectTabs';
 
 describe('navigation de la fiche affaire', () => {
-  it('range chacun des dix-sept onglets dans une seule famille', () => {
+  it('range chacun des dix-huit onglets dans une seule famille', () => {
     const all = PROJECT_TAB_GROUPS.flatMap(g => g.tabs);
-    expect(all).toHaveLength(17);
-    expect(new Set(all).size).toBe(17);
+    expect(all).toHaveLength(18);
+    expect(new Set(all).size).toBe(18);
   });
 
   it('accepte les identifiants des liens existants (?tab=) et refuse le reste', () => {
@@ -23,6 +23,7 @@ describe('navigation de la fiche affaire', () => {
     expect(groupOfTab('DET')?.id).toBe('CHANTIER');
     expect(groupOfTab('RDT')?.id).toBe('CHANTIER');
     expect(groupOfTab('INSPIRATION')?.id).toBe('ETUDES');
+    expect(groupOfTab('TABLEAU')?.id).toBe('ETUDES');
     expect(groupOfTab('DIAG')?.id).toBe('ETUDES');
     expect(groupOfTab('CT')?.id).toBe('ETUDES');
     expect(groupOfTab('CSPS')?.id).toBe('ETUDES');
@@ -41,7 +42,7 @@ describe('navigation de la fiche affaire', () => {
     expect(ids.indexOf('DOCUMENTS')).toBe(ids.indexOf('CORRESPONDANCE') - 1);
   });
 
-  it('en mission chantier, ramène dix-sept onglets à huit entrées', () => {
+  it('en mission chantier, ramène dix-huit onglets à huit entrées', () => {
     expect(visibleTabGroups(() => true)).toHaveLength(8);
   });
 

@@ -91,6 +91,7 @@ import { registerProposalRevisionRoutes } from "./server/routes/proposalRevision
 import { loadFeasibilitySiteData } from "./server/feasibilitySiteData";
 import { registerCctpGenerationRoutes } from "./server/routes/cctpGeneration";
 import { registerPlanningChantierRoutes } from "./server/routes/planningChantier";
+import { registerStudyBoardRoutes } from "./server/routes/studyBoards";
 import { registerTenderPartnerSolicitationRoutes } from "./server/routes/tenderPartnerSolicitations";
 import { registerMilestoneRoutes } from "./server/routes/milestones";
 import { registerContactRoutes } from "./server/routes/contacts";
@@ -1445,6 +1446,7 @@ export async function createApp() {
   registerInspirationRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
   registerInspirationCatalogueRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile, removeBusinessFile });
   registerInspirationPublicRoutes(app, { supabaseAdmin, getTenantId });
+  registerStudyBoardRoutes(app, { supabaseAdmin, getTenantId });
   registerTaskRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerPhoneCallRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerCourrierRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });

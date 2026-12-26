@@ -25,11 +25,11 @@ describe('project navigation accessibility', () => {
     const buttons = [...list.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     const key = async (name: string) => { await act(async () => list.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))); };
     await key('ArrowRight');
-    expect(document.activeElement).toBe(buttons[2]);
-    expect(buttons[2].getAttribute('aria-selected')).toBe('true');
-    expect(buttons.filter(b => b.tabIndex === 0)).toEqual([buttons[2]]);
-    expect(buttons[2].getAttribute('aria-controls')).toBe('project-panel');
-    expect(buttons[2].getAttribute('aria-label')).toBe('project_tab_title_ct');
+    expect(document.activeElement).toBe(buttons[3]);
+    expect(buttons[3].getAttribute('aria-selected')).toBe('true');
+    expect(buttons.filter(b => b.tabIndex === 0)).toEqual([buttons[3]]);
+    expect(buttons[3].getAttribute('aria-controls')).toBe('project-panel');
+    expect(buttons[3].getAttribute('aria-label')).toBe('project_tab_title_ct');
     await key('End'); expect(document.activeElement).toBe(buttons.at(-1));
     await key('ArrowRight'); expect(document.activeElement).toBe(buttons[0]);
     await key('ArrowLeft'); expect(document.activeElement).toBe(buttons.at(-1));

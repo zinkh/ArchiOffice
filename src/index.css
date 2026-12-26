@@ -909,6 +909,39 @@ body.mail-compose-open .agent-chat-layer { z-index: 70; }
 .circuit-flow .react-flow__edge.selected .react-flow__edge-path { stroke-width: 3; }
 .circuit-flow .react-flow__handle { cursor: crosshair; }
 
+/* Tableau d'étude (React Flow) : mêmes commandes que les circuits, poignées discrètes. */
+.study-flow .react-flow { --xy-background-color: transparent; }
+.study-flow .react-flow__controls {
+  border: 1px solid var(--tblr-border);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: var(--tblr-shadow);
+}
+.study-flow .react-flow__controls-button {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tblr-surface);
+  color: var(--tblr-text);
+  border-bottom: 1px solid var(--tblr-border);
+}
+.study-flow .react-flow__controls-button svg { width: 12px; height: 12px; fill: currentColor; }
+.study-flow .react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--tblr-primary);
+  border: 2px solid var(--tblr-surface);
+  cursor: crosshair;
+  opacity: 0;
+}
+.study-flow .react-flow__node:hover .react-flow__handle,
+.study-flow .react-flow__node.selected .react-flow__handle { opacity: 1; }
+@media (pointer: coarse) { .study-flow .react-flow__node .react-flow__handle { opacity: 1; } }
+.study-flow .react-flow__edge.selected .react-flow__edge-path { stroke-width: 3 !important; }
+
 /* Images d'inspiration : seule exception aux deux rayons (DESIGN.md, « Images d'inspiration »).
    16 px sur l'image elle-même, jamais sur les boutons, listes et fenêtres posés autour. */
 .inspiration-image,
