@@ -10,18 +10,28 @@ export async function tenantAllowsRemoteEmbeddings(db: any, tenantId: string): P
   return data?.rag_external_embeddings_enabled === true;
 }
 
-export async function embedTexts(texts: string[], request: typeof fetch = fetch): Promise<number[][]> {
+export async function embedTexts(
+  texts: string[], request: typeof fetch = fetch,
+  // Un long document part en de nombreux lots : sans reprise, une seule limite
+  // de débit priverait tout le document de recherche sémantique.
+  { retries = 0, delayMs = 2000 }: { retries?: number; delayMs?: number } = {},
+): Promise<number[][]> {
   const key = process.env.MISTRAL_API_KEY;
   if (!key) throw new Error('Fournisseur d’embeddings non configuré.');
   const vectors: number[][] = [];
   for (let i = 0; i < texts.length; i += MAX_BATCH) {
     const batch = texts.slice(i, i + MAX_BATCH);
-    const res = await request('https://api.mistral.ai/v1/embeddings', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'mistral-embed', input: batch }),
-      signal: AbortSignal.timeout(30000),
-    });
+    let res: Response;
+    for (let attempt = 0; ; attempt++) {
+      res = await request('https://api.mistral.ai/v1/embeddings', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'mistral-embed', input: batch }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (res.ok || attempt >= retries || (res.status !== 429 && res.status < 500)) break;
+      await new Promise(resolve => setTimeout(resolve, delayMs * 2 ** attempt));
+    }
     if (!res.ok) throw new Error('Calcul des embeddings indisponible (HTTP ' + res.status + ').');
     const body = await res.json() as { data?: Array<{ index: number; embedding: number[] }> };
     const sorted = (body.data || []).slice().sort((a,b) => a.index - b.index);

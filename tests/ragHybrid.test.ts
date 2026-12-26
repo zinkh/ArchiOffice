@@ -21,7 +21,7 @@ describe('lot 1 — extraction locale',()=>{
   });
   it('borne le nombre de passages et neutralise une source vide',()=>{
     expect(chunkRagText('')).toEqual([]);
-    expect(chunkRagText('Texte technique '.repeat(100000)).length).toBeLessThanOrEqual(160);
+    expect(chunkRagText('Texte technique '.repeat(300000)).length).toBeLessThanOrEqual(2500);
   });
   it('refuse un faux vecteur',()=>{
     expect(()=>vectorLiteral([0.2])).toThrow(/invalide/);

@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import { tenantAllowsRemoteEmbeddings } from '../rag/embeddings';
 import { retrieveRag, isSharedKnowledgeEnabled } from '../rag/retrieval';
+import { TRUNCATED_WARNING } from '../rag/worker';
 
 interface RagRouteDeps {
   db: any;
@@ -13,10 +14,13 @@ export function registerRagRoutes(app: Express,{db,getTenantId,requireRole}: Rag
       const tenantId=await getTenantId(req.user.id);
       const enabled=await tenantAllowsRemoteEmbeddings(db,tenantId);
       const sharedEnabled=await isSharedKnowledgeEnabled(db,tenantId);
-      const {data,error}=await db.from('rag_documents').select('status').eq('tenant_id',tenantId).limit(5000);
+      const {data,error}=await db.from('rag_documents').select('status,last_error').eq('tenant_id',tenantId).limit(5000);
       if(error) throw error;
-      const statuses={queued:0,processing:0,indexed:0,failed:0};
-      for(const item of data||[]) if(item.status in statuses) (statuses as any)[item.status]++;
+      const statuses={queued:0,processing:0,indexed:0,failed:0,truncated:0};
+      for(const item of data||[]) {
+        if(item.status in statuses) (statuses as any)[item.status]++;
+        if(item.status==='indexed' && item.last_error?.startsWith(TRUNCATED_WARNING)) statuses.truncated++;
+      }
       res.json({external_embeddings_enabled:enabled, shared_knowledge_enabled:sharedEnabled, provider_configured:!!process.env.MISTRAL_API_KEY,documents:statuses});
     }catch(e:any){res.status(500).json({error:e?.message||'Index indisponible.'});}
   });

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { extractDocumentSource, MAX_SOURCE_BYTES } from '../knowledge/documentSource';
-import { chunkRagText } from './chunks';
+import { chunkRagDocument } from './chunks';
 import { embedTexts, tenantAllowsRemoteEmbeddings, vectorLiteral } from './embeddings';
 
 const LEASE_MS = 20 * 60_000;
@@ -9,6 +9,10 @@ const LEASE_MS = 20 * 60_000;
 const IDLE_TICK_MS = 5 * 60_000;
 const BUSY_TICK_MS = 15_000;
 const MAX_ATTEMPTS = 3;
+// Entre dans l'empreinte du texte : la changer fait redécouper, à la prochaine
+// réindexation, les documents dont le texte n'a pas bougé.
+const CHUNKER_VERSION = 'v2';
+export const TRUNCATED_WARNING = 'Document trop long : la fin n’est pas indexée.';
 
 async function claim(db: any, candidate: any): Promise<any | null> {
   let q = db.from('rag_documents')
@@ -54,21 +58,22 @@ export async function indexRagDocument(db: any, candidate: any): Promise<boolean
     }
     // The existing extractor reads own or connected tenant storage, not remote
     // Nomic parsing. No extracted bytes reach Mistral unless opted in.
-    const extracted = await extractDocumentSource(db,row.tenant_id,doc);
+    const extracted = await extractDocumentSource(db,row.tenant_id,doc,{full:true});
     if(!extracted.text?.trim()) throw new Error('Contenu textuel illisible.');
-    const digest=createHash('sha256').update(extracted.text).digest('hex');
+    const digest=createHash('sha256').update(CHUNKER_VERSION+'\n'+extracted.text).digest('hex');
     const remoteAllowed = await tenantAllowsRemoteEmbeddings(db,row.tenant_id);
+    const {chunks,truncated}=chunkRagDocument(extracted.text);
+    const truncationWarning = truncated ? TRUNCATED_WARNING : null;
     if (row.content_sha256 === digest && row.indexed_version !== null && !remoteAllowed) {
-      return await transition(db,row,{ status:'indexed', indexed_version:row.source_version, last_error:null });
+      return await transition(db,row,{ status:'indexed', indexed_version:row.source_version, last_error:truncationWarning });
     }
-    const chunks=chunkRagText(extracted.text);
     if(!chunks.length) throw new Error('Document sans passage indexable.');
 
     // Prepare search text locally before asking for any external embeddings.
     let embeddings: number[][] | null = null;
     let embeddingWarning: string | null = null;
     if(remoteAllowed) {
-      try { embeddings=await embedTexts(chunks.map(c=>c.content)); }
+      try { embeddings=await embedTexts(chunks.map(c=>c.content),fetch,{retries:3}); }
       catch(e: any) {
         // Lexical search remains available when embedding API is unavailable.
         embeddingWarning='Embeddings indisponibles ; recherche lexicale seulement.';
@@ -97,7 +102,7 @@ export async function indexRagDocument(db: any, candidate: any): Promise<boolean
     return await transition(db,row,{
       status:'indexed', indexed_version:row.source_version,
       content_sha256:digest,indexed_at:new Date().toISOString(),
-      attempts:0,last_error:embeddingWarning,
+      attempts:0,last_error:[truncationWarning,embeddingWarning].filter(Boolean).join(' ') || null,
     });
   } catch(e: any) {
     const attempts=(row.attempts||0)+1;

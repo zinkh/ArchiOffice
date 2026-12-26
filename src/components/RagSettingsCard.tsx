@@ -5,7 +5,7 @@ interface Status {
   external_embeddings_enabled: boolean;
   shared_knowledge_enabled: boolean;
   provider_configured: boolean;
-  documents: { queued: number; processing: number; indexed: number; failed: number };
+  documents: { queued: number; processing: number; indexed: number; failed: number; truncated: number };
 }
 export function RagSettingsCard() {
   const [state,setState]=useState<Status|null>(null);
@@ -60,6 +60,9 @@ export function RagSettingsCard() {
         En cours : <strong>{state.documents.processing}</strong> ·
         En erreur : <strong>{state.documents.failed}</strong>
       </p>
+      {state.documents.truncated > 0 && <p className="text-xs">
+        Documents trop longs, indexés en partie seulement : <strong>{state.documents.truncated}</strong>
+      </p>}
       <div className="rounded-lg p-3 space-y-2" style={{background:'var(--tblr-surface-2)'}}>
         <strong className="text-sm">Recherche sémantique Mistral : {state.external_embeddings_enabled?'autorisée':'désactivée'}</strong>
         <p className="text-xs" style={{color:'var(--tblr-muted)'}}>Cette option transmet les extraits indexés et les questions de recherche à Mistral afin de calculer leurs vecteurs. Elle est facultative et indépendante du partage documentaire mutualisé. Sans elle, seule la recherche lexicale est utilisée.</p>
