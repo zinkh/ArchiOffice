@@ -127,6 +127,8 @@ DECLARE
     ['tender_groupement_membres','contact_id'],
     ['tender_partner_solicitations','contact_id'],
     ['tender_specialties','contact_id'],
+    ['tiers_documents','contact_id'],
+    ['tiers_suivis','contact_id'],
     ['tasks','assignee_contact_id']
   ];
   -- (table, colonne jsonb) où l'identifiant d'un contact est une valeur.
@@ -181,6 +183,7 @@ BEGIN
   PERFORM contact_merge_dedupe('meeting_attendees', 'contact_id', NULL, ARRAY['meeting_id'], p_tenant, p_primary, v_dups);
   PERFORM contact_merge_dedupe('lot_intervenants', 'contact_id', NULL, ARRAY['lot_id'], p_tenant, p_primary, v_dups);
   PERFORM contact_merge_dedupe('contact_qualifications', 'contact_id', NULL, ARRAY['organisme', 'reference'], p_tenant, p_primary, v_dups);
+  PERFORM contact_merge_dedupe('tiers_suivis', 'contact_id', NULL, ARRAY[]::text[], p_tenant, p_primary, v_dups);
   PERFORM contact_merge_dedupe('email_links', 'local_id', 'local_type', ARRAY['connection_id', 'external_message_id'], p_tenant, p_primary, v_dups);
   PERFORM contact_merge_dedupe('email_folder_links', 'local_id', 'local_type', ARRAY['connection_id', 'folder_id'], p_tenant, p_primary, v_dups);
 

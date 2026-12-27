@@ -177,6 +177,9 @@ import { registerTaskRoutes } from "./server/routes/tasks";
 import { registerPhoneCallRoutes } from "./server/routes/phoneCalls";
 import { registerCourrierRoutes } from "./server/routes/courriers";
 import { startCourrierReminders } from "./server/courrierReminders";
+import { registerPiecesTiersRoutes } from "./server/routes/piecesTiers";
+import { registerPiecesTiersPublicRoutes } from "./server/routes/piecesTiersPublic";
+import { startPiecesTiersReminders } from "./server/tiers/service";
 import { registerProjectStudyRequestRoutes } from "./server/routes/projectStudyRequests";
 import { registerSendEmailRoutes } from "./server/routes/sendEmail";
 import { registerMailDraftRoutes } from "./server/routes/mailDrafts";
@@ -1420,6 +1423,8 @@ export async function createApp() {
   registerReceptionRoutes(app, { supabaseAdmin, getTenantId });
   registerDoeAtelierRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
   registerDoeAtelierPublicRoutes(app, { supabaseAdmin, checkQuota, storeBusinessFile, removeBusinessFile });
+  registerPiecesTiersRoutes(app, { supabaseAdmin, getTenantId, getUserName, checkQuota, storeBusinessFile, removeBusinessFile });
+  registerPiecesTiersPublicRoutes(app, { supabaseAdmin, checkQuota, storeBusinessFile, removeBusinessFile });
   registerReserveRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, deleteFromStorage });
   registerGpaReserveRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, deleteFromStorage });
   registerReservePhotoRoutes(app, { supabaseAdmin, getTenantId, uploadToStorage, deleteFromStorage });
@@ -1720,6 +1725,8 @@ async function startServer() {
     startReserveReminders(supabaseAdmin);
     // Rappel des accusés de réception de recommandés non revenus (server/courrierReminders.ts).
     startCourrierReminders(supabaseAdmin);
+    // Relances et alertes des pièces administratives (server/tiers/service.ts).
+    startPiecesTiersReminders(supabaseAdmin);
     // Rappel téléphonique des propositions sans réponse après un mois : appel sortant + tâche
     // (server/proposalCallbacks.ts).
     startProposalCallbacks(supabaseAdmin);

@@ -46,6 +46,8 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const AgentMissions = lazy(() => import('./pages/AgentMissions'));
 const DepotOffres = lazy(() => import('./pages/DepotOffres'));
 const DepotDoe = lazy(() => import('./pages/DepotDoe'));
+const DepotPieces = lazy(() => import('./pages/DepotPieces'));
+const PiecesTiers = lazy(() => import('./pages/PiecesTiers'));
 const PlanPublic = lazy(() => import('./pages/PlanPublic'));
 const ChantierPublic = lazy(() => import('./pages/ChantierPublic'));
 const Projects = lazy(() => import('./pages/Projects'));
@@ -751,6 +753,7 @@ export default function App() {
             <Route path="/depot/:token" element={<DepotOffres />} />
             {/* Dépôt du DOE par une entreprise : même principe, lien personnel sans compte. */}
             <Route path="/doe/:token" element={<DepotDoe />} />
+            <Route path="/pieces/:token" element={<DepotPieces />} />
             {/* Liste des entreprises d'un chantier, cible du QR code du panneau : publique, sans compte. */}
             <Route path="/chantier/:token" element={<ChantierPublic />} />
             {/* Vérification de l'indice d'un plan imprimé, cible de son QR code : publique, sans compte. */}
@@ -792,6 +795,7 @@ export default function App() {
               <Route path="/appels" element={<PhoneCalls />} />
               <Route path="/courrier" element={<Courriers />} />
               <Route path="/courrier/:id" element={<CourrierDetail />} />
+              <Route path="/documents-entreprises" element={<PiecesTiers />} />
               <Route path="/ordres-de-service" element={<OrdresDeService />} />
               <Route path="/contrats" element={<Contrats />} />
               <Route path="/document_templates" element={<DocumentTemplates />} />

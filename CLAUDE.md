@@ -117,6 +117,7 @@ There is **no ESLint, no Prettier, no commit hooks**. Keep code consistent with 
 | `AGENT_MAIL_INBOX_ALIAS_DOMAIN` | Optional | Fallback domain for the `agents+<slug>@…` alias, used only by a tenant that has not set its own (`settings.mail_inbox_domain`, `/settings` > Agents IA) |
 | `AGENT_MAIL_INBOX_FOLDER` / `AGENT_MAIL_INBOX_POLL_MINUTES` | Optional | IMAP folder polled (default `INBOX`) and poll cadence in minutes (default 3) |
 | `DOE_REMINDERS_INTERVAL_HOURS` | Optional | Cadence du cycle des relances automatiques de l'atelier DOE (défaut 6 h) |
+| `TIERS_REMINDERS_INTERVAL_HOURS` | Optional | Cadence des relances et alertes des pièces administratives des entreprises, sous-traitants et cotraitants (défaut 6 h ; `server/tiers/service.ts`, écran `/documents-entreprises`, portail `/pieces/:token`) |
 | `VALIDATION_REMINDERS_INTERVAL_HOURS` | Optional | Cadence des relances des circuits de validation (étapes en retard, défaut 6 h ; `server/validationCircuits.ts`, voir `.claude/rules/chantier-visa.md`) |
 | `COURRIER_REMINDERS_INTERVAL_HOURS` | Optional | Cadence des rappels d'accusés de réception non revenus 15 jours après le dépôt d'un recommandé (défaut 6 h ; `server/courrierReminders.ts`, voir `.claude/rules/courrier.md`) |
 | `SYNC_LOG_RETENTION_DAYS` / `SYNC_LOG_RETENTION_INTERVAL_HOURS` | Optional | Rétention de `sync_log` (`server/syncLogRetention.ts`) : durée de conservation (défaut 30 jours) et cadence de la purge (défaut 24 h). Cloud et Postgres local d'Electron. Voir `.claude/rules/plateforme-pwa-electron.md` |
