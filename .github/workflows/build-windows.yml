@@ -131,12 +131,18 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Version figée, jamais « latest » : un build de release embarquerait
+          # sinon une version majeure jamais essayée avec l'application (la v18.0,
+          # parue le 25/12/2026, désactive par défaut `count=planned|estimated` et
+          # `url-use-legacy-target-names`). v16.7 est celle de la release 1.0.24.
+          # Une montée de version se fait ici, dans une PR, après essai.
+          POSTGREST_VERSION: v16.7
         run: |
           set -uo pipefail
           mkdir -p vendor/postgrest
 
           release_json=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/PostgREST/postgrest/releases/latest)
+            "https://api.github.com/repos/PostgREST/postgrest/releases/tags/$POSTGREST_VERSION")
 
           # Confirmed asset naming as of PostgREST v14.14: postgrest-vX.Y-windows-x86-64.zip
           # (verified from this workflow's own diagnostic output, not guessed).
@@ -154,23 +160,29 @@ jobs:
           fi
 
           # Une réponse d'erreur ou un transfert coupé s'enregistrait comme si c'était
-          # l'archive, puis unzip échouait sans rien dire du contenu reçu. On échoue
-          # sur un code HTTP d'erreur (-f), on vérifie l'archive avant de l'utiliser
-          # et on recommence quelques fois, en montrant ce qui a été reçu.
+          # l'archive, puis l'extraction échouait sans rien dire du contenu reçu. On
+          # échoue sur un code HTTP d'erreur (-f), l'extraction vérifie l'archive
+          # (CRC) et on recommence quelques fois, en montrant ce qui a été reçu.
+          #
+          # L'extraction passe par le tar.exe de Windows (bsdtar, lit le zip et le
+          # tar.xz) : `unzip` a disparu de Git Bash sur l'image windows-2025 de
+          # décembre 2026, et son absence passait pour un téléchargement raté.
+          win_tar="$SYSTEMROOT/System32/tar.exe"
+          if ! "$win_tar" --version; then
+            echo "::error::Windows tar.exe not usable at $win_tar, cannot extract PostgREST."
+            exit 1
+          fi
           echo "Downloading $asset_url"
           downloaded=0
           for attempt in 1 2 3 4 5; do
             rm -f postgrest_archive
             if curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
                  -o postgrest_archive "${asset_api_url:-$asset_url}" \
-               && case "$asset_url" in
-                    *.zip) unzip -tq postgrest_archive >/dev/null ;;
-                    *.tar.xz) tar -tJf postgrest_archive >/dev/null ;;
-                  esac; then
+               && "$win_tar" -xf postgrest_archive -C vendor/postgrest; then
               downloaded=1
               break
             fi
-            echo "::warning::PostgREST download attempt $attempt/5 failed. First bytes received:"
+            echo "::warning::PostgREST download or extraction attempt $attempt/5 failed. First bytes received:"
             head -c 300 postgrest_archive 2>/dev/null | cat -v || true
             echo
             sleep $((attempt * 5))
@@ -179,10 +191,6 @@ jobs:
             echo "::error::Could not download a valid PostgREST archive after 5 attempts ($asset_url)."
             exit 1
           fi
-          case "$asset_url" in
-            *.zip) unzip -o postgrest_archive -d vendor/postgrest ;;
-            *.tar.xz) tar -xJf postgrest_archive -C vendor/postgrest ;;
-          esac
           ls -laR vendor/postgrest
 
           # The archive may nest the binary in a subfolder — flatten it so
