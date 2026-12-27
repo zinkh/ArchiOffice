@@ -38,7 +38,7 @@ import {
   IconPhone,
   IconMailbox,
   IconDatabase,
-  IconPhoto,
+  IconPhoto, IconFileCertificate
 } from '@tabler/icons-react';
 import { BrandLogo } from './ArchiOfficeLogo';
 import { StorageCartouche } from './StorageCartouche';
@@ -67,6 +67,7 @@ export const NAV_ITEMS = [
   { name: 'reunions',       path: '/reunions',        icon: IconMessages },
   { name: 'phone_calls',    path: '/appels',          icon: IconPhone },
   { name: 'courrier',       path: '/courrier',        icon: IconMailbox },
+  { name: 'pieces_nav',     path: '/documents-entreprises', icon: IconFileCertificate },
   { name: 'ordres_de_service', path: '/ordres-de-service', icon: IconClipboardList },
   { name: 'team_hr',        path: '/team',           icon: IconUsers },
   { name: 'contacts',       path: '/contacts',       icon: IconAddressBook },
@@ -129,6 +130,7 @@ export const NAV_SECTIONS = [
       { name: 'references',     path: '/references',     icon: IconArchive },
       { name: 'inspiration_nav', path: '/inspirations',  icon: IconPhoto },
       { name: 'contacts',       path: '/contacts',       icon: IconAddressBook },
+      { name: 'pieces_nav',     path: '/documents-entreprises', icon: IconFileCertificate },
     ],
   },
   {
