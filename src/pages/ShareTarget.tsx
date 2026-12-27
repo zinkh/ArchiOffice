@@ -4,83 +4,28 @@ import {
   IconAlertTriangle,
   IconCircleCheck,
   IconFile,
+  IconFolderDown,
+  IconBulb,
   IconLink,
   IconLoader2,
   IconRobot,
   IconShare3,
-  IconUpload,
 } from '@tabler/icons-react';
 import { useAgentChat } from '@zinkh/archioffice-agents/client';
 import { apiFetch } from '../lib/api';
 import { getAccessToken } from '../lib/authToken';
 import { useUser } from '../UserContext';
+import {
+  agentDraft, inspirationDeposits, isHandledShare, markShareHandled, materializeFiles, readShare, shareText, sharedLinks,
+  type PendingShare,
+} from '../lib/pendingShare';
+import { parseTags } from '../lib/inspirationTags';
 import type { Project } from '../types';
-
-const SHARE_DB_NAME = 'archioffice-share-target';
-const SHARE_DB_VERSION = 1;
-const SHARE_STORE = 'shares';
 
 const PHASES = ['Général', 'ESQ', 'APS', 'APD', 'PC', 'PRO', 'DCE', 'ACT', 'VISA', 'DET', 'AOR'] as const;
 const CATEGORIES = ['General', 'Plans', 'Administratif', 'Courriers', 'Photos', 'Comptabilité', 'Autre'];
 
-interface StoredSharedFile {
-  name: string;
-  type: string;
-  lastModified: number;
-  blob: Blob;
-}
-
-interface PendingShare {
-  id: string;
-  createdAt: number;
-  title: string;
-  text: string;
-  url: string;
-  files: StoredSharedFile[];
-}
-
-function openShareDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(SHARE_DB_NAME, SHARE_DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(SHARE_STORE)) {
-        db.createObjectStore(SHARE_STORE, { keyPath: 'id' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error('Impossible d’ouvrir le stockage du partage.'));
-  });
-}
-
-async function getPendingShare(id: string): Promise<PendingShare | null> {
-  const db = await openShareDb();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(SHARE_STORE, 'readonly');
-      const request = tx.objectStore(SHARE_STORE).get(id);
-      request.onsuccess = () => resolve((request.result as PendingShare | undefined) || null);
-      request.onerror = () => reject(request.error || new Error('Impossible de lire le partage.'));
-    });
-  } finally {
-    db.close();
-  }
-}
-
-async function deletePendingShare(id: string): Promise<void> {
-  const db = await openShareDb();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(SHARE_STORE, 'readwrite');
-      tx.objectStore(SHARE_STORE).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('Impossible de supprimer le partage temporaire.'));
-      tx.onabort = () => reject(tx.error || new Error('Suppression du partage temporaire annulée.'));
-    });
-  } finally {
-    db.close();
-  }
-}
+type Outcome = 'documents' | 'inspirations';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} o`;
@@ -88,40 +33,20 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
-function shareText(share: PendingShare): string {
-  return [share.title, share.text, share.url].filter(Boolean).join('\n').trim();
-}
-
-// Android place presque toujours le lien dans `text` (pas dans `url`), parfois
-// entouré de texte. Les liens doivent figurer dans le MESSAGE envoyé à l'agent :
-// son outil fetch_url n'est autorisé que sur une URL donnée par l'utilisateur
-// dans la conversation, pas sur celle qui dort dans un fichier joint.
-function sharedLinks(share: PendingShare): string[] {
-  const found = [share.url, share.text, share.title]
-    .filter(Boolean)
-    .flatMap(v => v.match(/https?:\/\/[^\s<>"')]+/gi) ?? []);
-  return [...new Set(found)];
-}
-
-function materializeFiles(share: PendingShare): File[] {
-  const files = share.files.map(file => new File(
-    [file.blob],
-    file.name || 'partage',
-    { type: file.type || file.blob.type || 'application/octet-stream', lastModified: file.lastModified || Date.now() },
-  ));
-
-  if (files.length > 0) return files;
-
-  const text = shareText(share);
-  if (!text) return [];
-  const safeTitle = (share.title || 'partage')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60) || 'partage';
-
-  return [new File([text + '\n'], `${safeTitle}.txt`, { type: 'text/plain' })];
+/** Envoi multipart : apiFetch force un Content-Type JSON, qui casserait la frontière du formulaire. */
+async function postForm(url: string, fields: Record<string, string>, file: File | null, failure: string): Promise<any> {
+  const token = await getAccessToken();
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
+  if (file) form.append('file', file);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(payload?.error || `${failure} (${response.status}).`);
+  return payload;
 }
 
 export default function ShareTarget() {
@@ -135,14 +60,15 @@ export default function ShareTarget() {
 
   const [pendingShare, setPendingShare] = useState<PendingShare | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsFailed, setProjectsFailed] = useState(false);
   const [projectId, setProjectId] = useState('');
   const [category, setCategory] = useState('General');
   const [phase, setPhase] = useState<(typeof PHASES)[number]>('Général');
   const [docType, setDocType] = useState('');
   const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [sendingToAgent, setSendingToAgent] = useState(false);
-  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState<'agent' | Outcome | null>(null);
+  const [done, setDone] = useState<Outcome | null>(null);
+  const [tags, setTags] = useState('');
   const [error, setError] = useState<string | null>(
     shareError ? 'Android n’a pas pu transmettre ce partage à ArchiOffice.' : null,
   );
@@ -158,17 +84,16 @@ export default function ShareTarget() {
       }
 
       try {
-        const [share, projectList] = await Promise.all([
-          getPendingShare(shareId),
-          apiFetch<Project[]>('/api/projects'),
-        ]);
+        const share = await readShare(shareId);
         if (cancelled) return;
-        if (!share) {
-          setError('Ce partage n’est plus disponible. Il a peut-être déjà été importé.');
-        } else {
-          setPendingShare(share);
+        // Adresse rouverte après coup (bouton Retour, application relancée) : le partage a déjà été traité,
+        // on ouvre l'écran où il a été rangé au lieu d'annoncer une erreur.
+        if (share && isHandledShare(share)) {
+          navigate(share.destination, { replace: true });
+          return;
         }
-        setProjects((projectList || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'fr')));
+        if (share) setPendingShare(share);
+        else setError('Ce partage est introuvable sur cet appareil. Partagez à nouveau le contenu depuis l’autre application.');
       } catch (e: any) {
         if (!cancelled) setError(e?.message || 'Impossible de préparer le partage.');
       } finally {
@@ -176,114 +101,76 @@ export default function ShareTarget() {
       }
     })();
 
+    // La liste des affaires est un confort : son échec ne doit pas masquer le partage.
+    apiFetch<Project[]>('/api/projects')
+      .then(list => { if (!cancelled) setProjects((list || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'fr'))); })
+      .catch(() => { if (!cancelled) setProjectsFailed(true); });
+
     return () => { cancelled = true; };
-  }, [shareId, shareError]);
+  }, [shareId, shareError, navigate]);
 
   const files = useMemo(() => pendingShare ? materializeFiles(pendingShare) : [], [pendingShare]);
   const contextText = pendingShare ? shareText(pendingShare) : '';
 
-  async function sendToAgent() {
-    if (!pendingShare || files.length === 0 || sendingToAgent || uploading) return;
-    setSendingToAgent(true);
+  const canInspire = !!pendingShare && (files.some(file => file.type.startsWith('image/')) || sharedLinks(pendingShare).length > 0);
+
+  // Le contenu est déjà enregistré côté serveur : une trace non écrite n'est pas un échec pour la personne.
+  const close = (share: PendingShare, destination: string) =>
+    markShareHandled(share.id, destination).catch(e => console.warn('[partage] trace non enregistrée :', e));
+
+  async function run(kind: 'agent' | Outcome, action: (share: PendingShare) => Promise<void>, failure: string) {
+    if (!pendingShare || files.length === 0 || busy) return;
+    setBusy(kind);
     setError(null);
-
     try {
-      const token = await getAccessToken();
-      const attachedDocuments: { id: string; name: string }[] = [];
-
-      for (const file of files) {
-        const form = new FormData();
-        form.append('file', file);
-        form.append('name', file.name);
-        // A shared item is deliberately persisted in an inbox-like state
-        // before the agent sees it. The agent/user can then decide the real
-        // project, phase and category instead of silently filing it wrong.
-        form.append('category', 'À classer');
-        form.append('phase', 'Général');
-        form.append('description', contextText);
-        form.append('indice', 'A');
-        form.append('emetteur', currentUser?.name || '');
-        if (projectId) form.append('project_id', projectId);
-
-        const response = await fetch('/api/documents', {
-          method: 'POST',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          body: form,
-        });
-
-        if (!response.ok) {
-          const payload = await response.json().catch(() => null);
-          throw new Error(payload?.error || `Échec de la préparation de « ${file.name} » (${response.status}).`);
-        }
-
-        const document = await response.json();
-        if (!document?.id) throw new Error(`Le document « ${file.name} » a été importé sans identifiant exploitable.`);
-        attachedDocuments.push({ id: document.id, name: file.name });
-      }
-
-      await deletePendingShare(pendingShare.id);
-
-      const links = pendingShare ? sharedLinks(pendingShare) : [];
-      const intro = links.length > 0
-        ? `Voici un lien partagé depuis Android, lis-le avec fetch_url : ${links.join(' ')} `
-        : 'Voici le contenu partagé depuis Android. ';
-
-      openChat(
-        undefined,
-        intro,
-        attachedDocuments,
-        projectId || undefined,
-      );
-
-      // Keep the chat visible over a useful workspace rather than leaving the
-      // now-consumed share-target form underneath it.
-      navigate(projectId ? `/projects/${projectId}` : '/documents');
+      await action(pendingShare);
     } catch (e: any) {
-      setError(e?.message || 'Impossible de transmettre ce partage à l’agent.');
+      setError(e?.message || failure);
     } finally {
-      setSendingToAgent(false);
+      setBusy(null);
     }
   }
 
-  async function upload() {
-    if (!pendingShare || files.length === 0 || uploading) return;
-    setUploading(true);
-    setError(null);
-
-    try {
-      const token = await getAccessToken();
-      for (const file of files) {
-        const form = new FormData();
-        form.append('file', file);
-        form.append('project_id', projectId);
-        form.append('name', file.name);
-        form.append('category', category);
-        form.append('phase', phase);
-        form.append('description', contextText);
-        form.append('indice', 'A');
-        form.append('emetteur', currentUser?.name || '');
-        form.append('doc_type', docType);
-
-        const response = await fetch('/api/documents', {
-          method: 'POST',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          body: form,
-        });
-
-        if (!response.ok) {
-          const payload = await response.json().catch(() => null);
-          throw new Error(payload?.error || `Échec de l’import de « ${file.name} » (${response.status}).`);
-        }
-      }
-
-      await deletePendingShare(pendingShare.id);
-      setDone(true);
-    } catch (e: any) {
-      setError(e?.message || 'Échec de l’import.');
-    } finally {
-      setUploading(false);
+  const sendToAgent = () => run('agent', async share => {
+    const attachedDocuments: { id: string; name: string }[] = [];
+    for (const file of files) {
+      // A shared item is deliberately persisted in an inbox-like state
+      // before the agent sees it. The agent/user can then decide the real
+      // project, phase and category instead of silently filing it wrong.
+      const document = await postForm('/api/documents', {
+        name: file.name, category: 'À classer', phase: 'Général', description: contextText, indice: 'A',
+        emetteur: currentUser?.name || '', ...(projectId ? { project_id: projectId } : {}),
+      }, file, `Échec de la préparation de « ${file.name} »`);
+      if (!document?.id) throw new Error(`Le document « ${file.name} » a été importé sans identifiant exploitable.`);
+      attachedDocuments.push({ id: document.id, name: file.name });
     }
-  }
+
+    // Keep the chat visible over a useful workspace rather than leaving the
+    // now-consumed share-target form underneath it. `replace` : le bouton Retour ne ramène pas au partage traité.
+    const destination = projectId ? `/projects/${projectId}` : '/documents';
+    await close(share, destination);
+    openChat(undefined, agentDraft(share), attachedDocuments, projectId || undefined, { newDiscussion: true });
+    navigate(destination, { replace: true });
+  }, 'Impossible de transmettre ce partage à l’agent.');
+
+  const addToInspirations = () => run('inspirations', async share => {
+    for (const { fields, file } of inspirationDeposits(share, files, { projectId, tags: parseTags(tags) })) {
+      await postForm('/api/inspiration-items', fields, file, 'Échec de l’ajout aux inspirations');
+    }
+    await close(share, '/inspirations');
+    setDone('inspirations');
+  }, 'Impossible d’ajouter ce partage aux inspirations.');
+
+  const upload = () => run('documents', async share => {
+    for (const file of files) {
+      await postForm('/api/documents', {
+        project_id: projectId, name: file.name, category, phase, description: contextText, indice: 'A',
+        emetteur: currentUser?.name || '', doc_type: docType,
+      }, file, `Échec de l’import de « ${file.name} »`);
+    }
+    await close(share, projectId ? `/projects/${projectId}` : '/documents');
+    setDone('documents');
+  }, 'Échec de l’import.');
 
   if (loading) {
     return (
@@ -297,32 +184,24 @@ export default function ShareTarget() {
     return (
       <div className="max-w-xl mx-auto py-8">
         <div
-          className="rounded-2xl border p-6 text-center"
+          className="rounded-lg border p-6 text-center"
           style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)' }}
         >
-          <IconCircleCheck size={44} className="mx-auto mb-3 text-green-500" />
-          <h2 className="text-xl font-bold mb-1">Partage importé</h2>
+          <IconCircleCheck size={44} className="mx-auto mb-3" style={{ color: 'var(--tblr-success)' }} />
+          <h2 className="text-xl font-bold mb-1">{done === 'inspirations' ? 'Ajouté aux inspirations' : 'Partage importé'}</h2>
           <p className="text-sm mb-5" style={{ color: 'var(--tblr-muted)' }}>
-            {files.length > 1 ? `${files.length} fichiers ont été ajoutés à ArchiOffice.` : 'Le document a été ajouté à ArchiOffice.'}
+            {done === 'inspirations'
+              ? 'La référence se retrouve dans la page Inspirations, avec son lien.'
+              : files.length > 1 ? `${files.length} fichiers ont été ajoutés à ArchiOffice.` : 'Le document a été ajouté à ArchiOffice.'}
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-2">
             {projectId && (
-              <button
-                type="button"
-                onClick={() => navigate(`/projects/${projectId}`)}
-                className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
-                style={{ background: 'var(--tblr-primary)' }}
-              >
+              <button type="button" onClick={() => navigate(`/projects/${projectId}`, { replace: true })} className="btn btn-secondary">
                 Ouvrir l’affaire
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => navigate('/documents')}
-              className="px-4 py-2 rounded-lg text-sm font-semibold border"
-              style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}
-            >
-              Voir les documents
+            <button type="button" onClick={() => navigate(done === 'inspirations' ? '/inspirations' : '/documents', { replace: true })} className="btn btn-primary">
+              {done === 'inspirations' ? 'Voir les inspirations' : 'Voir les documents'}
             </button>
           </div>
         </div>
@@ -334,7 +213,7 @@ export default function ShareTarget() {
     <div className="max-w-2xl mx-auto py-4 sm:py-8">
       <div className="flex items-center gap-3 mb-5">
         <div
-          className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+          className="w-11 h-11 rounded-lg flex items-center justify-center shrink-0"
           style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }}
         >
           <IconShare3 size={23} />
@@ -342,21 +221,24 @@ export default function ShareTarget() {
         <div>
           <h1 className="text-xl font-bold">Ajouter à ArchiOffice</h1>
           <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>
-            Classez le contenu reçu depuis le menu Partager d’Android.
+            Choisissez où va le contenu reçu depuis le menu Partager d’Android.
           </p>
         </div>
       </div>
 
       {error && (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/20 p-3 text-sm text-red-700 dark:text-red-300">
+        <div className="mb-4 flex items-start gap-2 rounded-lg border p-3 text-sm" style={{ borderColor: 'var(--tblr-danger)', color: 'var(--tblr-danger)' }}>
           <IconAlertTriangle size={18} className="shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
+      {!pendingShare && (
+        <button type="button" onClick={() => navigate('/', { replace: true })} className="btn btn-secondary">Retour à l’accueil</button>
+      )}
 
       {pendingShare && (
         <div
-          className="rounded-2xl border overflow-hidden"
+          className="rounded-lg border overflow-hidden"
           style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)' }}
         >
           <div className="p-4 sm:p-5 border-b" style={{ borderColor: 'var(--tblr-border)' }}>
@@ -393,97 +275,64 @@ export default function ShareTarget() {
           </div>
 
           <div className="p-4 sm:p-5 space-y-4">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--tblr-muted)' }}>
-                Affaire
-              </label>
-              <select
-                value={projectId}
-                onChange={e => setProjectId(e.target.value)}
-                className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none"
-                style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
-              >
-                <option value="">Documents généraux — sans affaire</option>
+            <label className="block">
+              <span className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--tblr-muted)' }}>Affaire (facultatif)</span>
+              <select value={projectId} onChange={e => setProjectId(e.target.value)} className="tblr-input w-full">
+                <option value="">Sans affaire</option>
                 {projects.map(project => (
                   <option key={project.id} value={project.id}>{project.name}</option>
                 ))}
               </select>
-            </div>
+              {projectsFailed && <span className="block mt-1 text-xs" style={{ color: 'var(--tblr-muted)' }}>La liste des affaires n’a pas pu être lue : le partage peut se ranger sans affaire.</span>}
+            </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--tblr-muted)' }}>
-                  Catégorie
+            <button type="button" onClick={sendToAgent} disabled={!!busy || files.length === 0} className="btn btn-primary w-full justify-center">
+              {busy === 'agent' ? <IconLoader2 size={17} className="animate-spin" /> : <IconRobot size={17} />}
+              {busy === 'agent' ? 'Préparation de la discussion…' : 'Nouvelle discussion avec l’agent'}
+            </button>
+
+            {canInspire && (
+              <div className="rounded-lg border p-3 space-y-3" style={{ borderColor: 'var(--tblr-border)' }}>
+                <label className="block">
+                  <span className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--tblr-muted)' }}>Tags de l’inspiration (facultatif)</span>
+                  <input value={tags} onChange={e => setTags(e.target.value)} maxLength={900} placeholder="Bois, façade, pavillon" className="tblr-input w-full" />
                 </label>
-                <select
-                  value={category}
-                  onChange={e => setCategory(e.target.value)}
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none"
-                  style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
-                >
-                  {CATEGORIES.map(value => <option key={value} value={value}>{value}</option>)}
-                </select>
+                <button type="button" onClick={addToInspirations} disabled={!!busy} className="btn btn-secondary w-full justify-center">
+                  {busy === 'inspirations' ? <IconLoader2 size={17} className="animate-spin" /> : <IconBulb size={17} />}
+                  {busy === 'inspirations' ? 'Ajout en cours…' : 'Ajouter aux inspirations'}
+                </button>
               </div>
+            )}
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--tblr-muted)' }}>
-                  Phase
+            <details className="rounded-lg border p-3" style={{ borderColor: 'var(--tblr-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">Classer dans les documents</summary>
+              <div className="mt-3 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--tblr-muted)' }}>Catégorie</span>
+                    <select value={category} onChange={e => setCategory(e.target.value)} className="tblr-input w-full">
+                      {CATEGORIES.map(value => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--tblr-muted)' }}>Phase</span>
+                    <select value={phase} onChange={e => setPhase(e.target.value as (typeof PHASES)[number])} className="tblr-input w-full">
+                      {PHASES.map(value => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label className="block">
+                  <span className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--tblr-muted)' }}>Type de document</span>
+                  <input value={docType} onChange={e => setDocType(e.target.value)} placeholder="Plan, CR réunion, devis, photo…" className="tblr-input w-full" />
                 </label>
-                <select
-                  value={phase}
-                  onChange={e => setPhase(e.target.value as (typeof PHASES)[number])}
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none"
-                  style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
-                >
-                  {PHASES.map(value => <option key={value} value={value}>{value}</option>)}
-                </select>
+                <button type="button" onClick={upload} disabled={!!busy || files.length === 0} className="btn btn-secondary w-full justify-center">
+                  {busy === 'documents' ? <IconLoader2 size={17} className="animate-spin" /> : <IconFolderDown size={17} />}
+                  {busy === 'documents' ? 'Import en cours…' : 'Classer le document'}
+                </button>
               </div>
-            </div>
+            </details>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--tblr-muted)' }}>
-                Type de document
-              </label>
-              <input
-                value={docType}
-                onChange={e => setDocType(e.target.value)}
-                placeholder="Plan, CR réunion, devis, photo…"
-                className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none"
-                style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
-              />
-            </div>
-
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => navigate(-1)}
-                disabled={uploading || sendingToAgent}
-                className="px-4 py-2.5 rounded-lg text-sm font-semibold border disabled:opacity-50"
-                style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={upload}
-                disabled={uploading || sendingToAgent || files.length === 0}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold border disabled:opacity-50"
-                style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)' }}
-              >
-                {uploading ? <IconLoader2 size={17} className="animate-spin" /> : <IconUpload size={17} />}
-                {uploading ? 'Import en cours…' : 'Classer manuellement'}
-              </button>
-              <button
-                type="button"
-                onClick={sendToAgent}
-                disabled={sendingToAgent || uploading || files.length === 0}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
-                style={{ background: 'var(--tblr-primary)' }}
-              >
-                {sendingToAgent ? <IconLoader2 size={17} className="animate-spin" /> : <IconRobot size={17} />}
-                {sendingToAgent ? 'Préparation du chat…' : 'Demander à l’agent'}
-              </button>
-            </div>
+            <button type="button" onClick={() => navigate('/', { replace: true })} disabled={!!busy} className="btn btn-ghost w-full justify-center">Annuler</button>
           </div>
         </div>
       )}

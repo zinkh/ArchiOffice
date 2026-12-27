@@ -69,7 +69,8 @@ function patchThread(id: string, patch: (thread: ChatThread) => Partial<ChatThre
 // Un message en cours d'écriture survit à une demande bloquée, à la fermeture du panneau et au
 // rechargement de la page. Un brouillon par discussion : celui de l'une n'apparaît pas dans l'autre.
 
-const draftKey = (id: string): string => `agent_chat_draft_${id}`;
+const DRAFT_PREFIX = 'agent_chat_draft_';
+const draftKey = (id: string): string => DRAFT_PREFIX + id;
 
 function readStoredDraft(id: string): string {
   try { return localStorage.getItem(draftKey(id)) ?? ''; } catch { return ''; }
@@ -221,6 +222,18 @@ export function stopThread(id: string): void {
 /** Discussions où un agent travaille : le serveur ne doit pas les prendre pour des discussions vides. */
 export function activeThreadIds(): string[] {
   return [...snapshot.threads.values()].filter(thread => thread.pending).map(thread => thread.id);
+}
+
+/** Discussions où un message ou des pièces jointes attendent d'être envoyés, y compris avant un rechargement. */
+export function unsentThreadIds(): string[] {
+  const ids = [...snapshot.threads.values()].filter(thread => thread.draft || thread.docs.length > 0).map(thread => thread.id);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(DRAFT_PREFIX)) ids.push(key.slice(DRAFT_PREFIX.length));
+    }
+  } catch { /* stockage indisponible : seules les discussions en mémoire comptent */ }
+  return [...new Set(ids)];
 }
 
 /** Déconnexion, changement de cabinet, tests : plus rien de la personne précédente ne reste en mémoire. */

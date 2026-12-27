@@ -1,7 +1,7 @@
 import { ChatRequestStatus, ConsultedAgentLinks, type AgentConsultation } from './ChatRequestStatus.js';
 import { AttachedDocChips } from './AttachedDocChips.js';
 import { uploadChatDocument, imagesFromClipboard } from './chatUpload.js';
-import { useConversationReset } from './useConversationReset.js';
+import { startNewConversation, useConversationReset } from './useConversationReset.js';
 import React, { useState, useEffect, useRef, createContext, useContext, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { projectIdFromPath, useOpenProjectTabs } from '@/src/lib/openProjectTabs';
@@ -25,13 +25,16 @@ import { ThreadLoadError, chatErrorText } from './ThreadLoadError.js';
 import { discussionPath } from './discussionPath.js';
 import { useAgentThread } from './useAgentThread.js';
 import {
-  attachDocs, detachDoc, refocusComposer, resetChatThreads, sendInThread, setDraft, setThreadError, stopThread, useChatThreads, type ChatMessage,
+  attachDocs, detachDoc, refocusComposer, resetChatThreads, sendInThread, setDraft, setThreadError, stopThread, unsentThreadIds, useChatThreads, type ChatMessage,
 } from './chatThreads.js';
 import type { Speech } from './useSpeech.js';
 import type { CopilotSuggestion, CopilotSuggestionRaw } from '@/src/lib/copilotSuggestions';
 import type { Agent, AgentMessage, AgentArtifact } from '../types.js';
 
 const NO_MESSAGES: ChatMessage[] = [];
+
+/** Message et documents à déposer dans une discussion dès qu'elle est lue. */
+interface IncomingContent { draft?: string; docs?: { id: string; name: string }[]; error?: string }
 
 // ── Context ──────────────────────────────────────────────────────────────────
 
@@ -46,6 +49,8 @@ interface AgentChatContextValue {
     draftMessage?: string,
     documents?: { id: string; name: string }[],
     projectId?: string,
+    /** `newDiscussion` : ouvre une discussion vierge au lieu de poursuivre la discussion courante. */
+    options?: { newDiscussion?: boolean },
   ) => void;
   closeChat: () => void;
   /** Re-fetches the proactive "next steps" suggestions shown on the floating badge. */
@@ -556,7 +561,11 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   // Discussion choisie dans la liste ; null = la discussion courante de l'agent.
   const [chosenConversationId, setChosenConversationId] = useState<string | null>(null);
   const [discussionsOpen, setDiscussionsOpen] = useState(false);
-  const { thread, loading: loadingHistory, loadError, reload } = useAgentThread(activeAgentId, chosenConversationId, isOpen);
+  // Contenu qui attend une discussion vierge (partage reçu du téléphone) : la discussion courante n'est ni lue
+  // ni montrée d'ici là, le contenu ne peut donc pas s'y déposer.
+  const [fresh, setFresh] = useState<IncomingContent | null>(null);
+  const { thread, loading: readingThread, loadError, reload } = useAgentThread(activeAgentId, chosenConversationId, isOpen && !fresh);
+  const loadingHistory = readingThread || !!fresh;
   const { threads, balance: tokenBalance } = useChatThreads();
   const threadId = thread?.id ?? null;
   const messages = thread?.messages ?? NO_MESSAGES;
@@ -571,7 +580,7 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   const othersUnread = otherThreads.some(other => other.unread);
   const othersWorking = otherThreads.some(other => other.pending);
   // Message et documents fournis par l'écran qui ouvre le panneau, déposés dès que la discussion est lue.
-  const [incoming, setIncoming] = useState<{ draft?: string; docs?: { id: string; name: string }[] } | null>(null);
+  const [incoming, setIncoming] = useState<IncomingContent | null>(null);
   const [agentSelectorOpen, setAgentSelectorOpen] = useState(false);
   // Optional project context supplied by external entry points such as the
   // Android Web Share Target. On regular in-app opens, the route-derived
@@ -671,21 +680,38 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
     if (!incoming || !threadId) return;
     if (incoming.draft) setDraft(threadId, incoming.draft);
     if (incoming.docs?.length) attachDocs(threadId, incoming.docs);
+    if (incoming.error) setThreadError(threadId, incoming.error);
     setIncoming(null);
     if (incoming.draft) setTimeout(() => textareaRef.current?.focus(), 50);
   }, [incoming, threadId]);
+
+  useEffect(() => {
+    if (!fresh || !activeAgentId) return;
+    let cancelled = false;
+    const deliver = (error?: string) => {
+      if (cancelled) return;
+      setChosenConversationId(null);
+      setIncoming({ ...fresh, error });
+      setFresh(null);
+    };
+    // En échec, le contenu va dans la discussion courante, avec le motif : mieux que de le perdre.
+    startNewConversation(activeAgentId, unsentThreadIds()).then(() => deliver(), () => deliver(t('agent_chat_clear_failed') as string));
+    return () => { cancelled = true; };
+  }, [fresh, activeAgentId]);
 
   const openChat = useCallback((
     agentId?: string,
     draftMessage?: string,
     documents?: { id: string; name: string }[],
     projectId?: string,
+    options?: { newDiscussion?: boolean },
   ): void => {
     if (agentId) {
       setActiveAgentId(agentId);
       setChosenConversationId(null);
     }
-    if (draftMessage || documents?.length) setIncoming({ draft: draftMessage, docs: documents });
+    if (options?.newDiscussion) setFresh({ draft: draftMessage, docs: documents });
+    else if (draftMessage || documents?.length) setIncoming({ draft: draftMessage, docs: documents });
     setDiscussionsOpen(false);
     setContextProjectId(projectId || null);
     setIsOpen(true);

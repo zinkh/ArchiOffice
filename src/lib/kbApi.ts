@@ -27,6 +27,7 @@ export interface KbPagePatch {
   is_favorite?: boolean;
   content?: unknown;
   project_id?: string | null;
+  tags?: string[];
   properties?: Record<string, unknown>;
 }
 

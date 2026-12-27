@@ -13,11 +13,12 @@ import { AutosaveIndicator } from '../projectDetail/AutosaveIndicator';
 import { BlockEditor } from './BlockEditor';
 import { DatabaseView } from './DatabaseView';
 import { KbCell } from './KbCell';
+import { KbPageTags } from './KbPageTags';
 import { KbPopover } from './KbPopover';
 
 const EMOJIS = ['📄', '📁', '🏗️', '🧱', '🪟', '🚪', '🔧', '📐', '📏', '🏠', '🌿', '💡', '🔥', '💧', '🧰', '📌', '⭐', '✅', '⚠️', '📞', '📧', '🧾', '🗂️', '🧪'];
 
-type LocalPatch = Partial<Pick<KbPage, 'title' | 'icon' | 'is_favorite'>>;
+type LocalPatch = Partial<Pick<KbPage, 'title' | 'icon' | 'is_favorite' | 'tags'>>;
 
 interface KbPageViewProps {
   /** Page complète (contenu et valeurs comprises). */
@@ -27,6 +28,9 @@ interface KbPageViewProps {
   onOpen: (id: string) => void;
   onLocalChange: (patch: LocalPatch) => void;
   onTrash: (page: KbPage) => void;
+  /** Tags du cabinet, les plus utilisés d'abord. */
+  knownTags: string[];
+  onSearchTag: (tag: string) => void;
 }
 
 function RowProperties({ page, database }: { page: KbPage; database: KbPage }) {
@@ -66,7 +70,7 @@ function RowProperties({ page, database }: { page: KbPage; database: KbPage }) {
   );
 }
 
-export function KbPageView({ page, pages, onOpen, onLocalChange, onTrash }: KbPageViewProps) {
+export function KbPageView({ page, pages, onOpen, onLocalChange, onTrash, knownTags, onSearchTag }: KbPageViewProps) {
   const { t } = useTranslation();
   const [title, setTitle] = useState(page.title);
   const [iconOpen, setIconOpen] = useState(false);
@@ -83,6 +87,12 @@ export function KbPageView({ page, pages, onOpen, onLocalChange, onTrash }: KbPa
     setTitle(value);
     onLocalChange({ title: value });
     schedule({ title: value });
+  };
+  // `undefined` : base sans la colonne (migration kb_pages_tags à appliquer), les tags ne se montrent pas.
+  const tags = listed.tags ?? page.tags;
+  const changeTags = (next: string[]) => {
+    onLocalChange({ tags: next });
+    schedule({ tags: next });
   };
   const chooseIcon = (icon: string | null) => {
     onLocalChange({ icon });
@@ -120,7 +130,7 @@ export function KbPageView({ page, pages, onOpen, onLocalChange, onTrash }: KbPa
         </div>
       </div>
 
-      <div className="flex items-start gap-2 mb-6">
+      <div className={`flex items-start gap-2 ${tags ? 'mb-2' : 'mb-6'}`}>
         <button
           ref={iconAnchor}
           type="button"
@@ -151,6 +161,8 @@ export function KbPageView({ page, pages, onOpen, onLocalChange, onTrash }: KbPa
           style={{ color: 'var(--tblr-text)' }}
         />
       </div>
+
+      {tags && <KbPageTags tags={tags} known={knownTags} onChange={changeTags} onSearch={onSearchTag} />}
 
       {isDatabase
         ? <DatabaseView key={page.id} database={{ ...page, title }} onOpenRow={onOpen} />

@@ -10,6 +10,8 @@ import {
   sanitizeKbOptions, sanitizeKbValue, type KbProperty,
 } from '../../src/lib/kb';
 import { planKbImport } from '../../src/lib/kbImportPlan';
+import { isTagsNotMigrated } from '../inspirationStore';
+import { parseTags, tagKey } from '../../src/lib/inspirationTags';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -25,8 +27,11 @@ export function isMissingKbTable(error: any): boolean {
 
 const MIGRATION_MISSING = 'La base de données du cabinet n\'est pas encore disponible sur cette instance (migration kb_pages à appliquer).';
 const LIST_COLUMNS = 'id, parent_id, kind, title, icon, position, is_favorite, project_id, updated_at, trashed_at';
+const LIST_COLUMNS_WITH_TAGS = `${LIST_COLUMNS}, tags`;
+const TAGS_MIGRATION_MISSING = 'Les tags des pages ne sont pas encore disponibles sur cette instance (migration kb_pages_tags à appliquer).';
 const MAX_CONTENT_BYTES = 2_000_000;
 const KB_LIST_LIMIT = 500;
+const SEARCH_LIMIT = 20;
 const KB_LIST_TEXT_CHARS = 4_000;
 
 const cleanTitle = (value: unknown): string => (typeof value === 'string' ? value.slice(0, 200) : '');
@@ -35,16 +40,29 @@ export function registerKnowledgeBaseRoutes(app: Express, { supabaseAdmin, getTe
   const table = (tenantId: string, name: 'kb_pages' | 'kb_properties' | 'kb_views') => tenantScopedFrom(supabaseAdmin, tenantId, name);
 
   const fail = (res: any, label: string, e: any, message: string) => {
+    // Avant le test de table absente, dont le motif reconnaît aussi « column kb_pages.tags does not exist ».
+    if (isTagsNotMigrated(e)) return res.status(503).json({ error: TAGS_MIGRATION_MISSING, code: 'KB_TAGS_NOT_MIGRATED' });
     if (isMissingKbTable(e)) return res.status(503).json({ error: MIGRATION_MISSING, code: 'KB_UNAVAILABLE' });
     console.error(label, e);
     return res.status(500).json({ error: message });
   };
 
+  // Base sans migrate_kb_pages_tags.sql : les pages se lisent comme avant, sans le champ `tags`.
+  const selectWithTags = async (run: (withTags: boolean) => PromiseLike<any>) => {
+    const result = await run(true);
+    return isTagsNotMigrated(result.error) ? run(false) : result;
+  };
+
   const loadTree = async (tenantId: string) => {
-    const { data, error } = await table(tenantId, 'kb_pages').select(LIST_COLUMNS);
+    const { data, error } = await selectWithTags(withTags =>
+      table(tenantId, 'kb_pages').select(withTags ? LIST_COLUMNS_WITH_TAGS : LIST_COLUMNS));
     if (error) throw error;
     return (data || []) as any[];
   };
+
+  /** Tags reçus d'un écran (tableau) ou d'un agent (tableau ou saisie à virgules). `null` les efface tous. */
+  const readTags = (raw: unknown): { value?: string[]; error?: string } =>
+    raw === null || typeof raw === 'string' || Array.isArray(raw) ? { value: parseTags(raw) } : { error: 'Liste de tags attendue.' };
 
   const loadProperties = async (tenantId: string, databaseId: string): Promise<KbProperty[]> => {
     const { data, error } = await table(tenantId, 'kb_properties').select('*').eq('database_id', databaseId);
@@ -85,9 +103,14 @@ export function registerKnowledgeBaseRoutes(app: Express, { supabaseAdmin, getTe
       const q = typeof req.query.q === 'string' ? req.query.q.replace(/[,()\\%_]/g, ' ').trim().slice(0, 100) : '';
       if (q.length < 2) return res.json([]);
       const { data, error } = await table(tenantId, 'kb_pages').select(LIST_COLUMNS)
-        .is('trashed_at', null).or(`title.ilike.%${q}%,content_text.ilike.%${q}%`).limit(20);
+        .is('trashed_at', null).or(`title.ilike.%${q}%,content_text.ilike.%${q}%`).limit(SEARCH_LIMIT);
       if (error) throw error;
-      res.json(data || []);
+      // Pages dont un tag contient la recherche, sans tenir compte des accents ni de la casse.
+      const key = tagKey(q.replace(/^#/, ''));
+      const tagged = (await loadTree(tenantId)).filter(p =>
+        !p.trashed_at && ((p.tags || []) as string[]).some(tag => tagKey(tag).includes(key)));
+      const byId = new Map([...tagged, ...((data || []) as any[])].map(p => [p.id, p]));
+      res.json([...byId.values()].slice(0, SEARCH_LIMIT));
     } catch (e: any) {
       if (isMissingKbTable(e)) return res.json([]);
       fail(res, '[GET /api/kb/search]', e, 'Recherche impossible.');
@@ -100,9 +123,9 @@ export function registerKnowledgeBaseRoutes(app: Express, { supabaseAdmin, getTe
   app.get('/api/kb/pages', async (req: any, res: any) => {
     try {
       const tenantId = await getTenantId(req.user.id);
-      const { data, error } = await table(tenantId, 'kb_pages')
-        .select('id, parent_id, kind, title, icon, project_id, updated_at, content_text')
-        .is('trashed_at', null).limit(KB_LIST_LIMIT);
+      const { data, error } = await selectWithTags(withTags => table(tenantId, 'kb_pages')
+        .select(`id, parent_id, kind, title, icon, project_id, updated_at, content_text${withTags ? ', tags' : ''}`)
+        .is('trashed_at', null).limit(KB_LIST_LIMIT));
       if (error) throw error;
       // Champs choisis un à un : la réponse ne dépend pas de ce que la requête a laissé passer.
       res.json(((data || []) as any[]).map(page => {
@@ -110,6 +133,7 @@ export function registerKnowledgeBaseRoutes(app: Express, { supabaseAdmin, getTe
         return {
           id: page.id, parent_id: page.parent_id, kind: page.kind, title: page.title, icon: page.icon,
           project_id: page.project_id, updated_at: page.updated_at,
+          ...(page.tags ? { tags: page.tags } : {}),
           texte: text.slice(0, KB_LIST_TEXT_CHARS),
           ...(text.length > KB_LIST_TEXT_CHARS ? { texte_tronque: true } : {}),
         };
@@ -165,6 +189,9 @@ export function registerKnowledgeBaseRoutes(app: Express, { supabaseAdmin, getTe
       const siblings = tree.filter(p => (p.parent_id || null) === parentId && !p.trashed_at);
       const position = siblings.length ? Math.max(...siblings.map(s => Number(s.position) || 0)) + 1 : 0;
 
+      const tags = body.tags === undefined ? null : readTags(body.tags);
+      if (tags?.error) return res.status(400).json({ error: tags.error });
+
       const id = crypto.randomUUID();
       // `texte` (agents IA) : texte brut converti en paragraphes ; `content` (écran) : document Tiptap tel quel.
       const content = body.content && typeof body.content === 'object'
@@ -177,6 +204,8 @@ export function registerKnowledgeBaseRoutes(app: Express, { supabaseAdmin, getTe
         content, content_text: content ? kbContentToText(content) : '', properties, position,
         project_id: typeof body.project_id === 'string' && body.project_id ? body.project_id : null,
         created_by: req.user.id,
+        // Absents quand il n'y en a pas : une base sans la colonne crée toujours ses pages.
+        ...(tags?.value?.length ? { tags: tags.value } : {}),
       }).select().single();
       if (error) throw error;
 
@@ -209,6 +238,11 @@ export function registerKnowledgeBaseRoutes(app: Express, { supabaseAdmin, getTe
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
       if (body.title !== undefined) patch.title = cleanTitle(body.title);
       if (body.icon !== undefined) patch.icon = typeof body.icon === 'string' && body.icon ? body.icon.slice(0, 16) : null;
+      if (body.tags !== undefined) {
+        const tags = readTags(body.tags);
+        if (tags.error) return res.status(400).json({ error: tags.error });
+        patch.tags = tags.value;
+      }
       if (body.is_favorite !== undefined) patch.is_favorite = body.is_favorite === true;
       if (body.content !== undefined) {
         if (body.content !== null && typeof body.content !== 'object') return res.status(400).json({ error: 'Contenu invalide.' });
