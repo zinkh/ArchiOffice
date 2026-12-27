@@ -64,15 +64,15 @@ describe('périmètre des outils selon les capacités', () => {
     // Quatre métiers d'ingénierie n'avaient que la ressource 'specifications'
     // (l'ancienne ressource CCTP, retirée du système — voir CLAUDE.md) comme
     // défaut : leur périmètre ne reçoit aucun remplacement improvisé, à régler au
-    // cas par cas depuis /agents/:id/edit. Seule la base de données du cabinet
-    // (kb_pages) est donnée à tous les métiers : c'est donc leur seul périmètre.
+    // cas par cas depuis /agents/:id/edit. Seules la base de données du cabinet
+    // (kb_pages) et les inspirations sont données à tous les métiers : c'est donc leur seul périmètre.
     const engineeringOnly = ['ingenieur-thermique', 'ingenieur-structure', 'ingenieur-fluides', 'acousticien'];
     for (const [metier, scopes] of Object.entries(AGENT_DEFAULT_ACTION_SCOPES)) {
-      expect(scopes, metier).toContain('kb_pages');
+      expect(scopes, metier).toEqual(expect.arrayContaining(['kb_pages', 'inspirations']));
       if (engineeringOnly.includes(metier)) {
-        expect(scopes).toEqual(['kb_pages']);
+        expect(scopes).toEqual(['kb_pages', 'inspirations']);
       } else {
-        expect(scopes.length).toBeGreaterThan(1);
+        expect(scopes.length).toBeGreaterThan(2);
       }
     }
   });

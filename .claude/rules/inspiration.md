@@ -39,4 +39,7 @@ paths:
   seulement, pas de SVG). Sans image trouvée, la référence garde le lien.
 - **Migration** `supabase/migrate_inspiration_catalogue.sql` (`project_id` facultatif, `origin_item_id`). Tant qu'elle
   n'est pas appliquée, la copie et le dépôt sans affaire répondent 503 `INSPIRATION_CATALOGUE_NOT_MIGRATED`.
+- **Agents et MCP** : ressource `inspirations` (`AGENT_RESOURCES`), donnée à tous les agents par
+  `supabase/migrate_agent_inspirations_scope.sql`. Recherche, ajout d'un lien (image de la page récupérée par
+  `fetch_preview`) et modification ; pas de suppression ni de changement de visibilité, réservés à l'écran.
 - **Tests** : `tests/inspirationCatalogue.test.ts`, `tests/inspirationPublic.test.ts`, `src/lib/__tests__/inspiration*.test.ts`.

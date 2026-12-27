@@ -164,6 +164,53 @@ describe('ressources ajoutées à AGENT_RESOURCES', () => {
     }
   });
 
+  describe('inspirations', () => {
+    const catalogue = { items: [
+      { id: 'i1', title: 'Machum House Pavilion', tags: ['Corée'], source_url: 'https://exemple.fr/machum' },
+      { id: 'i2', title: 'Autre', caption: 'Façade en brique' },
+    ], projects: [] };
+
+    it('ajoute un lien au catalogue du cabinet, avec ses tags, et relit la référence créée', async () => {
+      const m = stub({
+        'GET /api/inspiration-catalogue': { items: [{ id: 'i9', title: 'Pavillon', source_url: 'https://exemple.fr/p', file_url: null }] },
+        'POST /api/inspiration-items': { item: { id: 'i9', title: 'Pavillon' }, placement: null },
+      });
+      const r = await run(['inspirations'], 'create_record', { resource: 'inspirations', data: { url: 'https://exemple.fr/p', tags: ['Bois'], visibility: 'public' }, source: { type: 'message', citation: "lien d'inspiration" } });
+      expect(sent(m, 'POST', '/api/inspiration-items')[0]).toEqual({ source_url: 'https://exemple.fr/p', tags: ['Bois'], fetch_preview: '1', general: '1' });
+      expect(r.response.saved_record).toMatchObject({ id: 'i9', file_url: null });
+      expect(r.response.record_url).toContain('/inspirations');
+    });
+
+    it("range la référence dans l'affaire indiquée, sans demander le catalogue", async () => {
+      const m = stub({ 'GET /api/inspiration-catalogue': catalogue, 'POST /api/inspiration-items': { item: { id: 'i9' } } });
+      await run(['inspirations'], 'create_record', { resource: 'inspirations', data: { source_url: 'https://exemple.fr/p', project_id: 'p1' }, source: { type: 'message', citation: 'x' } });
+      expect(sent(m, 'POST', '/api/inspiration-items')[0]).toEqual({ source_url: 'https://exemple.fr/p', project_id: 'p1', fetch_preview: '1' });
+    });
+
+    it.each([['coree', 'i1'], ['exemple.fr/machum', 'i1'], ['facade', 'i2']])('retrouve une référence avec « %s »', async (query, id) => {
+      stub({ 'GET /api/inspiration-catalogue': catalogue });
+      const r = await run(['inspirations'], 'search_records', { resource: 'inspirations', query });
+      expect(r.response.matches.map((x: any) => x.id)).toEqual([id]);
+    });
+
+    it("modifie les tags, mais refuse de changer d'affaire et de supprimer", async () => {
+      const m = stub({ 'GET /api/inspiration-catalogue': catalogue, 'PUT /api/inspiration-items/i1': { id: 'i1' } });
+      await run(['inspirations'], 'update_record', { resource: 'inspirations', id: 'i1', data: { tags: ['Bois'] }, source: { type: 'message', citation: 'x' } });
+      const moved = await run(['inspirations'], 'update_record', { resource: 'inspirations', id: 'i1', data: { project_id: 'p1' }, source: { type: 'message', citation: 'x' } });
+      const removed = await run(['inspirations'], 'delete_record', { resource: 'inspirations', id: 'i1', confirm: true });
+      expect(sent(m, 'PUT', '/api/inspiration-items/i1')).toEqual([{ tags: ['Bois'] }]);
+      expect(moved.response.error).toContain('affaire');
+      expect(removed.response.error).toBeTruthy();
+      expect(sent(m, 'DELETE', '/api/inspiration-items')).toEqual([]);
+    });
+
+    it('reste fermé sans le périmètre', async () => {
+      stub({});
+      const r = await run(['kb_pages'], 'search_records', { resource: 'inspirations', query: 'x' });
+      expect(r.response.error).toContain('non autorisée');
+    });
+  });
+
   describe('kb_pages (base de données du cabinet)', () => {
     it('pose des tags en liste, y compris sous un autre nom de champ, et retrouve une page par tag', async () => {
       const m = stub({ 'GET /api/kb/pages': [{ id: 'k1', title: 'Machum House', tags: ['Corée'] }, { id: 'k2', title: 'Autre' }], 'PUT /api/kb/pages/k1': { id: 'k1' } });
