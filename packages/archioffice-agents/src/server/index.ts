@@ -5,6 +5,7 @@ export { OCR_PARTIAL_MARKER } from './ocr.js';
 export { SCANNED_PAGES_MARKER } from './scannedPages.js';
 export { parseArtifactFromText, generateArtifact } from './artifacts.js';
 export { startAgentScheduler, runDueSchedules, runSchedule, computeNextRun, backfillNextRuns } from './scheduler.js';
+export { fetchBinaryUrlSafely } from './webFetch.js';
 export { executeMailTool } from './mailTools.js';
 export { registerAgentScheduleRoutes } from './scheduleRoutes.js';
 export { setExternalFileReader, type ExternalFileReader } from './externalFiles.js';

@@ -75,6 +75,9 @@ export interface AgentResourceDef {
    * Ces paramètres permettent de demander au serveur la recherche, l'identifiant et la taille de page.
    */
   listLookup?: { search?: string; ids?: string; limit?: number };
+  /** Liste lue sur une autre route que basePath (le catalogue d'inspirations), et clé du tableau dans sa réponse. */
+  listPath?: string;
+  listKey?: string;
 }
 
 export const AGENT_RESOURCES: AgentResourceDef[] = [
@@ -310,11 +313,21 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
   // jamais le JSON Tiptap ni les identifiants de colonnes. Le PUT est partiel (pas de mergeOnUpdate) et
   // refuse de réécrire en texte brut une page qui porte des blocs enrichis. DELETE met en corbeille.
   { key: 'kb_pages', label: 'Base de données du cabinet (pages et notes)', basePath: '/api/kb/pages', create: true, update: true, delete: true, list: true, identityField: 'title',
-    knownFields: ['title', 'texte', 'parent_id', 'project_id', 'icon', 'kind'],
+    knownFields: ['title', 'texte', 'tags', 'parent_id', 'project_id', 'icon', 'kind'],
     required: ['title'],
+    fieldAliases: { tag: 'tags', etiquettes: 'tags', mots_cles: 'tags', keywords: 'tags', labels: 'tags' },
     enums: { kind: ['page', 'database'] },
     defaults: { kind: 'page' },
-    fields: "title*, texte (texte brut de la page : un paragraphe par ligne, sans mise en forme), parent_id (identifiant de la page parente ou de la base : la page devient une sous-page ou une fiche de cette base), project_id (affaire liée), icon (un emoji), kind (page par défaut, database crée une base vide). Notes, fiches techniques, détails constructifs et fabricants du cabinet : ce ne sont pas des documents joints. Une page qui contient déjà des titres, tableaux ou fichiers ne se réécrit pas en texte brut (refus) : créer une nouvelle page. Supprimer met la page à la corbeille (restaurable)." },
+    fields: "title*, texte (texte brut de la page : un paragraphe par ligne, sans mise en forme), tags (liste de mots-clés, par exemple [\"Bois\", \"Robotique\"] : vrai champ de la page, à utiliser au lieu d'écrire des mots-clés dans le titre ou le texte ; update_record remplace toute la liste, donc renvoyer aussi les tags à garder, et se fait même sur une page enrichie), parent_id (identifiant de la page parente ou de la base : la page devient une sous-page ou une fiche de cette base), project_id (affaire liée), icon (un emoji), kind (page par défaut, database crée une base vide). Notes, fiches techniques, détails constructifs et fabricants du cabinet : ce ne sont pas des documents joints. Une page qui contient déjà des titres, tableaux ou fichiers ne se réécrit pas en texte brut (refus) : créer une nouvelle page. Supprimer met la page à la corbeille (restaurable)." },
+  // Inspirations (page Catalogue et onglet Inspiration d'une affaire). Un agent n'envoie pas de fichier : il donne
+  // un lien, et le serveur récupère le visuel de la page. La visibilité entre cabinets et la suppression
+  // (définitive, fichier compris) restent à l'écran.
+  { key: 'inspirations', label: "Inspirations (images et liens de référence)", basePath: '/api/inspiration-items', create: true, update: true, delete: false, list: true, identityField: 'title',
+    listPath: '/api/inspiration-catalogue', listKey: 'items',
+    knownFields: ['title', 'source_url', 'caption', 'tags', 'category', 'phase', 'project_id'],
+    required: ['source_url'],
+    fieldAliases: { url: 'source_url', lien: 'source_url', link: 'source_url', titre: 'title', description: 'caption', legende: 'caption', notes: 'caption', tag: 'tags', etiquettes: 'tags', mots_cles: 'tags', keywords: 'tags' },
+    fields: "source_url* (lien http(s) de la page : le serveur en récupère l'image principale quand elle existe), title (sinon celui de la page), caption (légende), tags (liste de mots-clés, par exemple [\"Bois\", \"Pavillon\"] ; update_record remplace toute la liste, donc renvoyer aussi les tags à garder), category (architecture par défaut), phase, project_id (affaire, à la création seulement ; sans affaire, la référence entre au catalogue du cabinet). C'est ICI, et non dans kb_pages, que va un « lien d'inspiration », une image ou une référence visuelle. Si file_url est vide dans saved_record, dire que l'image n'a pas pu être récupérée et que seul le lien est gardé. Rendre une référence publique ou la supprimer se fait à l'écran." },
   // Suivi des stagiaires (Équipe et RH) : un PÉRIMÈTRE plutôt qu'une ressource CRUD. Tout passe par l'outil
   // manage_stagiaires (businessTools.ts, stagiairesTool.ts), qui désigne le contact et le tuteur par leur nom ;
   // create_record et consorts ne s'y appliquent pas. La route reste réservée aux administrateurs, managers et
@@ -330,24 +343,25 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
 // le template reste la source, cette table n'intervient que s'il arrive vide,
 // cas d'une base où la migration de backfill n'a pas encore tourné.
 export const AGENT_DEFAULT_ACTION_SCOPES: Record<string, string[]> = {
-  // 'kb_pages' (base de données du cabinet) est donné à tous les métiers : voir supabase/migrate_agent_kb_pages_scope.sql.
-  'secretaire':          ['contacts', 'meetings', 'tasks', 'milestones', 'projects', 'permits', 'tenders', 'phone_calls', 'kb_pages', 'stagiaires'],
-  'charge-projet':       ['projects', 'tasks', 'milestones', 'meetings', 'contacts', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'permits', 'tenders', 'rfis', 'avenants_moe', 'kb_pages'],
-  'pilote-chantier':     ['meetings', 'tasks', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'gpa_reserves', 'rfis', 'marches_entreprises', 'kb_pages'],
-  'economiste':          ['proposals', 'marches_entreprises', 'notes_honoraires', 'articles_type', 'kb_pages'],
-  'comptable':           ['invoices', 'notes_honoraires', 'contrats_moe', 'kb_pages'],
-  'juridique':           ['contrats_moe', 'ordres_de_service', 'tenders', 'kb_pages'],
-  'responsable-hqe':     ['tasks', 'kb_pages'],
+  // 'kb_pages' (base de données du cabinet) et 'inspirations' sont donnés à tous les métiers : voir
+  // supabase/migrate_agent_kb_pages_scope.sql et supabase/migrate_agent_inspirations_scope.sql.
+  'secretaire':          ['contacts', 'meetings', 'tasks', 'milestones', 'projects', 'permits', 'tenders', 'phone_calls', 'kb_pages', 'inspirations', 'stagiaires'],
+  'charge-projet':       ['projects', 'tasks', 'milestones', 'meetings', 'contacts', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'permits', 'tenders', 'rfis', 'avenants_moe', 'kb_pages', 'inspirations'],
+  'pilote-chantier':     ['meetings', 'tasks', 'ordres_de_service', 'visas', 'receptions', 'reserves', 'gpa_reserves', 'rfis', 'marches_entreprises', 'kb_pages', 'inspirations'],
+  'economiste':          ['proposals', 'marches_entreprises', 'notes_honoraires', 'articles_type', 'kb_pages', 'inspirations'],
+  'comptable':           ['invoices', 'notes_honoraires', 'contrats_moe', 'kb_pages', 'inspirations'],
+  'juridique':           ['contrats_moe', 'ordres_de_service', 'tenders', 'kb_pages', 'inspirations'],
+  'responsable-hqe':     ['tasks', 'kb_pages', 'inspirations'],
   // Ces quatre métiers n'avaient que 'specifications' (l'ancienne ressource
   // CCTP, retirée du système — voir CLAUDE.md) en défaut : sans elle, aucun
   // périmètre d'écriture par défaut ne leur correspond encore, à régler au
   // cas par cas depuis /agents/:id/edit plutôt que d'improviser un remplaçant.
-  'ingenieur-thermique': ['kb_pages'],
-  'ingenieur-structure': ['kb_pages'],
-  'ingenieur-fluides':   ['kb_pages'],
-  'acousticien':         ['kb_pages'],
-  'paysagiste':          ['tasks', 'kb_pages'],
-  'urbaniste':           ['contacts', 'meetings', 'tasks', 'projects', 'kb_pages'],
+  'ingenieur-thermique': ['kb_pages', 'inspirations'],
+  'ingenieur-structure': ['kb_pages', 'inspirations'],
+  'ingenieur-fluides':   ['kb_pages', 'inspirations'],
+  'acousticien':         ['kb_pages', 'inspirations'],
+  'paysagiste':          ['tasks', 'kb_pages', 'inspirations'],
+  'urbaniste':           ['contacts', 'meetings', 'tasks', 'projects', 'kb_pages', 'inspirations'],
 };
 
 // Capacités hors CRUD interne. Chacune a sa propre colonne plutôt qu'une

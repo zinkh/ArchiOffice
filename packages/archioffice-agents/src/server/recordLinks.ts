@@ -103,6 +103,9 @@ export function buildRecordPath(resourceKey: string, record: Record<string, unkn
     // Base de données du cabinet : une vraie route par identifiant.
     case 'kb_pages':
       return id ? `/base-de-donnees/${encodeURIComponent(id)}` : null;
+    // Catalogue d'inspirations : pas de route par identifiant.
+    case 'inspirations':
+      return '/inspirations';
 
     default:
       return null;

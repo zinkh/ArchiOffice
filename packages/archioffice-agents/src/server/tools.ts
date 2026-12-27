@@ -289,6 +289,12 @@ function resolveDefault(value: string | number, now = new Date()): string | numb
 function normalizeAliasKey(key: string): string {
   return key.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
+
+/** Vrai si un des tags de la fiche contient la recherche (sans accents ni casse). */
+function hasTag(row: any, query: string): boolean {
+  const key = norm(query.replace(/^#/, ''));
+  return !!key && Array.isArray(row?.tags) && row.tags.some((tag: unknown) => norm(String(tag)).includes(key));
+}
 const NAME_LIKE_ALIASES = new Set(['nom', 'titre', 'intitule', 'designation', 'appellation', 'libelle', 'name', 'title', 'objet']);
 const CLIENT_LIKE_ALIASES = new Set(['client', 'client_nom', 'nom_client', 'maitre_ouvrage', 'moa']);
 
@@ -434,10 +440,11 @@ async function fetchResourceList(
     }
     const qs = params.toString();
     const query = qs ? `?${qs}` : '';
-    const res = await fetch(baseUrl + resource.basePath + query, { headers: internalHeaders(auth) });
+    const res = await fetch(baseUrl + (resource.listPath ?? resource.basePath) + query, { headers: internalHeaders(auth) });
     if (!res.ok) return [];
     const json = await res.json().catch(() => []);
-    return Array.isArray(json) ? json : [];
+    const rows = resource.listKey ? json?.[resource.listKey] : json;
+    return Array.isArray(rows) ? rows : [];
   } catch {
     return [];
   }
@@ -445,6 +452,9 @@ async function fetchResourceList(
 
 const norm = (s: unknown): string =>
   String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** Ressources dont les tags comptent dans search_records. */
+const TAGGED_RESOURCES = new Set(['kb_pages', 'inspirations']);
 
 interface MeetingParent { kind: 'project' | 'proposal' | 'tender'; label: string; haystack: string }
 
@@ -801,7 +811,8 @@ export async function executeAgentAction(
     }
     const matches = list
       .map(r => ({ row: r, id: String((r as any).id), identity: getRecordIdentity(resourceKey, resource, r) }))
-      .filter(r => r.identity && r.identity.toLowerCase().includes(q))
+      .filter(r => (r.identity && r.identity.toLowerCase().includes(q)) || (TAGGED_RESOURCES.has(resourceKey) && hasTag(r.row, q))
+        || (resourceKey === 'inspirations' && norm(`${(r.row as any).title || ''} ${(r.row as any).caption || ''} ${(r.row as any).source_url || ''}`).includes(norm(q))))
       .slice(0, 10)
       .map(({ row, id, identity }) => ({ id, identity, ...(wanted ? { fields: slimRecord(row, wanted) } : {}) }));
     return { response: { count: matches.length, matches } };
@@ -843,6 +854,10 @@ export async function executeAgentAction(
       };
     }
     body = prepared.data;
+    if (resourceKey === 'inspirations') {
+      // Sans affaire, la route exige que le catalogue du cabinet soit demandé explicitement.
+      body = { ...body, fetch_preview: '1', ...(body.project_id ? {} : { general: '1' }) };
+    }
 
     const hasIdentity = resourceKey === 'contacts' || !!resource.identityField;
     const identity = getRecordIdentity(resourceKey, resource, body);
@@ -875,6 +890,10 @@ export async function executeAgentAction(
     // en poser d'autres écraserait des valeurs que l'utilisateur n'a pas visées.
     prepared = prepareRecord(resource, (args.data as Record<string, unknown>) || {}, { applyDefaults: false });
     body = prepared.data;
+    if (resourceKey === 'inspirations' && 'project_id' in body) {
+      // Le PUT ignore ce champ : sans ce refus, l'agent annoncerait un rattachement qui n'a pas eu lieu.
+      return { response: { error: "L'affaire d'une inspiration ne se change pas après sa création. Depuis la page Inspirations, la personne peut l'ajouter à une affaire." } };
+    }
     if (resource.mergeOnUpdate) {
       // Le PUT de cette route réécrit les colonnes absentes : on renvoie l'enregistrement
       // actuel avec, par-dessus, les seuls champs fournis.
@@ -926,7 +945,9 @@ export async function executeAgentAction(
       body: method === 'DELETE' ? undefined : JSON.stringify(body),
     });
 
-    const json: any = await res.json().catch(() => ({}));
+    const payload: any = await res.json().catch(() => ({}));
+    // La création d'une inspiration répond { item, placement } : l'enregistrement est dans `item`.
+    const json: any = resourceKey === 'inspirations' && payload?.item ? payload.item : payload;
     if (!res.ok) {
       // Le détail de l'échec doit revenir au modèle. L'API répond
       // « Validation error » avec un tableau `details` qui nomme le champ

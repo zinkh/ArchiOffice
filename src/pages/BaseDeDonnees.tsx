@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { KbPage } from '../lib/kb';
 import { kbApi } from '../lib/kbApi';
 import { buildKbTree, kbBreadcrumb } from '../lib/kbTree';
+import { countTags } from '../lib/inspirationTags';
 import { useToastWithUndo } from '../hooks/useToastWithUndo';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Toast } from '../components/ui/Toast';
@@ -46,6 +47,7 @@ export default function BaseDeDonnees() {
     try { localStorage.setItem(NAV_KEY, open ? '0' : '1'); } catch { /* confort seulement */ }
     return !open;
   });
+  const [query, setQuery] = useState('');
   const [importOpen, setImportOpen] = useState(false);
 
   const errorText = (e: any) => e?.message || (t('kb_error_generic') as string);
@@ -65,7 +67,7 @@ export default function BaseDeDonnees() {
       setPages(fresh.map(p => {
         const edit = localEdits.current.get(p.id);
         if (!edit) return p;
-        const stale = (Object.keys(edit) as Array<keyof KbPage>).some(k => edit[k] !== p[k]);
+        const stale = (Object.keys(edit) as Array<keyof KbPage>).some(k => JSON.stringify(edit[k]) !== JSON.stringify(p[k]));
         if (!stale) { localEdits.current.delete(p.id); return p; }
         return { ...p, ...edit };
       }));
@@ -158,6 +160,8 @@ export default function BaseDeDonnees() {
     catch (e: any) { showToast(errorText(e), 'error'); }
   };
 
+  const knownTags = countTags(pages.filter(p => !p.trashed_at)).map(({ tag }) => tag);
+  const searchTag = (tag: string) => { setQuery(tag); setNavOpen(true); };
   const rootPages = buildKbTree(pages).slice(0, 8).map(node => node.page);
 
   if (treeLoading) return <ListSkeleton rows={6} />;
@@ -186,6 +190,9 @@ export default function BaseDeDonnees() {
               <KbSidebar
                 pages={pages}
                 activeId={pageId ?? null}
+                query={query}
+                onQueryChange={setQuery}
+                tags={knownTags}
                 onOpen={openPage}
                 onCreate={(kind, parentId) => void create(kind, parentId)}
                 onToggleFavorite={target => void toggleFavorite(target)}
@@ -213,6 +220,8 @@ export default function BaseDeDonnees() {
                 onOpen={openPage}
                 onLocalChange={patch => updateLocal(page.id, patch)}
                 onTrash={target => void trash(target)}
+                knownTags={knownTags}
+                onSearchTag={searchTag}
               />
             </motion.div>
           )}

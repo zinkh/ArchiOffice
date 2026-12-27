@@ -45,6 +45,14 @@ describe('Ajout au catalogue sans affaire (page Catalogue, extension navigateur)
     expect(res.body.item.file_url).toContain(`${tenantId}/catalogue/inspiration/`);
   });
 
+  it('garde un lien partagé sans image quand sa page est injoignable ou interne', async () => {
+    const { token } = cabinet();
+    const res = await request(app).post('/api/inspiration-items').set(authHeader(token))
+      .send({ general: '1', title: 'Pavillon', source_url: 'http://127.0.0.1/pavillon', fetch_preview: '1' });
+    expect(res.status).toBe(201);
+    expect(res.body.item).toMatchObject({ title: 'Pavillon', source_url: 'http://127.0.0.1/pavillon', file_url: null });
+  });
+
   it('refuse toujours une affaire oubliée, et une planche sans affaire', async () => {
     const { token, tenantId } = cabinet();
     expect((await addImage(token, { title: 'x' })).status).toBe(400);

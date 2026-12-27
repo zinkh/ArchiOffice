@@ -287,6 +287,10 @@ données » du cabinet (écran `/base-de-donnees` ; voir `server/routes/knowledg
   document Tiptap (`kbTextToContent`) et recalcule le texte indexé. `content` et `properties` ne sont pas
   des champs connus (`champs_ignores`) : un modèle ne fabrique pas de JSON Tiptap fiable, et les clés de
   `properties` sont des identifiants de colonnes qu'il ne connaît pas.
+- **Tags** (`kb_pages.tags`, tableau de textes, `supabase/migrate_kb_pages_tags.sql`) : vrai champ, écrit par l'écran, les
+  agents et le MCP (tableau ou saisie à virgules, nettoyé par `src/lib/inspirationTags.ts`). `PUT` remplace la liste, même
+  sur une page enrichie. Recherche par tag dans `/api/kb/search` et `search_records`. Sans la migration : pages lues
+  sans `tags`, écriture en 503 `KB_TAGS_NOT_MIGRATED`, champ masqué à l'écran.
 - **Jamais de perte silencieuse.** `PUT` avec `texte` refuse (409 `KB_RICH_CONTENT`) une page qui porte des
   titres, listes, tableaux, fichiers ou images : la réécrire en texte brut les ferait disparaître. L'agent
   crée alors une nouvelle page. Une page vide ou faite de simples paragraphes se réécrit (`kbIsPlainContent`).

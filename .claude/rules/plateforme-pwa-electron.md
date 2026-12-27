@@ -2,6 +2,8 @@
 paths:
   - "public/push-sw.js"
   - "src/lib/push.ts"
+  - "src/lib/pendingShare.ts"
+  - "src/pages/ShareTarget.tsx"
   - "src/lib/desktop*.ts"
   - "server/push.ts"
   - "server/manifestLocale.ts"
@@ -126,3 +128,10 @@ seulement en tests headless. `flex: 0 0 84px` (une base explicite, plutôt que
 passe.
 
 **`meetings` dans `SYNC_TABLES`.** La table des réunions est synchronisée (journal `sync_log`, import initial avec une passe de reprise pour les clés étrangères en avant). `supabase/migrate_meetings_sync.sql` complète `updated_at` et attache `trg_touch_updated_at` et `trg_log_sync_change` ; sans elle, les réunions ne remontent pas dans le journal.
+
+### Partage reçu d'Android (Web Share Target)
+
+`public/push-sw.js` range le partage dans IndexedDB puis ouvre `/share-target?shareId=...` (`src/pages/ShareTarget.tsx`).
+Un partage traité garde une trace (`src/lib/pendingShare.ts`, 30 jours) au lieu d'être effacé : l'adresse peut se rouvrir
+(bouton Retour, application relancée) et mène alors à l'écran de rangement, jamais à une erreur. Quitter l'écran se
+fait avec `replace`. L'agent reçoit le contenu dans une discussion vierge (`openChat(..., { newDiscussion: true })`).

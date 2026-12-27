@@ -13,6 +13,7 @@ import { cn } from '../../lib/utils';
 
 const EXPANDED_KEY = 'kb:expanded';
 const SEARCH_DELAY_MS = 300;
+const TAGS_SHOWN = 20;
 
 function readExpanded(): Set<string> {
   try {
@@ -28,6 +29,10 @@ function writeExpanded(ids: Set<string>): void {
 interface KbSidebarProps {
   pages: KbPage[];
   activeId: string | null;
+  query: string;
+  onQueryChange: (query: string) => void;
+  /** Tags du cabinet, les plus utilisés d'abord. */
+  tags: string[];
   onOpen: (id: string) => void;
   onCreate: (kind: 'page' | 'database', parentId: string | null) => void;
   onToggleFavorite: (page: KbPage) => void;
@@ -43,10 +48,9 @@ function PageIcon({ page }: { page: KbPage }) {
   return <Fallback size={16} aria-hidden className="shrink-0" style={{ color: 'var(--tblr-muted)' }} />;
 }
 
-export function KbSidebar({ pages, activeId, onOpen, onCreate, onToggleFavorite, onTrash, onRestore, onDeleteForever, className }: KbSidebarProps) {
+export function KbSidebar({ pages, activeId, query, onQueryChange: setQuery, tags, onOpen, onCreate, onToggleFavorite, onTrash, onRestore, onDeleteForever, className }: KbSidebarProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
-  const [query, setQuery] = useState('');
   const [results, setResults] = useState<KbPage[] | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
 
@@ -181,6 +185,16 @@ export function KbSidebar({ pages, activeId, onOpen, onCreate, onToggleFavorite,
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+          {tags.length > 0 && (
+            <section aria-label={t('kb_page_tags') as string}>
+              <h3 className={sectionTitle} style={{ color: 'var(--tblr-muted)' }}>{t('kb_page_tags')}</h3>
+              <div className="flex flex-wrap gap-1.5 px-2 py-1">
+                {tags.slice(0, TAGS_SHOWN).map(tag => (
+                  <button key={tag} type="button" onClick={() => setQuery(tag)} aria-label={t('kb_page_tag_search', { tag }) as string} className="kb-tag hover:underline" data-color="gris">{tag}</button>
+                ))}
+              </div>
             </section>
           )}
           <section aria-label={t('kb_pages') as string}>
