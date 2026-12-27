@@ -289,6 +289,12 @@ function resolveDefault(value: string | number, now = new Date()): string | numb
 function normalizeAliasKey(key: string): string {
   return key.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
+
+/** Vrai si un des tags de la fiche contient la recherche (sans accents ni casse). */
+function hasTag(row: any, query: string): boolean {
+  const key = norm(query.replace(/^#/, ''));
+  return !!key && Array.isArray(row?.tags) && row.tags.some((tag: unknown) => norm(String(tag)).includes(key));
+}
 const NAME_LIKE_ALIASES = new Set(['nom', 'titre', 'intitule', 'designation', 'appellation', 'libelle', 'name', 'title', 'objet']);
 const CLIENT_LIKE_ALIASES = new Set(['client', 'client_nom', 'nom_client', 'maitre_ouvrage', 'moa']);
 
@@ -801,7 +807,7 @@ export async function executeAgentAction(
     }
     const matches = list
       .map(r => ({ row: r, id: String((r as any).id), identity: getRecordIdentity(resourceKey, resource, r) }))
-      .filter(r => r.identity && r.identity.toLowerCase().includes(q))
+      .filter(r => (r.identity && r.identity.toLowerCase().includes(q)) || (resourceKey === 'kb_pages' && hasTag(r.row, q)))
       .slice(0, 10)
       .map(({ row, id, identity }) => ({ id, identity, ...(wanted ? { fields: slimRecord(row, wanted) } : {}) }));
     return { response: { count: matches.length, matches } };

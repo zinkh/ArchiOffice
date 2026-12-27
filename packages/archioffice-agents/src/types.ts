@@ -310,11 +310,12 @@ export const AGENT_RESOURCES: AgentResourceDef[] = [
   // jamais le JSON Tiptap ni les identifiants de colonnes. Le PUT est partiel (pas de mergeOnUpdate) et
   // refuse de réécrire en texte brut une page qui porte des blocs enrichis. DELETE met en corbeille.
   { key: 'kb_pages', label: 'Base de données du cabinet (pages et notes)', basePath: '/api/kb/pages', create: true, update: true, delete: true, list: true, identityField: 'title',
-    knownFields: ['title', 'texte', 'parent_id', 'project_id', 'icon', 'kind'],
+    knownFields: ['title', 'texte', 'tags', 'parent_id', 'project_id', 'icon', 'kind'],
     required: ['title'],
+    fieldAliases: { tag: 'tags', etiquettes: 'tags', mots_cles: 'tags', keywords: 'tags', labels: 'tags' },
     enums: { kind: ['page', 'database'] },
     defaults: { kind: 'page' },
-    fields: "title*, texte (texte brut de la page : un paragraphe par ligne, sans mise en forme), parent_id (identifiant de la page parente ou de la base : la page devient une sous-page ou une fiche de cette base), project_id (affaire liée), icon (un emoji), kind (page par défaut, database crée une base vide). Notes, fiches techniques, détails constructifs et fabricants du cabinet : ce ne sont pas des documents joints. Une page qui contient déjà des titres, tableaux ou fichiers ne se réécrit pas en texte brut (refus) : créer une nouvelle page. Supprimer met la page à la corbeille (restaurable)." },
+    fields: "title*, texte (texte brut de la page : un paragraphe par ligne, sans mise en forme), tags (liste de mots-clés, par exemple [\"Bois\", \"Robotique\"] : vrai champ de la page, à utiliser au lieu d'écrire des mots-clés dans le titre ou le texte ; update_record remplace toute la liste, donc renvoyer aussi les tags à garder, et se fait même sur une page enrichie), parent_id (identifiant de la page parente ou de la base : la page devient une sous-page ou une fiche de cette base), project_id (affaire liée), icon (un emoji), kind (page par défaut, database crée une base vide). Notes, fiches techniques, détails constructifs et fabricants du cabinet : ce ne sont pas des documents joints. Une page qui contient déjà des titres, tableaux ou fichiers ne se réécrit pas en texte brut (refus) : créer une nouvelle page. Supprimer met la page à la corbeille (restaurable)." },
   // Suivi des stagiaires (Équipe et RH) : un PÉRIMÈTRE plutôt qu'une ressource CRUD. Tout passe par l'outil
   // manage_stagiaires (businessTools.ts, stagiairesTool.ts), qui désigne le contact et le tuteur par leur nom ;
   // create_record et consorts ne s'y appliquent pas. La route reste réservée aux administrateurs, managers et

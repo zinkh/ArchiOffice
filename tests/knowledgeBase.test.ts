@@ -399,3 +399,39 @@ describe('Bases de données', () => {
     expect((await mine.get(`/api/kb/databases/${db.id}/rows`)).status).toBe(404);
   });
 });
+
+describe('Tags des pages', () => {
+  it('pose des tags à la création, les nettoie, les remplace et les efface', async () => {
+    const t = setup();
+    const created = await t.post('/api/kb/pages', { title: 'Pavillon', tags: ['#Bois', 'bois', ' Robotique '] });
+    expect(created.status).toBe(201);
+    expect(created.body.tags).toEqual(['Bois', 'Robotique']);
+
+    // Saisie à virgules d'un agent ; le contenu et le titre ne bougent pas.
+    const saved = await t.put(`/api/kb/pages/${created.body.id}`, { tags: 'Bois, Corée' });
+    expect(saved.body).toMatchObject({ title: 'Pavillon', tags: ['Bois', 'Corée'] });
+    expect((await t.get('/api/kb/pages')).body[0].tags).toEqual(['Bois', 'Corée']);
+    expect((await t.get('/api/kb/tree')).body[0].tags).toEqual(['Bois', 'Corée']);
+    expect((await t.put(`/api/kb/pages/${created.body.id}`, { tags: [] })).body.tags).toEqual([]);
+  });
+
+  it('accepte des tags sur une page enrichie et refuse une valeur qui n\'est pas une liste', async () => {
+    const t = setup();
+    const content = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Titre' }] }] };
+    const page = (await t.post('/api/kb/pages', { title: 'Riche', content })).body;
+    const saved = await t.put(`/api/kb/pages/${page.id}`, { tags: ['Bois'] });
+    expect(saved.status).toBe(200);
+    expect(saved.body.content).toEqual(content);
+    expect((await t.put(`/api/kb/pages/${page.id}`, { tags: { a: 1 } })).status).toBe(400);
+  });
+
+  it('retrouve une page par son tag, sans accents, hors corbeille et dans le cabinet seul', async () => {
+    const t = setup();
+    const other = setup();
+    await other.post('/api/kb/pages', { title: 'Ailleurs', tags: ['Corée'] });
+    const a = (await t.post('/api/kb/pages', { title: 'Pavillon', tags: ['Corée'] })).body;
+    const b = (await t.post('/api/kb/pages', { title: 'Jetée', tags: ['Corée'] })).body;
+    await t.del(`/api/kb/pages/${b.id}`);
+    expect((await t.get('/api/kb/search?q=coree')).body.map((p: any) => p.id)).toEqual([a.id]);
+  });
+});

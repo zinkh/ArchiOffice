@@ -9,6 +9,7 @@ import {
   isTagsNotMigrated, TAGS_NOT_MIGRATED, VISIBILITY_NOT_MIGRATED,
 } from '../inspirationStore';
 import { parseTags } from '../../src/lib/inspirationTags';
+import { fetchLinkPreview } from '../linkPreviewImage';
 import type { RemoveBusinessFile, StoreBusinessFile } from '../externalStorage/storeBusinessFile';
 
 export interface RouteDeps {
@@ -202,14 +203,22 @@ export function registerInspirationRoutes(
       const tags = parseTags(body.tags);
       let fileUrl: string | null = null;
       let storageBackend: string | null = null;
-      if (req.file) {
+      // `fetch_preview` (partage depuis un téléphone) : un lien sans image prend le visuel annoncé par sa page.
+      const previewUrl = !req.file && String(body.fetch_preview) === '1' ? httpUrlOf(sourceUrl) : null;
+      const preview = previewUrl ? await fetchLinkPreview(previewUrl) : null;
+      const upload = req.file
+        ? { name: req.file.originalname, buffer: req.file.buffer, type: req.file.mimetype }
+        : preview?.image
+          ? { name: preview.image.fileName, buffer: preview.image.buffer, type: preview.image.contentType }
+          : null;
+      if (upload) {
         const stored = await storeBusinessFile({
           tenantId,
           bucket: 'documents',
           folderPath: buildInspirationFolderPath(projectId ? await loadProject(projectId, tenantId) : null, phase),
-          fileName: req.file.originalname,
-          supabasePath: tenantId + '/' + (projectId || 'catalogue') + '/inspiration/' + phase + '/' + id + '-' + sanitizeFilename(req.file.originalname),
-        }, req.file.buffer, req.file.mimetype);
+          fileName: upload.name,
+          supabasePath: tenantId + '/' + (projectId || 'catalogue') + '/inspiration/' + phase + '/' + id + '-' + sanitizeFilename(upload.name),
+        }, upload.buffer, upload.type);
         fileUrl = stored.fileUrl;
         storageBackend = stored.storageBackend;
       }
@@ -219,7 +228,7 @@ export function registerInspirationRoutes(
         id,
         tenant_id: tenantId,
         project_id: projectId,
-        title: cleanText(body.title, 240) || (req.file ? req.file.originalname : null),
+        title: cleanText(body.title, 240) || (req.file ? req.file.originalname : preview?.title ?? null),
         caption: cleanText(body.caption, 4000),
         phase,
         category: cleanText(body.category, 80) || 'architecture',

@@ -21,6 +21,8 @@ export interface KbPage {
   position: number;
   is_favorite: boolean;
   project_id?: string | null;
+  /** Absents tant que supabase/migrate_kb_pages_tags.sql n'est pas appliquée. */
+  tags?: string[];
   updated_at?: string;
   trashed_at?: string | null;
 }

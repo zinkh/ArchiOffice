@@ -165,6 +165,14 @@ describe('ressources ajoutées à AGENT_RESOURCES', () => {
   });
 
   describe('kb_pages (base de données du cabinet)', () => {
+    it('pose des tags en liste, y compris sous un autre nom de champ, et retrouve une page par tag', async () => {
+      const m = stub({ 'GET /api/kb/pages': [{ id: 'k1', title: 'Machum House', tags: ['Corée'] }, { id: 'k2', title: 'Autre' }], 'PUT /api/kb/pages/k1': { id: 'k1' } });
+      await run(['kb_pages'], 'update_record', { resource: 'kb_pages', id: 'k1', data: { mots_cles: ['Bois', 'Robotique'] }, source: { type: 'message', citation: 'ajouter des tags' } });
+      expect(sent(m, 'PUT', '/api/kb/pages/k1')[0]).toEqual({ tags: ['Bois', 'Robotique'] });
+      const found = await run(['kb_pages'], 'search_records', { resource: 'kb_pages', query: 'coree' });
+      expect((found.response as any).matches.map((x: any) => x.id)).toEqual(['k1']);
+    });
+
     it('est proposée avec le périmètre kb_pages et lue par la liste de pages', async () => {
       const names = buildAgentTools(caps(['kb_pages'])).map(t => t.name);
       expect(names).toEqual(expect.arrayContaining(['create_record', 'search_records', 'update_record']));

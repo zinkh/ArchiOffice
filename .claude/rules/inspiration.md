@@ -34,6 +34,9 @@ paths:
   cabinet, les plus utilisés d'abord. `POST` et `PUT` acceptent un tableau, un tableau JSON (multipart) ou une saisie
   à virgules. Une copie et une référence publique gardent leurs tags. Migration `supabase/migrate_inspiration_tags.sql` ;
   sans elle : 503 `INSPIRATION_TAGS_NOT_MIGRATED` à l'écriture, `enabled: false` à la lecture.
+- **Partage depuis Android** (`src/pages/ShareTarget.tsx`) : une référence par image, sinon une par lien avec
+  `fetch_preview=1`, où le serveur recopie l'image annoncée par la page (`server/linkPreviewImage.ts`, hôtes publics
+  seulement, pas de SVG). Sans image trouvée, la référence garde le lien.
 - **Migration** `supabase/migrate_inspiration_catalogue.sql` (`project_id` facultatif, `origin_item_id`). Tant qu'elle
   n'est pas appliquée, la copie et le dépôt sans affaire répondent 503 `INSPIRATION_CATALOGUE_NOT_MIGRATED`.
 - **Tests** : `tests/inspirationCatalogue.test.ts`, `tests/inspirationPublic.test.ts`, `src/lib/__tests__/inspiration*.test.ts`.
