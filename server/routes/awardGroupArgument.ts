@@ -50,7 +50,7 @@ export function registerAwardGroupArgumentRoutes(app: Express, deps: RouteDeps) 
         return res.status(400).json({ error: "Pas encore d'historique de groupements : importez des avis de résultats avant de demander un argumentaire." });
       }
 
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
       const prompt = buildArgumentPrompt(proposal, { buyerName, department, tender });
 

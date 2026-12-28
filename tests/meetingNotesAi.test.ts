@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 const { chat, config } = vi.hoisted(() => ({ chat: vi.fn(), config: vi.fn() }));
-vi.mock('@zinkh/archioffice-agents/server/llm', () => ({
+vi.mock('@zinkh/archioffice-ai/llm', () => ({
   getTenantAiConfig: config,
   resolveLlmProvider: () => ({ id: 'gemini', model: 'test-model', chat }),
   LlmNotConfiguredError: class extends Error {},

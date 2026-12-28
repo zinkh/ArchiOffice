@@ -59,7 +59,7 @@ export function registerDesktopAiRoutes(app: Express, deps: DesktopAiDeps): void
   }
 
   async function resolveFor(operation: Operation | 'describe', tenantId: string) {
-    const llm = await import('@zinkh/archioffice-agents/server/llm');
+    const llm = await import('@zinkh/archioffice-ai/llm');
     const config = await llm.getTenantAiConfig(db, tenantId);
     if (operation === 'transcribe') return llm.resolveTranscriptionProvider(config);
     if (operation === 'speak') return llm.resolveSpeechProvider(config);
@@ -102,7 +102,7 @@ export function registerDesktopAiRoutes(app: Express, deps: DesktopAiDeps): void
     try {
       const { tenantId, plan } = await entitledTenant(req);
       const body = req.body ?? {};
-      const llm = await import('@zinkh/archioffice-agents/server/llm');
+      const llm = await import('@zinkh/archioffice-ai/llm');
 
       let call: (provider: any) => Promise<any>;
       if (operation === 'chat') {

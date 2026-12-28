@@ -53,7 +53,7 @@ async function sourceFiles(dir) {
 }
 
 export async function buildInventory() {
-  const files = ['server.ts', ...await sourceFiles('server'), ...await sourceFiles('packages/archioffice-agents/src/server')];
+  const files = ['server.ts', ...await sourceFiles('server')];
   const results = await Promise.all(files.map(async filename => extractRoutes(await readFile(path.join(root, filename), 'utf8'), filename)));
   const routes = results.flatMap(r => r.routes).sort((a, b) => a.path.localeCompare(b.path, 'en') || a.method.localeCompare(b.method, 'en') || a.file.localeCompare(b.file, 'en') || a.line - b.line);
   const dynamic = results.flatMap(r => r.dynamic);
@@ -61,7 +61,7 @@ export async function buildInventory() {
   const escape = s => s.replaceAll('|', '\\|').replaceAll('`', '\\`').replaceAll('\n', ' ');
   return `# Inventaire des déclarations de routes\n\n` +
     `Généré avec \`npm run docs:routes\`. Vérifier avec \`npm run docs:check\`.\n\n` +
-    `Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. ` +
+    `Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du module d’agents, facultatif et privé, n’y figurent pas. ` +
     `Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. ` +
     `Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; ` +
     `les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. ` +

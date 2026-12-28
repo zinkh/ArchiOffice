@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 import { getTestApp, fakeSupabaseAdmin, makeTenant, authHeader } from './testServer';
-import { getTenantAiConfig, invalidatePlatformAiConfigCache } from '@zinkh/archioffice-agents/server/llm';
+import { getTenantAiConfig, invalidatePlatformAiConfigCache } from '@zinkh/archioffice-ai/llm';
 
 let app: Express;
 const SUPER_ADMIN_EMAIL = 'tenant-ai-admin@archioffice.test';

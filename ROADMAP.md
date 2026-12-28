@@ -61,7 +61,7 @@ Status legend: ✅ Implemented · 🟡 Partial / experimental · ⏳ Planned (UI
 
 ## AI providers
 
-Model calls go through one provider-neutral layer, `packages/archioffice-agents/src/server/llm/` — see the AI section of [CLAUDE.md](CLAUDE.md) for how it fits together.
+Model calls go through one provider-neutral layer, `packages/archioffice-ai/src/llm/` — see the AI section of [CLAUDE.md](CLAUDE.md) for how it fits together.
 
 | Area | Status | Notes |
 |---|---|---|
@@ -215,7 +215,7 @@ The alias domain is now set per tenant (`settings.mail_inbox_domain`, Réglages 
 
 ### TTS per provider — planned
 
-`resolveSpeechProvider()` (`packages/archioffice-agents/src/server/llm/index.ts`) always returns Gemini today, whatever the tenant's active chat provider is — see CLAUDE.md's "Synthèse vocale". That's not an oversight to fix, it's a limit of what Anthropic and Mistral currently expose: neither publishes a public text-to-speech endpoint (Claude has none; Mistral's audio work, Voxtral, is speech-to-text only), so there is no Claude/Mistral adapter to route to yet.
+`resolveSpeechProvider()` (`packages/archioffice-ai/src/llm/index.ts`) always returns Gemini today, whatever the tenant's active chat provider is — see CLAUDE.md's "Synthèse vocale". That's not an oversight to fix, it's a limit of what Anthropic and Mistral currently expose: neither publishes a public text-to-speech endpoint (Claude has none; Mistral's audio work, Voxtral, is speech-to-text only), so there is no Claude/Mistral adapter to route to yet.
 
 - **Blocked on the providers, not on our code**: `LlmProvider.speak` is already optional per-adapter (see `gemini.ts`'s `speak()` and the interface in `llm/types.ts`) precisely so a provider without TTS just doesn't implement it — the plumbing for "native per provider" already exists, same shape as `supportsWebSearch` for the recently added web-search capability.
 - **When a provider ships one**: add `speak()` to that adapter (mirroring `gemini.ts`'s `pcmToWav()`-style handling of whatever raw format it returns) and change `resolveSpeechProvider()` to prefer the active chat provider when it implements `speak`, falling back to Gemini otherwise — the same fallback shape already used by `resolveTranscriptionProvider()` for audio input.

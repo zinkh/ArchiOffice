@@ -267,7 +267,7 @@ export function registerPlanningChantierRoutes(app: Express, deps: RouteDeps) {
       let documentsRead = 0;
       if (documentIds.length) {
         const { data: docRows } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents').select('id, name, file_url, project_id').in('id', documentIds);
-        const agents = await import('@zinkh/archioffice-agents/server');
+        const agents = await import('@zinkh/archioffice-ai');
         for (const doc of ((docRows as any[]) || []).filter(d => d.project_id === projectId)) {
           if (pieces.length >= MAX_SOURCE_CHARS) break;
           const text = await agents.extractKnowledgeDocText(supabaseAdmin, tenantId, doc).catch(() => null);
@@ -296,7 +296,7 @@ ${pieces ? `\nPièces de l'affaire (planning d'entreprise, notices, phasage) :${
 Réponds UNIQUEMENT avec un JSON valide (sans markdown) conforme à ce schéma :
 ${JSON.stringify(PLANNING_SCHEMA)}`;
 
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
       const reservedCents = await estimateReserveCents(provider.id, provider.model, Math.ceil((prompt.length + SYSTEM_PROMPT.length) / 4));
       if (!(await reserveAiCredit(tenantId, reservedCents))) {
@@ -371,7 +371,7 @@ ${texte.slice(0, MAX_SOURCE_CHARS)}
 Réponds UNIQUEMENT avec un JSON valide (sans markdown) conforme à ce schéma :
 ${JSON.stringify(SCHEMA_PLANNING_PDF)}`;
 
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
       const reservedCents = await estimateReserveCents(provider.id, provider.model, Math.ceil((prompt.length + SYSTEM_PROMPT_IMPORT.length) / 4));
       if (!(await reserveAiCredit(tenantId, reservedCents))) {

@@ -49,7 +49,7 @@ export function registerOffresRecuesRoutes(app: Express, { supabaseAdmin, getTen
       }
       return Buffer.concat(morceaux);
     }
-    const { readStorageObject } = await import('@zinkh/archioffice-agents/server');
+    const { readStorageObject } = await import('@zinkh/archioffice-ai');
     const lu = await readStorageObject(supabaseAdmin, tenantId, fileUrl);
     if (!lu) return null;
     if (lu.buffer.length > TAILLE_MAX_PIECE + 1024) throw new FichierTropGros();

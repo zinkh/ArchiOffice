@@ -9,7 +9,7 @@ import type { Express } from 'express';
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
 import {
   extractDocumentText, invalidateDocumentParserCache, nomicParseResultToText,
-} from '@zinkh/archioffice-agents/server';
+} from '@zinkh/archioffice-ai';
 import { normalizeGeneratedCctp } from '../server/routes/cctpGeneration';
 
 let app: Express;

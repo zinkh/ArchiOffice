@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { extractKnowledgeDocText } from '../packages/archioffice-agents/src/server/context';
+import { extractKnowledgeDocText } from '../packages/archioffice-ai/src/documentReading';
 import { verifyFindings } from '../server/dceReview';
 
 it('retrouve la page physique du PDF et rejette les citations inventées ou attribuées au mauvais fichier', async () => {

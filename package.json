@@ -7,9 +7,6 @@
   "author": "ArchiOffice",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
-  "workspaces": [
-    "packages/*"
-  ],
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "tsx --import ./instrument.ts server.ts",
@@ -26,7 +23,6 @@
     "test:e2e:report": "playwright show-report",
     "test:e2e:ui": "playwright test --ui",
     "test:watch": "vitest",
-    "eval:agents": "tsx scripts/eval-agents.ts",
     "electron:build": "npm run build && npm run build:server && electron-builder",
     "docs:routes": "node scripts/generate-api-routes.mjs",
     "docs:check": "node scripts/generate-api-routes.mjs --check",
@@ -62,7 +58,6 @@
     "@tremor/react": "^3.18.7",
     "@types/qrcode": "^1.5.6",
     "@xyflow/react": "^13.1.0",
-    "@zinkh/archioffice-agents": "*",
     "archiver": "^8.0.0",
     "axios": "^1.22.0",
     "bcryptjs": "^3.0.3",

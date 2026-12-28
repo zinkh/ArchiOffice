@@ -17,7 +17,7 @@
 | Exports | jsPDF, docx, xlsx, file-saver, fast-xml-parser |
 | i18n | i18next + react-i18next |
 | Auth | Supabase Auth (JWT), ProtectedRoute wrapper |
-| Protocol | Remote MCP Streamable HTTP + OAuth (`packages/archioffice-agents/src/server/mcp/`); see MCP.md |
+| Protocol | Remote MCP Streamable HTTP + OAuth (module d'agents, dépôt privé facultatif); see MCP.md |
 
 ## Repository Layout
 
@@ -171,6 +171,12 @@ Apply migrations sequentially in filename order when setting up a new instance.
 - `src/db.ts` — Dexie (IndexedDB) schema for offline caching and sync
 - `mcp-server.ts` — Uses `better-sqlite3` (`archimanager.db`) for local CLI tooling
 - `electron/dataLocation.cjs` — lets the desktop client choose where the local Postgres data and uploaded documents live (see « Emplacement des données (client Electron) » below)
+
+## Module d'agents (privé, facultatif)
+
+Les agents vivent dans le dépôt privé ArchiOffice-Agents, cloné dans `packages/archioffice-agents` (ignoré par Git).
+Ce dépôt est public : n'y ajoute **jamais** un fichier du module. ArchiOffice doit rester constructible et testé sans lui
+(`packages/agents-absent`). Modèles d'IA, OCR et lecture de documents : `packages/archioffice-ai`. Détail : `.claude/rules/agents-mcp.md`.
 
 ## Architecture Conventions
 

@@ -78,7 +78,7 @@ function requireEnterprisePlan(plan: string, res: any): boolean {
 // analyze-dce, estimate-enveloppe et les deux gestes de la note
 // méthodologique ci-dessous plutôt que dupliqué une quatrième fois.
 async function extractCombinedText(supabaseAdmin: any, tenantId: string, docs: Array<{ name: string; file_url: string }>): Promise<string> {
-  const { extractKnowledgeDocText } = await import('@zinkh/archioffice-agents/server');
+  const { extractKnowledgeDocText } = await import('@zinkh/archioffice-ai');
   let combinedText = '';
   for (const doc of docs) {
     if (combinedText.length >= MAX_DCE_CHARS) break;
@@ -92,7 +92,7 @@ export function registerTenderAiRoutes(app: Express, deps: RouteDeps) {
   const { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents } = deps;
 
   async function generateMethodologyText(tenantId: string, userId: string, prompt: string, res: any) {
-    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
     const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
 
     const estimatedInputTokens = Math.ceil(prompt.length / 4);
@@ -167,7 +167,7 @@ Extraits du DCE : ${text}`;
       const { data: docs } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents').select('id, name, file_url').eq('resource_type', 'tenders').eq('resource_id', tenderId);
       if (!docs?.length) return res.status(400).json({ error: "Aucun document DCE attaché — déposez d'abord le règlement de consultation ou le CCTP." });
 
-      const { extractKnowledgeDocText } = await import('@zinkh/archioffice-agents/server');
+      const { extractKnowledgeDocText } = await import('@zinkh/archioffice-ai');
       let combinedText = '';
       const sources: DceSource[] = [];
       const unread: string[] = [];
@@ -187,7 +187,7 @@ Extraits du DCE : ${text}`;
       }
       if (!combinedText.trim()) return res.status(400).json({ error: "Impossible d'extraire le texte des documents DCE (scan illisible ou format non supporté)." });
 
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
 
       const prompt = `Tu es un assistant pour un cabinet d'architecture français qui répond à un appel d'offres.
@@ -293,7 +293,7 @@ N'invente rien : ne liste que les pièces réellement mentionnées dans le texte
       const { data: docs } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents').select('name, file_url').eq('resource_type', 'tenders').eq('resource_id', tenderId);
       if (!docs?.length) return res.status(400).json({ error: "Aucun document DCE attaché — déposez d'abord le règlement de consultation ou le CCTP." });
 
-      const { extractKnowledgeDocText } = await import('@zinkh/archioffice-agents/server');
+      const { extractKnowledgeDocText } = await import('@zinkh/archioffice-ai');
       let combinedText = '';
       for (const doc of docs) {
         if (combinedText.length >= MAX_DCE_CHARS) break;
@@ -302,7 +302,7 @@ N'invente rien : ne liste que les pièces réellement mentionnées dans le texte
       }
       if (!combinedText.trim()) return res.status(400).json({ error: "Impossible d'extraire le texte des documents DCE (scan illisible ou format non supporté)." });
 
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
 
       const prompt = `Tu es un assistant pour un cabinet d'architecture français qui répond à un appel d'offres.
@@ -436,7 +436,7 @@ Rédige le contenu de la section "${note.title}" de cette note méthodologique :
       if (docs?.length) {
         const combinedText = await extractCombinedText(supabaseAdmin, tenantId, docs as any);
         if (combinedText.trim()) {
-          const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+          const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
           const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
 
           const prompt = `Tu prépares le sommaire d'une note méthodologique (mémoire technique) pour la candidature d'un cabinet d'architecture français à un appel d'offres.

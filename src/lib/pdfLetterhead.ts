@@ -2,7 +2,7 @@
 // Un document sorti d'ici part chez un client, une entreprise ou une
 // administration : il doit porter l'en-tête et le pied de page du cabinet, pas
 // une page blanche anonyme. L'équivalent côté serveur, pour les documents
-// fabriqués par un agent, est packages/archioffice-agents/src/server/agencyIdentity.ts.
+// fabriqués par un agent, est packages/archioffice-ai/src/agencyIdentity.ts.
 //
 // Extrait de templateExport.ts, qui dessinait la même chose en dur et le fait
 // désormais par ici.

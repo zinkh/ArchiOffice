@@ -1,8 +1,8 @@
 // Durable, read-only multi-agent mission runner.
 // External effects are NEVER executed here: an authenticated human approves a
 // proposed task through server/routes/agentMissions.ts and the existing /api/tasks.
-import { resolveLlmProvider, getTenantAiConfig } from '@zinkh/archioffice-agents/server/llm';
-import { normalizeForMatch, MIN_CITATION_CHARS } from '@zinkh/archioffice-agents/server/provenance';
+import { resolveLlmProvider, getTenantAiConfig } from '@zinkh/archioffice-ai/llm';
+import { normalizeForMatch, MIN_CITATION_CHARS } from '@zinkh/archioffice-ai/provenance';
 import { findMembership } from './tenantMemberships';
 import { isAgentMissionEnabled, isAgentMissionSchemaReady } from './agentMissionSettings';
 import { retrieveRag, formatRagForAgent, minimalRagReferences, type RagReference } from './rag/retrieval';

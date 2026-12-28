@@ -902,6 +902,8 @@ export default {
   "pc_force_continue": "Forcer le passage de phase",
   "pc_summary": "{{compliant}} conformes · {{verify}} à vérifier · {{missing}} manquants",
   "pc_evidence_hint": "Les documents suggérés sont des indices à vérifier. Leur présence ne valide pas automatiquement un contrôle.",
+  "agents_absent_title": "Agents non installés",
+  "agents_absent_hint": "Cette instance d’ArchiOffice fonctionne sans le module d’agents. Les autres fonctions restent disponibles.",
   "pc_blocked": "Résolvez les contrôles bloquants avant de poursuivre ; créer une tâche ne les lève pas.",
   "pc_missing_date": "Une échéance théorique manque. Un responsable doit la renseigner dans la configuration pour calculer le retard des tâches.",
   "pc_informational": "Informatif",

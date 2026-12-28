@@ -1,5 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
+import fs from 'node:fs';
 
+// Le chat vient du module d'agents (dépôt privé) : rien à vérifier quand il n'est pas installé.
+test.skip(!fs.existsSync('packages/archioffice-agents/src/client/index.ts'), "Module d'agents absent");
 test.use({ locale: 'fr-FR' });
 
 const URL_PARTAGE = '/e2e/fixtures/share-target.html?shareId=s1';

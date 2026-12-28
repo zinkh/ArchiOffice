@@ -202,7 +202,7 @@ export function registerAgentMissionRoutes(app: Express, { supabaseAdmin: db, ge
         // A document mission must read ACTUAL bytes; file name / metadata
         // cannot support conclusions about contents or citations.
         const { readStorageObject, extractDocumentText, withTextExtractionTimeout } =
-          await import('@zinkh/archioffice-agents/server');
+          await import('@zinkh/archioffice-ai');
         const file = await readStorageObject(db, tenantId, doc.file_url);
         if (!file || file.buffer.length > 25 * 1024 * 1024) {
           return res.status(422).json({ error: 'Contenu du document inaccessible ou trop volumineux.' });

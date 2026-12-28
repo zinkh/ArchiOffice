@@ -459,7 +459,7 @@ export async function createApp() {
     // Le solde de crédits rendu par le serveur en ligne est recopié dans la base
     // locale, que les contrôles de crédit existants continuent de lire.
     const { createDesktopAiRelay } = await import('./server/desktop/aiRelayClient');
-    const { setLlmRelay } = await import('@zinkh/archioffice-agents/server/llm');
+    const { setLlmRelay } = await import('@zinkh/archioffice-ai/llm');
     const aiRelay = createDesktopAiRelay({
       onBalance: async (tenantId, balance, billingMode) => {
         await supabaseAdmin.from('tenants').update({
@@ -640,7 +640,7 @@ export async function createApp() {
 
   async function estimateReserveCents(provider: string, model: string, inputTokens: number, audioInputTokens = 0): Promise<number> {
     if (billedByCloud) return 0;
-    const { priceEurCents } = await import('@zinkh/archioffice-agents/server/llm');
+    const { priceEurCents } = await import('@zinkh/archioffice-ai/llm');
     return priceEurCents(provider, model, inputTokens, RESERVE_MAX_OUTPUT_TOKENS, audioInputTokens);
   }
 
@@ -686,7 +686,7 @@ export async function createApp() {
     audioInputTokens?: number;
   }): Promise<{ newBalance: number; costCents: number }> {
     if (billedByCloud) return { newBalance: 0, costCents: 0 };
-    const { priceEurCents } = await import('@zinkh/archioffice-agents/server/llm');
+    const { priceEurCents } = await import('@zinkh/archioffice-ai/llm');
     const audioInputTokens = params.audioInputTokens ?? 0;
     const costCents = priceEurCents(params.provider, params.model, params.inputTokens, params.outputTokens, audioInputTokens);
     // Positive delta = refund (reservation was more than the real cost, the
@@ -722,7 +722,7 @@ export async function createApp() {
     audioInputTokens?: number;
   }): Promise<{ newBalance: number; costCents: number }> {
     if (billedByCloud) return { newBalance: 0, costCents: 0 };
-    const { priceEurCents } = await import('@zinkh/archioffice-agents/server/llm');
+    const { priceEurCents } = await import('@zinkh/archioffice-ai/llm');
     const audioInputTokens = params.audioInputTokens ?? 0;
     const costCents = priceEurCents(params.provider, params.model, params.inputTokens, params.outputTokens, audioInputTokens);
     await supabaseAdmin.rpc('deduct_ai_credits', { p_tenant_id: params.tenantId, p_amount_cents: costCents });
@@ -1483,8 +1483,10 @@ export async function createApp() {
   // globalSearch.ts.
 
   // ── Agents IA ─────────────────────────────────────────────────────────────
-  // Logique métier dans @zinkh/archioffice-agents (package privé, licence propriétaire)
-  const { registerAgentRoutes, registerAgentScheduleRoutes, setExternalFileReader, setDocumentParserSettingsClient, registerMcpOAuthRoutes, registerMcpEndpoint, setMcpUploadUrlIssuer, resolveMcpAccessToken, setMcpAgencyDirectory } = await import('@zinkh/archioffice-agents/server');
+  // Logique métier dans @zinkh/archioffice-agents (dépôt privé, facultatif). Sans lui, tsconfig.json
+  // dirige cet import vers packages/agents-absent : aucune route d'agent n'est enregistrée.
+  const { registerAgentRoutes, registerAgentScheduleRoutes, registerMcpOAuthRoutes, registerMcpEndpoint, setMcpUploadUrlIssuer, resolveMcpAccessToken, setMcpAgencyDirectory } = await import('@zinkh/archioffice-agents/server');
+  const { setExternalFileReader, setDocumentParserSettingsClient } = await import('@zinkh/archioffice-ai');
   // Le package agents n'importe rien depuis server/ (module propriétaire
   // autonome) et ne peut donc pas construire lui-même un adaptateur de
   // stockage. On lui en dépose un, comme initOAuthStateStore() le fait pour les

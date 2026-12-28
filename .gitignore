@@ -1,4 +1,6 @@
 node_modules/
+# Module d'agents : dépôt privé ArchiOffice-Agents, cloné ici. Ne jamais l'ajouter au dépôt public.
+packages/archioffice-agents/
 build/
 dist/
 dist-server/

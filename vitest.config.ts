@@ -1,14 +1,12 @@
-import path from 'path';
 import { defineConfig } from 'vitest/config';
+import { moduleAliases } from './scripts/moduleAliases.mjs';
 
 export default defineConfig({
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, '.'),
-    },
+    alias: moduleAliases(__dirname),
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'tests/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'tests/**/*.test.ts', 'packages/archioffice-agents/tests/**/*.test.ts'],
   },
 });

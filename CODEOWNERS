@@ -23,4 +23,5 @@
 /server/adminAudit.ts              @zinkh
 /server/superAdminAuth.ts          @zinkh
 /.github/                          @zinkh
-/packages/archioffice-agents/src/server/tools.ts   @zinkh
+/packages/archioffice-ai/   @zinkh
+/packages/agents-absent/   @zinkh

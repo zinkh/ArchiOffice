@@ -9,7 +9,7 @@ import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from 
 // Importé par le sous-chemin du paquet, comme le fait le serveur : un import
 // relatif donnerait une seconde instance du module, donc un second cache, et
 // vider celui du test ne viderait pas celui que les routes utilisent.
-import { invalidatePlatformAiConfigCache, parseStoredConfig } from '@zinkh/archioffice-agents/server/llm';
+import { invalidatePlatformAiConfigCache, parseStoredConfig } from '@zinkh/archioffice-ai/llm';
 
 let app: Express;
 const SUPER_ADMIN_EMAIL = 'ai-switch-admin@archioffice.test';

@@ -324,7 +324,7 @@ async function sendMissionMail(db: any, tenantId: string, userId: string, missio
   const attachments: { filename: string; content: Buffer; contentType?: string }[] = [];
   let total = 0;
   if (action.documents?.length) {
-    const { readStorageObject } = await import('@zinkh/archioffice-agents/server');
+    const { readStorageObject } = await import('@zinkh/archioffice-ai');
     const ids = action.documents.map((d: any) => d.id);
     const { data: docs } = await db.from('documents').select('id,name,file_url,mime_type,resource_type')
       .eq('tenant_id', tenantId).in('id', ids);

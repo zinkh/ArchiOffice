@@ -39,7 +39,7 @@ export function registerActAppreciationRoutes(app: Express, deps: RouteDeps) {
       if (erreur) return res.status(400).json({ error: erreur, code: 'DEMANDE_INVALIDE' });
 
       const consigne = construireConsigne(req.body);
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
       const reservedCents = await estimateReserveCents(provider.id, provider.model, Math.ceil((consigne.length + SYSTEM.length) / 4) + MAX_TOKENS);
       if (!(await reserveAiCredit(tenantId, reservedCents))) {

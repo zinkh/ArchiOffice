@@ -1,7 +1,23 @@
+# Étape 1 : le module d'agents, dépôt privé facultatif.
+# AGENTS_REPO_TOKEN (jeton GitHub en lecture seule sur ArchiOffice-Agents) : présent, les agents sont
+# intégrés et une erreur de récupération ARRÊTE la construction ; absent, ArchiOffice se construit sans
+# agents. Le jeton ne sert que dans cette étape : l'image finale n'en reçoit que les fichiers.
+# AGENTS_REF : branche ou commit à prendre (main par défaut), par exemple pour revenir en arrière.
+FROM node:22-slim AS agents
+ARG AGENTS_REPO_TOKEN
+ARG AGENTS_REF=main
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
+    && rm -rf /var/lib/apt/lists/*
+# Chaque nouvelle version du cœur invalide le cache et reprend donc les agents à jour.
+COPY . /coeur
+WORKDIR /module
+RUN sh /coeur/scripts/fetch-agents.sh /module
+
+# Étape 2 : l'application.
 FROM node:22-slim
 
-# poppler-utils fournit pdftoppm, utilisé par packages/archioffice-agents/src/
-# server/ocr.ts pour rendre en image les pages d'un PDF scanné avant
+# poppler-utils fournit pdftoppm, utilisé par packages/archioffice-ai/src/
+# ocr.ts pour rendre en image les pages d'un PDF scanné avant
 # reconnaissance de caractères. Sans lui, l'OCR des PDF est simplement
 # désactivé (celui des images continue de fonctionner) et l'agent le signale.
 # chromium rend le PDF du dossier de références (server/referencesDossier/render.ts,
@@ -24,6 +40,7 @@ COPY package*.json .npmrc* ./
 RUN npm ci
 
 COPY . .
+COPY --from=agents /module/ packages/archioffice-agents/
 
 # Declare build-time args so DigitalOcean's --build-arg values reach RUN npm run build
 ARG VITE_SUPABASE_URL

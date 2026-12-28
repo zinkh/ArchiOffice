@@ -55,7 +55,7 @@ export function readPreviewMeta(html: string, pageUrl: string): { title: string 
 }
 
 export async function fetchLinkPreview(url: string): Promise<LinkPreview> {
-  const { fetchBinaryUrlSafely } = await import('@zinkh/archioffice-agents/server');
+  const { fetchBinaryUrlSafely } = await import('@zinkh/archioffice-ai');
   const asImage = (file: { buffer: Buffer; contentType: string }): LinkPreview['image'] => {
     const contentType = file.contentType.toLowerCase();
     const extension = EXTENSIONS[contentType];

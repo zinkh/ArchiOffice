@@ -16,7 +16,7 @@ export async function extractDocumentSource(
   { full = false, pages }: { full?: boolean; pages?: Map<number, string> } = {},
 ):Promise<{ text: string | null; unreadable?: boolean }> {
   // Ne jamais utiliser le parseur Nomic : son moteur optionnel est externe.
-  const { extractKnowledgeDocText, readStorageObject } = await import('@zinkh/archioffice-agents/server');
+  const { extractKnowledgeDocText, readStorageObject } = await import('@zinkh/archioffice-ai');
   if (/\.xlsx?$/i.test(doc.name)) {
     const fetched = await readStorageObject(db, tenantId, doc.file_url);
     if (!fetched || fetched.buffer.length > MAX_SOURCE_BYTES) return { text: null, unreadable: true };

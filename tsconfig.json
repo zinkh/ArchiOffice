@@ -18,11 +18,11 @@
     "jsx": "react-jsx",
     "paths": {
       "@/*": ["./*"],
-      "@zinkh/archioffice-agents/server": ["./packages/archioffice-agents/src/server/index.ts"],
-      "@zinkh/archioffice-agents/server/llm": ["./packages/archioffice-agents/src/server/llm/index.ts"],
-      "@zinkh/archioffice-agents/server/provenance": ["./packages/archioffice-agents/src/server/provenance.ts"],
-      "@zinkh/archioffice-agents/client": ["./packages/archioffice-agents/src/client/index.ts"],
-      "@zinkh/archioffice-agents": ["./packages/archioffice-agents/src/types.ts"]
+      "@zinkh/archioffice-ai": ["./packages/archioffice-ai/src/index.ts"],
+      "@zinkh/archioffice-ai/llm": ["./packages/archioffice-ai/src/llm/index.ts"],
+      "@zinkh/archioffice-ai/*": ["./packages/archioffice-ai/src/*.ts"],
+      "@zinkh/archioffice-agents/server": ["./packages/archioffice-agents/src/server/index.ts", "./packages/agents-absent/server.ts"],
+      "@zinkh/archioffice-agents/client": ["./packages/archioffice-agents/src/client/index.ts", "./packages/agents-absent/client.tsx"]
     },
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,

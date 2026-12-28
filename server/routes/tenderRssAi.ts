@@ -121,7 +121,7 @@ export function registerTenderRssAiRoutes(app: Express, deps: RouteDeps) {
       const agencyName = (settings as any)?.agency_name || null;
       const criteria = (settings as any)?.tender_ai_criteria || '';
 
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
 
       // Compteur d'identifiants : lu une fois, puis tenu en mémoire pendant le passage.

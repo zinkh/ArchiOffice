@@ -1,4 +1,4 @@
-// Provider-neutral LLM layer (packages/archioffice-agents/src/server/llm/):
+// Provider-neutral LLM layer (packages/archioffice-ai/src/llm/):
 // the message → vendor-payload mapping and the response → LlmChatResult
 // mapping, against a mocked @google/genai. This is the piece the agent chat
 // loop and the CCTP suggestions both sit on, and the piece a second provider
@@ -19,12 +19,12 @@ vi.mock('@google/genai', () => ({
   },
 }));
 
-import { createGeminiProvider, GEMINI_API_VERSION, DEFAULT_GEMINI_MODEL } from '../packages/archioffice-agents/src/server/llm/gemini';
-import { createAnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from '../packages/archioffice-agents/src/server/llm/anthropic';
-import { createMistralProvider, DEFAULT_MISTRAL_MODEL } from '../packages/archioffice-agents/src/server/llm/mistral';
-import { priceEurCents, isPricedModel, listPricedModels } from '../packages/archioffice-agents/src/server/llm/pricing';
-import { resolveLlmProvider, resolveTranscriptionProvider, resolveSpeechProvider, setLlmRelay, describeLlmSelection, LlmNotConfiguredError } from '../packages/archioffice-agents/src/server/llm/index';
-import type { LlmMessage, LlmToolDef } from '../packages/archioffice-agents/src/server/llm/types';
+import { createGeminiProvider, GEMINI_API_VERSION, DEFAULT_GEMINI_MODEL } from '../packages/archioffice-ai/src/llm/gemini';
+import { createAnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from '../packages/archioffice-ai/src/llm/anthropic';
+import { createMistralProvider, DEFAULT_MISTRAL_MODEL } from '../packages/archioffice-ai/src/llm/mistral';
+import { priceEurCents, isPricedModel, listPricedModels } from '../packages/archioffice-ai/src/llm/pricing';
+import { resolveLlmProvider, resolveTranscriptionProvider, resolveSpeechProvider, setLlmRelay, describeLlmSelection, LlmNotConfiguredError } from '../packages/archioffice-ai/src/llm/index';
+import type { LlmMessage, LlmToolDef } from '../packages/archioffice-ai/src/llm/types';
 
 function mockResponse(over: Record<string, any> = {}) {
   generateContent.mockResolvedValue({
