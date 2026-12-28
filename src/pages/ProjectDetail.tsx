@@ -1982,6 +1982,7 @@ export default function ProjectDetail() {
       {reviewPhase && id && <ProjectReviewDialog projectId={id} phase={reviewPhase}
         members={team.map(m => ({ id: m.id, name: m.name }))}
         canEdit={['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}
+        isAdmin={currentUser?.system_role === 'admin'} project={project}
         onClose={() => setReviewPhase(null)}
         onOpenTab={tab => { setReviewPhase(null); setShowFullEditor(false); setActiveTab(tab); }} />}
       {/* Compact topbar : réservée au bureau. Sur téléphone, l'affaire est déjà

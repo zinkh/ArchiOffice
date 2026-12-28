@@ -54,6 +54,8 @@ export async function exportDiagReportPdf(
   project: Partial<Project>,
   report: Pick<DiagReport, 'title' | 'content'>,
   settings: AgencySettings,
+  /** Nature du document, écrite dans l'en-tête. */
+  documentTitle: string = DOC_TITLE,
 ): Promise<void> {
   const { default: jsPDF } = await import('jspdf');
   const pdf = new jsPDF('p', 'mm', 'a4');
@@ -64,7 +66,7 @@ export async function exportDiagReportPdf(
   const bottom = pageH - 19;
   const logo = await loadLogoDataUrl(settings.logoUrl);
   const letterhead = {
-    title: DOC_TITLE,
+    title: documentTitle,
     subtitle: project.name || '',
     reference: project.project_code || project.reference || '',
     margin,
@@ -182,6 +184,8 @@ export async function exportDiagReportDocx(
   project: Partial<Project>,
   report: Pick<DiagReport, 'title' | 'content'>,
   settings: AgencySettings,
+  /** Nature du document, écrite dans l'en-tête. */
+  documentTitle: string = DOC_TITLE,
 ): Promise<void> {
   const {
     Document, Packer, Paragraph, TextRun, PageNumber, AlignmentType, HeadingLevel, BorderStyle,
@@ -264,11 +268,11 @@ export async function exportDiagReportDocx(
   const doc = new Document({
     styles: STYLES_WORD_ARIAL,
     sections: [{
-      ...await docxSectionChrome({ agencyName: cab.agencyName, documentTitle: DOC_TITLE, firstHeader, footer }),
+      ...await docxSectionChrome({ agencyName: cab.agencyName, documentTitle, firstHeader, footer }),
       children: body,
     }],
   });
-  const blob = await wordAvecProprietes(await Packer.toBlob(doc), { titre: DOC_TITLE, settings });
+  const blob = await wordAvecProprietes(await Packer.toBlob(doc), { titre: documentTitle, settings });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = fileName(project, report, 'docx');

@@ -43,7 +43,7 @@ import { registerProjectArchiveRoutes } from "./server/routes/projectArchive";
 import { archivedProjectGuard } from "./server/archivedProjectGuard";
 import { taskSyncTrigger } from "./server/taskSync";
 import { registerChantierDecoupageRoutes } from "./server/routes/chantierDecoupage";
-import { registerProjectNoticeRoutes } from "./server/routes/projectNotices";
+import { extractProjectDocuments, registerProjectNoticeRoutes } from "./server/routes/projectNotices";
 import { registerDiagReportRoutes } from "./server/routes/diagReports";
 import { registerMailAiRoutes } from "./server/routes/mailAi";
 import { registerProjectStakeholdersRoutes } from "./server/routes/projectStakeholders";
@@ -138,7 +138,8 @@ import { runWithTenantContext, activeTenantFor, TENANT_HEADER } from "./server/t
 import { suspensionFor, TENANT_SUSPENDED_CODE, TENANT_SUSPENDED_MESSAGE } from "./server/tenantSuspension";
 import { checkSessionAal, MFA_REQUIRED_CODE } from "./server/aalGuard";
 import { isMfaRecoveryPath, registerMfaEmailRecoveryRoutes } from "./server/mfaEmailRecovery";
-import { getMemberRole, listMemberships, listTenantMemberIds, resolveActiveTenantId, tenantMembershipsByUser } from "./server/tenantMemberships";
+import { sanitizeRichHtml } from "./server/richHtml";
+import { findMembership, getMemberRole, listMemberships, listTenantMemberIds, resolveActiveTenantId, tenantMembershipsByUser } from "./server/tenantMemberships";
 import { registerProposalRoutes } from "./server/routes/proposals";
 import { registerInvoiceRoutes } from "./server/routes/invoices";
 import { registerInvoiceCancellationRoutes } from "./server/routes/invoiceCancellation";
@@ -1311,8 +1312,14 @@ export async function createApp() {
   registerProjectShareProposalRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerProjectShareChantierRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerProjectShareActProposalRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
+  // Ce que le cœur prête à la revue de projet du module d'agents, qui n'importe rien depuis server/.
+  const projectReviewDeps = {
+    getTenantPlan, estimateReserveCents, reserveAiCredit, settleAiCredit, refundAiCredit, deductAiCredit, sanitizeHtml: sanitizeRichHtml,
+    isMember: async (userId: string, tenantId: string) => !!(await findMembership(supabaseAdmin, userId, tenantId)),
+    readProjectDocuments: (tenantId: string, projectId: string) => extractProjectDocuments(supabaseAdmin, tenantId, projectId),
+  };
   registerProjectPhaseHistoryRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity,
-    onPhaseChanged: async event => (await import('@zinkh/archioffice-agents/server')).onProjectPhaseChanged(supabaseAdmin, event) });
+    onPhaseChanged: async event => (await import('@zinkh/archioffice-agents/server')).onProjectPhaseChanged(supabaseAdmin, event, projectReviewDeps) });
   registerProjectPhaseNotesRoutes(app, { supabaseAdmin, getTenantId, getUserName });
   registerProjectArchiveRoutes(app, { supabaseAdmin, getTenantId, getUserName, requireRole, storeBusinessFile, checkQuota });
   registerChantierDecoupageRoutes(app, { supabaseAdmin, getTenantId });
@@ -1516,7 +1523,7 @@ export async function createApp() {
     deductAiCredit,
     notifyTenantAdmins,
   });
-  registerProjectReviewRoutes(app, { supabaseAdmin, getTenantId, requireRole });
+  registerProjectReviewRoutes(app, { supabaseAdmin, getTenantId, requireRole, getUserName, drafts: projectReviewDeps });
   registerAgentAlertRoutes(app, { supabaseAdmin, getTenantId });
   registerAgentMissionRoutes(app, { supabaseAdmin, getTenantId, requireRole, baseUrl: `http://127.0.0.1:${PORT}` });
   registerAgentChangeRoutes(app, { supabaseAdmin, getTenantId });
@@ -1659,7 +1666,10 @@ export async function createApp() {
     startAgentMailInbox(supabaseAdmin, `http://127.0.0.1:${PORT}`);
     startAgentMailReview(supabaseAdmin, { baseUrl: `http://127.0.0.1:${PORT}`, deductAiCredit });
     import('@zinkh/archioffice-agents/server')
-      .then(({ startAgentScheduler }) => startAgentScheduler(supabaseAdmin, { deductAiCredit, notifyTenantAdmins }))
+      .then(({ startAgentScheduler, startProjectReviewDrafts }) => {
+        startAgentScheduler(supabaseAdmin, { deductAiCredit, notifyTenantAdmins });
+        startProjectReviewDrafts(supabaseAdmin, projectReviewDeps);
+      })
       .catch(e => console.error('[agentScheduler] démarrage impossible:', e.message));
   };
 
