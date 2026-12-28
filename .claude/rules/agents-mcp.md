@@ -18,6 +18,7 @@ Le module d'agents est propriétaire et vit dans le dépôt privé ArchiOffice-A
 - ArchiOffice doit se construire et passer ses tests SANS le module : `tsconfig.json` et
   `scripts/moduleAliases.mjs` dirigent alors `@zinkh/archioffice-agents/server` et `/client` vers
   `packages/agents-absent`. Tout export utilisé par le cœur doit y exister.
+- Production : le `Dockerfile` récupère le module avec `AGENTS_REPO_TOKEN` (`scripts/fetch-agents.sh`).
 - `AGENTS_MODULE=absent` force ce remplaçant dans Vite et Vitest.
 - Modèles d'IA, lecture de documents, OCR : `packages/archioffice-ai` (`@zinkh/archioffice-ai`), commun aux deux.
 - Tailwind ne parcourt pas un dossier ignoré par Git : le module est nommé par `@source` dans `src/index.css`.
