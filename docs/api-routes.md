@@ -2,15 +2,13 @@
 
 Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
-Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paquet agents. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
+Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du module d’agents, facultatif et privé, n’y figurent pas. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1047 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1010 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1640](../server.ts#L1640) |
-| GET | `/.well-known/oauth-authorization-server` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:46](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L46) |
-| GET | `/.well-known/oauth-protected-resource` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:59](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L59) |
+| GET | `*` | [server.ts:1642](../server.ts#L1642) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
 | DELETE | `/admin/users/:id` | [server/offlineGateway.ts:136](../server/offlineGateway.ts#L136) |
 | GET | `/admin/users/:id` | [server/offlineGateway.ts:126](../server/offlineGateway.ts#L126) |
@@ -76,14 +74,6 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/api/agent-changes/:id/revert` | [server/routes/agentChanges.ts:73](../server/routes/agentChanges.ts#L73) |
 | POST | `/api/agent-changes/:id/validate` | [server/routes/agentChanges.ts:57](../server/routes/agentChanges.ts#L57) |
 | GET | `/api/agent-changes/pending` | [server/routes/agentChanges.ts:23](../server/routes/agentChanges.ts#L23) |
-| GET | `/api/agent-conversations` | [packages/archioffice-agents/src/server/conversationHistory.ts:122](../packages/archioffice-agents/src/server/conversationHistory.ts#L122) |
-| DELETE | `/api/agent-conversations/:id` | [packages/archioffice-agents/src/server/conversationHistory.ts:236](../packages/archioffice-agents/src/server/conversationHistory.ts#L236) |
-| GET | `/api/agent-conversations/:id` | [packages/archioffice-agents/src/server/conversationHistory.ts:174](../packages/archioffice-agents/src/server/conversationHistory.ts#L174) |
-| PATCH | `/api/agent-conversations/:id` | [packages/archioffice-agents/src/server/conversationHistory.ts:184](../packages/archioffice-agents/src/server/conversationHistory.ts#L184) |
-| POST | `/api/agent-conversations/:id/resume` | [packages/archioffice-agents/src/server/conversationHistory.ts:217](../packages/archioffice-agents/src/server/conversationHistory.ts#L217) |
-| GET | `/api/agent-learning-suggestions` | [packages/archioffice-agents/src/server/routes.ts:298](../packages/archioffice-agents/src/server/routes.ts#L298) |
-| POST | `/api/agent-learning-suggestions` | [packages/archioffice-agents/src/server/routes.ts:320](../packages/archioffice-agents/src/server/routes.ts#L320) |
-| PUT | `/api/agent-learning-suggestions/:id` | [packages/archioffice-agents/src/server/routes.ts:351](../packages/archioffice-agents/src/server/routes.ts#L351) |
 | GET | `/api/agent-mail-review` | [server/routes/agentMailReview.ts:31](../server/routes/agentMailReview.ts#L31) |
 | PUT | `/api/agent-mail-review` | [server/routes/agentMailReview.ts:42](../server/routes/agentMailReview.ts#L42) |
 | POST | `/api/agent-mail-review/run` | [server/routes/agentMailReview.ts:125](../server/routes/agentMailReview.ts#L125) |
@@ -103,24 +93,6 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | GET | `/api/agent-missions/pending` | [server/routes/agentMissions.ts:113](../server/routes/agentMissions.ts#L113) |
 | GET | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:27](../server/routes/agentMissions.ts#L27) |
 | PATCH | `/api/agent-missions/settings` | [server/routes/agentMissions.ts:33](../server/routes/agentMissions.ts#L33) |
-| GET | `/api/agent-schedules` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:40](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L40) |
-| POST | `/api/agent-schedules` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:51](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L51) |
-| DELETE | `/api/agent-schedules/:id` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:94](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L94) |
-| PUT | `/api/agent-schedules/:id` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:75](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L75) |
-| POST | `/api/agent-schedules/:id/run` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:104](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L104) |
-| GET | `/api/agent-schedules/:id/runs` | [packages/archioffice-agents/src/server/scheduleRoutes.ts:116](../packages/archioffice-agents/src/server/scheduleRoutes.ts#L116) |
-| GET | `/api/agent-templates` | [packages/archioffice-agents/src/server/routes.ts:141](../packages/archioffice-agents/src/server/routes.ts#L141) |
-| GET | `/api/agents` | [packages/archioffice-agents/src/server/routes.ts:150](../packages/archioffice-agents/src/server/routes.ts#L150) |
-| POST | `/api/agents` | [packages/archioffice-agents/src/server/routes.ts:160](../packages/archioffice-agents/src/server/routes.ts#L160) |
-| DELETE | `/api/agents/:id` | [packages/archioffice-agents/src/server/routes.ts:278](../packages/archioffice-agents/src/server/routes.ts#L278) |
-| PUT | `/api/agents/:id` | [packages/archioffice-agents/src/server/routes.ts:239](../packages/archioffice-agents/src/server/routes.ts#L239) |
-| POST | `/api/agents/:id/chat` | [packages/archioffice-agents/src/server/routes.ts:594](../packages/archioffice-agents/src/server/routes.ts#L594) |
-| DELETE | `/api/agents/:id/conversation` | [packages/archioffice-agents/src/server/routes.ts:409](../packages/archioffice-agents/src/server/routes.ts#L409) |
-| GET | `/api/agents/:id/conversation` | [packages/archioffice-agents/src/server/routes.ts:388](../packages/archioffice-agents/src/server/routes.ts#L388) |
-| POST | `/api/agents/:id/conversation/new` | [packages/archioffice-agents/src/server/conversationHistory.ts:111](../packages/archioffice-agents/src/server/conversationHistory.ts#L111) |
-| POST | `/api/agents/speak` | [packages/archioffice-agents/src/server/routes.ts:522](../packages/archioffice-agents/src/server/routes.ts#L522) |
-| GET | `/api/agents/token-balance` | [packages/archioffice-agents/src/server/routes.ts:370](../packages/archioffice-agents/src/server/routes.ts#L370) |
-| POST | `/api/agents/transcribe` | [packages/archioffice-agents/src/server/routes.ts:438](../packages/archioffice-agents/src/server/routes.ts#L438) |
 | POST | `/api/ai/suggest-articles` | [server/routes/aiSuggestions.ts:31](../server/routes/aiSuggestions.ts#L31) |
 | POST | `/api/archive/bulk` | [server/routes/projectArchive.ts:237](../server/routes/projectArchive.ts#L237) |
 | GET | `/api/archive/candidates` | [server/routes/projectArchive.ts:201](../server/routes/projectArchive.ts#L201) |
@@ -433,9 +405,6 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | PUT | `/api/marches-entreprises/:id/subsequents/:subId` | [server/routes/marchesSubsequents.ts:272](../server/routes/marchesSubsequents.ts#L272) |
 | POST | `/api/marches-entreprises/:marcheId/sous-traitants` | [server/routes/marcheSousTraitants.ts:37](../server/routes/marcheSousTraitants.ts#L37) |
 | GET | `/api/marches-entreprises/:projectId` | [server/routes/marchesEntreprises.ts:68](../server/routes/marchesEntreprises.ts#L68) |
-| POST | `/api/mcp/authorize` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:96](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L96) |
-| GET | `/api/mcp/connections` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:148](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L148) |
-| DELETE | `/api/mcp/connections/:id` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:155](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L155) |
 | GET | `/api/me` | [server/routes/team.ts:139](../server/routes/team.ts#L139) |
 | POST | `/api/meeting-notes/generate` | [server/routes/meetingNotesAi.ts:21](../server/routes/meetingNotesAi.ts#L21) |
 | GET | `/api/meetings` | [server/routes/meetings.ts:36](../server/routes/meetings.ts#L36) |
@@ -1038,15 +1007,9 @@ Cet index analyse l’AST TypeScript de server.ts, server/ et du serveur du paqu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1617](../server.ts#L1617) |
-| DELETE | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:73](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L73) |
-| GET | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:72](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L72) |
-| POST | `/mcp` | [packages/archioffice-agents/src/server/mcp/httpServer.ts:34](../packages/archioffice-agents/src/server/mcp/httpServer.ts#L34) |
+| GET | `/manifest.webmanifest` | [server.ts:1619](../server.ts#L1619) |
 | PUT | `/mcp-upload/:ticket` | [server/routes/mcpUpload.ts:22](../server/routes/mcpUpload.ts#L22) |
 | POST | `/now` | [server/cloudSyncRoutes.ts:11](../server/cloudSyncRoutes.ts#L11) |
-| GET | `/oauth/mcp/authorize` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:89](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L89) |
-| POST | `/oauth/mcp/register` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:70](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L70) |
-| POST | `/oauth/mcp/token` | [packages/archioffice-agents/src/server/mcp/oauthRoutes.ts:118](../packages/archioffice-agents/src/server/mcp/oauthRoutes.ts#L118) |
 | DELETE | `/object/:bucket` | [server/offlineGateway.ts:281](../server/offlineGateway.ts#L281) |
 | POST | `/object/:bucket/*` | [server/offlineGateway.ts:240](../server/offlineGateway.ts#L240) |
 | PUT | `/object/:bucket/*` | [server/offlineGateway.ts:267](../server/offlineGateway.ts#L267) |

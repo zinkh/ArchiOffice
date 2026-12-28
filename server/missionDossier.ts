@@ -4,7 +4,7 @@
 // du cabinet que la source cite (numéro d'affaire, référence de devis, nom), puis le
 // coordinateur choisit parmi eux. Les pièces jointes d'une réponse sont choisies parmi
 // les documents de ces dossiers, et le destinataire doit figurer dans la source.
-import { normalizeForMatch } from '@zinkh/archioffice-agents/server/provenance';
+import { normalizeForMatch } from '@zinkh/archioffice-ai/provenance';
 
 export type DossierType = 'project' | 'proposal' | 'tender';
 export interface DossierRef { type: DossierType; id: string; label: string }

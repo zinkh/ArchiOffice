@@ -31,7 +31,7 @@ export interface DesktopAiRelayOptions {
 }
 
 async function notConfigured(message: string): Promise<Error> {
-  const { LlmNotConfiguredError } = await import('@zinkh/archioffice-agents/server/llm');
+  const { LlmNotConfiguredError } = await import('@zinkh/archioffice-ai/llm');
   return new LlmNotConfiguredError(message);
 }
 
@@ -97,7 +97,7 @@ export function createDesktopAiRelay(options: DesktopAiRelayOptions = {}) {
     const payload: any = await response.json().catch(() => ({}));
     if (!response.ok) {
       // L'abonnement et le crédit sont jugés par le serveur en ligne ; son message fait foi.
-      const { DESKTOP_AI_PAID_ONLY_MESSAGE } = await import('@zinkh/archioffice-agents/server/llm');
+      const { DESKTOP_AI_PAID_ONLY_MESSAGE } = await import('@zinkh/archioffice-ai/llm');
       if (payload.code === 'AI_SUBSCRIPTION_REQUIRED') throw await notConfigured(DESKTOP_AI_PAID_ONLY_MESSAGE);
       throw await notConfigured(String(payload.error || `Le service IA a refusé la demande (${response.status}).`));
     }

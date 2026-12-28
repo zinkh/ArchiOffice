@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { jsPDF } from 'jspdf';
 import request from 'supertest';
-import { findScannedPages, pageRanges, scannedPagesNote } from '../packages/archioffice-agents/src/server/scannedPages';
-import { extractKnowledgeDocText } from '../packages/archioffice-agents/src/server/context';
-import { extractDocumentText } from '../packages/archioffice-agents/src/server/documentTextExtraction';
+import { findScannedPages, pageRanges, scannedPagesNote } from '../packages/archioffice-ai/src/scannedPages';
+import { extractKnowledgeDocText } from '../packages/archioffice-ai/src/documentReading';
+import { extractDocumentText } from '../packages/archioffice-ai/src/documentTextExtraction';
 import { indexRagDocument } from '../server/rag/worker';
 import { fakeSupabaseAdmin, makeTenant, makeUser, authHeader, getTestApp } from './testServer';
 

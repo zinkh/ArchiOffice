@@ -7,19 +7,19 @@ import type { Express } from 'express';
 
 const { chat, anthropicCreate } = vi.hoisted(() => ({ chat: vi.fn(), anthropicCreate: vi.fn() }));
 
-vi.mock('@zinkh/archioffice-agents/server/llm', async (orig) => ({
+vi.mock('@zinkh/archioffice-ai/llm', async (orig) => ({
   ...(await orig<any>()),
   resolveLlmProvider: () => ({ id: 'gemini', model: 'gemini-3-flash-preview', chat }),
   getTenantAiConfig: async () => ({}),
 }));
-vi.mock('@zinkh/archioffice-agents/server', async (orig) => ({
+vi.mock('@zinkh/archioffice-ai', async (orig) => ({
   ...(await orig<any>()),
   extractKnowledgeDocText: vi.fn(async () => 'PLAN RDC : salle polyvalente de 120 m2, ossature bois.'),
 }));
 
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
-import { createAnthropicProvider } from '../packages/archioffice-agents/src/server/llm/anthropic';
-import { prependCachePrefix } from '../packages/archioffice-agents/src/server/llm/cachePrefix';
+import { createAnthropicProvider } from '../packages/archioffice-ai/src/llm/anthropic';
+import { prependCachePrefix } from '../packages/archioffice-ai/src/llm/cachePrefix';
 import { normalizePlannedLots } from '../server/routes/cctpGeneration';
 
 let app: Express;
@@ -68,7 +68,7 @@ describe('adaptateur Mistral et cache de prompt', () => {
       choices: [{ message: { content: '{}' } }],
       usage: { prompt_tokens: 1013, completion_tokens: 30, prompt_tokens_details: { cached_tokens: 1008 } },
     }), { status: 200 }));
-    const { createMistralProvider } = await import('../packages/archioffice-agents/src/server/llm/mistral');
+    const { createMistralProvider } = await import('../packages/archioffice-ai/src/llm/mistral');
     const res = await createMistralProvider({ apiKey: 'k' }).chat({ cacheKey: 'cctp-abc', cachePrefix: 'Pièces', messages: [{ role: 'user', content: 'Lot 1' }] });
     const body = JSON.parse((fetchMock.mock.calls[0][1] as any).body);
     expect(body.prompt_cache_key).toBe('cctp-abc');
@@ -132,7 +132,7 @@ describe('routes plan et generate-lot', () => {
   });
 
   it('read-piece lit une pièce une seule fois : le plan réutilise son texte sans relire', async () => {
-    const agents: any = await import('@zinkh/archioffice-agents/server');
+    const agents: any = await import('@zinkh/archioffice-ai');
     const { token, projectId, docId } = seed();
     agents.extractKnowledgeDocText.mockClear();
     const lue = await request(app).post(`/api/projects/${projectId}/cctp/read-piece`).set(authHeader(token)).send({ document_id: docId });
@@ -146,7 +146,7 @@ describe('routes plan et generate-lot', () => {
   });
 
   it('read-piece : pièce d\'une autre affaire ou absente refusée, pièce illisible signalée', async () => {
-    const agents: any = await import('@zinkh/archioffice-agents/server');
+    const agents: any = await import('@zinkh/archioffice-ai');
     const { token, projectId, docId } = seed();
     const autre = await request(app).post(`/api/projects/${crypto.randomUUID()}/cctp/read-piece`).set(authHeader(token)).send({ document_id: docId });
     expect(autre.status).toBe(404);

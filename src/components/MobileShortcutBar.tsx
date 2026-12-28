@@ -11,7 +11,7 @@ import {
 import { cn } from '../lib/utils';
 import { apiFetch } from '../lib/api';
 import { useUser } from '../UserContext';
-import { useAgentChat } from '@zinkh/archioffice-agents/client';
+import { agentsAvailable, useAgentChat } from '@zinkh/archioffice-agents/client';
 
 // Raccourcis du quotidien sur le terrain : l'agenda (Réunions) et les
 // comptes rendus de chantier (Réunion de chantier, /reunions) sont deux
@@ -88,9 +88,11 @@ export function MobileShortcutBar() {
             </Link>
           );
         })}
-        <button type="button" onClick={() => openChat()} aria-label="Agents" className={itemClass(false)}>
-          <IconRobot size={24} />
-        </button>
+        {agentsAvailable && (
+          <button type="button" onClick={() => openChat()} aria-label="Agents" className={itemClass(false)}>
+            <IconRobot size={24} />
+          </button>
+        )}
       </div>
     </nav>
   );

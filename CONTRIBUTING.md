@@ -26,8 +26,8 @@
 5. **Revue obligatoire avant fusion** — voir `CODEOWNERS`. Une PR qui touche
    au schéma Supabase (`supabase/`), à l'authentification, au chiffrement
    (`server/secretsCrypto.ts`, `server/ipcCrypto.ts`), à l'isolation
-   multi-tenant (`server/tenantScopedFrom.ts`) ou aux outils de l'agent IA
-   (`packages/archioffice-agents/src/server/tools.ts`) ne se fusionne pas
+   multi-tenant (`server/tenantScopedFrom.ts`) ou à la couche IA commune
+   (`packages/archioffice-ai`) ne se fusionne pas
    sans une revue explicite de ces changements précis, même quand la CI
    est verte : ce sont exactement les surfaces où un bug est un incident
    de sécurité, pas juste une régression.

@@ -7,8 +7,8 @@ import type { AddressInfo } from 'node:net';
 
 const { chat } = vi.hoisted(() => ({ chat: vi.fn() }));
 
-vi.mock('@zinkh/archioffice-agents/server/llm', async () => {
-  const actual = await vi.importActual<any>('@zinkh/archioffice-agents/server/llm');
+vi.mock('@zinkh/archioffice-ai/llm', async () => {
+  const actual = await vi.importActual<any>('@zinkh/archioffice-ai/llm');
   return {
     ...actual,
     getTenantAiConfig: async () => ({}),

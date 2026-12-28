@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { OCR_PARTIAL_MARKER, SCANNED_PAGES_MARKER } from '@zinkh/archioffice-agents/server';
+import { OCR_PARTIAL_MARKER, SCANNED_PAGES_MARKER } from '@zinkh/archioffice-ai';
 import { extractDocumentSource, MAX_SOURCE_BYTES } from '../knowledge/documentSource';
 import { chunkRagDocument } from './chunks';
 import { embedTexts, tenantAllowsRemoteEmbeddings, vectorLiteral } from './embeddings';

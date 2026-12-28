@@ -58,7 +58,7 @@ export async function extractProjectDocuments(supabaseAdmin: any, tenantId: stri
   if (error) throw error;
   if (!docs?.length) return '';
 
-  const { extractKnowledgeDocText } = await import('@zinkh/archioffice-agents/server');
+  const { extractKnowledgeDocText } = await import('@zinkh/archioffice-ai');
   let combined = '';
   for (const doc of docs) {
     if (combined.length >= MAX_DOC_CHARS) break;
@@ -111,7 +111,7 @@ export function registerProjectNoticeRoutes(app: Express, deps: RouteDeps) {
   } = deps;
 
   async function runModel(tenantId: string, userId: string, prompt: string) {
-    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
     const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
     const reservedCents = await estimateReserveCents(provider.id, provider.model, Math.ceil(prompt.length / 4));
     if (!(await reserveAiCredit(tenantId, reservedCents))) return { noCredit: true as const };

@@ -50,7 +50,7 @@ transmet pas réellement au modèle. Une pièce jointe trop volumineuse
 (20 Mo) est refusée avant tout téléchargement plutôt que de faire échouer
 l'extraction après coup, et le contenu extrait est plafonné à 20 000
 caractères (`MAX_EXTRACTED_TEXT_CHARS`,
-`packages/archioffice-agents/src/server/documentTextExtraction.ts`) — assez
+`packages/archioffice-ai/src/documentTextExtraction.ts`) — assez
 pour un devis ou une notice de plusieurs pages, sans devenir un corpus à
 parcourir. L'extraction elle-même (`extractDocumentText`, PDF/DOCX/texte
 brut avec repli OCR) vit dans ce module partagé, réutilisé tel quel par

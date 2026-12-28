@@ -408,7 +408,7 @@ export async function executeMailReview(
     if (mails.length === 0) return done({ status: 'ok', items: [], reviewed: 0 });
 
     const { buildAgentContext, buildAgentSystemPrompt } = await import('@zinkh/archioffice-agents/server');
-    const { resolveLlmProvider, getTenantAiConfig, LlmNotConfiguredError } = await import('@zinkh/archioffice-agents/server/llm');
+    const { resolveLlmProvider, getTenantAiConfig, LlmNotConfiguredError } = await import('@zinkh/archioffice-ai/llm');
     try {
       const ctx = await buildAgentContext(
         supabaseAdmin, review.tenant_id, review.user_id, (agent as any).id,

@@ -39,7 +39,7 @@ export async function chargerCharte(supabaseAdmin: any, tenantId: string): Promi
   };
   let logo: any = null;
   try {
-    const { loadAgencyIdentity } = await import('@zinkh/archioffice-agents/server');
+    const { loadAgencyIdentity } = await import('@zinkh/archioffice-ai');
     const identity = await loadAgencyIdentity(supabaseAdmin, tenantId);
     if (identity.logo) {
       const mime = identity.logo.format === 'png' ? 'image/png' : 'image/jpeg';

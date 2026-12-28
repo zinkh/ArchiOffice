@@ -204,7 +204,7 @@ export function registerMailAiRoutes(app: Express, deps: RouteDeps) {
       const ctx = await loadContext(supabaseAdmin, tenantId, linked.filter(l => l.type === 'project').map(l => l.id));
       const prompt = buildPrompt(message, ctx, new Date().toISOString().slice(0, 10), dossiers);
 
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
       const reservedCents = await estimateReserveCents(provider.id, provider.model, Math.ceil(prompt.length / 4));
       if (!(await reserveAiCredit(tenantId, reservedCents))) {

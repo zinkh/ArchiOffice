@@ -74,7 +74,7 @@ export function registerPlanQrRoutes(app: Express, { supabaseAdmin, getTenantId 
 
       let source: Buffer | null = null;
       if (mode === 'plan') {
-        const { readStorageObject } = await import('@zinkh/archioffice-agents/server');
+        const { readStorageObject } = await import('@zinkh/archioffice-ai');
         const lu = await readStorageObject(supabaseAdmin, tenantId, plan.file_url);
         if (!lu) return res.status(404).json({ error: 'Le fichier du plan est introuvable.' });
         if (!estPdf(lu.buffer)) return res.status(415).json({ error: 'Ce plan n’est pas un PDF : utilisez l’étiquette à coller.' });

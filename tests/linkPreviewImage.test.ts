@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchLinkPreview, readPreviewMeta } from '../server/linkPreviewImage';
 
 const fetchBinary = vi.hoisted(() => vi.fn());
-vi.mock('@zinkh/archioffice-agents/server', () => ({ fetchBinaryUrlSafely: fetchBinary }));
+vi.mock('@zinkh/archioffice-ai', () => ({ fetchBinaryUrlSafely: fetchBinary }));
 afterEach(() => { fetchBinary.mockReset(); });
 
 const file = (body: string, contentType: string, url = 'https://exemple.fr/page') => ({ url, buffer: Buffer.from(body), contentType, fileName: '' });

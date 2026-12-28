@@ -5,7 +5,7 @@ import type { Express } from 'express';
 
 const { chat } = vi.hoisted(() => ({ chat: vi.fn() }));
 
-vi.mock('@zinkh/archioffice-agents/server/llm', async (orig) => ({
+vi.mock('@zinkh/archioffice-ai/llm', async (orig) => ({
   ...(await orig<any>()),
   resolveLlmProvider: () => ({ id: 'gemini', model: 'gemini-3-flash-preview', chat }),
   getTenantAiConfig: async () => ({}),

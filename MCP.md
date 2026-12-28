@@ -1,7 +1,7 @@
 # MCP ArchiOffice
 
 Le connecteur distant expose les capacités réellement assemblées dans
-[`MCP_TOOLS`](packages/archioffice-agents/src/server/mcp/tools.ts).
+`MCP_TOOLS`.
 Le client doit appeler `tools/list` pour obtenir les noms, descriptions et schémas
 JSON complets de la version déployée. Cette référence explique les parcours ;
 elle ne remplace pas ces schémas.
@@ -173,10 +173,12 @@ et le contenu avant d’annoncer un succès.
 
 ## Sources et maintenance
 
-- Transport : [httpServer.ts](packages/archioffice-agents/src/server/mcp/httpServer.ts).
-- OAuth : [oauthRoutes.ts](packages/archioffice-agents/src/server/mcp/oauthRoutes.ts).
-- Agences : [agencyTools.ts](packages/archioffice-agents/src/server/mcp/agencyTools.ts), [dispatch.ts](packages/archioffice-agents/src/server/mcp/dispatch.ts).
-- Schémas : [tools.ts](packages/archioffice-agents/src/server/mcp/tools.ts), [ressources](packages/archioffice-agents/src/types.ts).
+Le serveur MCP fait partie du module d’agents, facultatif et privé (fichiers ci-dessous).
+
+- Transport : httpServer.ts.
+- OAuth : oauthRoutes.ts.
+- Agences : agencyTools.ts, dispatch.ts.
+- Schémas : tools.ts, ressources.
 - [Référence REST](API.md), [inventaire des routes](docs/api-routes.md).
 
 Après une évolution, vérifier `tools/list` sur la version déployée et réviser les

@@ -1,7 +1,8 @@
 FROM node:22-slim
 
-# poppler-utils fournit pdftoppm, utilisé par packages/archioffice-agents/src/
-# server/ocr.ts pour rendre en image les pages d'un PDF scanné avant
+# Image SANS agents : le module d'agents est un dépôt privé, qui porte sa propre image de production.
+# poppler-utils fournit pdftoppm, utilisé par packages/archioffice-ai/src/
+# ocr.ts pour rendre en image les pages d'un PDF scanné avant
 # reconnaissance de caractères. Sans lui, l'OCR des PDF est simplement
 # désactivé (celui des images continue de fonctionner) et l'agent le signale.
 # chromium rend le PDF du dossier de références (server/referencesDossier/render.ts,

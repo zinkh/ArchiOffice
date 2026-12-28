@@ -47,7 +47,7 @@ const TABLE = 'proposal_feasibility_sections';
 const MAX_DOC_CHARS = 30_000; // borne le coût d'un appel, comme MAX_DCE_CHARS côté appels d'offres
 
 async function extractCombinedText(supabaseAdmin: any, tenantId: string, docs: Array<{ name: string; file_url: string; mime_type?: string | null }>): Promise<string> {
-  const { extractKnowledgeDocText } = await import('@zinkh/archioffice-agents/server');
+  const { extractKnowledgeDocText } = await import('@zinkh/archioffice-ai');
   let combined = '';
   for (const doc of docs) {
     if (combined.length >= MAX_DOC_CHARS) break;
@@ -66,7 +66,7 @@ export function registerProposalFeasibilityAiRoutes(app: Express, deps: RouteDep
   const { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents, loadSiteData } = deps;
 
   async function runModel(tenantId: string, userId: string, prompt: string): Promise<{ text: string } | { noCredit: true }> {
-    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
     const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
     const reservedCents = await estimateReserveCents(provider.id, provider.model, Math.ceil(prompt.length / 4));
     if (!(await reserveAiCredit(tenantId, reservedCents))) return { noCredit: true };

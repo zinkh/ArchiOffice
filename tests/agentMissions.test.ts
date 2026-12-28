@@ -3,7 +3,7 @@ import { FakeSupabaseAdmin } from './fakeSupabaseAdmin';
 
 // No external model invocation during these tests.
 const mockChat = vi.fn();
-vi.mock('@zinkh/archioffice-agents/server/llm', () => ({
+vi.mock('@zinkh/archioffice-ai/llm', () => ({
   resolveLlmProvider: () => ({ id: 'mock', model: 'mock-model', chat: mockChat }),
   getTenantAiConfig: async () => ({}),
 }));

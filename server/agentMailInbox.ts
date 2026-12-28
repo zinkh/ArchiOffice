@@ -211,7 +211,7 @@ async function processMessage(supabaseAdmin: any, _baseUrl: string, connection: 
   // Réutilise le module partagé écrit pour read_email_attachment/
   // read_document (packages/archioffice-agents/src/server/
   // documentTextExtraction.ts) : même geste, une seule implémentation.
-  const { extractDocumentText, withTextExtractionTimeout, MAX_EXTRACTED_TEXT_CHARS } = await import('@zinkh/archioffice-agents/server');
+  const { extractDocumentText, withTextExtractionTimeout, MAX_EXTRACTED_TEXT_CHARS } = await import('@zinkh/archioffice-ai');
 
   const bodyRaw = message.bodyText || (message.bodyHtml ? stripHtml(message.bodyHtml) : '') || '';
   const parts: string[] = [

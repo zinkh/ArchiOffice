@@ -1,5 +1,8 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import fs from 'node:fs';
 
+// Le chat vient du module d'agents (dépôt privé) : rien à vérifier quand il n'est pas installé.
+test.skip(!fs.existsSync('packages/archioffice-agents/src/client/index.ts'), "Module d'agents absent");
 test.use({ locale: 'fr-FR', timezoneId: 'Europe/Paris' });
 
 interface Conversation { id: string; agent_id: string; title: string | null; archived: boolean; project_code: string | null; messages: { id: string; role: string; content: string; created_at: string }[] }

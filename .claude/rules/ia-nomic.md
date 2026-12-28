@@ -1,10 +1,10 @@
 ---
 paths:
-  - "packages/archioffice-agents/src/server/llm/**"
-  - "packages/archioffice-agents/src/server/nomic.ts"
-  - "packages/archioffice-agents/src/server/documentParser.ts"
-  - "packages/archioffice-agents/src/server/ocr.ts"
-  - "packages/archioffice-agents/src/server/documentTextExtraction.ts"
+  - "packages/archioffice-ai/src/llm/**"
+  - "packages/archioffice-ai/src/nomic.ts"
+  - "packages/archioffice-ai/src/documentParser.ts"
+  - "packages/archioffice-ai/src/ocr.ts"
+  - "packages/archioffice-ai/src/documentTextExtraction.ts"
   - "server/routes/cctpGeneration.ts"
   - "server/routes/aiSuggestions.ts"
   - "server/routes/copilot*.ts"
@@ -20,7 +20,7 @@ paths:
 
 AI features (agent chat, CCTP generation) are called from the backend only — the frontend never talks to a model provider directly.
 
-All model calls go through the provider-neutral layer in `packages/archioffice-agents/src/server/llm/`:
+All model calls go through the provider-neutral layer in `packages/archioffice-ai/src/llm/`:
 
 | File | Role |
 |---|---|
@@ -74,7 +74,7 @@ Points à ne pas défaire :
 Nomic n'a **pas d'API de chat** : ce n'est pas un quatrième fournisseur de
 `llm/`, mais un moteur de lecture (`/v1/parse`) et d'extraction structurée
 (`/v1/extract`) de pièces d'ingénierie. Client sans dépendance dans
-`packages/archioffice-agents/src/server/nomic.ts`, protocole relevé sur le SDK
+`packages/archioffice-ai/src/nomic.ts`, protocole relevé sur le SDK
 officiel : dépôt (`/v1/upload` puis PUT présigné), tâche, `/v1/status/:id`,
 résultat par `result_url`.
 
@@ -140,7 +140,7 @@ autre instance du serveur, la pièce est relue (plus lent, jamais faux).
 
 ### OCR
 
-`packages/archioffice-agents/src/server/ocr.ts` rattrape les documents sans
+`packages/archioffice-ai/src/ocr.ts` rattrape les documents sans
 couche texte : `pdftoppm` (poppler-utils, installé par le Dockerfile) met les
 pages en image, `tesseract.js` les reconnaît. Si l'un des deux manque, le
 contenu injecté dit explicitement que le document est scanné et illisible,

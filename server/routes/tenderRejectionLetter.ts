@@ -29,7 +29,7 @@ class LetterError extends Error { constructor(message: string, public status = 4
 /** Texte du courrier : fichier déposé (PDF, OCR si scanné) ou texte collé. */
 export async function letterTextOf(req: any): Promise<string> {
   if (req.file) {
-    const { extractDocumentText } = await import('@zinkh/archioffice-agents/server');
+    const { extractDocumentText } = await import('@zinkh/archioffice-ai');
     const { text, note } = await extractDocumentText(req.file.originalname || 'courrier.pdf', req.file.mimetype || 'application/pdf', req.file.buffer);
     if (!text) throw new LetterError(note?.trim() || "Le texte de ce fichier n'a pas pu être lu.");
     return text;
@@ -89,7 +89,7 @@ export function registerTenderRejectionLetterRoutes(app: Express, { supabaseAdmi
       const isRc = (n: string) => /r[eè]glement|\brc\b|_rc[_.]|consultation/i.test(n || '');
       files.sort((a: any, b: any) => Number(isRc(b.name)) - Number(isRc(a.name)));
       if (files.length === 0) return res.json({ rule: null, source: 'dce', documents: [], reason: 'NO_DCE' });
-      const { extractKnowledgeDocText } = await import('@zinkh/archioffice-agents/server');
+      const { extractKnowledgeDocText } = await import('@zinkh/archioffice-ai');
       const read: string[] = [];
       let total = 0;
       let weightOnly: { rule: ReturnType<typeof detectPriceRule>; doc: string } | null = null;

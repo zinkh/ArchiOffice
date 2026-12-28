@@ -9,5 +9,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ---
 
-Note: the `packages/archioffice-agents` module is licensed separately under a
-proprietary license — see `packages/archioffice-agents/LICENSE`.
+Note: the `packages/archioffice-ai` module keeps its own license — see
+`packages/archioffice-ai/LICENSE`. The optional agents module is proprietary and
+is not part of this repository.

@@ -222,7 +222,7 @@ export function registerDocumentRoutes(app: Express, { supabaseAdmin, getTenantI
             .eq('is_active', true).maybeSingle();
           if (!agent) throw new Error('Agent de mission introuvable ou inactif.');
           const { extractDocumentText, withTextExtractionTimeout } =
-            await import('@zinkh/archioffice-agents/server');
+            await import('@zinkh/archioffice-ai');
           const extracted = await withTextExtractionTimeout(
             extractDocumentText(file.originalname, file.mimetype, file.buffer)
           );

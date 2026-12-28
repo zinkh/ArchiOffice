@@ -8,12 +8,12 @@ const { chat, lireTexteDepot } = vi.hoisted(() => ({ chat: vi.fn(), lireTexteDep
 // La lecture réelle d'un PDF (pdf.js) n'est pas l'objet de ces tests : on lui substitue un texte connu.
 vi.mock('../server/consultationDepot/analyse', async (orig) => ({ ...(await orig<any>()), lireTexteDepot }));
 
-vi.mock('@zinkh/archioffice-agents/server/llm', async (orig) => ({
+vi.mock('@zinkh/archioffice-ai/llm', async (orig) => ({
   ...(await orig<any>()),
   resolveLlmProvider: () => ({ id: 'gemini', model: 'gemini-3-flash-preview', chat }),
   getTenantAiConfig: async () => ({}),
 }));
-vi.mock('@zinkh/archioffice-agents/server', async (orig) => ({
+vi.mock('@zinkh/archioffice-ai', async (orig) => ({
   ...(await orig<any>()),
   extractKnowledgeDocText: vi.fn(async () => 'PLANNING MAÇONNERIE : fondations 3 semaines, élévations 6 semaines.'),
 }));

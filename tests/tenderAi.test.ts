@@ -18,8 +18,8 @@ vi.mock('@google/genai', () => ({
 }));
 
 const { extractKnowledgeDocText } = vi.hoisted(() => ({ extractKnowledgeDocText: vi.fn() }));
-vi.mock('@zinkh/archioffice-agents/server', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../packages/archioffice-agents/src/server/index')>();
+vi.mock('@zinkh/archioffice-ai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../packages/archioffice-ai/src/index')>();
   return { ...actual, extractKnowledgeDocText };
 });
 

@@ -512,7 +512,7 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
   app.get('/api/admin/ai-provider', requireSuperAdmin, async (_req: any, res: any) => {
     try {
       const { listProviderAvailability, describeLlmSelection, getPlatformAiConfig } =
-        await import('@zinkh/archioffice-agents/server/llm');
+        await import('@zinkh/archioffice-ai/llm');
       const stored = await getPlatformAiConfig(supabaseAdmin);
       const selection = describeLlmSelection(stored);
       const providers = listProviderAvailability();
@@ -554,7 +554,7 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
         : {};
 
       const { listProviderAvailability, getPlatformAiConfig, setPlatformAiConfig } =
-        await import('@zinkh/archioffice-agents/server/llm');
+        await import('@zinkh/archioffice-ai/llm');
       const available = listProviderAvailability();
 
       // Trois refus, dans cet ordre : un fournisseur inconnu, un modèle hors
@@ -617,7 +617,7 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
       if (!tenant) return res.status(404).json({ error: 'Cabinet introuvable' });
 
       const { listProviderAvailability, describeLlmSelection, getPlatformAiConfig } =
-        await import('@zinkh/archioffice-agents/server/llm');
+        await import('@zinkh/archioffice-ai/llm');
       const platform = describeLlmSelection(await getPlatformAiConfig(supabaseAdmin));
       const override = (tenant as any).ai_provider
         ? { provider: (tenant as any).ai_provider as string, model: (tenant as any).ai_model as string | null }
@@ -647,7 +647,7 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
         update = { ai_provider: null, ai_model: null };
       } else {
         if (typeof provider !== 'string') return res.status(400).json({ error: 'provider invalide' });
-        const { listProviderAvailability } = await import('@zinkh/archioffice-agents/server/llm');
+        const { listProviderAvailability } = await import('@zinkh/archioffice-ai/llm');
         const target = listProviderAvailability().find(p => p.provider === provider);
         if (!target) return res.status(400).json({ error: `Fournisseur inconnu : ${provider}` });
         if (model !== undefined && model !== null && model !== '') {
@@ -681,7 +681,7 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
   // l'environnement, et basculer sur Nomic sans elle est refusé.
   app.get('/api/admin/document-parser', requireSuperAdmin, async (_req: any, res: any) => {
     try {
-      const { describeDocumentParser, isNomicConfigured } = await import('@zinkh/archioffice-agents/server');
+      const { describeDocumentParser, isNomicConfigured } = await import('@zinkh/archioffice-ai');
       const current = await describeDocumentParser();
       res.json({
         current,
@@ -698,7 +698,7 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
   app.put('/api/admin/document-parser', requireSuperAdmin, async (req: any, res: any) => {
     try {
       const { engine } = req.body ?? {};
-      const { DOCUMENT_PARSER_ENGINES, setDocumentParserEngine, isNomicConfigured } = await import('@zinkh/archioffice-agents/server');
+      const { DOCUMENT_PARSER_ENGINES, setDocumentParserEngine, isNomicConfigured } = await import('@zinkh/archioffice-ai');
       if (!DOCUMENT_PARSER_ENGINES.includes(engine)) {
         return res.status(400).json({ error: `Moteur inconnu : ${String(engine)}` });
       }

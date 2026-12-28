@@ -4,14 +4,14 @@ import * as XLSX from 'xlsx';
 import { chunkRagDocument, MAX_CHARS, MAX_CHUNKS } from '../server/rag/chunks';
 import { embedTexts } from '../server/rag/embeddings';
 import { indexRagDocument, TRUNCATED_WARNING, SCAN_PARTIAL_WARNING } from '../server/rag/worker';
-import { rasterizeFirstPages, partialScanNote } from '../packages/archioffice-agents/src/server/ocr';
+import { rasterizeFirstPages, partialScanNote } from '../packages/archioffice-ai/src/ocr';
 import request from 'supertest';
 import { extractDocumentSource } from '../server/knowledge/documentSource';
 import { fakeSupabaseAdmin, makeTenant, makeUser, authHeader, getTestApp } from './testServer';
 
 const source = vi.hoisted(() => ({ text: '', buffer: null as Buffer | null, pages: [] as string[] }));
 
-vi.mock('@zinkh/archioffice-agents/server', async (original) => ({
+vi.mock('@zinkh/archioffice-ai', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   extractKnowledgeDocText: async (...args: unknown[]) => {
     const pages = args[4] as Map<number, string> | undefined;

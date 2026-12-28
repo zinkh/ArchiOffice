@@ -17,9 +17,9 @@ vi.mock('@google/genai', () => ({
 }));
 
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
-import { createGeminiProvider, DEFAULT_GEMINI_TTS_MODEL } from '../packages/archioffice-agents/src/server/llm/gemini';
-import { resolveSpeechProvider } from '../packages/archioffice-agents/src/server/llm/index';
-import { LlmNotConfiguredError } from '../packages/archioffice-agents/src/server/llm/types';
+import { createGeminiProvider, DEFAULT_GEMINI_TTS_MODEL } from '../packages/archioffice-ai/src/llm/gemini';
+import { resolveSpeechProvider } from '../packages/archioffice-ai/src/llm/index';
+import { LlmNotConfiguredError } from '../packages/archioffice-ai/src/llm/types';
 
 let app: Express;
 const savedEnv = { ...process.env };

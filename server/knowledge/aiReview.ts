@@ -73,7 +73,7 @@ export function applyFindings(text: string, findings: AiFinding[]): { text: stri
 /** Relecteur Mistral. Le modèle se règle par MISTRAL_KNOWLEDGE_REVIEW_MODEL. */
 export function makeMistralReviewer(): AiReviewer {
   return async (chunk: string) => {
-    const { resolveLlmProvider } = await import('@zinkh/archioffice-agents/server/llm');
+    const { resolveLlmProvider } = await import('@zinkh/archioffice-ai/llm');
     const provider = resolveLlmProvider({ provider: 'mistral', model: process.env.MISTRAL_KNOWLEDGE_REVIEW_MODEL || undefined });
     const result = await provider.chat({
       system: SYSTEM,

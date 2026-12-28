@@ -1,6 +1,6 @@
 import type { Express } from 'express';
 import { aiGenerationLimiter } from '../rateLimit';
-import { getTenantAiConfig, LlmNotConfiguredError, resolveLlmProvider } from '@zinkh/archioffice-agents/server/llm';
+import { getTenantAiConfig, LlmNotConfiguredError, resolveLlmProvider } from '@zinkh/archioffice-ai/llm';
 
 interface RouteDeps {
   supabaseAdmin: any;

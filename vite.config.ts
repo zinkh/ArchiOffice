@@ -1,4 +1,5 @@
 import tailwindcss from '@tailwindcss/vite';
+import { moduleAliases } from './scripts/moduleAliases.mjs';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import fs from 'fs';
@@ -146,17 +147,7 @@ export default defineConfig(({mode}) => {
       }),
     ],
     resolve: {
-      alias: (() => {
-        const localPkg = path.resolve(__dirname, 'packages/archioffice-agents/src');
-        const hasLocal = fs.existsSync(localPkg);
-        return {
-          '@': path.resolve(__dirname, '.'),
-          ...(hasLocal ? {
-            '@zinkh/archioffice-agents/client': path.resolve(localPkg, 'client/index.ts'),
-            '@zinkh/archioffice-agents': path.resolve(localPkg, 'types.ts'),
-          } : {}),
-        };
-      })(),
+      alias: moduleAliases(__dirname),
     },
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',

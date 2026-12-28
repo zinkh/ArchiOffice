@@ -3,7 +3,7 @@
 // `tsx server.ts` recompilait tout le TypeScript à chaque démarrage : une
 // vingtaine de secondes de démarrage et le compilateur gardé en mémoire, sur
 // une instance de 512 Mo. Ici, esbuild ne regroupe que le code du dépôt
-// (server.ts, server/, le paquet @zinkh/archioffice-agents livré en source
+// (server.ts, server/, les paquets @zinkh livrés en source
 // TypeScript) ; les paquets de node_modules restent des imports externes,
 // résolus au démarrage depuis /app/node_modules. C'est ce qui garde
 // l'instrumentation d'Express par Sentry (`--import instrument.mjs`), qui ne
@@ -15,7 +15,7 @@
 import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
-const localPackages = ['@zinkh/archioffice-agents'];
+const localPackages = ['@zinkh/archioffice-ai', '@zinkh/archioffice-agents'];
 
 // Paquets CommonJS que le serveur ne peut PAS importer en nommé une fois externes : Node ne détecte pas
 // leurs exports (UMD, Object.defineProperty...) et refuse `import { saveAs } from 'file-saver'` au démarrage

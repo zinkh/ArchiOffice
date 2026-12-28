@@ -54,7 +54,7 @@ export function registerDiagReportRoutes(app: Express, deps: RouteDeps) {
   const { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents } = deps;
 
   async function runModel(tenantId: string, userId: string, prompt: string) {
-    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
     const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
     const reservedCents = await estimateReserveCents(provider.id, provider.model, Math.ceil(prompt.length / 4));
     if (!(await reserveAiCredit(tenantId, reservedCents))) return { noCredit: true as const };

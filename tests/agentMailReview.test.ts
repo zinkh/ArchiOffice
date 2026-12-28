@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSupabaseAdmin } from './fakeSupabaseAdmin';
 
 const chat = vi.fn();
-vi.mock('@zinkh/archioffice-agents/server/llm', () => ({
+vi.mock('@zinkh/archioffice-ai/llm', () => ({
   resolveLlmProvider: () => ({ id: 'test', model: 'test-model', chat }),
   getTenantAiConfig: async () => ({}),
   LlmNotConfiguredError: class extends Error {},

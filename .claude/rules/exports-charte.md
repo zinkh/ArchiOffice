@@ -129,7 +129,7 @@ logoHauteurMm: 8 à 30, styleTableau: 'gris' | 'filets' | 'accent', piedDePageTe
   la police suit `STYLES_WORD_ARIAL`.
 - **Documents d'agent** (`packages/archioffice-agents/src/server/artifacts.ts`) : mêmes réglages en DOCX, PDF et
   Excel (police, accent sur le nom du cabinet et les filets, hauteur du logo, entête de tableau, texte du pied).
-  Le paquet n'importe rien de `src/` : il a sa copie `packages/archioffice-agents/src/server/documentTheme.ts`,
+  Le paquet n'importe rien de `src/` : il a sa copie `packages/archioffice-ai/src/documentTheme.ts`,
   et `tests/documentThemeExtension.test.ts` compare les deux sorties (**toute modification de la normalisation se
   fait dans les deux fichiers**). `AgencyIdentity.theme` est lu par `loadAgencyIdentity` ; une instance dont la
   migration n'est pas passée relit sans la colonne plutôt que de perdre l'identité. Un DOCX d'agent ne reçoit une

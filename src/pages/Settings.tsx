@@ -49,6 +49,7 @@ import { RagSettingsCard } from '../components/RagSettingsCard';
 import { AgencyMethodologyLibraryCard } from '../components/AgencyMethodologyLibraryCard';
 import { AutomationIntegrationsCard } from '../components/AutomationIntegrationsCard';
 import StorageTreeMigrationCard from '../components/StorageTreeMigrationCard';
+import { agentsAvailable, Agents as AgentsScreen } from '@zinkh/archioffice-agents/client';
 import { SwapText } from '../components/ui/SwapText';
 import { normalizeChantierDefaultView } from '../lib/chantierDefaultView';
 
@@ -2579,7 +2580,8 @@ export default function Settings() {
 
       {isAdmin && activeTab === 'modeles' && <DocumentModelsSettings settings={settings} />}
 
-      {activeTab === 'agents' && (
+      {activeTab === 'agents' && !agentsAvailable && <AgentsScreen />}
+      {activeTab === 'agents' && agentsAvailable && (
         <>
           {/* ── Agents IA ── */}
           {isAdmin && (

@@ -281,7 +281,7 @@ export function registerCctpGenerationRoutes(app: Express, deps: RouteDeps) {
   // d'information (« lu par Nomic Parse, rédigé par Gemini »).
   app.get('/api/cctp/generation-engines', async (_req: any, res: any) => {
     try {
-      const { isNomicConfigured, describeDocumentParser } = await import('@zinkh/archioffice-agents/server');
+      const { isNomicConfigured, describeDocumentParser } = await import('@zinkh/archioffice-ai');
       const { engine: parser } = await describeDocumentParser();
       res.json({
         parser: parser === 'nomic' && isNomicConfigured() ? 'nomic' : 'local',
@@ -315,7 +315,7 @@ export function registerCctpGenerationRoutes(app: Express, deps: RouteDeps) {
       const docs = ((docRows as any[]) || []).filter(d => d.project_id === projectId);
       if (!docs.length) return res.status(400).json({ error: 'Aucune des pièces sélectionnées n\'appartient à cette affaire.' });
 
-      const agents = await import('@zinkh/archioffice-agents/server');
+      const agents = await import('@zinkh/archioffice-ai');
       const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}`;
       const ignored: string[] = [];
 
@@ -344,7 +344,7 @@ export function registerCctpGenerationRoutes(app: Express, deps: RouteDeps) {
       }
       if (!combined.trim()) return res.status(400).json({ error: 'Impossible d\'extraire le contenu des pièces sélectionnées.', ignored });
 
-      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+      const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
       const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
       const prompt = `${context}
 
@@ -406,7 +406,7 @@ ${JSON.stringify(CCTP_SCHEMA)}`;
     for (const [k, v] of pieceCache) if (now - v.at > SOURCE_CACHE_TTL_MS) pieceCache.delete(k);
     const hit = pieceCache.get(key);
     if (hit) return hit.text;
-    const agents = await import('@zinkh/archioffice-agents/server');
+    const agents = await import('@zinkh/archioffice-ai');
     const text = await agents.extractKnowledgeDocText(supabaseAdmin, tenantId, doc).catch(() => null);
     if (!text) return null;
     if (pieceCache.size >= SOURCE_CACHE_MAX) pieceCache.delete(pieceCache.keys().next().value as string);
@@ -448,7 +448,7 @@ ${JSON.stringify(CCTP_SCHEMA)}`;
 
   /** Un appel au modèle, facturé réserve → exécute → règle comme les autres. */
   async function callModel(tenantId: string, userId: string, prefix: string, cacheKey: string, task: string, system = SYSTEM_PROMPT, images: { data: Buffer; mimeType: string }[] = [], timeoutMs: number = LLM_GENERATION_TIMEOUT_MS): Promise<{ text: string } | { status: number; error: string; code?: string }> {
-    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-agents/server/llm');
+    const { resolveLlmProvider, getTenantAiConfig } = await import('@zinkh/archioffice-ai/llm');
     const provider = resolveLlmProvider(await getTenantAiConfig(supabaseAdmin, tenantId));
     // Des photos à décrire exigent un fournisseur qui lit les images : refusé avant tout débit.
     if (images.length && !provider.supportsVision) {
@@ -576,7 +576,7 @@ ${JSON.stringify(CCTP_SCHEMA)}`;
         .filter((v: unknown): v is string => typeof v === 'string').slice(0, MAX_FICHES_IA);
       if (ficheIds.length && kind === 'article') {
         const { data: docRows } = await tenantScopedFrom(supabaseAdmin, tenantId, 'documents').select('id, name, file_url, project_id').in('id', ficheIds);
-        const agents = await import('@zinkh/archioffice-agents/server');
+        const agents = await import('@zinkh/archioffice-ai');
         let total = 0;
         for (const doc of ((docRows as any[]) || []).filter(d => d.project_id === req.params.projectId)) {
           // Une photo n'a pas de texte à lire : le modèle la regarde (vision) et la décrit.

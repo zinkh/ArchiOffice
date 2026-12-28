@@ -21,10 +21,10 @@ vi.mock('@google/genai', () => ({
 }));
 
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
-import { createGeminiProvider } from '../packages/archioffice-agents/src/server/llm/gemini';
-import { resolveTranscriptionProvider } from '../packages/archioffice-agents/src/server/llm/index';
-import { priceEurCents } from '../packages/archioffice-agents/src/server/llm/pricing';
-import { LlmNotConfiguredError } from '../packages/archioffice-agents/src/server/llm/types';
+import { createGeminiProvider } from '../packages/archioffice-ai/src/llm/gemini';
+import { resolveTranscriptionProvider } from '../packages/archioffice-ai/src/llm/index';
+import { priceEurCents } from '../packages/archioffice-ai/src/llm/pricing';
+import { LlmNotConfiguredError } from '../packages/archioffice-ai/src/llm/types';
 
 let app: Express;
 const savedEnv = { ...process.env };

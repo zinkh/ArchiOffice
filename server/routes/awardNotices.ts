@@ -35,7 +35,7 @@ const noticeUpload = multer({ storage: multer.memoryStorage(), defParamCharset: 
 /** Texte de l'avis : champ `text` du corps, ou fichier PDF/texte déposé (champ `file`). */
 async function noticeTextOf(req: any): Promise<string> {
   if (req.file) {
-    const { extractDocumentText } = await import('@zinkh/archioffice-agents/server');
+    const { extractDocumentText } = await import('@zinkh/archioffice-ai');
     const { text } = await extractDocumentText(req.file.originalname || 'avis.pdf', req.file.mimetype || 'application/pdf', req.file.buffer);
     if (!text) throw new AwardNoticeError("Le texte de ce fichier n'a pas pu être lu.");
     return text;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
-import { spreadsheetToText, isSpreadsheetName } from '../packages/archioffice-agents/src/server/spreadsheetText.js';
-import { extractDocumentText } from '../packages/archioffice-agents/src/server/documentTextExtraction.js';
+import { spreadsheetToText, isSpreadsheetName } from '../packages/archioffice-ai/src/spreadsheetText.js';
+import { extractDocumentText } from '../packages/archioffice-ai/src/documentTextExtraction.js';
 
 function workbook(bookType: 'xls' | 'xlsx'): Buffer {
   const wb = XLSX.utils.book_new();
