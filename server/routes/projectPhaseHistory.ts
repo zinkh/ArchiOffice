@@ -6,14 +6,24 @@ import { CONTROL_PHASES, controlConfigSchema, evaluateControls, transitionSchema
 import { loadPhaseControls, PhaseControlError } from '../phaseControls';
 import { phaseTransitionLimiter } from '../rateLimit';
 
+/** Passage de phase enregistré. Point d'accroche facultatif : le module d'agents s'y abonne s'il est installé. */
+export interface PhaseChangedEvent {
+  tenantId: string; projectId: string; userId: string;
+  /** Identifiant de la ligne d'historique créée : un même passage garde le même. */
+  transitionId: string;
+  from: string | null; to: string;
+  forced: { reason: string; waivedControls: string[] } | null;
+}
+
 export interface RouteDeps {
   supabaseAdmin: any;
   getTenantId: (userId: string) => Promise<string>;
   getUserName: (tenantId: string, userId: string, email?: string) => Promise<string>;
   logActivity: (tenantId: string, userId: string, userName: string, action: string, target: string, targetId: string, targetType: string, category: string) => Promise<void>;
+  onPhaseChanged?: (event: PhaseChangedEvent) => Promise<void>;
 }
 
-export function registerProjectPhaseHistoryRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity }: RouteDeps) {
+export function registerProjectPhaseHistoryRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, onPhaseChanged }: RouteDeps) {
   const fail = (res: any, error: any) => {
     console.error('[phase controls]', error);
     return res.status(error instanceof PhaseControlError ? error.status : 500).json({
@@ -79,6 +89,7 @@ export function registerProjectPhaseHistoryRoutes(app: Express, { supabaseAdmin,
       if (new Set(input.answers.map(a => a.ruleId)).size !== input.answers.length || input.answers.some(a => !expected.has(a.ruleId))) throw new PhaseControlError(400, 'Réponses dupliquées ou contrôle inconnu.');
       const tasks: Record<string, unknown>[] = [];
       const forcedRuleIds: string[] = [];
+      const waivedControls: string[] = [];
       for (const control of controls) {
         const { rule, answer } = control;
         if (answer.status === 'not_required' && !answer.justification.trim()) throw new PhaseControlError(400, `Justification requise : ${rule.title}`);
@@ -86,7 +97,7 @@ export function registerProjectPhaseHistoryRoutes(app: Express, { supabaseAdmin,
         if (answer.assigneeId && !(await findMembership(supabaseAdmin, answer.assigneeId, tenantId))) throw new PhaseControlError(400, 'Responsable inconnu dans ce cabinet.');
         if (control.group === 'compliant') continue;
         // Passage forcé : le contrôle non résolu est levé, sans tâche, et tracé dans l'audit.
-        if (input.forceReason) { forcedRuleIds.push(rule.id); continue; }
+        if (input.forceReason) { forcedRuleIds.push(rule.id); waivedControls.push(rule.title); continue; }
         if (rule.severity === 'blocking') throw new PhaseControlError(422, `Contrôle bloquant à résoudre : ${rule.title}`);
         if (!rule.required) continue;
         if (!input.createTasks) throw new PhaseControlError(422, 'Créez les tâches manquantes ou complétez les contrôles requis.');
@@ -121,6 +132,11 @@ export function registerProjectPhaseHistoryRoutes(app: Express, { supabaseAdmin,
           project_id: projectId, project_name: state.project.name, phase: input.phase, previous_phase: state.current?.phase ?? null,
         });
       } catch (error) { console.error('[phase controls activity]', error); }
+      // La phase est déjà enregistrée : une erreur d'un abonné ne doit pas annoncer un échec du passage.
+      try {
+        await onPhaseChanged?.({ tenantId, projectId, userId: req.user.id, transitionId: created.id, from: state.current?.phase ?? null, to: input.phase,
+          forced: forcedRuleIds.length ? { reason: input.forceReason!, waivedControls } : null });
+      } catch (error) { console.error('[phase changed hook]', error); }
       res.status(201).json(created);
     } catch (error) { fail(res, error); }
   });

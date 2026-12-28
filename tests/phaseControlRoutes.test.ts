@@ -6,13 +6,13 @@ import { registerProjectPhaseHistoryRoutes } from '../server/routes/projectPhase
 import { defaultPhaseControls } from '../server/phaseControls';
 
 vi.mock('../server/webhookDispatch', () => ({ dispatchWebhookEvent: vi.fn() }));
-function setup(role = 'pm') {
+function setup(role = 'pm', onPhaseChanged?: (event: any) => Promise<void>) {
   const db = new FakeSupabaseAdmin();
   const config = structuredClone(defaultPhaseControls); config.phaseDeadlines.ESQ = '2026-01-01';
   db.seed('projects', [{ id: 'p', tenant_id: 'a', name: 'Villa', phase_control_config: config }, { id: 'other', tenant_id: 'b', name: 'Secret' }]);
   db.seed('profiles', [{ id: 'u', tenant_id: 'a', system_role: role }]);
   const app = express(); app.use(express.json()); app.use((req: any, _res, next) => { req.user = { id: 'u' }; next(); });
-  registerProjectPhaseHistoryRoutes(app, { supabaseAdmin: db, getTenantId: async () => 'a', getUserName: async () => 'User', logActivity: async () => {} });
+  registerProjectPhaseHistoryRoutes(app, { supabaseAdmin: db, getTenantId: async () => 'a', getUserName: async () => 'User', logActivity: async () => {}, onPhaseChanged });
   const preview = () => request(app).get('/api/projects/p/phase-controls?to=APS');
   const submit = async (patch = {}) => {
     const { body } = await preview();
@@ -61,6 +61,17 @@ describe('phase checklist API', () => {
     expect(db.getTable('tasks')).toHaveLength(0);
     expect(result.body.control_audit.forced).toMatchObject({ by: 'u', reason: 'Mission sans étude de sol, sol connu' });
     expect(result.body.control_audit.forced.rule_ids).toContain('geotechnique');
+  });
+  it('announces a recorded change once, with the waived checks, and survives a failing listener', async () => {
+    const listener = vi.fn().mockRejectedValue(new Error('down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { submit, db } = setup('pm', listener);
+    const result = await submit({ createTasks: false, forceReason: 'Mission sans étude de sol, sol connu' });
+    expect(result.status).toBe(201);
+    expect(db.getTable('project_phase_history')).toHaveLength(1);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener.mock.calls[0][0]).toMatchObject({ tenantId: 'a', projectId: 'p', from: null, to: 'APS', transitionId: result.body.id, forced: { reason: 'Mission sans étude de sol, sol connu' } });
+    expect(listener.mock.calls[0][0].forced.waivedControls.length).toBeGreaterThan(0);
   });
   it('refuses a forced change without a real reason, or from a collaborator', async () => {
     const { db, submit } = setup();
