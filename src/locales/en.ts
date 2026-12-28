@@ -903,6 +903,8 @@ export default {
   "pc_force_continue": "Force the phase change",
   "pc_summary": "{{compliant}} compliant · {{verify}} to verify · {{missing}} missing",
   "pc_evidence_hint": "Suggested documents are evidence candidates. Their presence does not automatically complete a check.",
+  "project_review_open": "Project review",
+  "project_review_open_short": "Review",
   "agents_absent_title": "Agents not installed",
   "agents_absent_hint": "This ArchiOffice instance runs without the agents module. All other features remain available.",
   "pc_blocked": "Resolve blocking checks before continuing; creating a task does not clear them.",

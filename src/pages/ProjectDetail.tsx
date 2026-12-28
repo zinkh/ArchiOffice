@@ -98,6 +98,7 @@ import { Toast } from '../components/ui/Toast';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { usePhaseNotes } from '../hooks/usePhaseNotes';
 import { nextPhase } from '../lib/phaseJournal';
+import { agentsAvailable, ProjectReviewDialog } from '@zinkh/archioffice-agents/client';
 import { PhaseControlDialog } from '../components/projectDetail/PhaseControlDialog';
 import { useUndoableDelete } from '../hooks/useUndoableDelete';
 import { useProjectAutosave } from '../hooks/useProjectAutosave';
@@ -951,6 +952,8 @@ export default function ProjectDetail() {
   };
 
   const [phaseToCheck, setPhaseToCheck] = useState<DocumentPhase | null>(null);
+  // Revue de projet (module d'agents facultatif) : phase examinée, ou null si la fenêtre est fermée.
+  const [reviewPhase, setReviewPhase] = useState<string | null>(null);
   const handleSetPhase = async (phase: DocumentPhase) => { setPhaseToCheck(phase); };
 
   const applyFullProjectData = (data: any) => {
@@ -1974,7 +1977,13 @@ export default function ProjectDetail() {
         members={team.map(m => ({ id: m.id, name: m.name }))}
         canConfigure={['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}
         onClose={() => setPhaseToCheck(null)}
-        onComplete={() => { setPhaseToCheck(null); void fetchPhaseHistory(); void fetchProjectActivity(); setViewedPhase(null); }} />}
+        onReview={agentsAvailable ? () => { setReviewPhase(phaseToCheck); setPhaseToCheck(null); } : undefined}
+        onComplete={forced => { if (forced && agentsAvailable) setReviewPhase(phaseToCheck); setPhaseToCheck(null); void fetchPhaseHistory(); void fetchProjectActivity(); setViewedPhase(null); }} />}
+      {reviewPhase && id && <ProjectReviewDialog projectId={id} phase={reviewPhase}
+        members={team.map(m => ({ id: m.id, name: m.name }))}
+        canEdit={['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}
+        onClose={() => setReviewPhase(null)}
+        onOpenTab={tab => { setReviewPhase(null); setShowFullEditor(false); setActiveTab(tab); }} />}
       {/* Compact topbar : réservée au bureau. Sur téléphone, l'affaire est déjà
           nommée par ses onglets, et suppression comme changement de phase se
           font au bureau ; l'état d'enregistrement passe dans la barre de section. */}
@@ -2040,6 +2049,11 @@ export default function ProjectDetail() {
                 </span>
               </button>
             )}
+            {agentsAvailable && actualCurrentPhase && (
+              <button type="button" className="btn btn-secondary shrink-0 whitespace-nowrap" onClick={() => setReviewPhase(actualCurrentPhase)}>
+                {t('project_review_open')}
+              </button>
+            )}
           </div>
         </div>
 
@@ -2058,7 +2072,12 @@ export default function ProjectDetail() {
               onChange={setActiveTab}
               isChantier={!!project.is_chantier}
               chantierTabState={chantierTabState}
-              mobileTrailing={<AutosaveIndicator status={autosaveStatus} onRetry={() => { void saveNow(); }} />}
+              mobileTrailing={<>
+                <AutosaveIndicator status={autosaveStatus} onRetry={() => { void saveNow(); }} />
+                {agentsAvailable && actualCurrentPhase && (
+                  <button type="button" className="btn btn-secondary min-h-11 shrink-0" onClick={() => setReviewPhase(actualCurrentPhase)}>{t('project_review_open_short')}</button>
+                )}
+              </>}
             />
           </div>
           {ongletsReplies && (

@@ -22,6 +22,9 @@ export function registerMcpOAuthRoutes(..._args: any[]): void {}
 export function registerMcpEndpoint(..._args: any[]): void {}
 export function setMcpUploadUrlIssuer(_issuer: (request: any) => Promise<any>): void {}
 export function setMcpAgencyDirectory(_directory: McpAgencyDirectory): void {}
+export function registerProjectReviewRoutes(..._args: any[]): void {}
+/** Appelée après chaque passage de phase réussi. */
+export async function onProjectPhaseChanged(..._args: any[]): Promise<void> {}
 export function startAgentScheduler(..._args: any[]): () => void { return () => {}; }
 /** Aucun jeton MCP n'est valable sans le module qui les délivre. */
 export async function resolveMcpAccessToken(..._args: any[]): Promise<ResolvedToken | null> { return null; }

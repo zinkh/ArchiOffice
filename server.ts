@@ -1311,7 +1311,8 @@ export async function createApp() {
   registerProjectShareProposalRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerProjectShareChantierRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerProjectShareActProposalRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
-  registerProjectPhaseHistoryRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
+  registerProjectPhaseHistoryRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity,
+    onPhaseChanged: async event => (await import('@zinkh/archioffice-agents/server')).onProjectPhaseChanged(supabaseAdmin, event) });
   registerProjectPhaseNotesRoutes(app, { supabaseAdmin, getTenantId, getUserName });
   registerProjectArchiveRoutes(app, { supabaseAdmin, getTenantId, getUserName, requireRole, storeBusinessFile, checkQuota });
   registerChantierDecoupageRoutes(app, { supabaseAdmin, getTenantId });
@@ -1485,7 +1486,7 @@ export async function createApp() {
   // ── Agents IA ─────────────────────────────────────────────────────────────
   // Logique métier dans @zinkh/archioffice-agents (dépôt privé, facultatif). Sans lui, tsconfig.json
   // dirige cet import vers packages/agents-absent : aucune route d'agent n'est enregistrée.
-  const { registerAgentRoutes, registerAgentScheduleRoutes, registerMcpOAuthRoutes, registerMcpEndpoint, setMcpUploadUrlIssuer, resolveMcpAccessToken, setMcpAgencyDirectory } = await import('@zinkh/archioffice-agents/server');
+  const { registerAgentRoutes, registerAgentScheduleRoutes, registerMcpOAuthRoutes, registerMcpEndpoint, setMcpUploadUrlIssuer, resolveMcpAccessToken, setMcpAgencyDirectory, registerProjectReviewRoutes } = await import('@zinkh/archioffice-agents/server');
   const { setExternalFileReader, setDocumentParserSettingsClient } = await import('@zinkh/archioffice-ai');
   // Le package agents n'importe rien depuis server/ (module propriétaire
   // autonome) et ne peut donc pas construire lui-même un adaptateur de
@@ -1515,6 +1516,7 @@ export async function createApp() {
     deductAiCredit,
     notifyTenantAdmins,
   });
+  registerProjectReviewRoutes(app, { supabaseAdmin, getTenantId, requireRole });
   registerAgentAlertRoutes(app, { supabaseAdmin, getTenantId });
   registerAgentMissionRoutes(app, { supabaseAdmin, getTenantId, requireRole, baseUrl: `http://127.0.0.1:${PORT}` });
   registerAgentChangeRoutes(app, { supabaseAdmin, getTenantId });

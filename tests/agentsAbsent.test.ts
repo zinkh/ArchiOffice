@@ -19,6 +19,10 @@ describe("ArchiOffice sans le module d'agents", () => {
   it('refuse de faire travailler un agent plutôt que de rendre un résultat vide', async () => {
     await expect(absent.buildAgentContext()).rejects.toThrow('pas installé');
   });
+  it('laisse passer un changement de phase sans revue de projet', async () => {
+    await expect(absent.onProjectPhaseChanged({}, {})).resolves.toBeUndefined();
+    expect(absentClient.ProjectReviewDialog({ projectId: 'p', phase: 'APS', canEdit: true, onClose: () => {} })).toBeNull();
+  });
   it('annonce l’absence aux écrans', () => {
     expect(absentClient.agentsAvailable).toBe(false);
   });

@@ -8,7 +8,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1642](../server.ts#L1642) |
+| GET | `*` | [server.ts:1644](../server.ts#L1644) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
 | DELETE | `/admin/users/:id` | [server/offlineGateway.ts:136](../server/offlineGateway.ts#L136) |
 | GET | `/admin/users/:id` | [server/offlineGateway.ts:126](../server/offlineGateway.ts#L126) |
@@ -550,10 +550,10 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | GET | `/api/projects/:id/notices` | [server/routes/projectNotices.ts:138](../server/routes/projectNotices.ts#L138) |
 | PUT | `/api/projects/:id/notices/:kind/:phase` | [server/routes/projectNotices.ts:154](../server/routes/projectNotices.ts#L154) |
 | POST | `/api/projects/:id/notices/:kind/:phase/generate-ai` | [server/routes/projectNotices.ts:175](../server/routes/projectNotices.ts#L175) |
-| POST | `/api/projects/:id/phase` | [server/routes/projectPhaseHistory.ts:60](../server/routes/projectPhaseHistory.ts#L60) |
-| GET | `/api/projects/:id/phase-controls` | [server/routes/projectPhaseHistory.ts:33](../server/routes/projectPhaseHistory.ts#L33) |
-| PUT | `/api/projects/:id/phase-controls/config` | [server/routes/projectPhaseHistory.ts:42](../server/routes/projectPhaseHistory.ts#L42) |
-| GET | `/api/projects/:id/phase-history` | [server/routes/projectPhaseHistory.ts:23](../server/routes/projectPhaseHistory.ts#L23) |
+| POST | `/api/projects/:id/phase` | [server/routes/projectPhaseHistory.ts:70](../server/routes/projectPhaseHistory.ts#L70) |
+| GET | `/api/projects/:id/phase-controls` | [server/routes/projectPhaseHistory.ts:43](../server/routes/projectPhaseHistory.ts#L43) |
+| PUT | `/api/projects/:id/phase-controls/config` | [server/routes/projectPhaseHistory.ts:52](../server/routes/projectPhaseHistory.ts#L52) |
+| GET | `/api/projects/:id/phase-history` | [server/routes/projectPhaseHistory.ts:33](../server/routes/projectPhaseHistory.ts#L33) |
 | GET | `/api/projects/:id/phase-notes` | [server/routes/projectPhaseNotes.ts:75](../server/routes/projectPhaseNotes.ts#L75) |
 | POST | `/api/projects/:id/phase-notes` | [server/routes/projectPhaseNotes.ts:93](../server/routes/projectPhaseNotes.ts#L93) |
 | GET | `/api/projects/:id/share-act-proposals` | [server/routes/projectShareActProposals.ts:259](../server/routes/projectShareActProposals.ts#L259) |
@@ -1007,7 +1007,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1619](../server.ts#L1619) |
+| GET | `/manifest.webmanifest` | [server.ts:1621](../server.ts#L1621) |
 | PUT | `/mcp-upload/:ticket` | [server/routes/mcpUpload.ts:22](../server/routes/mcpUpload.ts#L22) |
 | POST | `/now` | [server/cloudSyncRoutes.ts:11](../server/cloudSyncRoutes.ts#L11) |
 | DELETE | `/object/:bucket` | [server/offlineGateway.ts:281](../server/offlineGateway.ts#L281) |
