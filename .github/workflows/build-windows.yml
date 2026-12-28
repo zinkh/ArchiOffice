@@ -38,16 +38,21 @@ jobs:
       # Le client Windows embarque les agents : ils viennent du dépôt privé. Sans le secret
       # AGENTS_REPO_TOKEN (lecture seule sur ce seul dépôt), une version publiée serait sans
       # agents : on préfère arrêter la publication.
+      # Une PR, elle, vérifie seulement la compilation : elle se construit sans agents.
       - name: Vérifier l'accès au module d'agents
+        id: agents
         shell: bash
         env:
           AGENTS_REPO_TOKEN: ${{ secrets.AGENTS_REPO_TOKEN }}
         run: |
-          if [ -z "$AGENTS_REPO_TOKEN" ]; then
+          if [ -n "$AGENTS_REPO_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
             echo "Secret AGENTS_REPO_TOKEN absent : le client serait construit sans agents." >&2
             exit 1
           fi
       - name: Module d'agents
+        if: steps.agents.outputs.present == 'true'
         uses: actions/checkout@v7
         with:
           repository: zinkh/ArchiOffice-Agents
