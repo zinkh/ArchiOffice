@@ -174,6 +174,9 @@ Apply migrations sequentially in filename order when setting up a new instance.
 
 ## Module d'agents (privé, facultatif)
 
+**Désormais, les agents se modifient uniquement dans ArchiOffice-Agents.** Si ce dépôt n'est pas accessible dans la session, arrête-toi et demande-le : ne recrée rien ici.
+Restent provisoirement dans ce dépôt, et s'y corrigent : `server/agent*.ts`, `server/mission*.ts`, leurs routes et leurs écrans. N'y ajoute pas de nouvelle fonction d'agent.
+
 Les agents vivent dans le dépôt privé ArchiOffice-Agents, cloné dans `packages/archioffice-agents` (ignoré par Git).
 Ce dépôt est public : n'y ajoute **jamais** un fichier du module. ArchiOffice doit rester constructible et testé sans lui
 (`packages/agents-absent`). Modèles d'IA, OCR et lecture de documents : `packages/archioffice-ai`. Détail : `.claude/rules/agents-mcp.md`.
