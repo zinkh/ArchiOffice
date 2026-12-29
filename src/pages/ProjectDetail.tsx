@@ -223,7 +223,7 @@ export default function ProjectDetail() {
   // enregistrement réussi) : c'est elle qui dit s'il reste des saisies à
   // enregistrer.
   const [savedProject, setSavedProject] = useState<Project | null>(null);
-  // Nom et code de l'affaire pour sa barre d'onglets (ProjectTabsBar).
+  // Nom et code de l'affaire pour sa barre d'onglets (ProjectTabsBar) et son fil d'Ariane (ProjectBreadcrumb).
   useEffect(() => {
     if (project?.id && project.name) setProjectTabInfo(project.id, { name: project.name, code: project.project_code || project.reference || undefined });
   }, [project?.id, project?.name, project?.project_code, project?.reference]);
@@ -1987,7 +1987,7 @@ export default function ProjectDetail() {
         onClose={() => setReviewPhase(null)}
         onOpenTab={tab => { setReviewPhase(null); setPhaseToCheck(null); setShowFullEditor(false); setActiveTab(tab); }} />}
       {/* Compact topbar : réservée au bureau. Sur téléphone, l'affaire est déjà
-          nommée par ses onglets, et suppression comme changement de phase se
+          nommée par le fil d'Ariane, et suppression comme changement de phase se
           font au bureau ; l'état d'enregistrement passe dans la barre de section. */}
       <div
         className="shrink-0 hidden md:flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 border-b"

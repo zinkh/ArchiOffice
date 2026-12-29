@@ -295,6 +295,7 @@ Sobres et précis : chaque composant se reconnaît à son trait, pas à sa coule
 ### Navigation
 - **Sidebar:** surface, trait à droite. Élément de 6 × 12 px, texte 13 px en 500, icône de 16 px. Au repos atténué ; au survol encre sur surface en retrait ; actif en bleu Tabler sur voile bleu, icône comprise.
 - **Header:** surface opaque, trait inférieur, souffle ; titre de page 14 px en 600 à gauche, recherche, synchro, thème, notifications et avatar à droite.
+- **Fil d'Ariane d'affaire** (`ProjectBreadcrumb`, sous 768 px) : collé sous l'en-tête sur une fiche affaire, « Projets › numéro et nom › section ». Il remplace les onglets d'affaires, réservés à l'ordinateur. Le nom se tronque, jamais la section.
 - **Mobile:** tiroir que l'on referme d'un geste, qui suit le doigt et décide sur le point d'arrivée projeté.
 
 ### Pill Tabs

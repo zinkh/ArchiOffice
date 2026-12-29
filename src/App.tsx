@@ -5,9 +5,6 @@ import {
   IconMenu2,
   IconSun,
   IconMoon,
-  IconCloudOff,
-  IconCloudUpload,
-  IconCheck,
   IconLogout,
   IconMessageCircle,
   IconUser,
@@ -36,7 +33,6 @@ import { MobileNavDrawer } from './components/MobileNavDrawer';
 import { apiFetch } from './lib/api';
 import { isOfflineBuild } from './lib/authToken';
 import MfaEnrollmentGate from './components/MfaEnrollmentGate';
-import { getSyncStatus, triggerSyncNow, SyncStatusResponse } from './lib/cloudSync';
 import { useSettings } from './hooks/useSettings';
 
 // Pages — lazy-loaded so each route's JS is only fetched when it's visited,
@@ -106,102 +102,12 @@ const ChorusProPortal = lazy(() => import('./pages/ChorusProPortal'));
 const DocumentTemplates = lazy(() => import('./pages/DocumentTemplates'));
 // Agent UI — @zinkh/archioffice-agents (licence propriétaire)
 import ProjectTabsBar from './components/ProjectTabsBar';
-import { projectIdFromPath, useOpenProjectTabs } from './lib/openProjectTabs';
+import { ProjectBreadcrumb } from './components/ProjectBreadcrumb';
+import { SyncStatus } from './components/SyncStatus';
+import { projectIdFromPath, useOpenProjectTabs, useTrackOpenProject } from './lib/openProjectTabs';
 import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentHistory, AgentChatPage } from '@zinkh/archioffice-agents/client';
 import ActiveRecordingBanner from './components/ActiveRecordingBanner';
 import AgentPendingToasts from './components/agents/AgentPendingToasts';
-
-function SyncStatus() {
-  const { t } = useTranslation();
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [cloudStatus, setCloudStatus] = useState<SyncStatusResponse | null>(null);
-  const [syncing, setSyncing] = useState(false);
-
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  // Only the offline desktop build has anything to poll here — the regular
-  // cloud web app keeps the simple navigator.onLine indicator below unchanged.
-  useEffect(() => {
-    if (!isOfflineBuild()) return;
-    let cancelled = false;
-    const poll = () => { getSyncStatus().then((s) => { if (!cancelled) setCloudStatus(s); }); };
-    poll();
-    const interval = setInterval(poll, 30000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, []);
-
-  if (isOfflineBuild() && cloudStatus?.linked) {
-    const handleSyncNow = async () => {
-      setSyncing(true);
-      try {
-        await triggerSyncNow();
-        setCloudStatus(await getSyncStatus());
-      } finally {
-        setSyncing(false);
-      }
-    };
-    const statusLabel = cloudStatus.pendingPushCount > 0
-      ? t('sync_status_pending', { count: cloudStatus.pendingPushCount })
-      : t('sync_status_last_sync', {
-          time: cloudStatus.lastSyncAt ? new Date(cloudStatus.lastSyncAt).toLocaleTimeString() : '—',
-        });
-    return (
-      <div className="flex items-center gap-2">
-        <div
-          className="flex items-center gap-1.5 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wider rounded"
-          style={cloudStatus.isOnline
-            ? { background: 'var(--tblr-success-bg)', color: 'var(--tblr-success-ink)', border: '1px solid var(--tblr-success-border)' }
-            : { background: 'var(--tblr-warning-bg)', color: 'var(--tblr-warning-ink)', border: '1px solid var(--tblr-warning-border)' }}
-        >
-          {cloudStatus.isOnline ? <IconCheck size={13} /> : <IconCloudOff size={13} />}
-          {statusLabel}
-        </div>
-        <button
-          type="button"
-          onClick={handleSyncNow}
-          disabled={syncing}
-          title={t('sync_status_now_btn')}
-          className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
-        >
-          <IconCloudUpload size={16} />
-        </button>
-      </div>
-    );
-  }
-
-  if (!isOnline) {
-    return (
-      <div
-        className="flex items-center gap-1.5 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wider rounded"
-        style={{ background: 'var(--tblr-warning-bg)', color: 'var(--tblr-warning-ink)', border: '1px solid var(--tblr-warning-border)' }}
-      >
-        <IconCloudOff size={13} />
-        {t('sync_offline')}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="flex items-center gap-1.5 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wider rounded"
-      style={{ background: 'var(--tblr-success-bg)', color: 'var(--tblr-success-ink)', border: '1px solid var(--tblr-success-border)' }}
-    >
-      <IconCheck size={13} />
-      {t('sync_online')}
-    </div>
-  );
-}
 
 function Header() {
   const { t } = useTranslation();
@@ -211,6 +117,7 @@ function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const openTabs = useOpenProjectTabs();
+  useTrackOpenProject();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -307,7 +214,7 @@ function Header() {
           )}
           {openTabs.length > 0 && (
             <div className="hidden md:flex min-w-0 flex-1">
-              <ProjectTabsBar variant="header" />
+              <ProjectTabsBar />
             </div>
           )}
           {/* Le cabinet courant, affiché en permanence dès qu'il y en a
@@ -675,7 +582,7 @@ function ProtectedLayout() {
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 lg:min-h-0">
         <Header />
-        <div className="md:hidden"><ProjectTabsBar variant="strip" /></div>
+        <ProjectBreadcrumb />
         <ActiveRecordingBanner />
 
         <main

@@ -52,6 +52,15 @@ export function groupOfTab(tab: string): ProjectTabGroup | undefined {
   return PROJECT_TAB_GROUPS.find(g => (g.tabs as string[]).includes(tab));
 }
 
+/** Section courante en clair, pour le fil d'Ariane : « Honoraires », « Chantier · DET », « Études · Notices ». */
+export function projectSectionLabel(tab: string | null | undefined, t: (key: string) => string): string {
+  const id = isProjectTab(tab) ? tab : DEFAULT_PROJECT_TAB;
+  const group = groupOfTab(id)!;
+  const groupLabel = t(`project_tab_group_${group.id.toLowerCase()}`);
+  if (group.tabs.length === 1) return groupLabel;
+  return `${groupLabel} · ${isMissionCode(id) ? id : t(`project_tab_short_${id.toLowerCase()}`)}`;
+}
+
 /**
  * Les familles à afficher, chacune réduite à ses onglets visibles. Une
  * famille sans onglet visible disparaît, plutôt que de mener à un écran vide.

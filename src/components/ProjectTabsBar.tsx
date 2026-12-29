@@ -1,30 +1,24 @@
-import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { IconX } from '@tabler/icons-react';
 import { cn } from '../lib/utils';
 import { useHorizontalScrollHints } from '../hooks/useHorizontalScrollHints';
 import {
   MAX_OPEN_PROJECT_TABS, closeProjectTab, pathAfterClosing, projectIdFromPath,
-  touchProjectTab, useOpenProjectTabs,
+  useOpenProjectTabs,
 } from '../lib/openProjectTabs';
 
 /**
- * Barre des affaires ouvertes (5 au plus). `header` : onglets en pastilles dans
- * l'en-tête de l'application (bureau) ; `strip` : bandeau sous l'en-tête (téléphone). Une affaire s'y ajoute dès qu'on
- * ouvre sa fiche ; l'onglet garde l'adresse complète (`?tab=`), donc on rouvre
- * l'affaire là où on l'avait laissée.
+ * Barre des affaires ouvertes (5 au plus), en pastilles dans l'en-tête de l'application. Réservée au bureau : sur
+ * téléphone on suit une seule affaire, `ProjectBreadcrumb` la remplace. Une affaire s'y ajoute dès qu'on ouvre sa
+ * fiche (`useTrackOpenProject`) ; l'onglet garde l'adresse complète (`?tab=`), donc on rouvre l'affaire là où on
+ * l'avait laissée.
  */
-export default function ProjectTabsBar({ variant = 'strip' }: { variant?: 'strip' | 'header' }) {
+export default function ProjectTabsBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const tabs = useOpenProjectTabs();
   const activeId = projectIdFromPath(location.pathname);
-  const fullPath = location.pathname + location.search;
   const stripRef = useHorizontalScrollHints<HTMLElement>('[aria-current="page"]', activeId);
-
-  useEffect(() => {
-    if (activeId) touchProjectTab(activeId, { path: fullPath });
-  }, [activeId, fullPath]);
 
   if (tabs.length === 0) return null;
 
@@ -34,17 +28,11 @@ export default function ProjectTabsBar({ variant = 'strip' }: { variant?: 'strip
     if (target) navigate(target);
   };
 
-  const inHeader = variant === 'header';
-
   return (
     <nav
       ref={stripRef}
       aria-label="Affaires ouvertes"
-      className={cn(
-        'flex items-center gap-1 overflow-x-auto scroll-fade-x',
-        inHeader ? 'min-w-0 flex-1' : 'px-3 sm:px-6 py-1.5 border-b',
-      )}
-      style={inHeader ? undefined : { borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}
+      className="flex items-center gap-1 overflow-x-auto scroll-fade-x min-w-0 flex-1"
     >
       {tabs.map(tab => {
         const active = tab.id === activeId;

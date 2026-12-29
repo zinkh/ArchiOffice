@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { useLocation } from 'react-router-dom';
 import { getActiveTenantId } from './activeTenant';
 
 /**
@@ -149,4 +150,16 @@ function subscribe(listener: () => void): () => void {
 
 export function useOpenProjectTabs(): OpenProjectTab[] {
   return useSyncExternalStore(subscribe, getOpenProjectTabs, getOpenProjectTabs);
+}
+
+/**
+ * Mémorise l'affaire affichée et son adresse. Monté une seule fois, dans la coquille de l'application, donc
+ * indépendant de ce qui est affiché : onglets sur ordinateur, fil d'Ariane sur téléphone.
+ */
+export function useTrackOpenProject(): void {
+  const { pathname, search } = useLocation();
+  const activeId = projectIdFromPath(pathname);
+  useEffect(() => {
+    if (activeId) touchProjectTab(activeId, { path: pathname + search });
+  }, [activeId, pathname, search]);
 }
