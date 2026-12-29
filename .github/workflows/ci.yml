@@ -78,6 +78,13 @@ jobs:
       - name: Dependency vulnerability scan
         run: npm audit --audit-level=critical
 
+      # Échoue sur une dépendance npm (directe ou transitive) dont la licence n'est pas
+      # dans la liste acceptée (GPL, AGPL, non commerciale, absente...).
+      - name: Dependency license check
+        run: |
+          npm run test:licenses
+          npm run licenses:check
+
       - name: Check API route documentation
         run: |
           npm run test:docs
