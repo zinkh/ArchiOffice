@@ -111,9 +111,6 @@ soit une mise à jour majeure incompatible, soit n'a aucun correctif amont :
   majeur) — évalué comme risque limité, notre usage ne définit pas
   `disableFileAccess`/`disableUrlAccess` ni n'expose l'option `raw` à une
   entrée utilisateur.
-- **quill / react-quill** : XSS connu, correctif amont uniquement disponible
-  en rétrogradant vers une version non fonctionnelle — en attente d'un vrai
-  correctif upstream.
 - **xlsx (SheetJS)** : pollution de prototype et ReDoS, aucun correctif
   disponible sur le registre npm à ce jour.
 
