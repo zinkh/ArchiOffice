@@ -1,15 +1,19 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { IconChevronRight } from '@tabler/icons-react';
+import { IconChevronRight, IconHome } from '@tabler/icons-react';
 import { projectIdFromPath, useOpenProjectTabs } from '../lib/openProjectTabs';
+import { setProjectSectionSlot } from '../lib/projectSectionSlot';
 import { projectSectionLabel } from '../lib/projectTabs';
 
 const CRUMB = 'min-h-11 flex items-center gap-1.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]';
 
 /**
- * Fil d'Ariane d'une fiche affaire, sur téléphone : « Projets › 2419 SELIA › Chantier · DET ». Collé sous l'en-tête
- * pour rester lisible au défilement. De vrais liens, et non des boutons : `useUnsavedChangesGuard` les intercepte
- * quand une saisie n'a pas pu être enregistrée. Le nom de l'affaire cède sa largeur, la section reste entière.
+ * Fil d'Ariane d'une fiche affaire, sur téléphone : accueil › Projets › 2419 SELIA › Chantier · DET ▾. Collé sous
+ * l'en-tête pour rester lisible au défilement. De vrais liens, et non des boutons : `useUnsavedChangesGuard` les
+ * intercepte quand une saisie n'a pas pu être enregistrée. Le nom de l'affaire cède sa largeur à la section.
+ *
+ * Le dernier maillon est le sélecteur de section : la fiche l'y dépose (`setProjectSectionSlot`, `ProjectTabBar`).
+ * Tant qu'elle charge, le nom de la section est affiché seul.
  */
 export function ProjectBreadcrumb() {
   const { t } = useTranslation();
@@ -35,6 +39,12 @@ export function ProjectBreadcrumb() {
     >
       <ol className="flex items-center gap-1">
         <li className="shrink-0">
+          <Link to="/" aria-label={t('dashboard')} title={t('dashboard')} className={`${CRUMB} -ml-1 min-w-7 justify-center`}>
+            <IconHome size={18} aria-hidden />
+          </Link>
+        </li>
+        <li className="flex items-center gap-1 shrink-0">
+          {separator}
           <Link to="/projects" className={CRUMB}>{t('projects')}</Link>
         </li>
         {project && (
@@ -50,9 +60,10 @@ export function ProjectBreadcrumb() {
             </Link>
           </li>
         )}
-        <li className="flex items-center gap-1 shrink-0 max-w-[55%]">
+        <li className="flex items-center gap-1 shrink-0 max-w-[50%]">
           {separator}
-          <span aria-current="page" className="truncate font-semibold" style={{ color: 'var(--tblr-text)' }}>{section}</span>
+          <span ref={setProjectSectionSlot} className="peer flex items-center gap-2 min-w-0 empty:hidden" />
+          <span aria-current="page" className="truncate font-semibold peer-[:not(:empty)]:hidden" style={{ color: 'var(--tblr-text)' }}>{section}</span>
         </li>
       </ol>
     </nav>
