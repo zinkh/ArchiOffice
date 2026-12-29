@@ -903,7 +903,6 @@ export default {
   "pc_summary": "{{compliant}} conformes · {{verify}} à vérifier · {{missing}} manquants",
   "pc_evidence_hint": "Les documents suggérés sont des indices à vérifier. Leur présence ne valide pas automatiquement un contrôle.",
   "project_review_open": "Revue de projet",
-  "project_review_open_short": "Revue",
   "agents_absent_title": "Agents non installés",
   "agents_absent_hint": "Cette instance d’ArchiOffice fonctionne sans le module d’agents. Les autres fonctions restent disponibles.",
   "pc_blocked": "Résolvez les contrôles bloquants avant de poursuivre ; créer une tâche ne les lève pas.",
