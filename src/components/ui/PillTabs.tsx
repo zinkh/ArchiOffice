@@ -9,6 +9,8 @@ export interface PillTabItem {
   icon?: React.ElementType;
   /** Court repère affiché à côté du libellé (ex. « hors mission »). */
   badge?: string;
+  /** État porté par le repère (UnderlineTabs). Sans lui, le repère reste gris. */
+  badgeTone?: 'danger' | 'warning' | 'success' | 'info';
   /** Complément discret après le libellé (ex. le sigle de mission « PRO »). */
   hint?: string;
   /** Infobulle, et nom complet pour un lecteur d'écran quand le libellé est un sigle. */

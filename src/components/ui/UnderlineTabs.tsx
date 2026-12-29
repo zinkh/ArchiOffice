@@ -4,6 +4,14 @@ import { cn } from '../../lib/utils';
 import { useHorizontalScrollHints } from '../../hooks/useHorizontalScrollHints';
 import type { PillTabItem } from './PillTabs';
 
+const BADGE_TONES = {
+  danger: { background: 'var(--tblr-danger-bg)', color: 'var(--tblr-danger-ink)' },
+  warning: { background: 'var(--tblr-warning-bg)', color: 'var(--tblr-warning-ink)' },
+  success: { background: 'var(--tblr-success-bg)', color: 'var(--tblr-success-ink)' },
+  info: { background: 'var(--kb-bleu-bg)', color: 'var(--kb-bleu-fg)' },
+  none: { background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)' },
+} as const;
+
 interface UnderlineTabsProps {
   tabs: PillTabItem[];
   activeId: string;
@@ -62,7 +70,7 @@ export function UnderlineTabs({ tabs, activeId, onChange, className, ariaLabel }
             {tab.badge && (
               <span
                 className="px-1.5 py-0.5 rounded text-[0.6875rem] font-semibold"
-                style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)' }}
+                style={BADGE_TONES[tab.badgeTone ?? 'none']}
               >
                 {tab.badge}
               </span>

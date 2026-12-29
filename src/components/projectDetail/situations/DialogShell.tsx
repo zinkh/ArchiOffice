@@ -10,7 +10,7 @@ import { cn } from '../../../lib/utils';
  * le chantier aussi bien qu'au bureau).
  */
 export function DialogShell({
-  open, title, subtitle, onClose, busy, wide, footer, children,
+  open, title, subtitle, onClose, busy, wide, full, actions, tabs, footer, children,
 }: {
   open: boolean;
   title: string;
@@ -19,6 +19,12 @@ export function DialogShell({
   /** Pendant un enregistrement : Échap et le voile ne ferment pas. */
   busy?: boolean;
   wide?: boolean;
+  /** Espace de travail : presque tout l'écran, fond de page derrière des cartes. */
+  full?: boolean;
+  /** État et actions, à droite du titre. */
+  actions?: ReactNode;
+  /** Onglets posés sous le titre. Ils restent visibles pendant le défilement. */
+  tabs?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -37,15 +43,16 @@ export function DialogShell({
         aria-labelledby={titleId}
         className={cn(
           'flex flex-col w-full bg-[var(--tblr-surface)] sm:rounded-lg shadow-xl max-h-dvh sm:max-h-[92dvh]',
-          wide ? 'sm:max-w-5xl' : 'sm:max-w-xl',
+          full ? 'h-dvh sm:h-[94dvh] sm:max-h-[94dvh] sm:max-w-[84rem]' : wide ? 'sm:max-w-5xl' : 'sm:max-w-xl',
         )}
         style={{ border: '1px solid var(--tblr-border)' }}
       >
-        <div className="flex items-start justify-between gap-4 px-4 sm:px-5 py-4 border-b border-[var(--tblr-border)]" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
+        <div className={cn('flex items-start justify-between gap-4 px-4 sm:px-5', tabs ? 'pt-4 pb-2' : 'py-4 border-b border-[var(--tblr-border)]')} style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
           <div className="min-w-0">
             <h2 id={titleId} className="text-base font-bold text-[var(--tblr-text)]">{title}</h2>
             {subtitle && <p className="text-xs text-[var(--tblr-muted)] mt-0.5 truncate">{subtitle}</p>}
           </div>
+          {actions && <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">{actions}</div>}
           <button
             type="button"
             onClick={onClose}
@@ -56,7 +63,8 @@ export function DialogShell({
             <IconX size={18} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4">{children}</div>
+        {tabs && <div className="px-2 sm:px-3">{tabs}</div>}
+        <div className={cn('flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4', full && 'bg-[var(--tblr-bg)]')}>{children}</div>
         {footer && (
           <div
             className="flex flex-wrap items-center justify-end gap-2 px-4 sm:px-5 py-3 border-t border-[var(--tblr-border)] bg-[var(--tblr-surface-2)] sm:rounded-b-lg"
