@@ -147,7 +147,9 @@ export function RichTextEditor({ value, onChange, placeholder, ai, aiLocked, min
   });
   editorRef.current = editor;
 
-  useEffect(() => { editor?.setEditable(!disabled); }, [editor, disabled]);
+  // `false` : sans lui, Tiptap annonce une modification à l'ouverture et à chaque verrouillage,
+  // et le parent croit le texte modifié alors que personne n'a rien écrit.
+  useEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
 
   const state = useEditorState({
     editor,
