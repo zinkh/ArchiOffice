@@ -182,3 +182,7 @@ ArchiOffice also ships as an offline-first desktop app with local storage and cl
 - **[ROADMAP.md](ROADMAP.md)** — what's solidly implemented, what's partial/experimental, and what's a UI placeholder with no backend yet.
 - **[API.md](API.md)** — REST API reference for `/api/**`: authentication, conventions, and the full endpoint catalog, for anyone integrating with ArchiOffice directly or building against it as a third party.
 - **[CLAUDE.md](CLAUDE.md)** — repository layout and architecture conventions, aimed at contributors and AI coding assistants working in this codebase.
+
+## License
+
+ArchiOffice is released under the [O'Saasy License](LICENSE) (https://osaasy.dev): MIT terms, except that the software may not be offered to third parties as a competing hosted or SaaS product. Copyright © 2026, Khaldoun Sektaoui.

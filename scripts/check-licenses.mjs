@@ -28,7 +28,6 @@ export const EXCEPTIONS = [
   { name: /^sentry$/, license: 'FSL-1.1-Apache-2.0', reason: 'outil de Sentry, absent du code livré ; usage non concurrent' },
   { name: /^(busboy|streamsearch)$/, license: null, reason: 'MIT, déclarée dans l\'ancien champ « licenses »' },
   { name: /^exif-parser$/, license: null, reason: 'MIT, d\'après son fichier LICENSE.md' },
-  { name: /^buffers$/, license: null, reason: 'aucune licence trouvée ; via exceljs, absent du code livré, à éliminer' },
 ];
 
 /** Vrai si l'expression SPDX est acceptable : un choix suffit pour OR, tous les termes sont exigés pour AND. */
