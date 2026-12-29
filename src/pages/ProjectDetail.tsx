@@ -953,6 +953,7 @@ export default function ProjectDetail() {
 
   const [phaseToCheck, setPhaseToCheck] = useState<DocumentPhase | null>(null);
   // Revue de projet (module d'agents facultatif) : phase examinée, ou null si la fenêtre est fermée.
+  // Elle s'ouvre seulement depuis la fenêtre de passage de phase, et y revient en se fermant.
   const [reviewPhase, setReviewPhase] = useState<string | null>(null);
   const handleSetPhase = async (phase: DocumentPhase) => { setPhaseToCheck(phase); };
 
@@ -1973,18 +1974,18 @@ export default function ProjectDetail() {
         </div>
       )}
       {confirmDialog}
-      {phaseToCheck && id && <PhaseControlDialog projectId={id} phase={phaseToCheck}
+      {phaseToCheck && !reviewPhase && id && <PhaseControlDialog projectId={id} phase={phaseToCheck}
         members={team.map(m => ({ id: m.id, name: m.name }))}
         canConfigure={['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}
         onClose={() => setPhaseToCheck(null)}
-        onReview={agentsAvailable ? () => { setReviewPhase(phaseToCheck); setPhaseToCheck(null); } : undefined}
+        onReview={agentsAvailable ? () => setReviewPhase(actualCurrentPhase ?? phaseToCheck) : undefined}
         onComplete={forced => { if (forced && agentsAvailable) setReviewPhase(phaseToCheck); setPhaseToCheck(null); void fetchPhaseHistory(); void fetchProjectActivity(); setViewedPhase(null); }} />}
       {reviewPhase && id && <ProjectReviewDialog projectId={id} phase={reviewPhase}
         members={team.map(m => ({ id: m.id, name: m.name }))}
         canEdit={['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}
         isAdmin={currentUser?.system_role === 'admin'} project={project}
         onClose={() => setReviewPhase(null)}
-        onOpenTab={tab => { setReviewPhase(null); setShowFullEditor(false); setActiveTab(tab); }} />}
+        onOpenTab={tab => { setReviewPhase(null); setPhaseToCheck(null); setShowFullEditor(false); setActiveTab(tab); }} />}
       {/* Compact topbar : réservée au bureau. Sur téléphone, l'affaire est déjà
           nommée par ses onglets, et suppression comme changement de phase se
           font au bureau ; l'état d'enregistrement passe dans la barre de section. */}
@@ -2050,11 +2051,6 @@ export default function ProjectDetail() {
                 </span>
               </button>
             )}
-            {agentsAvailable && actualCurrentPhase && (
-              <button type="button" className="btn btn-secondary shrink-0 whitespace-nowrap" onClick={() => setReviewPhase(actualCurrentPhase)}>
-                {t('project_review_open')}
-              </button>
-            )}
           </div>
         </div>
 
@@ -2073,12 +2069,7 @@ export default function ProjectDetail() {
               onChange={setActiveTab}
               isChantier={!!project.is_chantier}
               chantierTabState={chantierTabState}
-              mobileTrailing={<>
-                <AutosaveIndicator status={autosaveStatus} onRetry={() => { void saveNow(); }} />
-                {agentsAvailable && actualCurrentPhase && (
-                  <button type="button" className="btn btn-secondary min-h-11 shrink-0" onClick={() => setReviewPhase(actualCurrentPhase)}>{t('project_review_open_short')}</button>
-                )}
-              </>}
+              mobileTrailing={<AutosaveIndicator status={autosaveStatus} onRetry={() => { void saveNow(); }} />}
             />
           </div>
           {ongletsReplies && (

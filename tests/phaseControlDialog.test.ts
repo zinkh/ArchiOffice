@@ -13,7 +13,7 @@ afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   container?.remove(); vi.unstubAllGlobals();
 });
-async function render(blocking = false) {
+async function render(blocking = false, props: Record<string, unknown> = {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const config = controlConfigSchema.parse(defaults);
   config.rules = [config.rules.find(r => r.id === 'geotechnique')!];
@@ -24,11 +24,20 @@ async function render(blocking = false) {
   vi.stubGlobal('fetch', fetchMock);
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   const onComplete = vi.fn();
-  await act(async () => root!.render(React.createElement(PhaseControlDialog, { projectId: 'p', phase: 'APS', members: [], canConfigure: true, onClose: vi.fn(), onComplete })));
+  await act(async () => root!.render(React.createElement(PhaseControlDialog, { projectId: 'p', phase: 'APS', members: [], canConfigure: true, onClose: vi.fn(), onComplete, ...props })));
   return { fetchMock, onComplete };
 }
 const button = (key: string) => [...container.querySelectorAll('button')].find(b => b.textContent === key)!;
 describe('phase checklist dialog', () => {
+  it('opens the project review, and shows no button when it is not installed', async () => {
+    const onReview = vi.fn();
+    await render(false, { onReview });
+    await act(async () => button('project_review_open').click());
+    expect(onReview).toHaveBeenCalledOnce();
+    await act(async () => root!.unmount()); container.remove();
+    await render();
+    expect(button('project_review_open')).toBeUndefined();
+  });
   it('suggests evidence without selecting Done, and sends the explicit task creation action', async () => {
     const { fetchMock, onComplete } = await render();
     expect(container.querySelector('select')?.value).toBe('unchecked');
