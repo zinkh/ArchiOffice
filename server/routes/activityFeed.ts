@@ -14,6 +14,11 @@ import { sanitizeFilename } from '../sanitizeFilename';
 import { handleDocumentUpload } from '../documentUpload';
 import { notifyUsers } from '../push';
 import { listTenantProfiles } from '../tenantMemberships';
+import { feedTargetKey, loadFeedProjects } from '../feedProjects';
+
+// Plus large que les posts : l'écran regroupe les activités similaires, un dépôt
+// de 50 documents ne doit pas occuper tout le flux à lui seul.
+const ACTIVITIES_LIMIT = 150;
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -74,7 +79,7 @@ export function registerActivityFeedRoutes(app: Express, { supabaseAdmin, getTen
       // ?archived=1 switches to the archived view (see server/notificationArchiver.ts)
       const archivedView = req.query.archived === '1' || req.query.archived === 'true';
 
-      let actsQuery = tenantScopedFrom(supabaseAdmin, tenantId, 'activities').select('*').order('created_at', { ascending: false }).limit(50);
+      let actsQuery = tenantScopedFrom(supabaseAdmin, tenantId, 'activities').select('*').order('created_at', { ascending: false }).limit(ACTIVITIES_LIMIT);
       let postsQuery = tenantScopedFrom(supabaseAdmin, tenantId, 'feed_posts').select('*').order('created_at', { ascending: false }).limit(50);
       actsQuery = archivedView ? actsQuery.not('archived_at', 'is', null) : actsQuery.is('archived_at', null);
       postsQuery = archivedView ? postsQuery.not('archived_at', 'is', null) : postsQuery.is('archived_at', null);
@@ -96,7 +101,7 @@ export function registerActivityFeedRoutes(app: Express, { supabaseAdmin, getTen
       const itemIds = [...(acts || []).map((a: any) => a.id), ...(posts || []).map((p: any) => p.id)];
       const postIds = (posts || []).map((p: any) => p.id);
 
-      const [{ data: myLikes }, { data: allComments }, { data: myMentions }] = await Promise.all([
+      const [{ data: myLikes }, { data: allComments }, { data: myMentions }, projects] = await Promise.all([
         itemIds.length
           ? tenantScopedFrom(supabaseAdmin, tenantId, 'feed_likes').select('item_id, item_type').eq('user_id', req.user.id).in('item_id', itemIds)
           : Promise.resolve({ data: [] }),
@@ -110,6 +115,7 @@ export function registerActivityFeedRoutes(app: Express, { supabaseAdmin, getTen
         postIds.length
           ? tenantScopedFrom(supabaseAdmin, tenantId, 'mentions').select('item_id').eq('mentioned_user_id', req.user.id).in('post_id', postIds)
           : Promise.resolve({ data: [] }),
+        loadFeedProjects(supabaseAdmin, tenantId, acts || []),
       ]);
 
       const likedSet = new Set((myLikes || []).map((l: any) => `${l.item_type}:${l.item_id}`));
@@ -125,6 +131,8 @@ export function registerActivityFeedRoutes(app: Express, { supabaseAdmin, getTen
           target: a.target,
           target_id: a.target_id,
           target_type: a.target_type,
+          project_id: projects.get(feedTargetKey(a))?.id ?? null,
+          project_name: projects.get(feedTargetKey(a))?.name ?? null,
           category: a.category,
           created_at: a.created_at,
           likes_count: a.likes_count || 0,

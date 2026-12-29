@@ -3,6 +3,8 @@ import { IconPaperclip, IconLink, IconQuote, IconChevronDown, IconHeart, IconMes
 import { useUser } from '../UserContext';
 import { apiFetch } from '../lib/api';
 import { activeFeedCache } from '../lib/feedCache';
+import { groupFeedItems, likeTargets } from '../lib/feedGrouping';
+import { ActivityGroupDetails, ActivityGroupTitle } from './feed/ActivityGroup';
 import { getAccessToken } from '../lib/authToken';
 import { cn } from '../lib/utils';
 import { TeamMemberLite, useMentionComposer, MentionDropdown, renderTextWithMentions, insertLinkInto, insertQuoteInto } from '../lib/mentions';
@@ -33,6 +35,8 @@ interface FeedItem extends Attachment {
   target?: string;
   target_id?: string;
   target_type?: string;
+  project_id?: string | null;
+  project_name?: string | null;
   category?: string;
   created_at: string;
   likes_count: number;
@@ -219,6 +223,7 @@ export default function ActivityFeed() {
   const [items, setItems] = useState<FeedItem[]>([]);
   const [isPosting, setIsPosting] = useState(false);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(new Set());
   const [showHiddenMenu, setShowHiddenMenu] = useState(false);
   const [teamMembers, setTeamMembers] = useState<TeamMemberLite[]>([]);
@@ -363,6 +368,14 @@ export default function ActivityFeed() {
     }
   };
 
+  const toggleGroup = (key: string) => {
+    setExpandedGroups(prev => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
+  };
+
   const toggleComments = (id: string) => {
     setExpandedComments(prev => {
       const next = new Set(prev);
@@ -489,7 +502,11 @@ export default function ActivityFeed() {
             Aucune activité récente
           </div>
         )}
-        {visibleItems.map(item => {
+        {groupFeedItems(visibleItems).map(line => {
+          const item = line.item;
+          const isGroup = line.members.length > 1;
+          // Le titre du groupe commence déjà par le nom de l'auteur.
+          const namesAuthor = isGroup && line.pattern !== null;
           const isCommentsOpen = expandedComments.has(item.id);
           const CategoryIcon = TYPE_ICONS[item.target_type || (item.kind === 'post' ? 'post' : 'project')] || IconFileText;
           const catColor = CATEGORY_COLORS[item.category || 'Messages'] || 'text-blue-600 bg-blue-50';
@@ -503,7 +520,7 @@ export default function ActivityFeed() {
                 <div className="flex-1 min-w-0">
                   {item.kind === 'activity' ? (
                     <p className="text-[0.8125rem] font-semibold leading-snug" style={{ color: 'var(--tblr-text)' }}>
-                      {item.action}
+                      {isGroup ? <ActivityGroupTitle line={line} /> : item.action}
                     </p>
                   ) : (
                     <div className="text-[0.8125rem] leading-relaxed" style={{ color: 'var(--tblr-text)' }}>
@@ -512,10 +529,24 @@ export default function ActivityFeed() {
                     </div>
                   )}
 
+                  {isGroup && (
+                    <ActivityGroupDetails
+                      line={line}
+                      isOpen={expandedGroups.has(line.key)}
+                      onToggle={() => toggleGroup(line.key)}
+                      renderAction={member => member.action}
+                      formatTime={timeAgo}
+                    />
+                  )}
+
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs" style={{ color: 'var(--tblr-muted)' }}>
                     <CategoryIcon size={12} className="shrink-0" />
-                    <span>par <span className="font-medium" style={{ color: 'var(--tblr-text)' }}>{item.user_name}</span></span>
-                    <span>·</span>
+                    {!namesAuthor && (
+                      <>
+                        <span>par <span className="font-medium" style={{ color: 'var(--tblr-text)' }}>{item.user_name}</span></span>
+                        <span>·</span>
+                      </>
+                    )}
                     <span>{timeAgo(item.created_at)}</span>
                     {item.category && (
                       <>
@@ -540,7 +571,7 @@ export default function ActivityFeed() {
                       Commentaire{item.comments_count > 0 ? ` (${item.comments_count})` : ''}
                     </button>
                     <button
-                      onClick={() => handleLike(item)}
+                      onClick={() => likeTargets(line).forEach(handleLike)}
                       className="flex items-center gap-1 text-xs transition-colors"
                       style={{ color: item.liked ? '#e03131' : 'var(--tblr-muted)' }}
                       onMouseEnter={e => (e.currentTarget.style.color = '#e03131')}
