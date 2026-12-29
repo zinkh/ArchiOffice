@@ -10,6 +10,8 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { apiFetch } from '../lib/api';
 import { activeFeedCache, archivedFeedCache } from '../lib/feedCache';
+import { groupFeedItems, likeTargets } from '../lib/feedGrouping';
+import { ActivityGroupDetails, ActivityGroupTitle } from '../components/feed/ActivityGroup';
 import { getAccessToken } from '../lib/authToken';
 import { cn } from '../lib/utils';
 import { useUser } from '../UserContext';
@@ -41,6 +43,8 @@ interface FeedItem extends Attachment {
   target?: string;
   target_id?: string;
   target_type?: string;
+  project_id?: string | null;
+  project_name?: string | null;
   category?: string;
   created_at: string;
   likes_count: number;
@@ -260,6 +264,7 @@ export default function Notifications() {
   const [isLoading, setIsLoading] = useState(true);
   const [isMarkingRead, setIsMarkingRead] = useState(false);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [teamMembers, setTeamMembers] = useState<TeamMemberLite[]>([]);
   const [isPosting, setIsPosting] = useState(false);
   const [attachment, setAttachment] = useState<File | null>(null);
@@ -406,6 +411,14 @@ export default function Notifications() {
     }
   };
 
+  const toggleGroup = (key: string) => {
+    setExpandedGroups(prev => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
+  };
+
   const toggleComments = (id: string) => {
     setExpandedComments(prev => {
       const next = new Set(prev);
@@ -420,6 +433,8 @@ export default function Notifications() {
     const f = FILTERS.find(f => f.key === filter);
     return item.category === f?.category;
   });
+
+  const lines = groupFeedItems(filteredItems);
 
   const unreadCount = items.filter(i => i.unread).length;
 
@@ -598,7 +613,11 @@ export default function Notifications() {
         ) : (
           <div className="divide-y divide-zinc-100 dark:divide-zinc-700/50">
             <AnimatePresence initial={false}>
-              {filteredItems.map(item => {
+              {lines.map(line => {
+                const item = line.item;
+                const isGroup = line.members.length > 1;
+                // Le titre du groupe commence déjà par le nom de l'auteur.
+                const namesAuthor = isGroup && line.pattern !== null;
                 const isOpen = expandedComments.has(item.id);
                 const CatIcon = TYPE_ICONS[item.target_type || (item.kind === 'post' ? 'post' : 'project')] || IconFileText;
                 const catStyle = CATEGORY_STYLES[item.category || ''] || 'bg-zinc-100 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300';
@@ -624,7 +643,7 @@ export default function Notifications() {
                         {/* Content */}
                         {item.kind === 'activity' ? (
                           <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-snug">
-                            {renderActionWithLink(item)}
+                            {isGroup ? <ActivityGroupTitle line={line} /> : renderActionWithLink(item)}
                           </p>
                         ) : (
                           <div className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed">
@@ -633,11 +652,25 @@ export default function Notifications() {
                           </div>
                         )}
 
+                        {isGroup && (
+                          <ActivityGroupDetails
+                            line={line}
+                            isOpen={expandedGroups.has(line.key)}
+                            onToggle={() => toggleGroup(line.key)}
+                            renderAction={renderActionWithLink}
+                            formatTime={timeAgo}
+                          />
+                        )}
+
                         {/* Metadata row */}
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                           <CatIcon size={12} className="shrink-0" />
-                          <span>{t('notif_by')} <span className="font-semibold text-zinc-700 dark:text-zinc-300">{item.user_name}</span></span>
-                          <span>·</span>
+                          {!namesAuthor && (
+                            <>
+                              <span>{t('notif_by')} <span className="font-semibold text-zinc-700 dark:text-zinc-300">{item.user_name}</span></span>
+                              <span>·</span>
+                            </>
+                          )}
                           <span>{timeAgo(item.created_at)}</span>
                           {item.category && (
                             <>
@@ -649,7 +682,7 @@ export default function Notifications() {
                           )}
                           {item.unread && (
                             <span className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded text-[0.6875rem] font-bold uppercase tracking-wide">
-                              Nouveau
+                              {isGroup ? t('notif_group_unread', { n: line.unreadCount }) : 'Nouveau'}
                             </span>
                           )}
                           {item.mentions_me && <MentionBadge />}
@@ -673,7 +706,7 @@ export default function Notifications() {
                             )}
                           </button>
                           <button
-                            onClick={() => !viewArchived && handleLike(item)}
+                            onClick={() => !viewArchived && likeTargets(line).forEach(handleLike)}
                             disabled={viewArchived}
                             className={cn(
                               "flex items-center gap-1.5 text-xs font-medium transition-colors",
