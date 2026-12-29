@@ -317,6 +317,20 @@ Sobres et précis : chaque composant se reconnaît à son trait, pas à sa coule
 - Ne jamais empiler deux barres du même type : Underline au-dessus, Pill en dessous.
 - **Mobile (les deux)** : une seule ligne qui défile au doigt, bord estompé tant qu'il reste des onglets cachés (`.scroll-fade-x`), onglet actif ramené dans la partie visible (`useHorizontalScrollHints`). Jamais de libellé coupé sur deux lignes.
 
+### Espace de travail à onglets
+
+Écran validé le 29/12/2026 pour la revue de projet. À reprendre quand une fenêtre réunit un état, des données à compléter et un document à relire : jamais une seule liste à dérouler.
+
+- **Cadre** : `DialogShell` avec `full` (94 % de la hauteur, 84 rem au plus, plein écran sur téléphone), fond d'agence derrière des cartes en surface. Titre à gauche, état et action d'enregistrement à droite (`actions`), Underline Tabs sous le titre (`tabs`), toujours visibles.
+- **Onglets** : quatre au plus, le premier est la synthèse. Chaque repère chiffré porte une couleur d'état (`badgeTone`) : rouge pour ce qui bloque, orange pour ce qui est incomplet, vert pour ce qui est terminé.
+- **Synthèse** : « À faire maintenant » d'abord, cinq actions au plus, numérotées, dans l'ordre qui débloque le plus. Une seule porte le bouton principal. Chaque action ouvre l'onglet et l'élément concernés. L'historique est replié en bas.
+- **Domaines** : une couleur `--kb-*` par domaine, la même dans la synthèse, les chapitres et l'en-tête du document. Structure brique, enveloppe ocre, chauffage et plomberie ciel, électricité violet, énergie et acoustique sarcelle, VRD olive, sécurité et accessibilité rose, estimation bleu, reste gris. La pastille d'état posée dessus garde un fond de surface et une couleur d'état.
+- **Liste et détail** : à gauche les éléments groupés par gravité, à droite le formulaire de l'élément choisi. Sur téléphone, le détail passe sous la liste et vient à l'écran quand on choisit une ligne.
+- **Tableau à compléter** : un groupe repliable par lot, avec son avancement et son sous-total. On saisit dans la cellule. Une cellule vide obligatoire est rouge pâle, une cellule à compléter ensuite est orange pâle, avec un texte « Saisir » : la couleur n'est jamais le seul signe. Un filtre garde ses lignes tant qu'on ne le change pas, pour ne pas faire disparaître celle qu'on remplit.
+- **Chiffres incomplets** : un sous-total ne s'appelle jamais « total » et ne se compare pas au budget.
+- **Document long** : un chapitre à la fois, sommaire à gauche, contrôles et relecture à droite, « Marquer relu et continuer » en bouton principal. L'éditeur ne s'ouvre que sur demande, pour le chapitre affiché. Texte à 16 px, 70 caractères par ligne.
+- **Couleur et export** : ces couleurs sont celles de l'écran. Les documents exportés gardent la charte sobre du cabinet.
+
 ### Badges
 - Libellé 11 px en petites capitales, rayon de contrôle, 3 × 8 px ; couleur d'état en fond pâle et texte soutenu.
 

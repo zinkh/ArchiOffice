@@ -27,6 +27,8 @@
   --tblr-warning-border: #ffd8a8;
   --tblr-warning-ink:   #9a3412;
   --tblr-danger-ink:    #b91c1c;
+  --tblr-danger-bg:     #fdeaea;
+  --tblr-danger-border: #f3c0c0;
   --tblr-text:          #1d273b;
   --tblr-muted:         #5f6d84;
   /* Icônes d'actions des listes : une couleur par fonction (voir .action-icon). */
@@ -94,6 +96,8 @@ select:-webkit-autofill {
   --tblr-warning-border: #80512c;
   --tblr-warning-ink:   #fed7aa;
   --tblr-danger-ink:    #fca5a5;
+  --tblr-danger-bg:     #4a2027;
+  --tblr-danger-border: #83404a;
   --tblr-text:          #c8d3e1;
   --tblr-muted:         #98a7bd;
   --action-relancer:     #45b8d8;
