@@ -1530,7 +1530,11 @@ export default {
 
       // App / Header / Footer
       "sync_offline": "Hors ligne",
-      "sync_online": "En ligne (Local)",
+      "sync_offline_hint": "Pas de connexion internet. Vos saisies de chantier sont gardées sur cet appareil et partiront au retour du réseau.",
+      "sync_online": "En ligne",
+      "sync_online_hint": "Vous êtes connecté à internet : vos modifications sont enregistrées dans votre espace ArchiOffice.",
+      "sync_on_device": "Sur ce poste",
+      "sync_on_device_hint": "Vos données sont enregistrées sur cet ordinateur seulement, sans synchronisation avec le cloud.",
       "update_available_title": "Mise à jour disponible",
       "update_available_message": "Une nouvelle version d'ArchiOffice est disponible.",
       "update_now": "Mettre à jour",
@@ -4668,6 +4672,7 @@ export default {
       "task_list_col_progress": "Avancement",
       "project_tasks_tab": "TÂCHES",
       "project_tab_bar_label": "Sections de l'affaire",
+      "project_breadcrumb_label": "Fil d'Ariane de l'affaire",
       "project_tabs_collapse": "Replier les onglets",
       "project_tabs_expand": "Déplier les onglets",
       "project_tab_picker_open": "Changer de section : {{current}}",

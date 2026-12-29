@@ -1472,7 +1472,11 @@ export default {
 
       // App / Header / Footer
       "sync_offline": "Offline",
-      "sync_online": "Online (Local)",
+      "sync_offline_hint": "No internet connection. Your site records are kept on this device and will be sent once you are back online.",
+      "sync_online": "Online",
+      "sync_online_hint": "You are connected to the internet: your changes are saved to your ArchiOffice workspace.",
+      "sync_on_device": "On this computer",
+      "sync_on_device_hint": "Your data is stored on this computer only, without cloud sync.",
       "update_available_title": "Update available",
       "update_available_message": "A new version of ArchiOffice is available.",
       "update_now": "Update now",
@@ -4509,6 +4513,7 @@ export default {
       "task_list_col_progress": "Progress",
       "project_tasks_tab": "TASKS",
       "project_tab_bar_label": "Project sections",
+      "project_breadcrumb_label": "Project breadcrumb",
       "project_tabs_collapse": "Collapse the tabs",
       "project_tabs_expand": "Expand the tabs",
       "project_tab_picker_open": "Change section: {{current}}",

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   IconInfoCircle, IconChecklist, IconReceipt2, IconFileDescription, IconUsersGroup,
@@ -24,6 +25,11 @@ interface ProjectTabBarProps {
   chantierTabState: Record<string, { visible: boolean; horsMission: boolean } | undefined>;
   /** Contenu à droite du sélecteur sur téléphone (état d'enregistrement). */
   mobileTrailing?: React.ReactNode;
+  /**
+   * Sur téléphone, élément du fil d'Ariane où déposer le sélecteur, sous forme compacte. Absent (affaire partagée),
+   * le sélecteur garde sa propre ligne, pleine largeur.
+   */
+  mobileSlot?: HTMLElement | null;
   /**
    * Visibilité imposée par l'appelant, en plus de la règle chantier : la fiche d'un confrère
    * invité ne montre que les ateliers que le cabinet lui a accordés.
@@ -53,7 +59,7 @@ const GROUP_HINTS: Partial<Record<ProjectTabGroupId, string>> = { ETUDES: 'ESQ�
  * niveau. Les inspirations, le PRO et les notices vivent sous « Études » ; les missions de
  * chantier (VISA, DET, RDT, AOR) vivent sous « Chantier ».
  */
-export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabState, mobileTrailing, panelId, isTabVisible }: ProjectTabBarProps) {
+export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabState, mobileTrailing, mobileSlot, panelId, isTabVisible }: ProjectTabBarProps) {
   const { t } = useTranslation();
   // Sous 768 px, deux barres défilantes cédaient la place au contenu et
   // tronquaient leurs libellés : un seul sélecteur ouvre une feuille en liste.
@@ -105,6 +111,80 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
     const currentLabel = showMission ? `${currentGroupLabel} · ${currentMission}` : currentGroupLabel;
     const choose = (tab: ProjectTabId) => { setSheetOpen(false); onChange(tab); };
 
+    const sheet = (
+      <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={t('project_tab_picker_title')}>
+        {groups.map(g => {
+          const Icon = GROUP_ICONS[g.id];
+          const groupLabel = t(`project_tab_group_${g.id.toLowerCase()}`);
+          if (g.tabs.length === 1) {
+            return (
+              <SheetOption
+                key={g.id}
+                selected={g.tabs[0] === activeTab}
+                onSelect={() => choose(g.tabs[0])}
+                trailing={horsMission(g.tabs[0]) ? <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span> : undefined}
+              >
+                <Icon size={18} aria-hidden className="shrink-0" />
+                {groupLabel}
+              </SheetOption>
+            );
+          }
+          return (
+            <div key={g.id} role="group" aria-label={groupLabel} className="py-1">
+              <div className="flex items-center gap-3 px-3 pt-2 pb-1 text-[0.6875rem] font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>
+                <Icon size={18} aria-hidden className="shrink-0" />
+                {groupLabel}
+              </div>
+              {g.tabs.map(tab => (
+                <SheetOption
+                  key={tab}
+                  indent
+                  selected={tab === activeTab}
+                  onSelect={() => choose(tab)}
+                  trailing={(isMissionCode(tab) || horsMission(tab)) ? (
+                    <span className="flex items-center gap-2">
+                      {horsMission(tab) && <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span>}
+                      {isMissionCode(tab) && <span style={{ color: 'var(--tblr-muted)' }}>{tab}</span>}
+                    </span>
+                  ) : undefined}
+                >
+                  {/* Même police et même taille que les autres rangées ; un intitulé long passe à la ligne. */}
+                  <span className="min-w-0">{shortTitle(tab)}</span>
+                </SheetOption>
+              ))}
+            </div>
+          );
+        })}
+      </BottomSheet>
+    );
+
+    if (mobileSlot) {
+      return (
+        <>
+          {createPortal(
+            <>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={sheetOpen}
+                aria-current="page"
+                aria-label={t('project_tab_picker_open', { current: currentLabel })}
+                onClick={() => setSheetOpen(true)}
+                className="min-h-11 min-w-0 inline-flex items-center gap-1 rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"
+                style={{ color: 'var(--tblr-primary)' }}
+              >
+                <span className="truncate">{currentLabel}</span>
+                <IconChevronDown size={14} aria-hidden className="shrink-0" />
+              </button>
+              {mobileTrailing}
+            </>,
+            mobileSlot,
+          )}
+          {sheet}
+        </>
+      );
+    }
+
     return (
       <div className="flex items-center gap-2">
         <button
@@ -129,50 +209,7 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
           <IconChevronDown size={16} aria-hidden className="ml-auto shrink-0" style={{ color: 'var(--tblr-muted)' }} />
         </button>
         {mobileTrailing}
-        <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={t('project_tab_picker_title')}>
-          {groups.map(g => {
-            const Icon = GROUP_ICONS[g.id];
-            const groupLabel = t(`project_tab_group_${g.id.toLowerCase()}`);
-            if (g.tabs.length === 1) {
-              return (
-                <SheetOption
-                  key={g.id}
-                  selected={g.tabs[0] === activeTab}
-                  onSelect={() => choose(g.tabs[0])}
-                  trailing={horsMission(g.tabs[0]) ? <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span> : undefined}
-                >
-                  <Icon size={18} aria-hidden className="shrink-0" />
-                  {groupLabel}
-                </SheetOption>
-              );
-            }
-            return (
-              <div key={g.id} role="group" aria-label={groupLabel} className="py-1">
-                <div className="flex items-center gap-3 px-3 pt-2 pb-1 text-[0.6875rem] font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>
-                  <Icon size={18} aria-hidden className="shrink-0" />
-                  {groupLabel}
-                </div>
-                {g.tabs.map(tab => (
-                  <SheetOption
-                    key={tab}
-                    indent
-                    selected={tab === activeTab}
-                    onSelect={() => choose(tab)}
-                    trailing={(isMissionCode(tab) || horsMission(tab)) ? (
-                      <span className="flex items-center gap-2">
-                        {horsMission(tab) && <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span>}
-                        {isMissionCode(tab) && <span style={{ color: 'var(--tblr-muted)' }}>{tab}</span>}
-                      </span>
-                    ) : undefined}
-                  >
-                    {/* Même police et même taille que les autres rangées ; un intitulé long passe à la ligne. */}
-                    <span className="min-w-0">{shortTitle(tab)}</span>
-                  </SheetOption>
-                ))}
-              </div>
-            );
-          })}
-        </BottomSheet>
+        {sheet}
       </div>
     );
   }

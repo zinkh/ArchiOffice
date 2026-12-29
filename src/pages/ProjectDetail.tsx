@@ -89,6 +89,7 @@ import { canWriteInvoices } from '../lib/invoicePermissions';
 import { InvoiceCancellationPanel } from '../components/invoices/InvoiceCancellationPanel';
 import { isProjectDirty } from '../lib/projectDirty';
 import { CHANTIER_ONLY_TABS, DEFAULT_PROJECT_TAB, isProjectTab } from '../lib/projectTabs';
+import { useProjectSectionSlot } from '../lib/projectSectionSlot';
 import { ProjectTabBar } from '../components/projectDetail/ProjectTabBar';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -223,7 +224,7 @@ export default function ProjectDetail() {
   // enregistrement réussi) : c'est elle qui dit s'il reste des saisies à
   // enregistrer.
   const [savedProject, setSavedProject] = useState<Project | null>(null);
-  // Nom et code de l'affaire pour sa barre d'onglets (ProjectTabsBar).
+  // Nom et code de l'affaire pour sa barre d'onglets (ProjectTabsBar) et son fil d'Ariane (ProjectBreadcrumb).
   useEffect(() => {
     if (project?.id && project.name) setProjectTabInfo(project.id, { name: project.name, code: project.project_code || project.reference || undefined });
   }, [project?.id, project?.name, project?.project_code, project?.reference]);
@@ -450,6 +451,7 @@ export default function ProjectDetail() {
     return isProjectTab(tab) ? tab : DEFAULT_PROJECT_TAB;
   });
   const [showFullEditor, setShowFullEditor] = useState(false);
+  const sectionSlot = useProjectSectionSlot();
   // Les deux rangées d'onglets (familles puis missions) se replient pour laisser la place au contenu ; le choix est mémorisé.
   const [ongletsReplies, setOngletsReplies] = useState<boolean>(() => {
     try { return window.localStorage.getItem('projet:onglets-replies') === '1'; } catch { return false; }
@@ -1963,6 +1965,9 @@ export default function ProjectDetail() {
     </div>
   );
 
+  const autosaveFailed = autosaveStatus === 'error' || autosaveStatus === 'invalid';
+  const autosaveIndicator = <AutosaveIndicator status={autosaveStatus} onRetry={() => { void saveNow(); }} />;
+
   return (
     <div className="flex flex-col lg:h-full">
       <Toast toast={toast} />
@@ -1987,8 +1992,8 @@ export default function ProjectDetail() {
         onClose={() => setReviewPhase(null)}
         onOpenTab={tab => { setReviewPhase(null); setPhaseToCheck(null); setShowFullEditor(false); setActiveTab(tab); }} />}
       {/* Compact topbar : réservée au bureau. Sur téléphone, l'affaire est déjà
-          nommée par ses onglets, et suppression comme changement de phase se
-          font au bureau ; l'état d'enregistrement passe dans la barre de section. */}
+          nommée par le fil d'Ariane, et suppression comme changement de phase se
+          font au bureau ; l'état d'enregistrement passe dans le fil d'Ariane. */}
       <div
         className="shrink-0 hidden md:flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 border-b"
         style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}
@@ -2055,12 +2060,17 @@ export default function ProjectDetail() {
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0 lg:ml-0 lg:order-none">
-          <AutosaveIndicator status={autosaveStatus} onRetry={() => { void saveNow(); }} />
+          {autosaveIndicator}
         </div>
       </div>
 
-      {/* Tab bar : repliable au bureau (sur téléphone, le sélecteur reste toujours là) */}
-      <div className="shrink-0 px-4 pt-3 flex items-start gap-2">
+      {/* Échec d'enregistrement sur téléphone : sa propre ligne, « Réessayer » ne tient pas dans le fil d'Ariane. */}
+      {sectionSlot && autosaveFailed && (
+        <div className="md:hidden shrink-0 px-4 pt-3">{autosaveIndicator}</div>
+      )}
+
+      {/* Tab bar : repliable au bureau. Sur téléphone, le sélecteur est déposé dans le fil d'Ariane et cette ligne disparaît. */}
+      <div className={`shrink-0 px-4 pt-3 items-start gap-2 ${sectionSlot ? 'hidden md:flex' : 'flex'}`}>
         <div className="min-w-0 flex-1">
           <div id="onglets-affaire" className={ongletsReplies ? 'md:hidden' : undefined}>
             <ProjectTabBar
@@ -2069,7 +2079,8 @@ export default function ProjectDetail() {
               onChange={setActiveTab}
               isChantier={!!project.is_chantier}
               chantierTabState={chantierTabState}
-              mobileTrailing={<AutosaveIndicator status={autosaveStatus} onRetry={() => { void saveNow(); }} />}
+              mobileSlot={sectionSlot}
+              mobileTrailing={sectionSlot && autosaveFailed ? undefined : autosaveIndicator}
             />
           </div>
           {ongletsReplies && (
