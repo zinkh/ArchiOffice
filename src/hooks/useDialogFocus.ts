@@ -50,6 +50,8 @@ export function useDialogFocus({ active, panelRef, onEscape, initialFocus }: Opt
         return;
       }
       if (event.key !== 'Tab') return;
+      // Un `PopoverPanel` ouvert depuis la fenêtre vit dans <body> : Radix y gère Tab.
+      if (document.activeElement?.closest('[data-radix-popper-content-wrapper]')) return;
       const items = tabbables(panel);
       const first = items[0], last = items[items.length - 1];
       const current = document.activeElement;

@@ -26,6 +26,8 @@ interface ModalShellProps {
   children: ReactNode;
   /** Classes du conteneur défilant. */
   bodyClassName?: string;
+  /** Fenêtre ouverte depuis une autre : passe au-dessus des anciennes modales (`z-[100]`). */
+  elevated?: boolean;
 }
 
 const SIZES = { md: 'sm:max-w-md', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' } as const;
@@ -40,7 +42,7 @@ const SIZES = { md: 'sm:max-w-md', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' } as c
  * la sortie soit animée : le voile est lui-même le `motion.div`.
  */
 export function ModalShell({
-  title, subtitle, onClose, busy, dirty, size = 'lg', headerActions, banner, footer, children, bodyClassName,
+  title, subtitle, onClose, busy, dirty, size = 'lg', headerActions, banner, footer, children, bodyClassName, elevated,
 }: ModalShellProps) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -83,7 +85,7 @@ export function ModalShell({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center bg-black/50 sm:p-4"
+      className={cn('fixed inset-0 flex items-stretch sm:items-center justify-center bg-black/50 sm:p-4', elevated ? 'z-[110]' : 'z-50')}
       onMouseDown={(e) => { if (e.target === e.currentTarget) requestCloseRef.current(); }}
     >
       <motion.div

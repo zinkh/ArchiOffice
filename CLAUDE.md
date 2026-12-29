@@ -13,7 +13,7 @@
 | Database | Supabase (PostgreSQL), Dexie (IndexedDB for offline) |
 | AI | Google Gemini (`@google/genai`) |
 | Maps | MapLibre GL, IGN APICARTO, Géorisques API |
-| Charts | Recharts, Tremor, D3 |
+| Charts | Recharts, D3 |
 | Exports | jsPDF, docx, xlsx, file-saver, fast-xml-parser |
 | i18n | i18next + react-i18next |
 | Auth | Supabase Auth (JWT), ProtectedRoute wrapper |
@@ -306,7 +306,7 @@ Tout écran ou hook qui lit un bloc entier (jsonb, document) puis le réécrit (
 - Tailwind utility classes for all styling
 - `clsx` for conditional class merging
 - Tabler Icons (`@tabler/icons-react`) for icons
-- Tremor for dashboard charts
+- Recharts for dashboard charts
 - No CSS modules — global styles in `src/index.css`
 
 ## French Architectural Domain Terms

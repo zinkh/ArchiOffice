@@ -318,6 +318,12 @@ Sobres et précis : chaque composant se reconnaît à son trait, pas à sa coule
 - Ne jamais empiler deux barres du même type : Underline au-dessus, Pill en dessous.
 - **Mobile (les deux)** : une seule ligne qui défile au doigt, bord estompé tant qu'il reste des onglets cachés (`.scroll-fade-x`), onglet actif ramené dans la partie visible (`useHorizontalScrollHints`). Jamais de libellé coupé sur deux lignes.
 
+### Sélecteurs et panneaux flottants
+
+- **`Combobox`** (`src/components/ui/Combobox.tsx`) : tout champ de recherche avec liste (contact, entreprise, adresse). Flèches, Entrée et Échap au clavier ; la liste s'ouvre au clic ou à la frappe.
+- **`PopoverPanel`** (`src/components/ui/PopoverPanel.tsx`) : panneau posé dans `<body>` par Radix Popover, à utiliser pour tout autre contenu ancré à un bouton (cases à cocher, réglages). Il reste dans l'écran et Échap ne ferme que lui.
+- Radix est réservé à ces panneaux. Les fenêtres restent des `ModalShell` (`elevated` quand elles s'ouvrent depuis une autre fenêtre), les menus d'actions des `ToolbarMenu`.
+
 ### Espace de travail à onglets
 
 Écran validé le 29/12/2026 pour la revue de projet. À reprendre quand une fenêtre réunit un état, des données à compléter et un document à relire : jamais une seule liste à dérouler.

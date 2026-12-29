@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import * as Popover from '@radix-ui/react-popover';
 import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { cn } from '../lib/utils';
+import { PopoverPanel } from './ui/PopoverPanel';
 
 export interface MultiSelectOption {
   value: string;
@@ -39,51 +41,29 @@ const TONES = {
 
 /**
  * Menu déroulant à cases à cocher : le bouton résume la sélection en quelques
- * pastilles puis « +N », la liste complète vit dans un popover (portail) pour
- * ne pas allonger les lignes d'un tableau. Même mécanique de popover que
- * EntrepriseAutocomplete.
+ * pastilles puis « +N », la liste complète vit dans un `PopoverPanel` pour ne
+ * pas allonger les lignes d'un tableau. Les flèches parcourent les cases.
  */
 export function MultiSelectDropdown({
   options, selected, onChange, placeholder, maxChips = 2, tone = 'green',
   searchable = false, bulkActions = false, ariaLabel, triggerContent, menuMinWidth = 260,
 }: MultiSelectDropdownProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    function onClickOutside(ev: MouseEvent) {
-      const target = ev.target as Node;
-      if (wrapperRef.current?.contains(target) || dropdownRef.current?.contains(target)) return;
-      setOpen(false);
-    }
-    function onKey(ev: KeyboardEvent) { if (ev.key === 'Escape') setOpen(false); }
-    document.addEventListener('mousedown', onClickOutside);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onClickOutside);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, []);
+  const onOpenChange = (next: boolean) => { setOpen(next); if (!next) setFilter(''); };
 
-  useEffect(() => {
-    if (!open) { setPos(null); setFilter(''); return; }
-    const recalc = () => {
-      if (!wrapperRef.current) return;
-      const r = wrapperRef.current.getBoundingClientRect();
-      const width = Math.max(r.width, menuMinWidth);
-      // Reste dans l'écran : bascule au-dessus du bouton s'il n'y a pas la place dessous.
-      const spaceBelow = window.innerHeight - r.bottom;
-      const top = spaceBelow < 300 && r.top > spaceBelow ? Math.max(8, r.top - 4 - 300) : r.bottom + 4;
-      setPos({ top, left: Math.min(r.left, window.innerWidth - width - 8), width });
-    };
-    recalc();
-    window.addEventListener('scroll', recalc, true);
-    window.addEventListener('resize', recalc);
-    return () => { window.removeEventListener('scroll', recalc, true); window.removeEventListener('resize', recalc); };
-  }, [open]);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const boxes = Array.from(listRef.current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []);
+    if (!boxes.length) return;
+    e.preventDefault();
+    const index = boxes.indexOf(document.activeElement as HTMLInputElement);
+    const next = e.key === 'ArrowDown' ? index + 1 : index < 0 ? boxes.length - 1 : index - 1;
+    boxes[(next + boxes.length) % boxes.length].focus();
+  };
 
   const selectedOptions = useMemo(
     () => options.filter(o => selected.includes(o.value)),
@@ -101,16 +81,13 @@ export function MultiSelectDropdown({
   const hidden = selectedOptions.length - shown.length;
 
   return (
-    <div ref={wrapperRef} className="relative">
-      <button
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <Popover.Trigger
         type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
         aria-label={ariaLabel}
-        onClick={() => setOpen(o => !o)}
         className={triggerContent
           ? 'text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-full'
-          : 'w-full min-h-[30px] text-left text-xs border border-[var(--tblr-border)] rounded-lg pl-2 pr-1.5 py-1 bg-white dark:bg-zinc-900 outline-none focus:ring-2 focus:ring-blue-500 flex items-center gap-1'}
+          : 'w-full min-h-[30px] text-left text-xs border border-[var(--tblr-border)] rounded-lg pl-2 pr-1.5 py-1 bg-[var(--tblr-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] flex items-center gap-1'}
       >
         {triggerContent ? triggerContent : <>
         <span className="flex flex-wrap gap-1 flex-1 min-w-0">
@@ -121,56 +98,47 @@ export function MultiSelectDropdown({
             </span>
           ))}
           {hidden > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-muted)]">+{hidden}</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)]">+{hidden}</span>
           )}
         </span>
         <IconChevronDown size={13} className={cn('shrink-0 text-[var(--tblr-muted)] transition-transform', open && 'rotate-180')} />
         </>}
-      </button>
-      {open && pos && createPortal(
-        <div
-          ref={dropdownRef}
-          role="listbox"
-          aria-multiselectable="true"
-          style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}
-          className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-xl flex flex-col max-h-[300px]"
-        >
+      </Popover.Trigger>
+      <PopoverPanel minWidth={menuMinWidth} aria-label={ariaLabel || placeholder} onKeyDown={onKeyDown}>
           {(searchable || bulkActions) && (
-            <div className="p-1.5 border-b border-zinc-100 dark:border-zinc-700 flex items-center gap-1.5">
+            <div className="p-1.5 border-b border-[var(--tblr-border)] flex items-center gap-1.5">
               {searchable && (
                 <div className="relative flex-1">
                   <IconSearch size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--tblr-muted)]" />
                   <input
-                    autoFocus
                     value={filter}
                     onChange={e => setFilter(e.target.value)}
-                    placeholder="Rechercher…"
-                    className="w-full text-xs border border-[var(--tblr-border)] rounded-md pl-6 pr-2 py-1 bg-white dark:bg-zinc-900 outline-none"
+                    placeholder={t('multiselect_search')}
+                    aria-label={t('multiselect_search')}
+                    className="w-full text-xs border border-[var(--tblr-border)] rounded-md pl-6 pr-2 py-1 bg-[var(--tblr-surface)] outline-none"
                   />
                 </div>
               )}
               {bulkActions && (
                 <>
-                  <button type="button" onClick={() => onChange(options.map(o => o.value))} className="text-[0.6875rem] font-bold text-blue-600 hover:underline px-1">Tout</button>
-                  <button type="button" onClick={() => onChange([])} className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] hover:underline px-1">Aucun</button>
+                  <button type="button" onClick={() => onChange(options.map(o => o.value))} className="text-[0.6875rem] font-bold text-[var(--tblr-primary)] hover:underline px-1">{t('multiselect_all')}</button>
+                  <button type="button" onClick={() => onChange([])} className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] hover:underline px-1">{t('multiselect_none')}</button>
                 </>
               )}
             </div>
           )}
-          <div className="overflow-y-auto p-1.5 flex flex-col gap-0.5">
+          <div ref={listRef} role="group" aria-label={ariaLabel || placeholder} className="min-h-0 overflow-y-auto overscroll-contain p-1.5 flex flex-col gap-0.5">
             {visible.map(o => (
-              <label key={o.value} className="flex items-center gap-2 px-2 py-1.5 text-xs rounded-md hover:bg-zinc-50 dark:hover:bg-zinc-700 cursor-pointer">
+              <label key={o.value} className="flex items-center gap-2 px-2 py-1.5 text-xs rounded-md hover:bg-[var(--tblr-surface-2)] pointer-coarse:min-h-11 cursor-pointer">
                 <input type="checkbox" checked={selected.includes(o.value)} onChange={() => toggle(o.value)} className="rounded w-3.5 h-3.5 shrink-0" />
                 <span className="min-w-0">{o.label}</span>
               </label>
             ))}
             {visible.length === 0 && (
-              <div className="px-2 py-3 text-center text-xs italic text-[var(--tblr-muted)]">Aucun résultat.</div>
+              <div className="px-2 py-3 text-center text-xs italic text-[var(--tblr-muted)]">{t('multiselect_empty')}</div>
             )}
           </div>
-        </div>,
-        document.body,
-      )}
-    </div>
+      </PopoverPanel>
+    </Popover.Root>
   );
 }

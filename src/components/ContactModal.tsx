@@ -1,11 +1,11 @@
-import { useState, useEffect, FormEvent } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { launchOriginRef } from '../lib/launchOrigin';
+import { useState, useEffect, useId, FormEvent } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import type { Contact, ContactCategory } from '../types';
 import { apiFetch, fetchJson } from '../lib/api';
 import { ContactFormFields } from './ContactFormFields';
+import { ModalShell } from './ui/ModalShell';
 import { ensureContactCategory, resolveCategoryName } from '../lib/contactCategories';
 
 interface ContactModalProps {
@@ -29,6 +29,8 @@ export function ContactModal({ isOpen, onClose, onSuccess, initialCategory, init
   const [categories, setCategories] = useState<ContactCategory[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
+  const formId = useId();
 
   // Le composant reste monté entre deux ouvertures dans toutes les pages qui
   // l'utilisent : sans cette remise à zéro, le formulaire garderait la saisie
@@ -36,6 +38,7 @@ export function ContactModal({ isOpen, onClose, onSuccess, initialCategory, init
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setTouched(false);
     setNewContact({ category: initialCategory || '', ...initialData });
     let cancelled = false;
     fetchJson<ContactCategory[]>('/api/contact-categories')
@@ -115,6 +118,9 @@ export function ContactModal({ isOpen, onClose, onSuccess, initialCategory, init
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    // Un portail laisse remonter les événements React : sans cet arrêt, créer un
+    // contact enverrait aussi le formulaire de l'écran qui a ouvert la fiche.
+    e.stopPropagation();
     setError(null);
     setIsSubmitting(true);
 
@@ -164,66 +170,34 @@ export function ContactModal({ isOpen, onClose, onSuccess, initialCategory, init
   return (
     <AnimatePresence>
       {isOpen && (
-        <motion.div
+        <ModalShell
           key="contact-modal"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          elevated
+          title={t('add_contact')}
+          onClose={onClose}
+          busy={isSubmitting}
+          dirty={touched}
+          footer={(
+            <>
+              <button type="button" onClick={onClose} disabled={isSubmitting} className="btn btn-secondary">{t('projectdetail_dialog_cancel')}</button>
+              <button type="submit" form={formId} disabled={isSubmitting} className="btn btn-primary">{isSubmitting ? '...' : t('save')}</button>
+            </>
+          )}
         >
-          <motion.div
-            ref={launchOriginRef}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            className="rounded-xl shadow-xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto"
-            style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}
-          >
-            <div className="p-6 flex justify-between items-center" style={{ borderBottom: '1px solid var(--tblr-border)' }}>
-              <h3 className="text-xl font-bold" style={{ color: 'var(--tblr-text)' }}>
-                {t('add_contact')}
-              </h3>
-              <button
-                onClick={onClose}
-                style={{ color: 'var(--tblr-muted)' }}
-              >
-                ✕
-              </button>
+          {error && (
+            <div role="alert" className="mx-4 sm:mx-6 mt-4 px-3 py-2 rounded border text-sm flex items-center gap-2" style={{ borderColor: 'var(--tblr-danger)', color: 'var(--tblr-danger)' }}>
+              <IconAlertTriangle size={16} className="shrink-0" aria-hidden />
+              {error}
             </div>
-            {error && (
-              <div className="mx-6 mt-4 px-3 py-2 rounded-lg border text-sm flex items-center gap-2 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400">
-                <IconAlertTriangle size={16} className="shrink-0" />
-                {error}
-              </div>
-            )}
-            <form onSubmit={handleSubmit} className="p-6 space-y-8">
-              <ContactFormFields
-                contact={newContact}
-                categories={categories}
-                onChange={patch => setNewContact(prev => ({ ...prev, ...patch }))}
-              />
-
-              <div className="flex justify-end gap-4 pt-4">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-6 py-2 rounded-lg font-medium transition-colors"
-                  style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)' }}
-                >
-                  {t('cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-6 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
-                  style={{ background: 'var(--tblr-primary)', color: '#fff' }}
-                >
-                  {isSubmitting ? '...' : t('save')}
-                </button>
-              </div>
-            </form>
-          </motion.div>
-        </motion.div>
+          )}
+          <form id={formId} onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-8">
+            <ContactFormFields
+              contact={newContact}
+              categories={categories}
+              onChange={patch => { setTouched(true); setNewContact(prev => ({ ...prev, ...patch })); }}
+            />
+          </form>
+        </ModalShell>
       )}
     </AnimatePresence>
   );
