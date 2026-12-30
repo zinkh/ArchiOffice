@@ -33,6 +33,8 @@ test('archive une proposition depuis sa ligne, puis annule', async ({ page, isMo
   test.skip(isMobile, 'Tableau du bureau');
   const actions = await open(page);
   const row = page.getByRole('row').filter({ hasText: "Extension d'une maison" });
+  // evaluateAll n'attend pas l'affichage : la liste doit être rendue avant la lecture des boutons.
+  await expect(row.getByRole('button', { name: 'Supprimer le brouillon' })).toBeVisible();
   const names = await row.getByRole('button').evaluateAll(all => all.map(b => b.getAttribute('aria-label')));
   expect(names.slice(-2)).toEqual(['Archiver la proposition', 'Supprimer le brouillon']);
   expect(names).not.toContain('Convertir en contrat MOE');
