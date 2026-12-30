@@ -708,3 +708,4 @@ Pas encore couvert, voir ROADMAP.md : plan de charge prévisionnel (table d'affe
 - **Accès** : serveur seul (RLS sans politique, droits client révoqués), refusé au rôle limité ; réglages et connexion Zoho
   réservés aux administrateurs. Migration `supabase/migrate_tva_mensuelle.sql` ; absente, 503 `TVA_NOT_MIGRATED`.
 - **Tests** : `src/lib/__tests__/tvaMensuelle.test.ts`, `tests/tva.test.ts`, `tests/zohoExpense.test.ts`.
+- **Explications à l'écran** : infobulles `TvaAide` (clés `tva_aide_*`), sur le composant commun `src/components/ui/InfoBulle.tsx` (survol, clavier et toucher). Une part changée dans `deductionProposee` se change aussi dans la liste affichée (`src/lib/__tests__/tvaAide.test.ts`).

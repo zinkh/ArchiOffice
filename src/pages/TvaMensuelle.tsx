@@ -8,6 +8,7 @@ import { StatTile } from '../components/ui/StatTile';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { AchatDialog, EncaissementDialog, ReglagesTvaDialog, type CibleEncaissement } from '../components/tva/TvaDialogs';
 import { eurosEntiers, TvaMoisDetail } from '../components/tva/TvaMoisDetail';
+import { TvaAide, type SujetTva } from '../components/tva/TvaAide';
 import { ZohoExpenseCard } from '../components/tva/ZohoExpenseCard';
 import { ajouterMois, chiffresDuMois, type AchatTva, type MoisTva } from '../lib/tvaMensuelle';
 import { declarerMois, lireTva, rouvrirMois, supprimerLigneTva, type VueTva } from '../lib/tvaApi';
@@ -65,6 +66,8 @@ export default function TvaMensuelle() {
   const confirmer = (title: string, message?: string, danger = false) =>
     confirm({ title, message, confirmLabel: danger ? t('tva_supprimer') : title.replace(/ \?$|\?$/, ''), cancelLabel: t('tva_annuler'), ...(danger ? { tone: 'danger' as const } : {}) });
 
+  const avecAide = (texte: string, sujet: SujetTva) => <span className="inline-flex items-start gap-1.5">{texte}<TvaAide sujet={sujet} /></span>;
+
   const courant = moisCourant();
   const pret = vue?.annee === annee ? vue : null;
   const mois = pret?.mois.find(m => m.mois === choisi) ?? null;
@@ -100,10 +103,10 @@ export default function TvaMensuelle() {
       {pret && (<>
         {chiffres && (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatTile label={chiffres.credit > 0 ? t('tva_credit') : t('tva_a_verser')} value={eurosEntiers(chiffres.credit > 0 ? chiffres.credit : chiffres.aPayer)} sub={nomMois(choisi)} />
-            <StatTile label={t('tva_collectee')} value={eurosEntiers(chiffres.brute)} />
-            <StatTile label={t('tva_deductible')} value={eurosEntiers(chiffres.deductibleBiens + chiffres.deductibleImmobilisations)} />
-            <StatTile label={t('tva_credit_anterieur')} value={eurosEntiers(chiffres.creditAnterieur)} />
+            <StatTile label={avecAide(chiffres.credit > 0 ? t('tva_credit') : t('tva_a_verser'), 'a_verser')} value={eurosEntiers(chiffres.credit > 0 ? chiffres.credit : chiffres.aPayer)} sub={nomMois(choisi)} />
+            <StatTile label={avecAide(t('tva_collectee'), pret.reglages.regime === 'debits' ? 'collectee_debits' : 'collectee_encaissements')} value={eurosEntiers(chiffres.brute)} />
+            <StatTile label={avecAide(t('tva_deductible'), 'deductible')} value={eurosEntiers(chiffres.deductibleBiens + chiffres.deductibleImmobilisations)} />
+            <StatTile label={avecAide(t('tva_credit_anterieur'), 'credit')} value={eurosEntiers(chiffres.creditAnterieur)} />
           </div>
         )}
 

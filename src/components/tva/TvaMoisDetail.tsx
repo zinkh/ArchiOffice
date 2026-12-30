@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconEdit, IconLock, IconLockOpen, IconPlus, IconTrash } from '@tabler/icons-react';
 import { formatCurrency } from '../../lib/utils';
 import { chiffresDuMois, ligneCa3, tvaDeductible, type AchatTva, type LigneCollectee, type MoisTva, type RegimeTva } from '../../lib/tvaMensuelle';
+import { TvaAide, type SujetTva } from './TvaAide';
 import { nomMois } from '../../lib/tvaExport';
 
 export const eurosEntiers = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
@@ -11,10 +12,10 @@ export const jour = (iso: string) => iso.slice(0, 10).split('-').reverse().join(
 const filet = { borderTop: '1px solid var(--tblr-border)' };
 const muet = { color: 'var(--tblr-muted)' };
 
-function Bloc({ titre, action, children }: { titre: string; action?: ReactNode; children: ReactNode }) {
+function Bloc({ titre, aide, action, children }: { titre: string; aide: SujetTva; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="card min-w-0">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="subheader">{titre}</h2>{action}</div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-1.5"><h2 className="subheader">{titre}</h2><TvaAide sujet={aide} /></div>{action}</div>
       {children}
     </section>
   );
@@ -50,7 +51,7 @@ export function TvaMoisDetail({ mois, regime, termine, actions }: { mois: MoisTv
   ];
   return (
     <div className="min-w-0 space-y-4">
-      <Bloc titre={`${t('tva_a_reporter')} · ${nomMois(mois.mois)}`}>
+      <Bloc titre={`${t('tva_a_reporter')} · ${nomMois(mois.mois)}`} aide="declaration">
         {mois.ecart && (
           <p role="status" className="mb-3 text-sm" style={{ color: 'var(--tblr-warning-ink)' }}>
             {t('tva_ecart_message', { montant: mois.calcul.credit > 0 ? `${t('tva_credit')} ${eurosEntiers(mois.calcul.credit)}` : eurosEntiers(mois.calcul.aPayer) })}
@@ -84,7 +85,7 @@ export function TvaMoisDetail({ mois, regime, termine, actions }: { mois: MoisTv
         )}
       </Bloc>
 
-      <Bloc titre={t(regime === 'debits' ? 'tva_factures_mois' : 'tva_encaissements')}>
+      <Bloc titre={t(regime === 'debits' ? 'tva_factures_mois' : 'tva_encaissements')} aide={regime === 'debits' ? 'factures' : 'encaissements'}>
         {!mois.collectee.length && <p className="text-sm" style={muet}>{t('tva_aucun_encaissement')}</p>}
         <ul>{mois.collectee.map((l, i) => (
           <li key={l.encaissement_id ?? `${l.invoice_id}-${i}`} className="flex items-center gap-3 py-2 text-sm" style={i ? filet : undefined}>
@@ -104,7 +105,7 @@ export function TvaMoisDetail({ mois, regime, termine, actions }: { mois: MoisTv
         ))}</ul>
       </Bloc>
 
-      <Bloc titre={t('tva_achats')} action={<button type="button" className="btn btn-secondary" onClick={actions.ajouterAchat}><IconPlus size={16} /> {t('tva_ajouter_achat')}</button>}>
+      <Bloc titre={t('tva_achats')} aide="achats" action={<button type="button" className="btn btn-secondary" onClick={actions.ajouterAchat}><IconPlus size={16} /> {t('tva_ajouter_achat')}</button>}>
         {!mois.achats.length && <p className="text-sm" style={muet}>{t('tva_aucun_achat')}</p>}
         <ul>{mois.achats.map((a, i) => {
           const nom = a.fournisseur || a.libelle || a.categorie || t('tva_achats');
