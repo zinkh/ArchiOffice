@@ -1456,6 +1456,8 @@ export default {
       "settings_personal_contacts_desc": "A personal contact is never visible to the rest of the firm — this only controls whether your own show up in your list.",
       "settings_show_personal_contacts": "Show my personal contacts in the list",
       "siret": "SIRET",
+      "settings_architect_name": "Architect's name (firm representative)",
+      "settings_oa_number": "Architects' register number",
       "pdf_generator": "PDF Generator",
 
       // Shared buttons / actions

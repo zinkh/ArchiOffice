@@ -1514,6 +1514,8 @@ export default {
       "settings_personal_contacts_desc": "Un contact personnel n'est jamais visible par le reste du cabinet — ce réglage ne concerne que l'affichage des vôtres dans votre propre liste.",
       "settings_show_personal_contacts": "Afficher mes contacts personnels dans la liste",
       "siret": "SIRET",
+      "settings_architect_name": "Nom de l'architecte (représentant du cabinet)",
+      "settings_oa_number": "N° d'inscription à l'Ordre des architectes",
       "pdf_generator": "Générateur PDF",
 
       // Shared buttons / actions

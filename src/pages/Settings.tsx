@@ -354,6 +354,8 @@ export default function Settings() {
     email: '',
     siret: '',
     vatNumber: '',
+    architectName: '',
+    oaNumber: '',
     seller_iban: '',
     seller_bic: '',
     currency: 'EUR',
@@ -2542,6 +2544,8 @@ export default function Settings() {
             <h2 className="text-sm font-bold uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>Informations du cabinet</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <input className="p-2 rounded-lg text-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} aria-label={t('agency_name')} placeholder={t('agency_name')} value={settings.agencyName} onChange={e => setSettings({...settings, agencyName: e.target.value})} />
+              <input className="p-2 rounded-lg text-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} aria-label={t('settings_architect_name')} placeholder={t('settings_architect_name')} value={settings.architectName ?? ''} onChange={e => setSettings({...settings, architectName: e.target.value})} />
+              <input className="p-2 rounded-lg text-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} aria-label={t('settings_oa_number')} placeholder={t('settings_oa_number')} value={settings.oaNumber ?? ''} onChange={e => setSettings({...settings, oaNumber: e.target.value})} />
               <input className="p-2 rounded-lg text-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} aria-label={t('address')} placeholder={t('address')} value={settings.address} onChange={e => setSettings({...settings, address: e.target.value})} />
               <input className="p-2 rounded-lg text-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} aria-label={t('phone')} placeholder={t('phone')} value={settings.phone} onChange={e => setSettings({...settings, phone: e.target.value})} />
               <input className="p-2 rounded-lg text-sm" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' }} aria-label={t('email')} placeholder={t('email')} value={settings.email} onChange={e => setSettings({...settings, email: e.target.value})} />
@@ -2568,6 +2572,7 @@ export default function Settings() {
             {renderSaveButton('agency', () => saveSection('agency', {
               agencyName: settings.agencyName, address: settings.address, phone: settings.phone,
               email: settings.email, siret: settings.siret, vatNumber: settings.vatNumber,
+              architectName: settings.architectName ?? '', oaNumber: settings.oaNumber ?? '',
               seller_iban: settings.seller_iban, seller_bic: settings.seller_bic, currency: settings.currency,
               logoUrl: settings.logoUrl,
             }))}
