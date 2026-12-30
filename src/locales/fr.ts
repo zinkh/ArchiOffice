@@ -2473,6 +2473,7 @@ export default {
       "invoices_col_due_date": "Date d'échéance",
       "invoices_col_status": "Statut",
       "invoices_col_actions": "Actions",
+      "invoices_no_project": "Sans projet",
       "invoices_count_invoices": "{{count}} facture",
       "invoices_count_invoices_plural": "{{count}} factures",
       "invoices_generate_factur_x": "Générer Factur-X",

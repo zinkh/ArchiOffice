@@ -724,7 +724,7 @@ export default function Invoices() {
     const projectId = invoice.project_id || 'general';
     if (!acc[projectId]) {
       acc[projectId] = {
-        name: invoice.project_name || 'General / Internal',
+        name: invoice.project_name || t('invoices_no_project'),
         invoices: []
       };
     }
@@ -734,10 +734,11 @@ export default function Invoices() {
 
   const groupedInvoicesEntries = Object.entries(groupedInvoices);
 
-  // Flat/mobile view paginates individual invoices; the grouped desktop
-  // view paginates by project (a group can be expanded/collapsed as a unit).
+  // La vue liste pagine les factures, la vue groupée pagine les affaires (un
+  // groupe se déplie d'un bloc), sur téléphone comme sur ordinateur.
   const invoicesPagination = usePagination(sortedInvoices);
   const groupsPagination = usePagination(groupedInvoicesEntries);
+  const activePagination = isGroupedByProject ? groupsPagination : invoicesPagination;
 
   const SortIcon = ({ column }: { column: keyof Invoice | 'project_name' }) => {
     if (sortConfig?.key !== column) return <IconArrowsSort size={14} className="opacity-20 group-hover:opacity-50 transition-opacity" />;
@@ -748,6 +749,45 @@ export default function Invoices() {
 
   // Shared input style
   const inputStyle: React.CSSProperties = { background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' };
+
+  // Factures en accordéon sur téléphone, à plat ou dans un groupe d'affaire. Dans
+  // un groupe, le nom de l'affaire est déjà dans l'en-tête : on montre l'objet.
+  const renderMobileInvoices = (rows: Invoice[], grouped = false) => (
+    <MobileAccordionTable
+      data={rows}
+      keyField="id"
+      emptyText={t('invoices_no_invoices')}
+      columns={[
+        { label: t('invoices_col_invoice_project'), primary: true, render: inv => (
+          <div>
+            <p className="font-semibold text-sm">{inv.invoice_number}</p>
+            {inv.affaire_invoice_number && <p className="text-[0.6875rem] font-mono" style={{ color: 'var(--tblr-muted)' }}>{inv.affaire_invoice_number}</p>}
+            <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{grouped ? inv.description : inv.project_name}</p>
+          </div>
+        )},
+        { label: t('invoices_col_client'), render: inv => invoiceClientName(inv, projects, contacts) },
+        { label: t('invoices_col_amount'), render: inv => <span className="font-mono font-bold">{formatCurrency(inv.amount)}</span> },
+        { label: t('invoices_col_due_date'), render: inv => inv.due_date ? new Date(inv.due_date).toLocaleDateString('fr-FR') : '---' },
+        { label: t('invoices_col_status'), render: inv => (
+          <div>
+            <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-bold uppercase" style={statusStyle(inv.status)}>{statusLabel(inv.status)}</span>
+            {inv.invoice_type === 'avoir' && <span className="ml-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>{t('invoice_type_avoir')}</span>}
+            {inv.accounting_deleted_at && (
+              <span className="block mt-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase w-fit" style={{ background: '#ffe0e0', color: 'var(--tblr-danger)' }}>Supprimée sur Zoho</span>
+            )}
+          </div>
+        )},
+      ]}
+      actions={inv => (
+        <div className="flex gap-2">
+          <button type="button" aria-label={t('invoices_generate_factur_x')} onClick={() => handleOpenGenerator(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconEye size={15} /></button>
+          {inv.status !== 'Paid' && inv.status !== 'Cancelled' && <button type="button" aria-label={t('invoices_mark_as_paid')} onClick={() => handleUpdateStatus(inv, 'Paid')} className="p-1.5 rounded-lg" style={{ color: '#2f9e44', background: '#d3f9d8' }}><IconCircleCheck size={15} /></button>}
+          {canWrite && inv.status === 'Draft' && <button onClick={() => handleDeleteInvoice(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: '#ffe0e0' }} title="Supprimer"><IconTrash size={15} /></button>}
+          {canCancel(inv) && <button onClick={() => handleCancelInvoice(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: 'var(--tblr-surface-2)' }} title={t('invoice_cancel_action')} aria-label={t('invoice_cancel_action')}><IconBan size={15} /></button>}
+        </div>
+      )}
+    />
+  );
 
   return (
     <div className="space-y-6">
@@ -847,46 +887,35 @@ export default function Invoices() {
       <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
         {/* Mobile accordion */}
         <div className="md:hidden">
-          <MobileAccordionTable
-            data={invoicesPagination.pageItems}
-            keyField="id"
-            emptyText={t('invoices_no_invoices')}
-            columns={[
-              { label: t('invoices_col_invoice_project'), primary: true, render: inv => (
-                <div>
-                  <p className="font-semibold text-sm">{inv.invoice_number}</p>
-                  {inv.affaire_invoice_number && <p className="text-[0.6875rem] font-mono" style={{ color: 'var(--tblr-muted)' }}>{inv.affaire_invoice_number}</p>}
-                  <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{inv.project_name}</p>
+          {isGroupedByProject && groupsPagination.pageItems.length > 0
+            ? groupsPagination.pageItems.map(([projectId, group]) => {
+              const isOpen = expandedProjects.has(projectId);
+              return (
+                <div key={projectId}>
+                  <button type="button" aria-expanded={isOpen} onClick={() => toggleProjectExpansion(projectId)}
+                    className="w-full px-4 py-3 flex items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tblr-primary)]"
+                    style={{ background: 'var(--tblr-surface-2)', borderBottom: '1px solid var(--tblr-border)' }}>
+                    <span aria-hidden="true" className="shrink-0">
+                      {isOpen
+                        ? <IconChevronDown size={16} style={{ color: 'var(--tblr-primary)' }} />
+                        : <IconChevronRight size={16} style={{ color: 'var(--tblr-muted)' }} />}
+                    </span>
+                    <span className="flex-1 min-w-0 font-bold text-sm [overflow-wrap:anywhere]" style={{ color: 'var(--tblr-text)' }}>{group.name}</span>
+                    <span className="shrink-0 px-2 py-0.5 rounded-full text-[0.6875rem] font-bold" style={{ background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)' }}>
+                      {t(group.invoices.length > 1 ? 'invoices_count_invoices_plural' : 'invoices_count_invoices', { count: group.invoices.length })}
+                    </span>
+                  </button>
+                  {isOpen && renderMobileInvoices(group.invoices, true)}
                 </div>
-              )},
-              { label: t('invoices_col_client'), render: inv => invoiceClientName(inv, projects, contacts) },
-              { label: t('invoices_col_amount'), render: inv => <span className="font-mono font-bold">{formatCurrency(inv.amount)}</span> },
-              { label: t('invoices_col_due_date'), render: inv => inv.due_date ? new Date(inv.due_date).toLocaleDateString('fr-FR') : '---' },
-              { label: t('invoices_col_status'), render: inv => (
-                <div>
-                  <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-bold uppercase" style={statusStyle(inv.status)}>{statusLabel(inv.status)}</span>
-                  {inv.invoice_type === 'avoir' && <span className="ml-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase" style={{ border: '1px solid var(--tblr-border)', color: 'var(--tblr-muted)' }}>{t('invoice_type_avoir')}</span>}
-                  {inv.accounting_deleted_at && (
-                    <span className="block mt-1 px-1.5 py-0.5 rounded text-[0.6875rem] font-bold uppercase w-fit" style={{ background: '#ffe0e0', color: 'var(--tblr-danger)' }}>Supprimée sur Zoho</span>
-                  )}
-                </div>
-              )},
-            ]}
-            actions={inv => (
-              <div className="flex gap-2">
-                <button type="button" aria-label={t('invoices_generate_factur_x')} onClick={() => handleOpenGenerator(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-primary)', background: 'var(--tblr-primary-lt)' }}><IconEye size={15} /></button>
-                {inv.status !== 'Paid' && inv.status !== 'Cancelled' && <button type="button" aria-label={t('invoices_mark_as_paid')} onClick={() => handleUpdateStatus(inv, 'Paid')} className="p-1.5 rounded-lg" style={{ color: '#2f9e44', background: '#d3f9d8' }}><IconCircleCheck size={15} /></button>}
-                {canWrite && inv.status === 'Draft' && <button onClick={() => handleDeleteInvoice(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: '#ffe0e0' }} title="Supprimer"><IconTrash size={15} /></button>}
-                {canCancel(inv) && <button onClick={() => handleCancelInvoice(inv)} className="p-1.5 rounded-lg" style={{ color: 'var(--tblr-danger)', background: 'var(--tblr-surface-2)' }} title={t('invoice_cancel_action')} aria-label={t('invoice_cancel_action')}><IconBan size={15} /></button>}
-              </div>
-            )}
-          />
+              );
+            })
+            : renderMobileInvoices(invoicesPagination.pageItems)}
           <Pagination
-            currentPage={invoicesPagination.currentPage}
-            totalPages={invoicesPagination.totalPages}
-            totalItems={invoicesPagination.totalItems}
-            pageSize={invoicesPagination.pageSize}
-            onPageChange={invoicesPagination.setPage}
+            currentPage={activePagination.currentPage}
+            totalPages={activePagination.totalPages}
+            totalItems={activePagination.totalItems}
+            pageSize={activePagination.pageSize}
+            onPageChange={activePagination.setPage}
             className="border-t"
             style={{ borderColor: 'var(--tblr-border)' }}
           />
@@ -1295,11 +1324,11 @@ export default function Invoices() {
             </tbody>
           </table>
           <Pagination
-            currentPage={isGroupedByProject ? groupsPagination.currentPage : invoicesPagination.currentPage}
-            totalPages={isGroupedByProject ? groupsPagination.totalPages : invoicesPagination.totalPages}
-            totalItems={isGroupedByProject ? groupsPagination.totalItems : invoicesPagination.totalItems}
-            pageSize={isGroupedByProject ? groupsPagination.pageSize : invoicesPagination.pageSize}
-            onPageChange={isGroupedByProject ? groupsPagination.setPage : invoicesPagination.setPage}
+            currentPage={activePagination.currentPage}
+            totalPages={activePagination.totalPages}
+            totalItems={activePagination.totalItems}
+            pageSize={activePagination.pageSize}
+            onPageChange={activePagination.setPage}
             className="border-t"
             style={{ borderColor: 'var(--tblr-border)' }}
           />

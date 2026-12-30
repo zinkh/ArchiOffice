@@ -68,6 +68,31 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(region.locator('[aria-sort]')).toHaveCount(1);
     });
 
+    test('Factures sur mobile : « Grouper par projet » regroupe, « Vue liste » remet à plat', async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/e2e/fixtures/table-accessibility.html?screen=invoices');
+      const grouper = page.getByRole('button', { name: 'Grouper par projet' });
+      const liste = page.getByRole('button', { name: 'Vue liste' });
+      const factureB = page.getByRole('button', { name: /FICTIF-B/ });
+      const groupe = page.getByRole('button', { name: /Affaire fictive.*2 factures/ });
+
+      await liste.click();
+      await expect(factureB).toBeVisible();
+      await expect(groupe).toHaveCount(0);
+
+      await grouper.click();
+      await expect(grouper).toHaveAttribute('aria-pressed', 'true');
+      await expect(groupe).toHaveAttribute('aria-expanded', 'false');
+      await expect(factureB).toHaveCount(0);
+      await groupe.click();
+      await expect(groupe).toHaveAttribute('aria-expanded', 'true');
+      await factureB.click();
+      await expect(factureB).toHaveAttribute('aria-expanded', 'true');
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      await groupe.click();
+      await expect(factureB).toHaveCount(0);
+    });
+
     test('Accordéon mobile : action indépendante et état déplié annoncé', async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto('/e2e/fixtures/table-accessibility.html?screen=accordion');
