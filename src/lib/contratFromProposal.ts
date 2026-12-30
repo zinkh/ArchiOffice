@@ -4,10 +4,12 @@
 // catégorie, part de chaque mission rapportée au total de toutes les missions, cotraitants avec
 // leur quote-part, tranche ferme seule ou toutes les tranches selon `contrat_tranches`.
 import type { ContratCotraitant, ContratMOE, ContratMOEMission, ContratMissionCategory, ContratSousTraitant, Proposal, ProposalSpecialty } from '../types';
+import { calendrierDeProposition, detailsDepuisProposition, echeancesDuContrat, numeroDepuisReference } from './contratDetails';
+import { operationNature } from './proposalSurfaces';
 import { DEFAULT_CONTRAT_MISSIONS } from './contratMissions';
 import { positiveNumber } from './contratFromProject';
 import { partAgenceDeMission, partsMissionsDeContact } from './repartitionContrat';
-import { honorairesDuContrat } from './totalHonoraires';
+import { estMissionVide, honorairesDuContrat } from './totalHonoraires';
 import { listeTranches, tranchesActives, trancheDeMission } from './tranches';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -26,8 +28,11 @@ export function estPropositionValidee(p: Pick<Proposal, 'status' | 'archive_reas
 
 /** Adresse des travaux d'une proposition : l'adresse du terrain suivie du code postal et de la ville. */
 export function adresseTravauxProposition(p: Pick<Proposal, 'adresse_terrain' | 'cp_ville_terrain'>): string | undefined {
-  const adresse = [text(p.adresse_terrain), text(p.cp_ville_terrain)].filter(Boolean).join(', ');
-  return adresse || undefined;
+  const rue = text(p.adresse_terrain);
+  const ville = text(p.cp_ville_terrain);
+  // L'adresse choisie dans l'autocomplétion porte déjà le code postal et la ville : ne pas les répéter.
+  if (ville && rue.toLowerCase().includes(ville.toLowerCase())) return rue;
+  return [rue, ville].filter(Boolean).join(', ') || undefined;
 }
 
 export const estSousTraitant = (s: Pick<ProposalSpecialty, 'role'>): boolean => s.role === 'sous_traitant';
@@ -73,9 +78,11 @@ function sousTraitantsDuContrat(specialites: ProposalSpecialty[], missions: Miss
  * proposition, il part de la répartition type du cabinet, à ajuster dans Contrats.
  */
 export function contratBrouillonDepuisProposition(p: Proposal): Partial<ContratMOE> {
+  const numero = numeroDepuisReference(p.reference);
   return {
     type_contrat: 'construction_neuve',
     type_moa: 'prive',
+    ...(numero ? { numero } : {}),
     status: 'Brouillon',
     mode_honoraires: 'forfait',
     clause_mediation: true,
@@ -92,11 +99,17 @@ export function contratBrouillonDepuisProposition(p: Proposal): Partial<ContratM
  *
  * - Identité (client, intitulé), lieu, surface : une valeur non vide de la proposition
  *   remplace celle du formulaire (choisir une autre proposition change de dossier).
+ * - Dates et délais : ceux du planning de la proposition (date de démarrage, durée de chaque mission).
  * - Montants, missions et équipe : ceux de la proposition, car c'est le devis que le
  *   client a validé ; ce que la proposition ne porte pas n'est jamais vidé.
  */
 export function contratFieldsFromProposal(p: Proposal): Partial<ContratMOE> {
-  const out: Partial<ContratMOE> = {};
+  const calendrier = calendrierDeProposition(p);
+  const out: Partial<ContratMOE> = {
+    type_contrat: operationNature(p) === 'rehabilitation' ? 'rehabilitation' : 'construction_neuve',
+    details: detailsDepuisProposition(p),
+  };
+  if (calendrier.dateDebut) out.date_debut = calendrier.dateDebut;
 
   if (p.client_id) out.client_id = p.client_id;
   if (p.type_moa) out.type_moa = p.type_moa;
@@ -137,11 +150,13 @@ export function contratFieldsFromProposal(p: Proposal): Partial<ContratMOE> {
       return {
         id: m.id,
         name: m.name,
-        incluse: true,
+        // Une ligne sans montant ni pourcentage n'est ni imprimée ni planifiée dans la proposition.
+        incluse: !estMissionVide(m),
         pct: totalMissions > 0 ? (m.amount || 0) / totalMissions * 100 : 0,
         category: categorieDeMission(m.category),
         ...(avecTranches ? { tranche: trancheDeMission(m, tranches).label } : {}),
         ...(part_agence !== undefined ? { part_agence } : {}),
+        ...calendrier.missions.get(m.id),
       };
     });
 
@@ -174,5 +189,5 @@ export function contratFieldsFromProposal(p: Proposal): Partial<ContratMOE> {
     }));
   }
 
-  return out;
+  return { ...out, ...echeancesDuContrat(out) };
 }

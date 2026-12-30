@@ -14,6 +14,11 @@ import type { ContratMOE, ContratMOEMission, ContratMissionCategory, ContratCotr
 import { contratDefaultsFromTemplate, summarizeTemplate } from '../lib/projectTemplates';
 import { contratFieldsFromProject } from '../lib/contratFromProject';
 import { contratFieldsFromProposal, estPropositionValidee } from '../lib/contratFromProposal';
+import { appliquerChamps, avecDelais, completerContrat, conditionsHabituelles, estModifiable, propositionDuContrat } from '../lib/contratDetails';
+import { textesDeProposition } from '../lib/contratTextesProposition';
+import { assuranceDuContrat } from '../lib/contratTexte';
+import { fetchAgencySettings } from '../lib/pdfLetterhead';
+import { ContratConditionsForm, ContratDelais, ContratOperation, ContratTextes } from '../components/contrat/ContratInformations';
 import { useTranslation } from 'react-i18next';
 import { ContactAutocomplete } from '../components/ContactAutocomplete';
 import { ContactModal } from '../components/ContactModal';
@@ -91,6 +96,20 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+/** Ce que la proposition apporte au contrat, avec les textes de son document. */
+function champsDeProposition(p: Proposal): Partial<ContratMOE> {
+  const champs = contratFieldsFromProposal(p);
+  return { ...champs, details: { ...champs.details, ...textesDeProposition() } };
+}
+
+/** Un contrat ouvert se complète avec sa proposition ; un contrat signé ou résilié reste tel quel. */
+function contratAOuvrir(contrat: Partial<ContratMOE>, proposition: Proposal | undefined, contrats: ContratMOE[]): Partial<ContratMOE> {
+  const base = { ...contrat, cotraitants: contrat.cotraitants || [], sous_traitants: contrat.sous_traitants || [] };
+  if (!estModifiable(base)) return base;
+  const complet = proposition ? completerContrat(base, champsDeProposition(proposition)) : base;
+  return { ...complet, details: { ...complet.details, conditions: { ...conditionsHabituelles(contrats), ...complet.details?.conditions } } };
+}
+
 // ── Form Field ───────────────────────────────────────────────────────────────
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -110,6 +129,7 @@ function ContratModal({
   projects,
   templates,
   proposals,
+  contrats,
   onSave,
   onClose,
   onContactCreated,
@@ -119,15 +139,14 @@ function ContratModal({
   projects: Project[];
   templates: ProjectTemplate[];
   proposals: Proposal[];
+  contrats: ContratMOE[];
   onSave: (c: Partial<ContratMOE>) => Promise<void>;
   onClose: () => void;
   onContactCreated: (c: Contact) => void;
 }) {
-  const [form, setForm] = useState<Partial<ContratMOE>>(() => contrat ? {
-    ...contrat,
-    cotraitants: contrat.cotraitants || [],
-    sous_traitants: contrat.sous_traitants || [],
-  } : {
+  const { t } = useTranslation();
+  const [propositionLiee] = useState(() => (contrat ? propositionDuContrat(contrat, projects, proposals) : undefined));
+  const [form, setForm] = useState<Partial<ContratMOE>>(() => contratAOuvrir(contrat ?? {
     type_contrat: 'construction_neuve',
     type_moa: 'prive',
     status: 'Brouillon',
@@ -138,30 +157,49 @@ function ContratModal({
     missions_list: DEFAULT_CONTRAT_MISSIONS,
     cotraitants: [],
     sous_traitants: [],
-  });
+  }, propositionLiee, contrats));
   const [saving, setSaving] = useState(false);
   const [showContactModal, setShowContactModal] = useState(false);
   const [pendingContactTarget, setPendingContactTarget] = useState<{ type: 'cotraitant' | 'sous_traitant'; id: string } | null>(null);
   const [tab, setTab] = useState<'general' | 'missions' | 'honoraires' | 'equipe' | 'clauses'>('general');
   const [templateId, setTemplateId] = useState('');
-  const [proposalId, setProposalId] = useState('');
-  const validatedProposals = proposals.filter(estPropositionValidee);
+  const [proposalId, setProposalId] = useState(propositionLiee?.id ?? '');
+  // La proposition d'origine reste proposée même si son statut a changé depuis.
+  const validatedProposals = proposals.filter(p => estPropositionValidee(p) || p.id === propositionLiee?.id);
+  const completeALOuverture = !!propositionLiee && !!contrat && estModifiable(contrat) && proposalId === propositionLiee.id;
+
+  // Assurance professionnelle du cabinet : lue dans ses réglages quand le contrat n'en porte pas.
+  useEffect(() => {
+    if (contrat && !estModifiable(contrat)) return;
+    let ferme = false;
+    fetchAgencySettings()
+      .then(reglages => {
+        if (ferme) return;
+        setForm(f => {
+          const { assureur, police } = assuranceDuContrat(f, reglages);
+          return { ...f, assureur: f.assureur || assureur, numero_police: f.numero_police || police };
+        });
+      })
+      .catch(e => console.error('Assurance du cabinet non lue :', e));
+    return () => { ferme = true; };
+  }, [contrat]);
 
   // Une proposition validée remplit le contrat d'un geste : client, intitulé, adresse
   // des travaux, surface, budget, honoraires, répartition des missions et équipe.
   const applyProposal = (id: string) => {
     setProposalId(id);
     const proposal = validatedProposals.find(p => p.id === id);
-    if (proposal) setForm(f => ({ ...f, ...contratFieldsFromProposal(proposal) }));
+    if (proposal) setForm(f => appliquerChamps(f, champsDeProposition(proposal)));
+    // « Aucune » : le lien est retiré, les informations déjà reprises restent.
+    else setForm(f => ({ ...f, details: { ...f.details, proposition_id: '', proposition_reference: undefined, proposition_indice: undefined } }));
   };
 
-  const set =(key: keyof ContratMOE, val: any) => setForm(f => ({ ...f, [key]: val }));
+  const set = (key: keyof ContratMOE, val: any) => setForm(f => ({ ...f, [key]: val }));
 
   const missions = form.missions_list || DEFAULT_CONTRAT_MISSIONS;
 
   const toggleMission = (id: string) => {
-    setForm((f: Partial<ContratMOE>) => ({
-      ...f,
+    setForm((f: Partial<ContratMOE>) => avecDelais(f, {
       missions_list: (f.missions_list || DEFAULT_CONTRAT_MISSIONS).map((m: ContratMOEMission) => m.id === id ? { ...m, incluse: !m.incluse } : m),
     }));
   };
@@ -177,8 +215,7 @@ function ContratModal({
   // découpage MOP ne convient pas à toutes les affaires (un diagnostic, une
   // AMO), et la recréer reste possible par « Ajouter ».
   const removeMission = (id: string) => {
-    setForm((f: Partial<ContratMOE>) => ({
-      ...f,
+    setForm((f: Partial<ContratMOE>) => avecDelais(f, {
       missions_list: (f.missions_list || DEFAULT_CONTRAT_MISSIONS).filter((m: ContratMOEMission) => m.id !== id),
     }));
   };
@@ -223,7 +260,13 @@ function ContratModal({
     } finally {
       setProjectLoading(false);
     }
-    setForm(f => ({ ...f, ...contratFieldsFromProject(project, f, contacts) }));
+    // L'affaire vient d'une proposition : ses dates, délais et montants priment sur les valeurs par défaut de l'affaire.
+    const source = proposals.find(p => p.id === project.source_proposal_id);
+    if (source) setProposalId(source.id);
+    setForm(f => {
+      const avecAffaire = { ...f, ...contratFieldsFromProject(project, f, contacts) };
+      return source ? appliquerChamps(avecAffaire, champsDeProposition(source)) : avecAffaire;
+    });
   };
 
   // Un préréglage ne se contente pas de cocher les missions présentes : une
@@ -238,10 +281,9 @@ function ContratModal({
       const standard = DEFAULT_CONTRAT_MISSIONS.map(d => currentById.get(d.id) ?? d);
       const defaultIds = new Set(DEFAULT_CONTRAT_MISSIONS.map(d => d.id));
       const custom = current.filter(m => !defaultIds.has(m.id));
-      return {
-        ...f,
+      return avecDelais(f, {
         missions_list: [...standard, ...custom].map(m => ({ ...m, incluse: cats.includes(missionCategory(m)) })),
-      };
+      });
     });
   };
 
@@ -413,11 +455,11 @@ function ContratModal({
                         ))}
                       </select>
                       <p className="text-xs mt-1" style={{ color: 'var(--tblr-muted)' }}>
-                        Client, intitulé, adresse, surface, budget, honoraires, répartition des missions et équipe sont repris de la proposition.
+                        {completeALOuverture ? t('contrat_prop_complete', { reference: propositionLiee?.reference || propositionLiee?.title || '' }) : t('contrat_prop_help')}
                       </p>
                     </Field>
                   )}
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="N° de contrat">
                       <input className={inputCls} style={inputStyle} value={form.numero || ''} onChange={e => set('numero', e.target.value)} placeholder="ex : MOE-2026-001" />
                     </Field>
@@ -428,7 +470,7 @@ function ContratModal({
                     </Field>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Type de contrat *">
                       <select required className={inputCls} style={inputStyle} value={form.type_contrat || 'construction_neuve'} onChange={e => set('type_contrat', e.target.value as any)}>
                         {Object.entries(TYPE_CONTRAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -470,7 +512,7 @@ function ContratModal({
                     <input className={inputCls} style={inputStyle} value={form.adresse_travaux || ''} onChange={e => set('adresse_travaux', e.target.value)} />
                   </Field>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Surface de plancher (m²)">
                       <input type="number" min={0} className={inputCls} style={inputStyle} value={form.surface_plancher ?? ''} onChange={e => set('surface_plancher', e.target.value ? parseFloat(e.target.value) : undefined)} />
                     </Field>
@@ -479,14 +521,16 @@ function ContratModal({
                     </Field>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Date de début">
-                      <input type="date" className={inputCls} style={inputStyle} value={form.date_debut || ''} onChange={e => set('date_debut', e.target.value)} />
+                      <input type="date" className={inputCls} style={inputStyle} value={form.date_debut || ''} onChange={e => setForm(f => avecDelais(f, { date_debut: e.target.value || undefined }))} />
                     </Field>
                     <Field label="Date de fin prévisionnelle">
                       <input type="date" className={inputCls} style={inputStyle} value={form.date_fin || ''} onChange={e => set('date_fin', e.target.value)} />
                     </Field>
                   </div>
+
+                  <ContratOperation contrat={form} onChange={setForm} />
 
                   <Field label="Notes">
                     <textarea className={cn(inputCls, 'resize-none h-20')} style={inputStyle} value={form.notes || ''} onChange={e => set('notes', e.target.value)} />
@@ -615,6 +659,8 @@ function ContratModal({
                       La répartition totalise {fmtPct(totalPctMissions)} % et non 100 %.
                     </p>
                   )}
+
+                  <ContratDelais contrat={form} onChange={setForm} />
                 </div>
               )}
 
@@ -648,7 +694,7 @@ function ContratModal({
                       <input type="number" min={0} className={inputCls} style={inputStyle} value={form.montant_honoraires ?? ''} onChange={e => set('montant_honoraires', e.target.value ? parseFloat(e.target.value) : undefined)} />
                     </Field>
                   ) : (
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* step="any" plutôt qu'un pas fixe : un taux issu d'une
                           fraction (9,166667 % pour 55/6) était refusé par la
                           validation du navigateur avec step={0.1}. */}
@@ -672,7 +718,7 @@ function ContratModal({
                     </select>
                   </Field>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Délai d'exécution (jours)">
                       <input type="number" min={0} className={inputCls} style={inputStyle} value={form.delai_execution ?? ''} onChange={e => set('delai_execution', e.target.value ? parseInt(e.target.value) : undefined)} />
                     </Field>
@@ -680,6 +726,8 @@ function ContratModal({
                       <input type="number" min={0} className={inputCls} style={inputStyle} value={form.penalites_retard ?? ''} onChange={e => set('penalites_retard', e.target.value ? parseFloat(e.target.value) : undefined)} />
                     </Field>
                   </div>
+
+                  <ContratConditionsForm contrat={form} onChange={setForm} />
                 </div>
               )}
 
@@ -927,7 +975,7 @@ function ContratModal({
                     <textarea className={cn(inputCls, 'resize-none h-24')} style={inputStyle} value={form.clause_resiliation || ''} onChange={e => set('clause_resiliation', e.target.value)} placeholder="Décrivez les conditions de résiliation du contrat..." />
                   </Field>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Assureur RC Pro">
                       <input className={inputCls} style={inputStyle} value={form.assureur || ''} onChange={e => set('assureur', e.target.value)} placeholder="ex : MAF" />
                     </Field>
@@ -935,6 +983,8 @@ function ContratModal({
                       <input className={inputCls} style={inputStyle} value={form.numero_police || ''} onChange={e => set('numero_police', e.target.value)} />
                     </Field>
                   </div>
+
+                  <ContratTextes contrat={form} onChange={setForm} />
                 </div>
               )}
             </div>
@@ -1043,7 +1093,13 @@ export default function Contrats() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contrats, searchParams]);
 
-  const handleSave = async (data: Partial<ContratMOE>) => {
+  const handleSave = async (saisie: Partial<ContratMOE>) => {
+    // Une date ou un nombre vidé s'enregistre à null : '' est refusé par la base, undefined ne serait pas envoyé.
+    const data = {
+      ...saisie,
+      date_debut: saisie.date_debut || null, date_fin: saisie.date_fin || null,
+      delai_execution: saisie.delai_execution ?? null, penalites_retard: saisie.penalites_retard ?? null,
+    };
     if (editingContrat?.id) {
       await apiFetch(`/api/contrats_moe/${editingContrat.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
     } else {
@@ -1216,7 +1272,7 @@ export default function Contrats() {
                         les actions de la carte ne doivent donc pas y naviguer. */}
                     <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
                       <button
-                        onClick={() => generateContratPdf(contrat)}
+                        onClick={() => generateContratPdf(contrat, propositionDuContrat(contrat, projects, proposals))}
                         title="Télécharger PDF"
                         className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                         style={{ color: 'var(--tblr-muted)' }}
@@ -1278,6 +1334,7 @@ export default function Contrats() {
             projects={projects}
             templates={templates}
             proposals={proposals}
+            contrats={contrats}
             onSave={handleSave}
             onClose={closeModal}
             onContactCreated={(c) => setContacts(prev => [...prev, c])}

@@ -1893,6 +1893,10 @@ export interface ContratMOEMission {
    * parts des cotraitants (voir `src/lib/repartitionContrat.ts`).
    */
   part_agence?: number;
+  /** Délai d'exécution de la mission, en jours calendaires (planning de la proposition). */
+  duree_jours?: number;
+  /** Jour de démarrage prévisionnel depuis `date_debut` du contrat (0 = premier jour). */
+  debut_jours?: number;
 }
 
 /**
@@ -1962,6 +1966,74 @@ export interface ContratConventions {
   sous_traitance?: boolean;
 }
 
+/** Le maître d'ouvrage tel que la proposition le désigne (à défaut, la fiche contact est lue à l'impression). */
+export interface ContratMaitreOuvrage {
+  /** `particulier` : consommateur, le contrat porte la rétractation et le médiateur de la consommation. */
+  type?: 'particulier' | 'societe';
+  societe?: string;
+  rcs?: string;
+  representant?: string;
+  qualite?: string;
+  adresse?: string;
+  telephone?: string;
+  email?: string;
+}
+
+/** Conditions chiffrées du contrat. Absent : valeur de `CONDITIONS_PAR_DEFAUT` (contratDetails.ts), ou clause omise. */
+export interface ContratConditions {
+  tva_rate?: number;
+  taux_horaire_ht?: number;
+  delai_paiement_jours?: number;
+  delai_approbation_jours?: number;
+  reunion_supplementaire_ht?: number;
+  indemnite_resiliation_pct?: number;
+  penalite_plafond_pct?: number;
+  devolution?: 'lots' | 'generale' | 'groupement';
+  mediateur?: string;
+}
+
+/** Tâche ou jalon du planning de la proposition, hors honoraires (durée d'instruction, dépôt...). */
+export interface ContratJalon { nom: string; debut_jours: number; duree_jours: number }
+
+/** Programme ERP repris de la proposition. */
+export interface ContratErp {
+  etablissement?: string;
+  type_categorie?: string;
+  avant_travaux?: string;
+  apres_travaux?: string;
+  surface_erp?: number;
+  surface_ert?: number;
+  effectif_public?: number;
+  effectif_personnel?: number;
+}
+
+/** Informations du contrat reprises de la proposition (colonne jsonb `details`), modifiables ensuite. */
+export interface ContratDetails {
+  proposition_id?: string;
+  proposition_reference?: string;
+  proposition_indice?: string;
+  maitre_ouvrage?: ContratMaitreOuvrage;
+  objet?: string;
+  programme?: string;
+  ref_cadastrale?: string;
+  surface_terrain?: number;
+  zone_plu?: string;
+  type_projet?: string;
+  categorie_projet?: string;
+  surface_existante?: number;
+  surface_rehabilitee?: number;
+  surface_extension?: number;
+  erp?: ContratErp;
+  /** Honoraires avant remise et remise accordée, seulement quand il y a une remise. */
+  honoraires_brut?: number;
+  remise?: number;
+  /** Prestations et frais annexes décrits dans le document de la proposition, une ligne par élément. */
+  prestations?: string;
+  couts_annexes?: string;
+  jalons?: ContratJalon[];
+  conditions?: ContratConditions;
+}
+
 export interface ContratMOE {
   id: string;
   tenant_id?: string;
@@ -1987,6 +2059,7 @@ export interface ContratMOE {
   cotraitants?: ContratCotraitant[];
   sous_traitants?: ContratSousTraitant[];
   conventions?: ContratConventions;
+  details?: ContratDetails;
   delai_execution?: number;
   penalites_retard?: number;
   clause_resiliation?: string;
