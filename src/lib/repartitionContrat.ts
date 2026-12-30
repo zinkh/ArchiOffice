@@ -55,3 +55,19 @@ export function partAgenceMission(contrat: any, missionId: string): number {
   const cotraitants: any[] = contrat?.cotraitants || [];
   return Math.max(0, 100 - cotraitants.reduce((s, ct) => s + partCotraitantMission(ct, missionId), 0));
 }
+
+/**
+ * Missions du contrat ramenées à ce que l'agence garde : `pct` devient sa part nette des honoraires de
+ * toute l'équipe. Même règle que les notes d'honoraires : la sous-traitance, quel que soit son payeur,
+ * sort d'abord de l'enveloppe, puis chaque membre prend sa part de la mission. Le contrat ne donne que
+ * le montant total d'un sous-traitant : il est réparti au prorata des missions retenues.
+ */
+export function missionsPartAgence(contrat: any, honorairesEquipe: number): { id: string; name?: string; pct: number }[] {
+  const missions: any[] = (contrat?.missions_list ?? []).filter((m: any) => m?.id && m.incluse !== false);
+  const totalMissions = missions.reduce((s, m) => s + (pct(m.pct) ?? 0), 0) * honorairesEquipe / 100;
+  const sousTraitance = (contrat?.sous_traitants ?? []).reduce((s: number, st: any) => s + Math.max(0, pct(st?.montant) ?? 0), 0);
+  const resteAPartager = totalMissions > 0 ? Math.max(0, 1 - sousTraitance / totalMissions) : 1;
+  return missions.map(m => ({
+    id: m.id, name: m.name, pct: (pct(m.pct) ?? 0) * resteAPartager * partAgenceMission(contrat, m.id) / 100,
+  }));
+}
