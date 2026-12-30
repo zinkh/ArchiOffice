@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { IconMailCheck } from '@tabler/icons-react';
 import { ArchiOfficeLogo } from '../components/ArchiOfficeLogo';
 import { TURNSTILE_SITE_KEY, TurnstileWidget } from '../lib/turnstile';
+import { trackSignup } from '../lib/analytics';
 
 export default function Register() {
   const captchaEnabled = TURNSTILE_SITE_KEY !== '';
@@ -87,6 +88,7 @@ export default function Register() {
     // Le compte est créé mais l'email n'est pas encore confirmé — on ne
     // connecte plus automatiquement, il faut d'abord cliquer le lien reçu.
     setConfirmationSent({ email: form.email, emailSent: !!data.emailSent });
+    trackSignup();
     setLoading(false);
   };
 

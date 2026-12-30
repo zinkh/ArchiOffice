@@ -69,7 +69,7 @@ par IA) peuvent en revanche traiter des données en dehors de l'EEE — voir
 la Politique de confidentialité.
 
 La liste complète des sous-traitants de données (Supabase, Google Gemini,
-Stancer, Sentry, et les intégrations optionnelles Zoho/Odoo/Ragic/Chorus&nbsp;Pro)
+Stancer, Sentry, Umami, et les intégrations optionnelles Zoho/Odoo/Ragic/Chorus&nbsp;Pro)
 est tenue à jour dans la Politique de confidentialité de l'application
 (`src/pages/PrivacyPolicy.tsx`, sections « Partage des données » et
 « Transferts Internationaux ») — c'est la source de vérité, à garder

@@ -2,11 +2,54 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IconArrowLeft } from '@tabler/icons-react';
 import { ArchiOfficeLogo } from '../components/ArchiOfficeLogo';
+import { browserRefusesTracking, isAnalyticsOptedOut, setAnalyticsOptOut } from '../lib/analytics';
+
+const OPT_OUT_TEXT = {
+  en: {
+    active: 'Your visits are counted on this browser.',
+    refused: 'Your visits are not counted on this browser.',
+    browser: 'Your browser asks not to be tracked: your visits are not counted.',
+    refuse: 'Object to audience measurement',
+    accept: 'Allow audience measurement again',
+    failed: 'Your browser did not allow this choice to be saved.',
+  },
+  fr: {
+    active: 'Vos visites sont comptées sur ce navigateur.',
+    refused: 'Vos visites ne sont pas comptées sur ce navigateur.',
+    browser: 'Votre navigateur demande à ne pas être suivi : vos visites ne sont pas comptées.',
+    refuse: "M'opposer à la mesure d'audience",
+    accept: "Autoriser de nouveau la mesure d'audience",
+    failed: "Votre navigateur n'a pas permis d'enregistrer ce choix.",
+  },
+};
+
+function AnalyticsOptOut({ lang }: { lang: 'en' | 'fr' }) {
+  const [optedOut, setOptedOut] = useState(isAnalyticsOptedOut);
+  const [failed, setFailed] = useState(false);
+  const text = OPT_OUT_TEXT[lang];
+
+  if (browserRefusesTracking()) return <p className="mt-3 text-sm font-medium text-gray-800">{text.browser}</p>;
+
+  const toggle = () => {
+    const saved = setAnalyticsOptOut(!optedOut);
+    setFailed(!saved);
+    if (saved) setOptedOut(!optedOut);
+  };
+
+  return (
+    <div className="mt-3 flex flex-col items-start gap-2">
+      <p className="text-sm font-medium text-gray-800" role="status">{failed ? text.failed : optedOut ? text.refused : text.active}</p>
+      <button type="button" onClick={toggle} className="px-3 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-800 hover:bg-gray-50 transition-colors">
+        {optedOut ? text.accept : text.refuse}
+      </button>
+    </div>
+  );
+}
 
 const content = {
   en: {
     title: 'Privacy Policy',
-    lastUpdated: 'Last updated: August 4, 2026',
+    lastUpdated: 'Last updated: December 30, 2026',
     sections: [
       {
         heading: '1. Introduction',
@@ -58,6 +101,7 @@ By using the Service, you agree to the collection and use of information in acco
 • **Google (Gemini API)**: AI-assisted drafting features (proposals, CCTP...) send the relevant project text to Google's Gemini API for processing.
 • **Email providers**: transactional email delivery (SMTP), using either our platform mailer or your own SMTP configuration.
 • **Sentry**: error monitoring for the Service, so we can detect and fix bugs. Technical error data may include your user ID and the route you were using; we filter out emails and access tokens before they reach Sentry.
+• **Umami (Umami Software, Inc., United States)**: audience measurement for the public site and count of the tools used in the application, stored in the European Union. See section 10.
 
 In addition, if your cabinet chooses to enable one of the following optional integrations (Settings > Plugins), the data you explicitly sync through it is also shared with that provider, under your cabinet's own relationship with them: **Zoho** (Invoice/Books), **Odoo**, **Ragic**, or **Chorus Pro** (AIFE — Ministère de l'Économie, mandatory for public-sector e-invoicing). These integrations are off by default and only exchange data once your cabinet configures and enables them.
 
@@ -98,12 +142,14 @@ We may also share data with **legal authorities** when required by law, court or
 You can exercise the rights of access, portability and erasure yourself, immediately, from Profile > Confidentiality (export or delete your personal profile data) and, for a cabinet administrator, from Settings > Archiving (export the cabinet's full activity) and Settings > Danger Zone (request full cabinet closure). For any other request, contact us at privacy@archioffice.fr — we will respond within 30 days.`,
       },
       {
-        heading: '10. Cookies',
-        body: `We use essential cookies to maintain your session and preferences. We do not use advertising or tracking cookies. You can configure your browser to refuse cookies, though some features may not function correctly.`,
+        heading: '10. Cookies and Audience Measurement',
+        body: `We use essential cookies to maintain your session and preferences. We do not use advertising or tracking cookies. You can configure your browser to refuse cookies, though some features may not function correctly.
+
+We count visits to our public pages and the tools opened in the application with Umami, without any cookie. We send the name of the page or tool, the domain of the referring site, your browser's language, and the technical data attached to any request (IP address and browser type). Umami uses the IP address to estimate a location and compute a visitor identifier; it is not kept in the statistics but may appear for a time in its technical logs. We never send your name, your cabinet, or any project, client or file name. You can object at any time with the button below; we also honour your browser's "Do Not Track" and "Global Privacy Control" signals.`,
       },
       {
         heading: '11. International Transfers',
-        body: `Your project data (database, file storage) is hosted by Supabase in Sweden, and our application server in Germany — both within the European Economic Area. Some sub-processors (e.g. Google's Gemini API, used for AI-assisted drafting) may still process data outside the EEA. When this occurs, we ensure appropriate safeguards are in place, such as Standard Contractual Clauses approved by the European Commission.`,
+        body: `Your project data (database, file storage) is hosted by Supabase in Sweden, and our application server in Germany — both within the European Economic Area. Some sub-processors (e.g. Google's Gemini API, used for AI-assisted drafting, or Umami for the technical delivery of audience measurement) may still process data outside the EEA. When this occurs, we ensure appropriate safeguards are in place, such as Standard Contractual Clauses approved by the European Commission.`,
       },
       {
         heading: '12. Children\'s Privacy',
@@ -123,7 +169,7 @@ If you believe we have not addressed your concern adequately, you have the right
   },
   fr: {
     title: 'Politique de Confidentialité',
-    lastUpdated: 'Dernière mise à jour : 4 août 2026',
+    lastUpdated: 'Dernière mise à jour : 30 décembre 2026',
     sections: [
       {
         heading: '1. Introduction',
@@ -175,6 +221,7 @@ En utilisant le Service, vous acceptez la collecte et l'utilisation des informat
 • **Google (API Gemini)** : les fonctionnalités de rédaction assistée par IA (propositions, CCTP...) transmettent le texte concerné à l'API Gemini de Google pour traitement.
 • **Fournisseurs de messagerie** : envoi des e-mails transactionnels (SMTP), via notre messagerie de plateforme ou votre propre configuration SMTP.
 • **Sentry** : supervision des erreurs du Service, pour détecter et corriger les bugs. Les données techniques d'erreur peuvent inclure votre identifiant utilisateur et la route consultée ; les adresses e-mail et jetons d'accès sont filtrés avant transmission à Sentry.
+• **Umami (Umami Software, Inc., États-Unis)** : mesure d'audience du site public et décompte des outils utilisés dans l'application, avec stockage dans l'Union européenne. Voir la section 10.
 
 Par ailleurs, si votre cabinet active l'une des intégrations optionnelles suivantes (Réglages > Plugins), les données que vous synchronisez explicitement via cette intégration sont également partagées avec ce prestataire, dans le cadre de la relation propre de votre cabinet avec lui : **Zoho** (Invoice/Books), **Odoo**, **Ragic**, ou **Chorus Pro** (AIFE — Ministère de l'Économie, obligatoire pour la facturation électronique du secteur public). Ces intégrations sont désactivées par défaut et n'échangent des données qu'une fois configurées et activées par votre cabinet.
 
@@ -217,12 +264,14 @@ Nous pouvons également partager des données avec des **autorités légales** l
 Vous pouvez exercer vous-même, immédiatement, les droits d'accès, de portabilité et d'effacement depuis Profil > Confidentialité (exporter ou supprimer vos données personnelles de profil) et, pour un administrateur de cabinet, depuis Réglages > Archivage (exporter toute l'activité du cabinet) et Réglages > Zone dangereuse (demander la fermeture complète du cabinet). Pour toute autre demande, contactez-nous à privacy@archioffice.fr — nous répondrons dans les 30 jours.`,
       },
       {
-        heading: '10. Cookies',
-        body: `Nous utilisons des cookies essentiels pour maintenir votre session et vos préférences. Nous n'utilisons pas de cookies publicitaires ou de suivi. Vous pouvez configurer votre navigateur pour refuser les cookies, bien que certaines fonctionnalités puissent ne pas fonctionner correctement.`,
+        heading: '10. Cookies et mesure d\'audience',
+        body: `Nous utilisons des cookies essentiels pour maintenir votre session et vos préférences. Nous n'utilisons pas de cookies publicitaires ou de suivi. Vous pouvez configurer votre navigateur pour refuser les cookies, bien que certaines fonctionnalités puissent ne pas fonctionner correctement.
+
+Nous comptons les visites de nos pages publiques et les outils ouverts dans l'application avec Umami, sans aucun cookie. Nous transmettons le nom de la page ou de l'outil, le domaine du site d'origine, la langue de votre navigateur et les données techniques jointes à toute requête (adresse IP et type de navigateur). Umami utilise l'adresse IP pour estimer une localisation et calculer un identifiant de visiteur ; elle n'est pas conservée dans les statistiques, mais peut figurer un temps dans ses journaux techniques. Nous ne transmettons jamais votre nom, celui de votre cabinet, ni un nom d'affaire, de client ou de fichier. Vous pouvez vous y opposer à tout moment avec le bouton ci-dessous ; nous respectons aussi les signaux « Do Not Track » et « Global Privacy Control » de votre navigateur.`,
       },
       {
         heading: '11. Transferts Internationaux',
-        body: `Les données de votre cabinet (base de données, stockage de fichiers) sont hébergées par Supabase en Suède, et notre serveur applicatif en Allemagne — les deux au sein de l'Espace Économique Européen. Certains sous-traitants (par exemple l'API Gemini de Google, utilisée pour la rédaction assistée par IA) peuvent néanmoins traiter des données en dehors de l'EEE. Dans ce cas, nous nous assurons que des garanties appropriées sont en place, telles que les Clauses Contractuelles Types approuvées par la Commission européenne.`,
+        body: `Les données de votre cabinet (base de données, stockage de fichiers) sont hébergées par Supabase en Suède, et notre serveur applicatif en Allemagne — les deux au sein de l'Espace Économique Européen. Certains sous-traitants (par exemple l'API Gemini de Google, utilisée pour la rédaction assistée par IA, ou Umami pour l'acheminement technique de la mesure d'audience) peuvent néanmoins traiter des données en dehors de l'EEE. Dans ce cas, nous nous assurons que des garanties appropriées sont en place, telles que les Clauses Contractuelles Types approuvées par la Commission européenne.`,
       },
       {
         heading: '12. Données des Mineurs',
@@ -315,6 +364,7 @@ export default function PrivacyPolicy() {
                     return <p key={j} className="mb-2">{line}</p>;
                   })}
                 </div>
+                {section.heading.startsWith('10.') && <AnalyticsOptOut lang={lang} />}
               </div>
             ))}
           </div>
