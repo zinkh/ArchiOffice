@@ -76,7 +76,7 @@ for (const scene of ['notifications','feed-widget','tender-dashboard','ged','pro
      await page.goto(origin+'/e2e/fixtures/'+path+(scene==='proposals-list'&&theme==='dark'?'?dark':'?'+params));
      if(scene==='tender-dashboard') await expect(page.getByRole('heading',{name:'Échéances à venir'})).toBeVisible();
      else if(scene==='ged') await expect(page.getByText('devis chauffage.pdf',{exact:true}).first()).toBeVisible();
-     else if(scene==='proposals-list') await expect(page.getByText("Extension d'une maison",{exact:true}).first()).toBeVisible();
+     else if(scene==='proposals-list') await expect(page.getByText("Extension d'une maison",{exact:true}).filter({visible:true}).first()).toBeVisible();
      else await expect(page.getByText('Alice Martin a ajouté 5 documents au projet Groupe scolaire')).toBeVisible();
      await page.evaluate(()=>document.fonts.ready);
      const metrics=await page.evaluate(()=>({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),dark:document.documentElement.classList.contains('dark'),height:document.documentElement.scrollHeight,smallControls:[...document.querySelectorAll('button,a,input,select')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(r.width<24||r.height<24)}).length}));
