@@ -68,7 +68,9 @@ for (const scene of ['notifications','feed-widget','tender-dashboard','ged','pro
       if(url.pathname.startsWith('/api/')) {unknown.add(url.pathname);return route.fulfill({json:[]});}
       return route.continue();
      });
-     await context.addInitScript(theme=>{localStorage.setItem('i18nextLng','fr');localStorage.setItem('vite-ui-theme',theme);document.documentElement.classList.toggle('dark',theme==='dark');},theme);
+     // addInitScript peut s'exécuter avant la création de documentElement.
+     // Les fixtures appliquent le thème via leurs paramètres ou ThemeProvider.
+     await context.addInitScript(theme=>{localStorage.setItem('i18nextLng','fr');localStorage.setItem('vite-ui-theme',theme);},theme);
      const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
      await page.clock.setFixedTime(new Date('2026-12-30T12:00:00+01:00'));
      const path=scene==='feed-widget'?'notifications.html':scene+'.html';
@@ -88,7 +90,10 @@ for (const scene of ['notifications','feed-widget','tender-dashboard','ged','pro
      const name=scene+'-'+theme+'-'+size;
      await info.attach(name,{body:await page.screenshot({fullPage:true,animations:'disabled'}),contentType:'image/png'});
      await info.attach(name+'-metrics',{body:JSON.stringify({metrics,unknown:[...unknown],writes:[...writes],errors},null,2),contentType:'application/json'});
-     expect(metrics.dark).toBe(theme==='dark');
+     expect.soft(metrics.dark, name+' : thème').toBe(theme==='dark');
+     expect.soft(metrics.overflow, name+' : débordement horizontal du document').toBe(0);
+     expect.soft(writes.size, name+' : requêtes d’écriture interceptées').toBe(0);
+     expect.soft(errors, name+' : erreurs JavaScript').toEqual([]);
     } finally {await context.close();}
    }
   });
