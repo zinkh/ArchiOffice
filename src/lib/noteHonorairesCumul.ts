@@ -12,7 +12,7 @@ export interface NotePourCumul {
 }
 
 const nombre = (v: unknown) => Number(v) || 0;
-const paieParMoa = (st: IntervenantNote) => (st.payeur ?? (st.paiement_direct_moa ? 'moa' : 'agence')) === 'moa';
+export const paieParMoa = (st: Pick<IntervenantNote, 'payeur' | 'paiement_direct_moa'>) => (st.payeur ?? (st.paiement_direct_moa ? 'moa' : 'agence')) === 'moa';
 
 /**
  * HT d'une note pour l'équipe : agence, cotraitants, et sous-traitants réglés

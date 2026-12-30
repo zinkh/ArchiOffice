@@ -64,11 +64,18 @@ describe('buildProfitability', () => {
     expect(aps.margin).toBe(1800);
     expect(aps.marginPct).toBeCloseTo(90);
     expect(aps.feePerHour).toBe(1000);
-    expect(total.budget).toBe(3000);
+    expect(total.budget).toBe(3500);
   });
-  it('ignore les missions hors phase et les missions non incluses', () => {
-    const { rows } = buildProfitability(10000, missions, {});
-    expect(rows.map(r => r.phase)).toEqual(['ESQ', 'APS']);
+  it('compte les missions hors phases sur leur propre ligne et ignore les missions non incluses', () => {
+    const { rows, total } = buildProfitability(10000, [...missions, { id: 'diag', name: 'Diagnostic', pct: 0 }], {});
+    expect(rows.map(r => r.phase)).toEqual(['ESQ', 'APS', 'mission:opc']);
+    expect(rows[2]).toMatchObject({ mission: 'opc', budget: 500, hours: 0 });
+    expect(total.budget).toBe(3500);
+  });
+  it('rattache à sa phase une mission ajoutée à la main', () => {
+    const libres = [{ id: 'x1', name: 'Permis de Construire', pct: 60 }, { id: 'x2', name: 'A.P.S.', pct: 40 }];
+    const { rows } = buildProfitability(1000, libres, {});
+    expect(rows.map(r => [r.phase, r.budget])).toEqual([['APS', 400], ['PC', 600]]);
   });
   it('ajoute une ligne sans phase avec un budget nul', () => {
     const { byPhase } = summarizeTimeByPhase([entry({ phase: null })], { u1: 5000 });

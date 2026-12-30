@@ -38,8 +38,8 @@ export default function ProjectProfitability({ projectId, honoraires, missions }
   if (error) return <p role="alert" className="text-xs text-red-600">{error}</p>;
   if (!data || !result) return null;
 
-  const th = 'px-3 py-2 text-right text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)] bg-[var(--tblr-surface-2)]';
-  const td = 'px-3 py-2 text-right tabular-nums';
+  const th = 'px-3 py-2 whitespace-nowrap text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)] bg-[var(--tblr-surface-2)]';
+  const td = 'px-3 py-2 text-right tabular-nums whitespace-nowrap';
 
   return (
     <div className="pt-2 border-t border-[var(--tblr-border)] space-y-3">
@@ -59,12 +59,12 @@ export default function ProjectProfitability({ projectId, honoraires, missions }
             <thead>
               <tr>
                 <th scope="col" className={`${th} text-left`}>{t('profitability_col_phase')}</th>
-                <th scope="col" className={th}>{t('profitability_col_budget')}</th>
-                <th scope="col" className={th}>{t('profitability_col_hours')}</th>
-                <th scope="col" className={th}>{t('profitability_col_billable')}</th>
-                <th scope="col" className={th}>{t('profitability_col_cost')}</th>
-                <th scope="col" className={th}>{t('profitability_col_margin')}</th>
-                <th scope="col" className={th}>{t('profitability_col_fee_hour')}</th>
+                <th scope="col" className={`${th} text-right`}>{t('profitability_col_budget')}</th>
+                <th scope="col" className={`${th} text-right`}>{t('profitability_col_hours')}</th>
+                <th scope="col" className={`${th} text-right`}>{t('profitability_col_billable')}</th>
+                <th scope="col" className={`${th} text-right`}>{t('profitability_col_cost')}</th>
+                <th scope="col" className={`${th} text-right`}>{t('profitability_col_margin')}</th>
+                <th scope="col" className={`${th} text-right`}>{t('profitability_col_fee_hour')}</th>
               </tr>
             </thead>
             <tbody>
@@ -75,14 +75,14 @@ export default function ProjectProfitability({ projectId, honoraires, missions }
                 return (
                   <tr key={row.phase || 'none'} className={`border-t border-[var(--tblr-border)] ${isTotal ? 'font-bold' : ''}`}>
                     <th scope="row" className="px-3 py-2 text-left font-semibold">
-                      {isTotal ? t('profitability_total') : row.phase === '' ? t('profitability_no_phase') : row.phase}
+                      {isTotal ? t('profitability_total') : row.mission ?? (row.phase === '' ? t('profitability_no_phase') : row.phase)}
                     </th>
                     <td className={td}>{eur(row.budget)}</td>
-                    <td className={td}>{hours(row.hours)}</td>
-                    <td className={td}>{hours(row.billableHours)}</td>
-                    <td className={td}>{eur(row.cost)}</td>
+                    <td className={td}>{row.mission ? '---' : hours(row.hours)}</td>
+                    <td className={td}>{row.mission ? '---' : hours(row.billableHours)}</td>
+                    <td className={td}>{row.mission ? '---' : eur(row.cost)}</td>
                     <td className={`${td} ${marginColor}`}>
-                      {eur(row.margin)}{row.marginPct != null ? ` (${Math.round(row.marginPct)} %)` : ''}
+                      {row.mission ? '---' : eur(row.margin)}{!row.mission && row.marginPct != null ? ` (${Math.round(row.marginPct)} %)` : ''}
                     </td>
                     <td className={td}>{row.feePerHour != null ? eur(row.feePerHour) : '---'}</td>
                   </tr>
@@ -92,6 +92,7 @@ export default function ProjectProfitability({ projectId, honoraires, missions }
           </table>
         </div>
       )}
+      {result.rows.some(r => r.mission) && <p className="text-xs text-[var(--tblr-muted)]">{t('profitability_outside_phases')}</p>}
     </div>
   );
 }
