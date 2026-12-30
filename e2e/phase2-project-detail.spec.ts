@@ -57,8 +57,8 @@ const scenes = [
   ['INFOS',"Synthèse de l'affaire","Données de l'affaire"],
   ['HONOS',"Contrat, honoraires et notes d'honoraires","MOE-2600"],
   ['PRO',"Études de projet : CCTP, DPGF et lots","CCTP"],
-  ['ACT',"Assistance pour la passation des contrats de travaux","Préparation"],
-  ['DET',"Direction des travaux","CR 8"],
+  ['ACT',"Assistance pour la passation des contrats de travaux","Lots de travaux"],
+  ['DET',"Direction des travaux","Compte-rendu de visite n°"],
   ['CORRESPONDANCE',"Correspondance de l'affaire","Courrier postal"],
   ['TVA','TVA à verser','À verser'],
 ] as const;
