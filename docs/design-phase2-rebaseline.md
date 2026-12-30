@@ -121,3 +121,8 @@ Référence figée : `cac2d319065592ade90dc6a32f87cf69b7694bc0` (main). Comparai
 
 ## Limites
 Ce document est un recalage statique initial. Aucun nouveau constat visuel ni conformité WCAG globale n'est affirmé. Captures, inventaire exhaustif des sous-vues et validation physique restent à réaliser. Toute PR de correction doit partir de main à jour et être validée avant fusion.
+
+
+### Campagne 2.4 — référence actualisée au 30 décembre 2026
+
+Base de code applicatif : `8c7bad0b5a0fc0a44627996750937cc0cd96d416`. Les évolutions récentes de DESIGN.md, FolderTabs, pastilles de remarques ouvertes, ventilation des honoraires et rentabilité sont conservées. La recette monte App et ses composants réels, dont ProjectDetail, avec une session SDK fictive locale et des réponses HTTP synthétiques en lecture seule. La matrice prévoit INFOS, HONOS, PRO, ACT, DET, CORRESPONDANCE et TVA sur trois fenêtres et deux thèmes (42 vues, plus deux vues du sélecteur mobile), avec mesures, erreurs et routes non simulées en pièces jointes. Le jeu d'essai représente une affaire en DET, un compteur de cinq remarques et des heures/coûts sur trois phases. Il ne valide ni les calculs contractuels complexes de groupement ni les flux de production. Les résultats visuels et la couverture effective restent à confirmer par les artefacts Playwright.

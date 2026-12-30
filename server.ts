@@ -177,6 +177,7 @@ import { registerInspirationRoutes } from "./server/routes/inspirations";
 import { registerInspirationCatalogueRoutes } from "./server/routes/inspirationCatalogue";
 import { registerInspirationPublicRoutes } from "./server/routes/inspirationPublic";
 import { registerTaskRoutes } from "./server/routes/tasks";
+import { registerProjectOpenItemsRoutes } from "./server/routes/projectOpenItems";
 import { registerPhoneCallRoutes } from "./server/routes/phoneCalls";
 import { registerCourrierRoutes } from "./server/routes/courriers";
 import { startCourrierReminders } from "./server/courrierReminders";
@@ -1465,6 +1466,7 @@ export async function createApp() {
   registerInspirationPublicRoutes(app, { supabaseAdmin, getTenantId });
   registerStudyBoardRoutes(app, { supabaseAdmin, getTenantId });
   registerTaskRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
+  registerProjectOpenItemsRoutes(app, { supabaseAdmin, getTenantId });
   registerPhoneCallRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerCourrierRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerProjectStudyRequestRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });

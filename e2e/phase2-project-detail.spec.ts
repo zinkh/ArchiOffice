@@ -40,7 +40,8 @@ const known: Record<string, unknown> = {
   ['/api/projects/'+id+'/full']:full, ['/api/projects/'+id+'/lots']:lots,
   ['/api/projects/'+id+'/dpgf']:dpgf,['/api/projects/'+id+'/act']:{act_phase:'preparation',consultation:{},updated_at:'2026-12-01T10:00:00Z'},
   ['/api/projects/'+id+'/reports']:[report],['/api/projects/'+id+'/phase-history']:[{phase:'DET',entered_at:'2026-11-01T08:00:00Z',exited_at:null}],
-  ['/api/projects/'+id+'/time-by-phase']:{by_phase:{},unrated_user_ids:[],costs_available:true},
+  ['/api/projects/'+id+'/open-items']:{count:5},
+  ['/api/projects/'+id+'/time-by-phase']:{by_phase:{PRO:{hours:140,billableHours:128,costCents:840000},ACT:{hours:42,billableHours:36,costCents:252000},DET:{hours:105,billableHours:90,costCents:630000}},unrated_user_ids:[],costs_available:true},
   '/api/team':teams, '/api/contrats_moe':[contract], '/api/invoices':invoices, '/api/milestones':milestones,
   '/api/referentiels':{corpsEtat:[]},'/api/tva':tvaView,
 };

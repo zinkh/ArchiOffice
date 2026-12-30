@@ -1162,7 +1162,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
       </div>
 
       {/* Tabs : restent visibles au défilement (collés en haut du conteneur qui défile) */}
-      <div className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-[var(--tblr-bg,var(--tblr-surface))]">
+      <div className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-[var(--tblr-bg)] md:bg-[var(--tblr-surface)]">
       {isDesktop ? (
         <PillTabs
           ariaLabel="Sections du chantier"

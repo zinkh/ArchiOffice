@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch } from '../../lib/api';
-import { buildProfitability, type MissionLike, type PhaseTotals } from '../../lib/profitability';
+import { buildProfitability, type PhaseTotals } from '../../lib/profitability';
+import { missionsPartAgence } from '../../lib/repartitionContrat';
+import type { ContratMOE } from '../../types';
 
 interface TimeByPhase {
   by_phase: Record<string, PhaseTotals>;
@@ -13,13 +15,15 @@ const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', c
 const hours = (h: number) => `${(Math.round(h * 10) / 10).toLocaleString('fr-FR')} h`;
 
 /**
- * Honoraires prévus de chaque phase face au coût du temps passé. Réservé aux
+ * Honoraires de l'agence sur chaque phase (sans cotraitants ni sous-traitants)
+ * face au coût du temps passé par ses membres. Réservé aux
  * administrateurs et managers (le serveur refuse les autres en 403).
  */
-export default function ProjectProfitability({ projectId, honoraires, missions }: {
+export default function ProjectProfitability({ projectId, honoraires, contrat }: {
   projectId: string;
+  /** Honoraires HT de toute l'équipe, avenants approuvés compris. */
   honoraires: number;
-  missions: MissionLike[];
+  contrat: ContratMOE | null;
 }) {
   const { t } = useTranslation();
   const [data, setData] = useState<TimeByPhase | null>(null);
@@ -33,7 +37,8 @@ export default function ProjectProfitability({ projectId, honoraires, missions }
     return () => { cancelled = true; };
   }, [projectId, t]);
 
-  const result = useMemo(() => (data ? buildProfitability(honoraires, missions, data.by_phase) : null), [data, honoraires, missions]);
+  const result = useMemo(() => (data ? buildProfitability(honoraires, missionsPartAgence(contrat, honoraires), data.by_phase) : null), [data, honoraires, contrat]);
+  const equipePartagee = !!contrat?.cotraitants?.length || !!contrat?.sous_traitants?.length;
 
   if (error) return <p role="alert" className="text-xs text-red-600">{error}</p>;
   if (!data || !result) return null;
@@ -46,6 +51,9 @@ export default function ProjectProfitability({ projectId, honoraires, missions }
       <div>
         <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">{t('profitability_title')}</p>
         <p className="text-xs text-[var(--tblr-muted)] mt-0.5">{t('profitability_desc')}</p>
+        {equipePartagee && result.total.budget > 0 && (
+          <p className="text-xs text-[var(--tblr-muted)] mt-0.5">{t('profitability_agency_share', { agency: eur(result.total.budget), team: eur(honoraires) })}</p>
+        )}
       </div>
       {!data.costs_available && <p role="alert" className="text-xs text-amber-600">{t('profitability_no_costs')}</p>}
       {data.costs_available && data.unrated_user_ids.length > 0 && (

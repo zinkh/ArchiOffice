@@ -48,6 +48,21 @@ describe('project navigation accessibility', () => {
     expect(rows).toContain('project_tab_short_detDET');
     expect(sheet.querySelector('.font-mono')).toBeNull();
   });
+  it('puts the open-item count on the tab of the current phase and on its family only', async () => {
+    const bar = (openItems: { type: 'taches' | 'remarques' | 'reserves'; count: number }) => React.createElement(ProjectTabBar, {
+      activeTab: 'DET', onChange: vi.fn(), isChantier: true, chantierTabState: {}, openItems,
+    });
+    await mount(bar({ type: 'remarques', count: 7 }));
+    const badged = () => [...container.querySelectorAll('[role="tab"]')].filter(b => b.querySelector('.rounded-full')).map(b => b.textContent);
+    expect(badged()).toHaveLength(2);
+    expect(badged()[0]).toContain('project_tab_group_chantier');
+    expect(badged()[1]).toMatch(/^DET/);
+    expect(container.querySelector('[aria-label="project_tab_title_det, project_tab_open_remarques"]')).not.toBeNull();
+    await act(async () => root.render(bar({ type: 'taches', count: 3 })));
+    expect(badged()).toEqual([expect.stringContaining('project_tab_group_taches')]);
+    await act(async () => root.render(bar({ type: 'reserves', count: 0 })));
+    expect(badged()).toEqual([]);
+  });
   it('has a short title in both languages for every grouped tab', () => {
     const keys = PROJECT_TAB_GROUPS.filter(g => g.tabs.length > 1).flatMap(g => g.tabs)
       .map(tab => `project_tab_short_${tab.toLowerCase()}`);
