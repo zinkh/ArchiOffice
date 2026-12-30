@@ -31,6 +31,8 @@ export const EXPORT_TABLES: readonly string[] = Array.from(new Set([
   'feed_posts', 'feed_comments', 'feed_likes',
   'gpa_reserves', 'join_requests', 'leave_balances', 'leave_requests', 'stagiaires',
   'courriers', 'meeting_attendees', 'meeting_photos', 'mentions', 'croquis', 'study_boards', 'block_snapshots', 'proposal_revisions',
+  // Encaissements, achats et déclarations de TVA (jeton Zoho Expense masqué plus bas).
+  'invoice_payments', 'tva_achats', 'tva_declarations', 'tva_reglages',
   // Photos de réserves (OPR et GPA) et dernières ouvertures d'affaires par
   // personne — du contenu et de l'activité du cabinet, donc exportés.
   'reserve_photos', 'project_recent_views',
@@ -63,6 +65,7 @@ export const JUNCTION_EXPORT_TABLES: readonly { table: string; parentTable: stri
 // store carelessly compared to the settings page itself.
 const REDACTED_COLUMNS_BY_TABLE: Record<string, Set<string>> = {
   external_storage_connections: new Set(['refresh_token', 'access_token', 'password_encrypted']),
+  tva_reglages: new Set(['zoho_expense_refresh_token']),
 };
 
 const REDACTED_SETTINGS_COLUMNS = new Set([

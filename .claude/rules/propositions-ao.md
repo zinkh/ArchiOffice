@@ -541,5 +541,15 @@ Tests : `src/lib/__tests__/tenderSolicitationMail.test.ts`.
   (`src/lib/piecesMarche.ts`), depuis l'acceptation ou la page Contrats.
 - **Rôle** `proposal_specialties.role` (`cotraitant` ou `sous_traitant`) : à conserver dans toute réécriture des spécialités. La
   part d'un sous-traitant revient à l'agence (`part_agence`), qui le règle ; il ne figure pas dans l'en-tête du groupement.
+- **Reprise complète de la proposition** (`src/lib/contratDetails.ts`, `contratFromProposal.ts`) : dates et durées du planning
+  (`missions_list[].duree_jours` et `debut_jours`, calculées par `planificationMissions.ts` comme dans la proposition), maître
+  d'ouvrage, programme, surfaces, ERP, remise et conditions dans `contrats_moe.details`
+  (`supabase/migrate_contrats_moe_details.sql`). La fin et le délai global suivent (`avecDelais`), sauf saisie à la main.
+- **Compléter sans remplacer** : à l'ouverture et à l'impression, `completerContrat` ne remplit que les champs vides, jamais un
+  contrat signé ou résilié (`estModifiable`). Choisir une proposition (`appliquerChamps`) remplace, mais garde les conditions.
+  `propositionDuContrat` ne relie par l'affaire que si client et montant concordent.
+- **Texte du contrat** : quinze articles dans l'ordre du contrat de l'Ordre (`src/lib/contratTexte.ts`, pur ; missions dans
+  `contratPhases.ts` ; dessin dans `contratPdf.ts`). Donnée absente : « à compléter » ; condition facultative vide : clause omise.
+  Rétractation et médiateur de la consommation seulement pour un particulier (`estConsommateur`).
 - **Conventions** annexées au PDF du contrat : textes purs dans `src/lib/conventionsMoe.ts`, dessin dans `conventionsPdf.ts`,
   options dans `contrats_moe.conventions`. Une donnée inconnue s'imprime « à compléter », jamais inventée.

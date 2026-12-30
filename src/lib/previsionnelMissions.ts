@@ -127,7 +127,7 @@ function creneauxParMission(missions: MissionContrat[], jalons: Milestone[]): { 
 }
 
 /** Montants facturés, en centimes, ventilés par mission. `missionId` nul : à imputer dans l'ordre des missions. */
-function ventilerFactures(factures: FactureLue[], missions: MissionContrat[]): Ventilation[] {
+export function ventilerFactures(factures: FactureLue[], missions: Pick<MissionContrat, 'id' | 'name'>[]): Ventilation[] {
   const parId = new Map(factures.map(f => [f.id, f]));
   const trouver = (id?: string | null, nom?: string | null) => {
     if (!id && !nom) return null;

@@ -2,6 +2,7 @@
 // dans le contrat MOE) face au coût du temps passé (heures x coût horaire de
 // chaque membre). Logique pure, partagée par le serveur et l'écran, testée.
 import type { DocumentPhase } from '../types';
+import { codeMission } from './previsionnelMissions';
 
 /** Phases de la mission sur lesquelles le temps peut être imputé. */
 export const MISSION_PHASES: DocumentPhase[] = ['ESQ', 'APS', 'APD', 'PC', 'PRO', 'DCE', 'ACT', 'VISA', 'DET', 'AOR'];
@@ -13,6 +14,17 @@ export const MISSION_ID_TO_PHASE: Record<string, DocumentPhase> = {
   esquisse: 'ESQ', aps: 'APS', apd: 'APD', pro: 'PRO', projet: 'PRO',
   act: 'ACT', visa: 'VISA', det: 'DET', aor: 'AOR',
 };
+
+/**
+ * Phase d'une mission du contrat : par son identifiant, sinon par son libellé (« Permis de construire »,
+ * « A.P.S. »). `null` pour une mission sans phase de saisie du temps (OPC, diagnostic, complémentaires).
+ */
+export function phaseDeMission(mission: Pick<MissionLike, 'id' | 'name'>): DocumentPhase | null {
+  const parId = MISSION_ID_TO_PHASE[mission.id];
+  if (parId) return parId;
+  if (/^permis de construire/i.test((mission.name ?? '').trim())) return 'PC';
+  return normalizePhase(codeMission(null, mission.name));
+}
 
 /** Clé des heures imputées à aucune phase. */
 export const NO_PHASE = '';
@@ -81,6 +93,8 @@ export interface MissionLike {
 
 export interface ProfitabilityRow {
   phase: string;
+  /** Libellé d'une mission hors phases (OPC...) : son temps se saisit sans phase, elle n'a donc ni heures ni marge propres. */
+  mission?: string;
   /** Honoraires prévus pour la phase, en euros (0 hors mission). */
   budget: number;
   hours: number;
@@ -113,9 +127,9 @@ function buildRow(phase: string, budget: number, totals: PhaseTotals | undefined
 
 /**
  * Une ligne par phase de la mission (budget = honoraires x part de la mission),
- * puis une ligne « sans phase » si du temps y a été imputé, puis le total.
- * Les missions qui ne correspondent à aucune phase (OPC...) sont ignorées : le
- * temps qui leur revient se saisit sans phase.
+ * une ligne par mission hors phases (OPC...), une ligne « sans phase » si du
+ * temps y a été imputé, puis le total : il couvre tous les honoraires du
+ * contrat, comme le temps « sans phase » qui revient à ces missions.
  */
 export function buildProfitability(
   honoraires: number,
@@ -123,15 +137,18 @@ export function buildProfitability(
   byPhase: Record<string, PhaseTotals>,
 ): { rows: ProfitabilityRow[]; total: ProfitabilityRow } {
   const budgets = new Map<string, number>();
+  const horsPhases: ProfitabilityRow[] = [];
   for (const mission of missions) {
     if (mission.incluse === false) continue;
-    const phase = MISSION_ID_TO_PHASE[mission.id];
-    if (!phase) continue;
-    budgets.set(phase, (budgets.get(phase) ?? 0) + (honoraires * (Number(mission.pct) || 0)) / 100);
+    const phase = phaseDeMission(mission);
+    const budget = (honoraires * (Number(mission.pct) || 0)) / 100;
+    if (phase) budgets.set(phase, (budgets.get(phase) ?? 0) + budget);
+    else if (budget > 0) horsPhases.push({ ...buildRow(`mission:${mission.id}`, budget, undefined), mission: mission.name || mission.id });
   }
   const phases = new Set<string>([...budgets.keys(), ...Object.keys(byPhase).filter(p => p !== NO_PHASE)]);
   const ordered = MISSION_PHASES.filter(p => phases.has(p));
   const rows = ordered.map(p => buildRow(p, budgets.get(p) ?? 0, byPhase[p]));
+  rows.push(...horsPhases);
   if (byPhase[NO_PHASE]) rows.push(buildRow(NO_PHASE, 0, byPhase[NO_PHASE]));
 
   const sum = (pick: (r: ProfitabilityRow) => number) => rows.reduce((acc, r) => acc + pick(r), 0);

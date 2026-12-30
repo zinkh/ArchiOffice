@@ -53,6 +53,7 @@ const Tenders = lazy(() => import('./pages/Tenders'));
 const Specifications = lazy(() => import('./pages/Specifications'));
 const Team = lazy(() => import('./pages/Team'));
 const Gantt = lazy(() => import('./pages/Gantt'));
+const TvaMensuelle = lazy(() => import('./pages/TvaMensuelle'));
 const HonorairesPrevisionnel = lazy(() => import('./pages/HonorairesPrevisionnel'));
 const PlanDeCharge = lazy(() => import('./pages/PlanDeCharge'));
 const CalendarPage = lazy(() => import('./pages/Calendar'));
@@ -107,6 +108,7 @@ import { SyncStatus } from './components/SyncStatus';
 import { projectIdFromPath, useOpenProjectTabs, useTrackOpenProject } from './lib/openProjectTabs';
 import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentHistory, AgentChatPage } from '@zinkh/archioffice-agents/client';
 import ActiveRecordingBanner from './components/ActiveRecordingBanner';
+import AnalyticsTracker from './components/AnalyticsTracker';
 import AgentPendingToasts from './components/agents/AgentPendingToasts';
 
 function Header() {
@@ -645,6 +647,7 @@ export default function App() {
         <TenantSuspendedGate />
         <Router>
           <ImpersonationBanner />
+          <AnalyticsTracker />
           <Suspense fallback={<PageLoadingFallback />}>
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -676,6 +679,7 @@ export default function App() {
               <Route path="/share-target" element={<ShareTarget />} />
               <Route path="/proposals" element={<Proposals />} />
               <Route path="/invoices" element={<Invoices />} />
+              <Route path="/invoices/tva" element={<TvaMensuelle />} />
               <Route path="/tenders" element={<Tenders />} />
               <Route path="/tenders/:id" element={<TenderDetail />} />
               <Route path="/specifications" element={<Specifications />} />

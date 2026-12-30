@@ -7,6 +7,11 @@ paths:
   - "server/routes/odoo.ts"
   - "server/routes/notesHonoraires*.ts"
   - "server/documentSequence.ts"
+  - "server/encaissements.ts"
+  - "server/routes/tva.ts"
+  - "src/lib/tva*.ts"
+  - "src/components/tva/**"
+  - "src/pages/TvaMensuelle.tsx"
   - "src/pages/Invoices.tsx"
   - "src/components/InvoiceGenerator.tsx"
   - "src/lib/noteHonoraires*.ts"
@@ -536,8 +541,8 @@ connecteur actif.
   enregistré comme HT. HT = TTC moins TVA (tient compte d'une remise globale).
 - **Envoi** : chaque ligne porte la taxe de l'outil par son identifiant (`tax_id` Zoho lu dans `settings/taxes`,
   `tax_ids` Odoo lu dans `account.tax`, prix hors taxe). Un taux absent de l'outil arrête l'envoi avec un message.
-  Zoho Invoice exige le droit `ZohoInvoice.settings.READ` : une connexion plus ancienne ne l'a pas, les lignes
-  partent alors sans `tax_id` et le contrôle suivant prend le relais jusqu'à la reconnexion.
+  Zoho Invoice exige le droit `ZohoInvoice.settings.READ` : une connexion plus ancienne ne l'a pas. Taxes illisibles et
+  ligne avec TVA = envoi refusé avec un message (reconnecter Zoho), jamais une facture créée hors TVA chez Zoho.
 - **Contrôle du total** : `ecartTtc` compare le TTC de Zoho au nôtre ; l'écart est affiché (`warning` dans
   `accounting_sync`, `last_error` de `invoice_accounting_sync`, `errors` de la synchro).
 - **Retour Odoo** : une facture au même HT mais sans TVA chez Odoo garde ses montants ici, avec un message. Un devis
@@ -644,7 +649,11 @@ traitement des retards. Les autres intégrations qui écrivent des factures
 
 **Le coût horaire est une donnée de gestion, tenue par cabinet** : `tenant_memberships.hourly_cost_cents` (centimes, `NULL` = non renseigné), jamais sur `profiles` qui suit la personne d'un cabinet à l'autre. `GET /api/hourly-costs` et `PUT /api/hourly-costs/:userId` sont réservés aux administrateurs (saisi en euros, stocké en centimes, membre d'un autre cabinet refusé en 404) ; l'écran est `HourlyCostsCard` dans l'onglet admin du suivi du temps. Une instance non migrée lit `available: false` et refuse l'écriture en 503, sans casser le reste.
 
-`src/lib/profitability.ts` (pur, partagé serveur et écran, `src/lib/__tests__/profitability.test.ts`) fait le calcul : budget d'une phase = honoraires révisés x part de la mission du contrat MOE (`MISSION_ID_TO_PHASE`, déplacé hors de `ProjectDetail.tsx`), coût = heures x coût horaire de chaque membre, marge = budget - coût. `GET /api/projects/:projectId/time-by-phase` (administrateurs et managers seulement : le coût du temps ne se lit pas à tous) renvoie heures, heures facturables et coût par phase, et **la liste des membres ayant saisi du temps sans coût horaire** : l'écran (`ProjectProfitability.tsx`, onglet HONOS) le signale au lieu de présenter une marge flatteuse. Les missions qui ne sont pas une phase (OPC...) n'ont pas de budget ; leur temps se saisit sans phase et apparaît sur une ligne « Sans phase ». Tests : `tests/timePhaseCost.test.ts`.
+`src/lib/profitability.ts` (pur, partagé serveur et écran, `src/lib/__tests__/profitability.test.ts`) fait le calcul : budget d'une phase = honoraires révisés x part de la mission du contrat MOE (`MISSION_ID_TO_PHASE`, déplacé hors de `ProjectDetail.tsx`), coût = heures x coût horaire de chaque membre, marge = budget - coût. `GET /api/projects/:projectId/time-by-phase` (administrateurs et managers seulement : le coût du temps ne se lit pas à tous) renvoie heures, heures facturables et coût par phase, et **la liste des membres ayant saisi du temps sans coût horaire** : l'écran (`ProjectProfitability.tsx`, onglet HONOS) le signale au lieu de présenter une marge flatteuse. Une mission ajoutée à la main est rattachée à sa phase par son libellé (`phaseDeMission`). Les missions hors phases (OPC...) ont leur propre ligne, honoraires seuls, et comptent dans le total ; leur temps se saisit sans phase et apparaît sur la ligne « Sans phase ». Tests : `tests/timePhaseCost.test.ts`.
+
+**Répartition par phase** (`PhaseFeeSplit.tsx`, onglet HONOS) : pourcentages et montants affichés sont arrondis au plus fort reste (`src/lib/repartitionPhases.ts`), pour que leur somme soit exactement le total. Une répartition qui ne couvre pas 100 % n'est jamais ramenée à 100 % : l'écart s'affiche. C'est un arrondi d'affichage, les notes gardent les pourcentages non arrondis du contrat. Le contrat lu est celui des notes (`contratHonoraires` : signé, sinon le premier rattaché), comme pour la rentabilité.
+
+**Facturé et reste par phase** (`src/lib/facturationPhases.ts`, testé) : montants de TOUTE l'équipe. Agence = ses factures émises (`ventilerFactures`, avoirs déduits) ; cotraitants et sous-traitants réglés par le MOA = notes dont la facture est émise. Une note dont la facture manque, est en brouillon ou annulée est « en préparation » et reste dans le reste à facturer (la tuile « Reste à facturer » des notes, elle, déduit toutes les notes).
 
 Pas encore couvert, voir ROADMAP.md : plan de charge prévisionnel (table d'affectations reliée aux congés), export FEC, notes de frais et factures fournisseurs.
 
@@ -685,3 +694,22 @@ Pas encore couvert, voir ROADMAP.md : plan de charge prévisionnel (table d'affe
 - **Générateur** : ne s'ouvre qu'avec la facture complète lue (`GET /api/invoices/:id`) ; une facture sans ligne s'ouvre sur son montant et son taux (`lignesPourEdition`).
 - **Avoir** : chaque ligne change de signe (une remise reste opposée aux autres lignes). Dépôt d'un avoir sur Chorus Pro refusé (400 `AVOIR_NOT_SUPPORTED`).
 - Tests : `src/lib/__tests__/invoiceTotals.test.ts`, `tests/invoiceTotals.test.ts`, `tests/facturX.test.ts`.
+
+### TVA mensuelle à verser (`/invoices/tva`)
+
+- **Calcul unique** : `src/lib/tvaMensuelle.ts` (pur), partagé par le serveur, l'écran et l'export Excel. Arrondi à l'euro
+  ligne par ligne comme sur la CA3, crédit reporté d'un mois sur l'autre.
+- **Régime** (`tva_reglages.regime`) : `encaissements` par défaut (prestations de services, TVA due au mois du paiement),
+  `debits` en option (mois de la facture). Une facture annulée et son avoir ne comptent ni l'un ni l'autre.
+- **Encaissements** (`invoice_payments`, `server/encaissements.ts`) : `statut` (passage à « Payée », daté du jour), `zoho`
+  (date et TVA lues à la synchronisation Zoho Invoice ou Books), `manuel` (jamais réécrit). Une facture payée sans date est
+  signalée, aucune date n'est inventée. `montant_tva` porte la TVA d'une facture importée sans elle, sans modifier la facture.
+- **Achats** (`tva_achats`) : saisis ou lus dans Zoho Expense (`server/routes/zohoExpense.ts`, lecture seule, jeton À PART de
+  celui de Zoho Invoice, retour par `/api/zoho/callback`). Une ligne corrigée à la main (`modifie`) n'est plus réécrite. La part
+  déductible proposée (`deductionProposee`) reste modifiable.
+- **Mois déclarés** (`tva_declarations`) : chiffres figés, calculés par le serveur. Une pièce ajoutée après coup signale un
+  écart et ne change pas les mois suivants. Rien n'est transmis aux impôts.
+- **Accès** : serveur seul (RLS sans politique, droits client révoqués), refusé au rôle limité ; réglages et connexion Zoho
+  réservés aux administrateurs. Migration `supabase/migrate_tva_mensuelle.sql` ; absente, 503 `TVA_NOT_MIGRATED`.
+- **Tests** : `src/lib/__tests__/tvaMensuelle.test.ts`, `tests/tva.test.ts`, `tests/zohoExpense.test.ts`.
+- **Explications à l'écran** : infobulles `TvaAide` (clés `tva_aide_*`), sur le composant commun `src/components/ui/InfoBulle.tsx` (survol, clavier et toucher). Une part changée dans `deductionProposee` se change aussi dans la liste affichée (`src/lib/__tests__/tvaAide.test.ts`).
