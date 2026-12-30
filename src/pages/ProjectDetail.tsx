@@ -2337,7 +2337,7 @@ export default function ProjectDetail() {
                         <ProjectProfitability
                           projectId={id}
                           honoraires={honRevises}
-                          missions={(contratHonoraires?.missions_list ?? []) as any[]}
+                          contrat={contratHonoraires}
                         />
                       );
                     })()}
