@@ -1,0 +1,12 @@
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { i18nReady } from '../../src/i18n';
+import { ThemeProvider } from '../../src/components/theme-provider';
+import ProjectTabsBar from '../../src/components/ProjectTabsBar';
+import { ProjectBreadcrumb } from '../../src/components/ProjectBreadcrumb';
+import { touchProjectTab } from '../../src/lib/openProjectTabs';
+import '../../src/index.css';
+const projects = ['Réhabilitation du groupe scolaire et extension du restaurant','Maison de santé','Logements collectifs','Atelier municipal','Centre associatif'];
+projects.forEach((name,i)=>touchProjectTab('fictif-'+i,{name,code:'260'+i,path:'/projects/fictif-'+i+'?tab=det'}));
+await i18nReady;
+createRoot(document.getElementById('root')!).render(<ThemeProvider><MemoryRouter initialEntries={['/projects/fictif-0?tab=det']}><div className="hidden md:flex items-center p-3 gap-3 border-b" style={{background:'var(--tblr-surface)',borderColor:'var(--tblr-border)'}}><span className="shrink-0 font-semibold">ArchiOffice</span><ProjectTabsBar /></div><ProjectBreadcrumb /><main className="p-4"><h1 className="text-xl font-semibold">Navigation des affaires — scène synthétique</h1></main></MemoryRouter></ThemeProvider>);
