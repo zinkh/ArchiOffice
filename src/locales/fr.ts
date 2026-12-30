@@ -1555,6 +1555,7 @@ export default {
       "footer_rights": "© 2026 ArchiOffice. Tous droits réservés.",
       "footer_privacy": "Politique de confidentialité",
       "footer_terms": "Conditions d'utilisation",
+      "footer_licenses": "Licences tierces",
 
       // Landing page
       "landing_nav_features": "Fonctionnalités",

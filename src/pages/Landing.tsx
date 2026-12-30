@@ -554,6 +554,7 @@ function LandingFooter() {
           <nav className="aol-footer-legal">
             <Link to="/privacy">{t('footer_privacy')}</Link>
             <Link to="/terms">{t('footer_terms')}</Link>
+            <a href="/licences-tierces.txt" target="_blank" rel="noreferrer">{t('footer_licenses')}</a>
           </nav>
         </div>
         <p className="aol-footer-note">

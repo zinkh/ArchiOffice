@@ -127,7 +127,8 @@ export default defineConfig(({mode}) => {
           // serveur (vers /mcp/authorize). Si le service worker la sert depuis
           // la précache, React Router reçoit /oauth/mcp/authorize et affiche
           // « No routes matched location » : la liaison MCP échoue.
-          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/oauth\//, /^\/\.well-known\//],
+          // /licences-tierces.txt : fichier texte écrit au build, ouvert dans un onglet.
+          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/oauth\//, /^\/\.well-known\//, /^\/licences-tierces\.txt$/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\//,
