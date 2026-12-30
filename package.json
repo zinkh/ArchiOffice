@@ -12,7 +12,7 @@
     "dev": "tsx --import ./instrument.ts server.ts",
     "start": "node --import ./dist-api/instrument.mjs dist-api/server.mjs",
     "start:tsx": "tsx --import ./instrument.ts server.ts",
-    "build": "mkdir -p dist && vite build && cp proxy.json dist/ && node scripts/build-server.mjs",
+    "build": "mkdir -p dist && vite build && cp proxy.json dist/ && node scripts/build-server.mjs && npm run licenses:notices",
     "build:server": "node scripts/build-desktop.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-api dist-server release",
@@ -28,7 +28,8 @@
     "docs:check": "node scripts/generate-api-routes.mjs --check",
     "test:docs": "node --test scripts/generate-api-routes.test.mjs",
     "licenses:check": "node scripts/check-licenses.mjs",
-    "test:licenses": "node --test scripts/check-licenses.test.mjs"
+    "licenses:notices": "node scripts/generate-third-party-licenses.mjs",
+    "test:licenses": "node --test scripts/check-licenses.test.mjs scripts/generate-third-party-licenses.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

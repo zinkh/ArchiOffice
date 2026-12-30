@@ -604,6 +604,7 @@ function ProtectedLayout() {
               <div className="flex gap-4">
                 <Link to="/privacy" className="hover:underline" style={{ color: 'var(--tblr-muted)' }}>{t('footer_privacy')}</Link>
                 <Link to="/terms" className="hover:underline" style={{ color: 'var(--tblr-muted)' }}>{t('footer_terms')}</Link>
+                <a href="/licences-tierces.txt" target="_blank" rel="noreferrer" className="hover:underline" style={{ color: 'var(--tblr-muted)' }}>{t('footer_licenses')}</a>
               </div>
             </div>
           </footer>

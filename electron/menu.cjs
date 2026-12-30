@@ -4,6 +4,7 @@
 // les callbacks lisent mainWindow/logFilePath via des fonctions plutôt que des
 // valeurs figées, puisque ces deux-là n'existent pas encore au moment où le
 // menu est créé (avant createSplashWindow()/showMainWindow()).
+const path = require('path');
 const { app, Menu, dialog, shell } = require('electron');
 
 function aboutDetail() {
@@ -49,6 +50,14 @@ function checkForUpdates(log) {
   autoUpdater
     .checkForUpdates()
     .catch((err) => log('[update] checkForUpdates (menu) a échoué :', err?.message || err));
+}
+
+/** Fichier écrit par `npm run build` et copié avec dist/ par l'installeur : lisible sans serveur ni connexion. */
+function openThirdPartyLicenses(log) {
+  const base = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..');
+  shell
+    .openPath(path.join(base, 'dist', 'licences-tierces.txt'))
+    .then((err) => { if (err) log('[menu] Échec ouverture licences tierces :', err); });
 }
 
 /** getMainWindow/getLogFilePath : fonctions, pas des valeurs — le menu est
@@ -118,6 +127,7 @@ function createAppMenu({ getMainWindow, getLogFilePath, log }) {
           },
         },
         { type: 'separator' },
+        { label: 'Licences des composants tiers', click: () => openThirdPartyLicenses(log) },
         ...(isMac ? [] : [{ label: "À propos d'ArchiOffice", click: () => showAboutDialog(getMainWindow) }]),
       ],
     },

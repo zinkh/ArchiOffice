@@ -1557,6 +1557,7 @@ export default {
       "footer_rights": "© 2026 ArchiOffice. Tous droits réservés.",
       "footer_privacy": "Politique de confidentialité",
       "footer_terms": "Conditions d'utilisation",
+      "footer_licenses": "Licences tierces",
 
       // Landing page
       "landing_nav_features": "Fonctionnalités",
@@ -1642,7 +1643,7 @@ export default {
       "landing3_nav_cta": "Essai gratuit",
       "landing3_nav_menu": "Menu",
       "landing3_trial_cta": "Essai gratuit de 14 jours",
-      "landing3_hero_oss": "Open source",
+      "landing3_hero_oss": "Code source public",
       "landing3_hero_tagline": "L'application de gestion tout-en-un pour les agences d'architecture",
       "landing3_hero_title": "Votre agence fait plus avec ses projets.",
       "landing3_hero_title_accent": "Beaucoup plus.",
@@ -1723,8 +1724,8 @@ export default {
       "landing3_belief3_desc": "Une version bureau hors-ligne, avec synchronisation cloud au retour.",
       "landing3_belief4_title": "Chaque cabinet reste chez lui",
       "landing3_belief4_desc": "Cloisonnement des données par cabinet, appliqué côté serveur, sans exception.",
-      "landing3_belief5_title": "Le code est ouvert",
-      "landing3_belief5_desc": "ArchiOffice est open source : vous pouvez lire, auditer et faire évoluer le logiciel.",
+      "landing3_belief5_title": "Le code est public",
+      "landing3_belief5_desc": "Le code source d'ArchiOffice est public : vous pouvez lire, auditer et faire évoluer le logiciel.",
       "landing3_github": "GitHub",
       "landing3_pricing_title": "Une offre pour chaque taille d'agence.",
       "landing3_pricing_subtitle": "Tarifs simples, sans engagement. Changez de formule à tout moment.",
@@ -1766,7 +1767,7 @@ export default {
       "landing3_footer_projects": "Projets",
       "landing3_footer_col_firm": "Cabinet",
       "landing3_footer_register": "Créer un compte",
-      "landing3_footer_note": "ArchiOffice est un logiciel open source, édité en France pour les cabinets d'architecture, avec des données hébergées en Europe.",
+      "landing3_footer_note": "ArchiOffice est un logiciel à code source public, édité en France pour les cabinets d'architecture, avec des données hébergées en Europe.",
       "landing3_footer_code_link": "Voir le code sur GitHub",
 
       // Login
