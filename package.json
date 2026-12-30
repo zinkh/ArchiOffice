@@ -4,7 +4,7 @@
   "private": true,
   "version": "1.0.5",
   "description": "Gestion de cabinet d'architecture : projets, propositions, factures et équipe.",
-  "author": "ArchiOffice",
+  "author": "Khaldoun Sektaoui",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "electron/main.cjs",
@@ -26,7 +26,9 @@
     "electron:build": "npm run build && npm run build:server && electron-builder",
     "docs:routes": "node scripts/generate-api-routes.mjs",
     "docs:check": "node scripts/generate-api-routes.mjs --check",
-    "test:docs": "node --test scripts/generate-api-routes.test.mjs"
+    "test:docs": "node --test scripts/generate-api-routes.test.mjs",
+    "licenses:check": "node scripts/check-licenses.mjs",
+    "test:licenses": "node --test scripts/check-licenses.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
@@ -150,6 +152,9 @@
   },
   "overrides": {
     "deepmerge-ts": "^8.0.1",
-    "js-yaml": "^4.3.2"
+    "js-yaml": "^4.3.2",
+    "exceljs": {
+      "unzipper": "0.12.1"
+    }
   }
 }
