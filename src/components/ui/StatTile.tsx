@@ -13,7 +13,7 @@ const ACCENT_STYLES: Record<Exclude<StatTileColor, 'neutral'>, { bg: string; ico
 };
 
 interface StatTileProps {
-  label: string;
+  label: React.ReactNode;
   value: React.ReactNode;
   sub?: string;
   color?: StatTileColor;

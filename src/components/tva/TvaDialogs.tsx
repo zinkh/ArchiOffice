@@ -3,17 +3,20 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ModalShell } from '../ui/ModalShell';
 import { ContactRecipientPicker, contactDisplayName } from '../ContactRecipientPicker';
+import { TvaAide, type SujetTva } from './TvaAide';
 import { deductionProposee, type AchatTva, type RegimeTva } from '../../lib/tvaMensuelle';
 import { enregistrerAchat, enregistrerEncaissement, enregistrerReglagesTva, type ReglagesTva } from '../../lib/tvaApi';
 
-export function Champ({ label, aide, children }: { label: string; aide?: string; children: ReactNode }) {
-  return (
+export function Champ({ label, aide, info, children }: { label: string; aide?: string; info?: SujetTva; children: ReactNode }) {
+  const champ = (
     <label className="block text-sm" style={{ color: 'var(--tblr-text)' }}>
       <span className="mb-1 block font-medium">{label}</span>
       {children}
       {aide && <span className="mt-1 block text-xs" style={{ color: 'var(--tblr-muted)' }}>{aide}</span>}
     </label>
   );
+  // Hors du <label> : le nom de l'infobulle ne doit pas s'ajouter à celui du champ.
+  return info ? <div className="relative">{champ}<TvaAide sujet={info} className="absolute right-0 top-0.5" /></div> : champ;
 }
 
 function Fenetre({ titre, onClose, onSave, onDone, dirty, children }: {
@@ -89,10 +92,13 @@ export function AchatDialog({ achat, dateDefaut, onClose, onDone }: { achat: Ach
         <Champ label={t('tva_date_deduction')}><input type="date" required className="tblr-input w-full" value={f.date_deduction} onChange={e => maj({ date_deduction: e.target.value })} /></Champ>
       </div>
       <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{t('tva_date_deduction_aide')}</p>
-      <Champ label={t('tva_part_deductible')} aide={t('tva_part_aide')}><input inputMode="decimal" required className="tblr-input w-full" value={f.taux_deduction} onChange={e => maj({ taux_deduction: e.target.value })} /></Champ>
-      <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--tblr-text)' }}>
-        <input type="checkbox" checked={f.immobilisation} onChange={e => maj({ immobilisation: e.target.checked })} /> {t('tva_immobilisation')}
-      </label>
+      <Champ label={t('tva_part_deductible')} info="part"><input inputMode="decimal" required className="tblr-input w-full" value={f.taux_deduction} onChange={e => maj({ taux_deduction: e.target.value })} /></Champ>
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--tblr-text)' }}>
+          <input type="checkbox" checked={f.immobilisation} onChange={e => maj({ immobilisation: e.target.checked })} /> {t('tva_immobilisation')}
+        </label>
+        <TvaAide sujet="immobilisation" />
+      </div>
     </Fenetre>
   );
 }
@@ -104,7 +110,7 @@ export function ReglagesTvaDialog({ reglages, onClose, onDone }: { reglages: Reg
   return (
     <Fenetre titre={t('tva_reglages')} onClose={onClose} onDone={onDone} dirty={JSON.stringify(f) !== JSON.stringify(depart)}
       onSave={() => enregistrerReglagesTva({ ...f, mois_debut: f.mois_debut || null })}>
-      <Champ label={t('tva_regime')}>
+      <Champ label={t('tva_regime')} info="regime">
         <select className="tblr-input w-full" value={f.regime} onChange={e => setF({ ...f, regime: e.target.value as RegimeTva })}>
           <option value="encaissements">{t('tva_regime_encaissements')}</option>
           <option value="debits">{t('tva_regime_debits')}</option>
