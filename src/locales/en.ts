@@ -4875,6 +4875,7 @@ export default {
       "projectdetail_fees_locked_num": "These amounts come from contract no. {{num}} linked to this project.",
       "projectdetail_fees_locked_link": "Correct them in the contract",
       "projectdetail_fees_split_title": "Indicative split by phase (full mission)",
+      "projectdetail_fees_split_total": "Total: {{pct}} of the fees, {{amount}} excl. VAT",
       "projectdetail_amendments_title": "Design contract amendments",
       "projectdetail_amendments_revised": "Revised fees: {{amount}}",
       "projectdetail_amendments_need_contract": "Link a contract to create an amendment",

@@ -8,6 +8,8 @@ import { MISSION_PHASES, MISSION_ID_TO_PHASE } from '../lib/profitability';
 import { contratAvecNomsContacts } from '../lib/noteHonorairesNoms';
 import { partAgenceMission, partCotraitantMission } from '../lib/repartitionContrat';
 import ProjectProfitability from '../components/projectDetail/ProjectProfitability';
+import PhaseFeeSplit from '../components/projectDetail/PhaseFeeSplit';
+import { formatPourcentage } from '../lib/repartitionPhases';
 import { ProjectShareButton } from '../components/projectDetail/ProjectShareButton';
 import CreatableSelect from 'react-select/creatable';
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
@@ -2225,7 +2227,7 @@ export default function ProjectDetail() {
                                 <div className="flex flex-wrap gap-1 mt-2">
                                   {missionsIncluses.map((m: any) => (
                                     <span key={m.id} className="text-[0.6875rem] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/20 text-blue-600 font-medium">
-                                      {m.name.replace(/\s*\(.*?\)\s*/g, ' ').trim()}{m.pct ? ` ${m.pct}%` : ''}
+                                      {m.name.replace(/\s*\(.*?\)\s*/g, ' ').trim()}{m.pct ? ` ${formatPourcentage(Number(m.pct))}` : ''}
                                     </span>
                                   ))}
                                 </div>
@@ -2341,31 +2343,10 @@ export default function ProjectDetail() {
                     })()}
 
                     {/* Répartition par phases */}
-                    {(() => {
-                      const DEFAULT_PHASES = [
-                        { id: 'esquisse', name: 'ESQ', pct: 10 }, { id: 'aps', name: 'APS', pct: 12 },
-                        { id: 'apd', name: 'APD', pct: 14 }, { id: 'pro', name: 'PRO', pct: 18 },
-                        { id: 'act', name: 'ACT', pct: 7 },  { id: 'visa', name: 'VISA', pct: 7 },
-                        { id: 'det', name: 'DET', pct: 25 }, { id: 'aor', name: 'AOR', pct: 7 },
-                      ];
-                      const honRevises = (Number(project.remuneration) || 0) + cumulAvenantsApprouves;
-                      if (honRevises <= 0) return null;
-                      const phases = linkedContratsMoe[0]?.missions_list?.filter((m: any) => m.incluse) ?? DEFAULT_PHASES;
-                      return (
-                        <div className="pt-2 border-t border-[var(--tblr-border)]">
-                          <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)] mb-3">{t('projectdetail_fees_split_title')}</p>
-                          <div className="grid grid-cols-4 lg:grid-cols-8 gap-2">
-                            {phases.map((phase: any) => (
-                              <div key={phase.id} className="text-center p-3 rounded-lg bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)]">
-                                <p className="text-[0.6875rem] font-black uppercase text-[var(--tblr-muted)]">{phase.name}</p>
-                                <p className="text-xs font-bold text-blue-600 dark:text-blue-400 mt-1">{phase.pct} %</p>
-                                <p className="text-[0.6875rem] text-[var(--tblr-muted)] mt-0.5">{new Intl.NumberFormat('fr-FR', { notation: 'compact', currency: 'EUR', style: 'currency' }).format(honRevises * phase.pct / 100)}</p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })()}
+                    <PhaseFeeSplit
+                      honoraires={(Number(project.remuneration) || 0) + cumulAvenantsApprouves}
+                      missions={linkedContratsMoe[0]?.missions_list}
+                    />
                   </div>
                 </div>
 

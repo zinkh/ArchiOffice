@@ -651,6 +651,8 @@ traitement des retards. Les autres intégrations qui écrivent des factures
 
 `src/lib/profitability.ts` (pur, partagé serveur et écran, `src/lib/__tests__/profitability.test.ts`) fait le calcul : budget d'une phase = honoraires révisés x part de la mission du contrat MOE (`MISSION_ID_TO_PHASE`, déplacé hors de `ProjectDetail.tsx`), coût = heures x coût horaire de chaque membre, marge = budget - coût. `GET /api/projects/:projectId/time-by-phase` (administrateurs et managers seulement : le coût du temps ne se lit pas à tous) renvoie heures, heures facturables et coût par phase, et **la liste des membres ayant saisi du temps sans coût horaire** : l'écran (`ProjectProfitability.tsx`, onglet HONOS) le signale au lieu de présenter une marge flatteuse. Les missions qui ne sont pas une phase (OPC...) n'ont pas de budget ; leur temps se saisit sans phase et apparaît sur une ligne « Sans phase ». Tests : `tests/timePhaseCost.test.ts`.
 
+**Répartition par phase** (`PhaseFeeSplit.tsx`, onglet HONOS) : pourcentages et montants affichés sont arrondis au plus fort reste (`src/lib/repartitionPhases.ts`), pour que leur somme soit exactement le total. Une répartition qui ne couvre pas 100 % n'est jamais ramenée à 100 % : l'écart s'affiche. C'est un arrondi d'affichage, les notes gardent les pourcentages non arrondis du contrat.
+
 Pas encore couvert, voir ROADMAP.md : plan de charge prévisionnel (table d'affectations reliée aux congés), export FEC, notes de frais et factures fournisseurs.
 
 ## Prévisionnel de paiement des honoraires (échéancier)

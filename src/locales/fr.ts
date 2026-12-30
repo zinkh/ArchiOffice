@@ -5034,6 +5034,7 @@ export default {
       "projectdetail_fees_locked_num": "Ces montants viennent du contrat n° {{num}} rattaché à l'affaire.",
       "projectdetail_fees_locked_link": "Les corriger dans le contrat",
       "projectdetail_fees_split_title": "Répartition indicative par phase (mission complète)",
+      "projectdetail_fees_split_total": "Total : {{pct}} des honoraires, soit {{amount}} HT",
       "projectdetail_amendments_title": "Avenants au contrat de maîtrise d'œuvre",
       "projectdetail_amendments_revised": "Honoraires révisés : {{amount}}",
       "projectdetail_amendments_need_contract": "Rattachez un contrat pour créer un avenant",
