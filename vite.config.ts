@@ -43,6 +43,8 @@ export default defineConfig(({mode}) => {
       // account flow instead of Supabase Auth (see src/lib/authToken.ts).
       'import.meta.env.VITE_OFFLINE_MODE': JSON.stringify(process.env.VITE_OFFLINE_MODE || ''),
       'import.meta.env.VITE_SENTRY_DSN': JSON.stringify(process.env.VITE_SENTRY_DSN || ''),
+      // Identifiant (public) du site dans Umami Cloud. Vide = aucune mesure d'audience.
+      'import.meta.env.VITE_UMAMI_WEBSITE_ID': JSON.stringify(process.env.VITE_UMAMI_WEBSITE_ID || ''),
     },
     plugins: [
       react(),

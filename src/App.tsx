@@ -108,6 +108,7 @@ import { SyncStatus } from './components/SyncStatus';
 import { projectIdFromPath, useOpenProjectTabs, useTrackOpenProject } from './lib/openProjectTabs';
 import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentHistory, AgentChatPage } from '@zinkh/archioffice-agents/client';
 import ActiveRecordingBanner from './components/ActiveRecordingBanner';
+import AnalyticsTracker from './components/AnalyticsTracker';
 import AgentPendingToasts from './components/agents/AgentPendingToasts';
 
 function Header() {
@@ -645,6 +646,7 @@ export default function App() {
         <TenantSuspendedGate />
         <Router>
           <ImpersonationBanner />
+          <AnalyticsTracker />
           <Suspense fallback={<PageLoadingFallback />}>
           <Routes>
             <Route path="/login" element={<Login />} />

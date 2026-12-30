@@ -81,6 +81,7 @@ cp .env.example .env
 | `GEORISQUES_TOKEN` | Optional | French geological risk API |
 | `VITE_GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth2 sign-in and Google Contacts sync |
 | `SUPER_ADMIN_EMAIL` / `VITE_SUPER_ADMIN_EMAIL` | Optional | Enables the `/admin` super-admin dashboard for this email |
+| `VITE_UMAMI_WEBSITE_ID` | Optional | Audience measurement with Umami Cloud (build time) |
 | `SENTRY_DSN` / `VITE_SENTRY_DSN` | Optional | Error reporting (backend / frontend) |
 | `PORT` | Optional | Server port (defaults to `8080` in Docker) |
 | `DISABLE_HMR` | Optional | Set to `true` to disable Vite hot module reload |
