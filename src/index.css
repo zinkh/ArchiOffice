@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "./fonts.css";
 @import "tailwindcss";
 /* Dossier ignoré par Git (dépôt privé) : Tailwind ne le parcourt que s'il est nommé ici. */
 @source "../packages/archioffice-agents/src";

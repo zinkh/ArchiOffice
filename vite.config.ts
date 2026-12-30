@@ -128,21 +128,6 @@ export default defineConfig(({mode}) => {
           // la précache, React Router reçoit /oauth/mcp/authorize et affiche
           // « No routes matched location » : la liaison MCP échoue.
           navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/oauth\//, /^\/\.well-known\//],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\//,
-              handler: 'StaleWhileRevalidate',
-              options: { cacheName: 'google-fonts-stylesheets' },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\//,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-webfonts',
-                expiration: { maxAgeSeconds: 60 * 60 * 24 * 365 },
-              },
-            },
-          ],
         },
       }),
     ],
