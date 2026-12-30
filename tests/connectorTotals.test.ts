@@ -69,6 +69,30 @@ describe('import depuis Zoho', () => {
 });
 
 describe('envoi vers Zoho', () => {
+  it('synchro : taxes illisibles, aucune facture créée hors TVA dans Zoho', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId, 'admin');
+    fakeSupabaseAdmin.seed('settings', [{ tenant_id: tenantId, zoho_refresh_token: 'rt', zoho_client_id: 'c', zoho_client_secret: 's', zoho_org_id: 'o' }]);
+    fakeSupabaseAdmin.seed('invoices', [{ id: `${tenantId}-t`, tenant_id: tenantId, status: 'Draft', invoice_number: 'F-2', amount: 2718.7, vat_rate: 20, zoho_invoice_id: null }]);
+    vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) throw Object.assign(new Error('401'), { response: { status: 401, data: { code: 57, message: 'You are not authorized to perform this operation' } } });
+      return { data: {} } as any;
+    });
+    const post = vi.spyOn(axios, 'post').mockImplementation(async (url: string) => (
+      url.includes('/oauth/') ? { data: { access_token: 'tok', expires_in: 3600 } } : { data: { contact: { contact_id: 'c' } } }) as any);
+    const res = await request(app).post('/api/zoho/sync').set(authHeader(token));
+    expect(res.body.errors.join(' ')).toContain('reconnectez Zoho');
+    expect(post.mock.calls.some(([url]) => String(url).endsWith('/invoices'))).toBe(false);
+    expect(fakeSupabaseAdmin.getTable('invoices').find(i => i.id === `${tenantId}-t`)?.zoho_invoice_id).toBeNull();
+  });
+  it('demande les droits de lire les taxes, de créer les articles et les avoirs', async () => {
+    const tenantId = makeTenant();
+    const { token } = makeUser(tenantId, 'admin');
+    fakeSupabaseAdmin.seed('settings', [{ tenant_id: tenantId, zoho_client_id: 'c', zoho_client_secret: 's', zoho_org_id: 'o' }]);
+    const res = await request(app).get('/api/zoho/auth').set(authHeader(token));
+    const droits = new URL(res.body.url).searchParams.get('scope')!.split(',');
+    expect(droits).toEqual(expect.arrayContaining(['settings.READ', 'settings.CREATE', 'creditnotes.READ', 'creditnotes.CREATE'].map(d => `ZohoInvoice.${d}`)));
+  });
   it('prend le taux de la ligne, à défaut celui de la facture, et garde le taux zéro', () => {
     const lignes = zohoLineItems({ vat_rate: 10, items: [{ unit_price: 5 }, { unit_price: 5, vat_rate: 0 }, { unit_price: 5, quantity: 0 }] });
     expect(lignes.map(l => [l.quantity, l.rate, l.tax_percentage])).toEqual([[1, 5, 10], [1, 5, 0], [1, 0, 10]]);
@@ -77,7 +101,8 @@ describe('envoi vers Zoho', () => {
     const taxes = [{ tax_id: 'a', tax_percentage: 20 }];
     expect(lignesAvecTaxeZoho([{ tax_percentage: 20 }, { tax_percentage: 0 }], taxes).map(l => l.tax_id)).toEqual(['a', undefined]);
     expect(() => lignesAvecTaxeZoho([{ tax_percentage: 10 }], taxes)).toThrow('Aucune taxe à 10 %');
-    expect(lignesAvecTaxeZoho([{ tax_percentage: 10 }], null)).toEqual([{ tax_percentage: 10 }]);
+    expect(() => lignesAvecTaxeZoho([{ tax_percentage: 10 }], null)).toThrow('reconnectez Zoho');
+    expect(lignesAvecTaxeZoho([{ tax_percentage: 0 }], null)).toEqual([{ tax_percentage: 0 }]);
   });
   it('ne signale ni un total égal, ni un arrondi, ni un total inconnu', () => {
     for (const total of [120, 120.01, undefined]) expect(ecartTtc({ amount: 100, vat_rate: 20 }, total, 'Zoho')).toBeNull();

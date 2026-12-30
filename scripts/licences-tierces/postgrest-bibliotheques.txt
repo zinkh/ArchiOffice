@@ -1,0 +1,137 @@
+aeson-2.2.5.0 | BSD-3-Clause | (c) 2011-2016 Bryan O'Sullivan (c) 2011 MailRank, Inc.
+aeson-jsonpath-0.4.2.0 | MIT | Taimoor Zaeem
+ansi-terminal-types-1.1.3 | BSD-3-Clause | Max Bolingbroke
+appar-0.1.8 | BSD-3-Clause | Kazu Yamamoto
+asn1-encoding-0.9.6 | BSD-3-Clause | Vincent Hanquez
+asn1-parse-0.9.5 | BSD-3-Clause | Vincent Hanquez
+asn1-types-0.3.4 | BSD-3-Clause | Vincent Hanquez
+assoc-1.1.1 | BSD-3-Clause | Oleg Grenrus
+async-2.2.6 | BSD-3-Clause | (c) Simon Marlow 2012
+atomic-primops-0.8.8 | BSD-3-Clause | Ryan Newton
+attoparsec-0.14.4 | BSD-3-Clause | Bryan O'Sullivan
+auto-update-0.2.6 | MIT | Michael Snoyman
+base64-bytestring-1.2.1.0 | BSD-3-Clause | 2010-2020 Bryan O'Sullivan et al.
+basement-0.0.16 | BSD-3-Clause | 2015-2017 Vincent Hanquez , 2017-2018 Foundation Maintainers
+bifunctors-5.6.3 | BSD-3-Clause | Copyright (C) 2008-2016 Edward A. Kmett
+binary-parser-0.5.7.7 | MIT | (c) 2015, Nikita Volkov
+blaze-builder-0.4.4.1 | BSD-3-Clause | (c) 2010-2014 Simon Meier (c) 2010 Jasper Van der Jeugt (c) 2013-2015 Leon P Smith
+bsb-http-chunked-0.0.0.4 | BSD-3-Clause | (c) 2010-2014 Simon Meier (c) 2010 Jasper Van der Jeugt (c) 2013-2015 Leon P Smith (c) 2018 Simon Jakobi
+byteorder-1.0.4 | BSD-3-Clause | Antoine Latter
+bytestring-strict-builder-0.4.5.8 | MIT | (c) 2017, Nikita Volkov
+bytestring-tree-builder-0.2.7.13 | MIT | (c) 2015, Nikita Volkov
+case-insensitive-1.2.1.0 | BSD-3-Clause | 2011 Bas van Dijk
+cassava-0.5.4.1 | BSD-3-Clause | (c) 2012 Johan Tibell (c) 2012 Bryan O'Sullivan (c) 2011 MailRank, Inc.
+clock-0.8.4 | BSD-3-Clause | Copyright © Cetin Sert 2009-2023, Eugene Kirpichov 2010, Finn Espen Gundersen 2013, Gerolf Seitz 2013, Mathieu Boespflug 2014 2015, Chris Done 2015, Dimitri Sabadie 2015, Christian Burger 2015, Mario Longobardi 2016, Alexander Vershilov 2021.
+colour-2.3.7 | MIT | Russell O'Connor
+comonad-5.0.10 | BSD-3-Clause | Copyright (C) 2008-2014 Edward A. Kmett, Copyright (C) 2004-2008 Dave Menendez
+configurator-pg-0.2.11 | BSD-3-Clause | Copyright 2011 MailRank, Inc. Copyright 2011-2014 Bryan O'Sullivan Copyright 2015-2016 Leon P Smith Copyright 2019-2022 Robert Vollmert
+contravariant-1.5.6 | BSD-3-Clause | Copyright (C) 2007-2015 Edward A. Kmett
+cookie-0.5.1 | MIT | Michael Snoyman
+crypton-1.0.6 | BSD-3-Clause | Vincent Hanquez
+crypton-x509-1.7.7 | BSD-3-Clause | Vincent Hanquez
+data-fix-0.3.4 | BSD-3-Clause | Anton Kholomiov, Edward Kmett, Oleg Grenrus
+distributive-0.6.3 | BSD-3-Clause | Copyright (C) 2011-2016 Edward A. Kmett
+dlist-1.0 | BSD-3-Clause | 2006-2009 Don Stewart, 2013-2020 Sean Leather, 2017-2020 Oleg Grenrus, contributors
+entropy-0.4.1.11 | BSD-3-Clause | Thomas DuBuisson
+extra-1.8.1 | BSD-3-Clause | Neil Mitchell 2014-2025
+fast-logger-3.2.6 | BSD-3-Clause | Kazu Yamamoto
+focus-1.0.3.2 | MIT | (c) 2014, Nikita Volkov
+free-5.2 | BSD-3-Clause | Copyright (C) 2008-2015 Edward A. Kmett
+fuzzyset-0.2.4 | BSD-3-Clause | 2017-2023 Johannes Hildén
+generics-sop-0.5.1.4 | BSD-3-Clause | Edsko de Vries, Andres Löh
+hashable-1.5.1.0 | BSD-3-Clause | Milan Straka Johan Tibell
+hashtables-1.4.2 | BSD-3-Clause | (c) 2011-2014, Google, Inc., 2016-present contributors
+hasql-1.9.3.1 | MIT | (c) 2014, Nikita Volkov
+hasql-dynamic-statements-0.3.1.8 | MIT | (c) 2019, Nikita Volkov
+hasql-notifications-0.2.4.0 | BSD-3-Clause | 2020 Diogo Biazus
+hasql-pool-1.3.0.4 | MIT | (c) 2015, Nikita Volkov
+hasql-transaction-1.2.1 | MIT | (c) 2015, Nikita Volkov
+hourglass-0.2.12 | BSD-3-Clause | Vincent Hanquez
+HTTP-4000.4.1 | BSD-3-Clause | Warrick Gray
+http-client-0.7.19 | MIT | Michael Snoyman
+http-date-0.0.11 | BSD-3-Clause | Kazu Yamamoto
+http-media-0.8.1.1 | MIT | (c) 2012-2024 Timothy Jones
+http-semantics-0.4.0 | BSD-3-Clause | Kazu Yamamoto
+http-types-0.12.5 | BSD-3-Clause | (C) 2011 Aristid Breitkreuz, (C) 2023 Felix Paulusma
+http2-5.4.0 | BSD-3-Clause | Kazu Yamamoto
+indexed-profunctors-0.1.1.1 | BSD-3-Clause | Adam Gundry, Andres Löh, Andrzej Rybczak, Oleg Grenrus
+indexed-traversable-0.1.5 | BSD-2-Clause | Edward Kmett
+indexed-traversable-instances-0.1.2.1 | BSD-2-Clause | Edward Kmett
+insert-ordered-containers-0.2.7 | BSD-3-Clause | Oleg Grenrus
+integer-conversion-0.1.1 | BSD-3-Clause | (c) 2023 Oleg Grenrus
+integer-logarithms-1.0.5 | MIT | (c) 2011 Daniel Fischer, 2017-2020 Oleg Grenrus, Andrew Lelechenko
+iproute-1.7.15 | BSD-3-Clause | Kazu Yamamoto
+jose-jwt-0.10.0 | BSD-3-Clause | Luke Taylor
+lens-5.3.6 | BSD-2-Clause | Copyright (C) 2012-2016 Edward A. Kmett
+list-t-1.0.5.7 | MIT | (c) 2014, Nikita Volkov
+logict-0.8.2.0 | BSD-3-Clause | (c) 2007-2014 Dan Doel, (c) 2011-2013 Edward Kmett, (c) 2014 Roman Cheplyaka, (c) 2020-2021 Andrew Lelechenko, (c) 2020-2021 Kevin Quick
+megaparsec-9.7.0 | BSD-2-Clause | Megaparsec contributors, Paolo Martini, Daan Leijen
+memory-0.18.0 | BSD-3-Clause | Vincent Hanquez
+mmorph-1.2.2 | BSD-3-Clause | 2013 Gabriella Gonzalez
+monad-control-1.0.3.1 | BSD-3-Clause | (c) 2011 Bas van Dijk, Anders Kaseorg
+neat-interpolation-0.5.1.4 | MIT | (c) 2013, Nikita Volkov
+network-3.2.8.0 | BSD-3-Clause | Kazu Yamamoto, Tamar Christina
+network-byte-order-0.1.8 | BSD-3-Clause | Kazu Yamamoto
+network-control-0.1.7 | BSD-3-Clause | Kazu Yamamoto
+network-uri-2.6.4.2 | BSD-3-Clause | auteurs indiqués dans le paquet
+optics-core-0.4.2 | BSD-3-Clause | Adam Gundry, Andres Löh, Andrzej Rybczak, Oleg Grenrus
+optparse-applicative-0.18.1.0 | BSD-3-Clause | (c) 2012-2017 Paolo Capriotti
+postgresql-binary-0.14.2 | MIT | (c) 2014, Nikita Volkov
+postgresql-libpq-0.11.0.0 | BSD-3-Clause | (c) 2010 Grant Monroe (c) 2011 Leon P Smith
+prettyprinter-1.7.2 | BSD-2-Clause | Phil Wadler, Daan Leijen, Max Bolingbroke, Edward Kmett, David Luposchainsky, Simon Jakobi
+prettyprinter-ansi-terminal-1.1.4 | BSD-2-Clause | David Luposchainsky
+primitive-0.9.1.0 | BSD-3-Clause | (c) Roman Leshchinskiy 2009-2012
+primitive-extras-0.10.2.2 | MIT | (c) 2018, Metrix.AI
+profunctors-5.6.3 | BSD-3-Clause | Copyright (C) 2011-2015 Edward A. Kmett
+prometheus-client-1.1.1 | Apache-2.0 | 2015 Will Coster
+prometheus-metrics-ghc-1.0.1.2 | Apache-2.0 | 2015 Will Coster
+protolude-0.3.5 | MIT | 2016-2022 Stephen Diehl
+psqueues-0.2.8.3 | BSD-3-Clause | Jasper Van der Jeugt
+ptr-0.16.8.7 | MIT | (c) 2017, Nikita Volkov
+QuickCheck-2.15.0.1 | BSD-3-Clause | 2000-2019 Koen Claessen, 2006-2008 Björn Bringert, 2009-2019 Nick Smallbone
+random-1.2.1.3 | BSD-3-Clause | auteurs indiqués dans le paquet
+Ranged-sets-0.5.0 | BSD-3-Clause | Paul Johnson, 2005, 2006, 2007, 2008, 2019, 2025
+recv-0.1.1 | BSD-3-Clause | Kazu Yamamoto
+reflection-2.1.9 | BSD-3-Clause | 2009-2013 Edward A. Kmett, 2012 Elliott Hird, 2004 Oleg Kiselyov and Chung-chieh Shan
+regex-base-0.94.0.3 | BSD-3-Clause | Copyright (c) 2006, Christopher Kuklewicz
+regex-tdfa-1.3.2.5 | BSD-3-Clause | Copyright (c) 2007-2009, Christopher Kuklewicz
+resourcet-1.3.0 | BSD-3-Clause | Michael Snoyman
+retry-0.9.3.1 | BSD-3-Clause | Ozgun Ataman, Soostone Inc
+safe-0.3.21 | BSD-3-Clause | Neil Mitchell 2007-2024
+scientific-0.3.8.1 | BSD-3-Clause | Bas van Dijk
+semialign-1.3.1.1 | BSD-3-Clause | C. McCann, Oleg Grenrus
+semigroupoids-6.0.2 | BSD-2-Clause | Copyright (C) 2011-2015 Edward A. Kmett
+some-1.0.6 | BSD-3-Clause | James Cook, Oleg Grenrus
+sop-core-0.5.0.2 | BSD-3-Clause | Edsko de Vries, Andres Löh
+splitmix-0.1.3.2 | BSD-3-Clause | Oleg Grenrus
+StateVar-1.2.2 | BSD-3-Clause | Copyright (C) 2014-2015 Edward A. Kmett, 2009-2021 Sven Panne
+stm-hamt-1.2.2.1 | MIT | (c) 2016, Nikita Volkov
+streaming-commons-0.2.3.1 | MIT | Michael Snoyman, Emanuel Borsboom
+strict-0.5.1 | BSD-3-Clause | (c) 2006-2008 by Roman Leshchinskiy (c) 2013-2014 by Simon Meier
+swagger2-2.8.10 | BSD-3-Clause | (c) 2015-2016, GetShopTV
+tagged-0.8.9 | BSD-3-Clause | 2009-2015 Edward A. Kmett
+text-builder-core-0.1.1.1 | MIT | (c) 2022, Nikita Volkov
+text-iso8601-0.1.1.1 | BSD-3-Clause | Oleg Grenrus
+text-short-0.1.6.1 | BSD-3-Clause | Herbert Valerio Riedel
+th-abstraction-0.7.2.0 | ISC | 2017 Eric Mertens
+these-1.2.1 | BSD-3-Clause | C. McCann, Oleg Grenrus
+time-compat-1.9.9 | BSD-3-Clause | Ashley Yakeley
+time-manager-0.2.4 | MIT | Michael Snoyman and Kazu Yamamoto
+transformers-base-0.4.6.1 | BSD-3-Clause | 2011 Mikhail Vorozhtsov, Bas van Dijk
+unix-compat-0.7.4.1 | BSD-3-Clause | Björn Bringert, Duncan Coutts, Jacob Stanley, Bryan O'Sullivan
+unix-time-0.4.17 | BSD-3-Clause | Kazu Yamamoto
+unliftio-core-0.2.1.0 | MIT | 2017-2020 FP Complete
+unordered-containers-0.2.20.1 | BSD-3-Clause | 2010-2014 Johan Tibell 2010 Edward Z. Yang
+utf8-string-1.0.2 | BSD-3-Clause | Eric Mertens
+uuid-1.3.16.1 | BSD-3-Clause | (c) 2008-2014 Antoine Latter
+uuid-types-1.0.6.1 | BSD-3-Clause | (c) 2017-2018 Herbert Valerio Riedel (c) 2008-2014 Antoine Latter
+vault-0.3.1.6 | BSD-3-Clause | (c) Heinrich Apfelmus 2011-2026
+vector-0.13.2.0 | BSD-3-Clause | (c) Roman Leshchinskiy 2008-2012, Alexey Kuleshevich 2020-2022, Aleksey Khudyakov 2020-2022, Andrew Lelechenko 2020-2022
+vector-stream-0.1.0.1 | BSD-3-Clause | (c) Roman Leshchinskiy 2008-2012 Alexey Kuleshevich 2020-2022, Aleksey Khudyakov 2020-2022, Andrew Lelechenko 2020-2022
+wai-3.2.4 | MIT | Michael Snoyman
+wai-cors-0.2.7 | MIT | (c) 2015-2019 Lars Kuhtz, (c) 2014 AlephCloud Systems, Inc.
+wai-extra-3.1.18 | MIT | Michael Snoyman
+wai-logger-2.5.0 | BSD-3-Clause | Kazu Yamamoto
+warp-3.4.14 | MIT | Michael Snoyman, Kazu Yamamoto, Matt Brown
+witherable-0.5 | BSD-3-Clause | Copyright (c) 2014 Fumiaki Kinoshita
+word8-0.1.3 | BSD-3-Clause | Kazu Yamamoto

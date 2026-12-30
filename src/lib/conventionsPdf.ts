@@ -5,17 +5,17 @@ import type { jsPDF } from 'jspdf';
 import { A_COMPLETER, type ArticleConvention, type Convention, type PartieConvention } from './conventionsMoe';
 import { TABLEAU_GRIS } from './pdfLetterhead';
 
-type AutoTable = (doc: jsPDF, options: Record<string, unknown>) => void;
+export type AutoTable = (doc: jsPDF, options: Record<string, unknown>) => void;
 
-const MARGE = 20;
-const HAUT = 24;
-const BAS_UTILE = 278;
-const INTERLIGNE = 4.3;
+export const MARGE = 20;
+export const HAUT = 24;
+export const BAS_UTILE = 278;
+export const INTERLIGNE = 4.3;
 const HAUTEUR_SIGNATURE = 32;
-const GRIS_DOUX: [number, number, number] = [107, 114, 128];
+export const GRIS_DOUX: [number, number, number] = [107, 114, 128];
 
 /** Curseur vertical : passe à la page suivante quand la hauteur demandée ne tient plus. */
-class Curseur {
+export class Curseur {
   y = HAUT;
   constructor(readonly doc: jsPDF, readonly largeur: number) {}
 
@@ -83,7 +83,7 @@ function dessinerArticle(c: Curseur, article: ArticleConvention, numero: number,
   if (article.tableau) dessinerTableau(c, article.tableau, autoTable);
 }
 
-function dessinerSignatures(c: Curseur, parties: PartieConvention[]): void {
+export function dessinerSignatures(c: Curseur, parties: Pick<PartieConvention, 'nom' | 'qualite'>[]): void {
   const largeurCase = (c.largeur - 5) / 2;
   const rangees = Math.ceil(parties.length / 2);
   c.reserver(12 + HAUTEUR_SIGNATURE);

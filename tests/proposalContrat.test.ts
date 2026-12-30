@@ -55,6 +55,14 @@ describe('contrat à l\'acceptation', () => {
     expect(p.table('proposal_specialties').map(s => s.role)).toEqual(['cotraitant', 'sous_traitant']);
   });
 
+  it('enregistre les dates, les délais et les informations de la proposition', async () => {
+    const p = preparer({ reference: 'DEVIS-2026-028' });
+    await p.accepter({ reference: 'DEVIS-2026-028', fee_distribution: fee, description: 'Programme', planning: JSON.stringify({ dateDebut: '2027-01-04', items: { aps: { duree: 45 } }, custom: [] }) });
+    const [contrat] = p.table('contrats_moe');
+    expect(contrat).toMatchObject({ numero: 'MOE-2026-028', date_debut: '2027-01-04', date_fin: '2027-02-17', delai_execution: 45 });
+    expect(contrat.details).toMatchObject({ proposition_id: p.id, programme: 'Programme' });
+  });
+
   it('ne crée aucun contrat pour un marché public, puis le crée une seule fois sur demande', async () => {
     const p = preparer({ type_moa: 'public' });
     const res = await p.accepter();

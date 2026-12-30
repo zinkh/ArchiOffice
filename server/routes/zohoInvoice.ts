@@ -433,7 +433,11 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
       }
       const dc = (settings as any).zoho_data_center || 'com';
       const redirectUri = getZohoRedirectUri(req);
-      const scope = 'ZohoInvoice.invoices.READ,ZohoInvoice.invoices.CREATE,ZohoInvoice.invoices.UPDATE,ZohoInvoice.contacts.READ,ZohoInvoice.contacts.CREATE,ZohoInvoice.settings.READ';
+      // settings : taxes et articles (lecture, création) ; creditnotes : avoirs.
+      const scope = [
+        'invoices.READ', 'invoices.CREATE', 'invoices.UPDATE', 'contacts.READ', 'contacts.CREATE',
+        'settings.READ', 'settings.CREATE', 'creditnotes.READ', 'creditnotes.CREATE',
+      ].map(droit => `ZohoInvoice.${droit}`).join(',');
       const authUrl = new URL(`https://accounts.zoho.${dc}/oauth/v2/auth`);
       authUrl.searchParams.set('client_id', (settings as any).zoho_client_id);
       authUrl.searchParams.set('response_type', 'code');

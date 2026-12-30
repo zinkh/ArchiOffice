@@ -108,6 +108,7 @@ import { SyncStatus } from './components/SyncStatus';
 import { projectIdFromPath, useOpenProjectTabs, useTrackOpenProject } from './lib/openProjectTabs';
 import { AgentChatProvider, Agents, AgentConfig, AgentAlerts, AgentLearning, AgentHistory, AgentChatPage } from '@zinkh/archioffice-agents/client';
 import ActiveRecordingBanner from './components/ActiveRecordingBanner';
+import AnalyticsTracker from './components/AnalyticsTracker';
 import AgentPendingToasts from './components/agents/AgentPendingToasts';
 
 function Header() {
@@ -603,6 +604,7 @@ function ProtectedLayout() {
               <div className="flex gap-4">
                 <Link to="/privacy" className="hover:underline" style={{ color: 'var(--tblr-muted)' }}>{t('footer_privacy')}</Link>
                 <Link to="/terms" className="hover:underline" style={{ color: 'var(--tblr-muted)' }}>{t('footer_terms')}</Link>
+                <a href="/licences-tierces.txt" target="_blank" rel="noreferrer" className="hover:underline" style={{ color: 'var(--tblr-muted)' }}>{t('footer_licenses')}</a>
               </div>
             </div>
           </footer>
@@ -645,6 +647,7 @@ export default function App() {
         <TenantSuspendedGate />
         <Router>
           <ImpersonationBanner />
+          <AnalyticsTracker />
           <Suspense fallback={<PageLoadingFallback />}>
           <Routes>
             <Route path="/login" element={<Login />} />

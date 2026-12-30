@@ -43,6 +43,8 @@ export default defineConfig(({mode}) => {
       // account flow instead of Supabase Auth (see src/lib/authToken.ts).
       'import.meta.env.VITE_OFFLINE_MODE': JSON.stringify(process.env.VITE_OFFLINE_MODE || ''),
       'import.meta.env.VITE_SENTRY_DSN': JSON.stringify(process.env.VITE_SENTRY_DSN || ''),
+      // Identifiant (public) du site dans Umami Cloud. Vide = aucune mesure d'audience.
+      'import.meta.env.VITE_UMAMI_WEBSITE_ID': JSON.stringify(process.env.VITE_UMAMI_WEBSITE_ID || ''),
     },
     plugins: [
       react(),
@@ -127,22 +129,8 @@ export default defineConfig(({mode}) => {
           // serveur (vers /mcp/authorize). Si le service worker la sert depuis
           // la précache, React Router reçoit /oauth/mcp/authorize et affiche
           // « No routes matched location » : la liaison MCP échoue.
-          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/oauth\//, /^\/\.well-known\//],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\//,
-              handler: 'StaleWhileRevalidate',
-              options: { cacheName: 'google-fonts-stylesheets' },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\//,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-webfonts',
-                expiration: { maxAgeSeconds: 60 * 60 * 24 * 365 },
-              },
-            },
-          ],
+          // /licences-tierces.txt : fichier texte écrit au build, ouvert dans un onglet.
+          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/oauth\//, /^\/\.well-known\//, /^\/licences-tierces\.txt$/],
         },
       }),
     ],
