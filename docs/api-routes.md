@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du module d’agents, facultatif et privé, n’y figurent pas. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1023 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1024 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1655](../server.ts#L1655) |
+| GET | `*` | [server.ts:1657](../server.ts#L1657) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
 | DELETE | `/admin/users/:id` | [server/offlineGateway.ts:136](../server/offlineGateway.ts#L136) |
 | GET | `/admin/users/:id` | [server/offlineGateway.ts:126](../server/offlineGateway.ts#L126) |
@@ -276,7 +276,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1175](../server.ts#L1175) |
+| GET | `/api/health` | [server.ts:1176](../server.ts#L1176) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/honoraires-previsionnel` | [server/routes/honorairesPrevisionnel.ts:37](../server/routes/honorairesPrevisionnel.ts#L37) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
@@ -550,6 +550,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | GET | `/api/projects/:id/notices` | [server/routes/projectNotices.ts:138](../server/routes/projectNotices.ts#L138) |
 | PUT | `/api/projects/:id/notices/:kind/:phase` | [server/routes/projectNotices.ts:154](../server/routes/projectNotices.ts#L154) |
 | POST | `/api/projects/:id/notices/:kind/:phase/generate-ai` | [server/routes/projectNotices.ts:175](../server/routes/projectNotices.ts#L175) |
+| GET | `/api/projects/:id/open-items` | [server/routes/projectOpenItems.ts:43](../server/routes/projectOpenItems.ts#L43) |
 | POST | `/api/projects/:id/phase` | [server/routes/projectPhaseHistory.ts:70](../server/routes/projectPhaseHistory.ts#L70) |
 | GET | `/api/projects/:id/phase-controls` | [server/routes/projectPhaseHistory.ts:43](../server/routes/projectPhaseHistory.ts#L43) |
 | PUT | `/api/projects/:id/phase-controls/config` | [server/routes/projectPhaseHistory.ts:52](../server/routes/projectPhaseHistory.ts#L52) |
@@ -1020,7 +1021,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1632](../server.ts#L1632) |
+| GET | `/manifest.webmanifest` | [server.ts:1634](../server.ts#L1634) |
 | PUT | `/mcp-upload/:ticket` | [server/routes/mcpUpload.ts:22](../server/routes/mcpUpload.ts#L22) |
 | POST | `/now` | [server/cloudSyncRoutes.ts:11](../server/cloudSyncRoutes.ts#L11) |
 | DELETE | `/object/:bucket` | [server/offlineGateway.ts:281](../server/offlineGateway.ts#L281) |

@@ -2,6 +2,7 @@ import { getAccessToken, isOfflineBuild, isSessionDefinitelyGone } from './authT
 import { applyTenantHeader } from './activeTenant';
 import { inspectForSuspension } from './tenantSuspended';
 import { inspectForMfaRequired } from './mfaRequired';
+import { signalApiWrite } from './apiWriteSignal';
 import { supabase } from './supabase';
 
 /**
@@ -44,9 +45,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
       const res = await rawFetch(input, { ...init, headers });
       inspectForSuspension(res);
       inspectForMfaRequired(res);
+      signalApiWrite(url, init?.method, res.ok);
       return res;
     }
   }
 
-  return rawFetch(input, init);
+  const res = await rawFetch(input, init);
+  signalApiWrite(url, init?.method, res.ok);
+  return res;
 };
