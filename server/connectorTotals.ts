@@ -9,6 +9,9 @@ import { montantsDesLignes, montantsDuHt, tauxTvaOu } from '../src/lib/invoiceTo
 const euros = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;
 const memeTaux = (a: unknown, b: number) => a !== null && a !== undefined && a !== '' && Math.abs(Number(a) - b) < 0.001;
 
+const TAXES_ZOHO_ILLISIBLES = 'Les taux de TVA de Zoho n\'ont pas pu être lus : rien n\'a été envoyé, la pièce y serait sans TVA. '
+  + 'Relancez l\'envoi ; si ce message revient, déconnectez puis reconnectez Zoho dans les Paramètres.';
+
 /** TTC attendu d'une facture locale, d'après ses lignes, à défaut son HT et son taux. */
 function ttcAttendu(inv: any): number {
   const items = inv?.items ?? [];
@@ -30,11 +33,15 @@ export function ecartTtc(inv: any, totalExterne: unknown, outil: string): string
 /**
  * Lignes Zoho avec leur `tax_id`. `taxes` vaut null quand la liste n'a pas pu
  * être lue (connexion autorisée avant l'ajout du droit de lecture des
- * réglages) : les lignes partent telles quelles et `ecartTtc` contrôle le
- * résultat. Un taux absent de Zoho arrête l'envoi : la facture y serait sans TVA.
+ * réglages, panne). Sans `tax_id`, Zoho ignore le pourcentage et crée la
+ * facture hors TVA : l'envoi s'arrête donc dès qu'une ligne porte de la TVA,
+ * que la liste soit illisible ou que le taux y manque.
  */
 export function lignesAvecTaxeZoho(lignes: any[], taxes: any[] | null): any[] {
-  if (!taxes) return lignes;
+  if (!taxes) {
+    if (lignes.some(ligne => Number(ligne.tax_percentage) > 0)) throw new Error(TAXES_ZOHO_ILLISIBLES);
+    return lignes;
+  }
   return lignes.map(ligne => {
     const taux = Number(ligne.tax_percentage) || 0;
     const taxe = taxes.find(t => t?.tax_id && memeTaux(t.tax_percentage, taux));

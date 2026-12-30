@@ -35,6 +35,7 @@ function mockZoho(lists: Record<string, any[]>, opts: { voidFails?: boolean; pos
   vi.spyOn(axios, 'get').mockImplementation(async (url: string, config: any) => {
     if (url.endsWith('/contacts')) return { data: { contacts: [] } } as any;
     if (url.endsWith('/items')) return { data: { items: [] } } as any;
+    if (url.endsWith('/settings/taxes')) return { data: { taxes: [{ tax_id: 'T20', tax_percentage: 20 }] } } as any;
     if (url.endsWith('/creditnotes')) return { data: { creditnotes: [] } } as any;
     if (url.endsWith('/invoices')) return { data: { invoices: lists[config?.params?.filter_by || ''] || [] } } as any;
     if (url.includes('/invoices/')) return { data: { invoice: { status: 'sent' } } } as any;
