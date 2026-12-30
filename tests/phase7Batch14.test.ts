@@ -12,6 +12,8 @@ import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from 
 import { decryptSecretMaybe } from '../server/secretsCrypto';
 
 let app: Express;
+// Sans la liste des taxes, une facture avec TVA n'est plus envoyée (server/connectorTotals.ts).
+const TAXES_ZOHO = { data: { taxes: [{ tax_id: 'T20', tax_percentage: 20 }] } };
 
 beforeAll(async () => {
   app = await getTestApp();
@@ -216,6 +218,7 @@ describe('Zoho Invoice', () => {
       return { data: {} } as any;
     });
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (url.endsWith('/contacts')) return { data: { contacts: [] } } as any;
       if (url.endsWith('/invoices')) return { data: { invoices: [{ invoice_id: 'zoho-existing', status: 'paid' }] } } as any;
       return { data: {} } as any;
@@ -249,6 +252,7 @@ describe('Zoho Invoice', () => {
       return { data: {} } as any;
     });
     vi.spyOn(axios, 'get').mockImplementation(async (url: string, config: any) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (url.endsWith('/contacts')) return { data: { contacts: [] } } as any;
       if (url.endsWith('/items')) { itemSearchNames.push(config.params.name); return { data: { items: [] } } as any; }
       if (url.endsWith('/invoices')) return { data: { invoices: [] } } as any;
@@ -288,6 +292,7 @@ describe('Zoho Invoice', () => {
       return { data: {} } as any;
     });
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (url.endsWith('/contacts')) return { data: { contacts: [] } } as any;
       if (url.endsWith('/items')) return { data: { items: [] } } as any;
       if (url.endsWith('/invoices')) return { data: { invoices: [] } } as any;
@@ -326,6 +331,7 @@ describe('Zoho Invoice', () => {
       return { data: {} } as any;
     });
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (url.endsWith('/contacts')) return { data: { contacts: [] } } as any;
       if (url.endsWith('/items')) return { data: { items: [{ item_id: 'item-existing', name: 'Honoraires APS' }] } } as any;
       if (url.endsWith('/invoices')) return { data: { invoices: [] } } as any;
@@ -353,6 +359,7 @@ describe('Zoho Invoice', () => {
       return { data: {} } as any;
     });
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (url.endsWith('/contacts')) return { data: { contacts: [] } } as any;
       if (url.endsWith('/items')) throw new Error('Zoho Items indisponible');
       if (url.endsWith('/invoices')) return { data: { invoices: [] } } as any;
@@ -375,6 +382,7 @@ describe('Zoho Invoice', () => {
 
     vi.spyOn(axios, 'post').mockResolvedValue({ data: { access_token: 'tok', expires_in: 3600 } } as any);
     vi.spyOn(axios, 'get').mockImplementation(async (url: string, config: any) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (!url.endsWith('/invoices')) return { data: {} } as any;
       return config.params.page === 1
         ? { data: { invoices: [{ invoice_id: 'z-page1', status: 'sent' }], page_context: { has_more_page: true } } } as any
@@ -401,6 +409,7 @@ describe('Zoho Invoice', () => {
 
     vi.spyOn(axios, 'post').mockResolvedValue({ data: { access_token: 'tok', expires_in: 3600 } } as any);
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (!url.endsWith('/invoices')) return { data: {} } as any;
       // Only z-here comes back — z-gone was deleted in Zoho — and this is the
       // full, un-truncated list (has_more_page: false).
@@ -439,6 +448,7 @@ describe('Zoho Invoice', () => {
       return { data: {} } as any;
     });
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       // Zoho answers the near-miss; it must not be adopted.
       if (url.endsWith('/contacts')) return { data: { contacts: [{ contact_id: 'cust-wrong', contact_name: 'Dupont-Martin' }] } } as any;
       return { data: { invoices: [] } } as any;
@@ -464,6 +474,7 @@ describe('Zoho Invoice', () => {
       return { data: {} } as any;
     });
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (url.endsWith('/contacts')) throw new Error('Zoho unavailable');
       return { data: { invoices: [] } } as any;
     });
@@ -500,6 +511,7 @@ describe('Zoho Invoice', () => {
       return { data: {} } as any;
     });
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (url.endsWith('/contacts')) return { data: { contacts: [] } } as any;
       return { data: { invoices: [] } } as any;
     });
@@ -525,6 +537,7 @@ describe('Zoho Invoice', () => {
 
     vi.spyOn(axios, 'post').mockResolvedValue({ data: { access_token: 'tok', expires_in: 3600 } } as any);
     vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/settings/taxes')) return TAXES_ZOHO as any;
       if (url.endsWith('/invoices')) {
         return {
           data: {
@@ -730,6 +743,7 @@ describe('Zoho Books', () => {
 
     let pushBody: any = null;
     global.fetch = vi.fn(async (url: any, init: any) => {
+      if (String(url).includes('/settings/taxes')) return { ok: true, json: async () => TAXES_ZOHO.data } as any;
       const u = String(url);
       if (u.includes('/oauth/v2/token')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) } as any;
       // The push now resolves a real Zoho Books contact (customer_id) before
@@ -771,6 +785,7 @@ describe('Zoho Books', () => {
     let itemCreated = false;
     let pushedLineItems: any = null;
     global.fetch = vi.fn(async (url: any, init: any) => {
+      if (String(url).includes('/settings/taxes')) return { ok: true, json: async () => TAXES_ZOHO.data } as any;
       const u = String(url);
       if (u.includes('/oauth/v2/token')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) } as any;
       if (u.includes('/contacts')) return { ok: true, json: async () => ({ contact: { contact_id: 'cust-b-1' } }) } as any;
@@ -796,6 +811,7 @@ describe('Zoho Books', () => {
     let itemCreated = false;
     let pushedLineItems: any = null;
     global.fetch = vi.fn(async (url: any, init: any) => {
+      if (String(url).includes('/settings/taxes')) return { ok: true, json: async () => TAXES_ZOHO.data } as any;
       const u = String(url);
       if (u.includes('/oauth/v2/token')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) } as any;
       if (u.includes('/contacts')) return { ok: true, json: async () => ({ contact: { contact_id: 'cust-b-1' } }) } as any;
@@ -822,6 +838,7 @@ describe('Zoho Books', () => {
     ]);
 
     global.fetch = vi.fn(async (url: any) => {
+      if (String(url).includes('/settings/taxes')) return { ok: true, json: async () => TAXES_ZOHO.data } as any;
       const u = String(url);
       if (u.includes('/oauth/v2/token')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) } as any;
       if (u.includes('page=1')) return { ok: true, json: async () => ({ invoices: [{ invoice_id: 'zb-page1', status: 'sent' }], page_context: { has_more_page: true } }) } as any;
@@ -843,6 +860,7 @@ describe('Zoho Books', () => {
     fakeSupabaseAdmin.seed('settings', [{ tenant_id: tenantA, zoho_books_refresh_token: 'rt', zoho_client_id: 'cid', zoho_client_secret: 'sec', zoho_books_org_id: 'org' }]);
 
     global.fetch = vi.fn(async (url: any) => {
+      if (String(url).includes('/settings/taxes')) return { ok: true, json: async () => TAXES_ZOHO.data } as any;
       const u = String(url);
       if (u.includes('/oauth/v2/token')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) } as any;
       if (u.includes('status=all')) return { ok: true, json: async () => ({ invoices: [] }) } as any;
@@ -864,6 +882,7 @@ describe('Zoho Books', () => {
     fakeSupabaseAdmin.seed('settings', [{ tenant_id: tenantId, zoho_books_refresh_token: 'rt', zoho_client_id: 'cid', zoho_client_secret: 'sec', zoho_books_org_id: 'org' }]);
 
     global.fetch = vi.fn(async (url: any) => {
+      if (String(url).includes('/settings/taxes')) return { ok: true, json: async () => TAXES_ZOHO.data } as any;
       const u = String(url);
       if (u.includes('/oauth/v2/token')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) } as any;
       if (u.includes('status=all')) {
@@ -910,6 +929,7 @@ describe('Zoho Books', () => {
     fakeSupabaseAdmin.breakTable('invoices');
 
     global.fetch = vi.fn(async (url: any) => {
+      if (String(url).includes('/settings/taxes')) return { ok: true, json: async () => TAXES_ZOHO.data } as any;
       const u = String(url);
       if (u.includes('/oauth/v2/token')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) } as any;
       return { ok: true, json: async () => ({ invoices: [] }) } as any;

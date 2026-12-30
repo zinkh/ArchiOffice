@@ -541,8 +541,8 @@ connecteur actif.
   enregistré comme HT. HT = TTC moins TVA (tient compte d'une remise globale).
 - **Envoi** : chaque ligne porte la taxe de l'outil par son identifiant (`tax_id` Zoho lu dans `settings/taxes`,
   `tax_ids` Odoo lu dans `account.tax`, prix hors taxe). Un taux absent de l'outil arrête l'envoi avec un message.
-  Zoho Invoice exige le droit `ZohoInvoice.settings.READ` : une connexion plus ancienne ne l'a pas, les lignes
-  partent alors sans `tax_id` et le contrôle suivant prend le relais jusqu'à la reconnexion.
+  Zoho Invoice exige le droit `ZohoInvoice.settings.READ` : une connexion plus ancienne ne l'a pas. Taxes illisibles et
+  ligne avec TVA = envoi refusé avec un message (reconnecter Zoho), jamais une facture créée hors TVA chez Zoho.
 - **Contrôle du total** : `ecartTtc` compare le TTC de Zoho au nôtre ; l'écart est affiché (`warning` dans
   `accounting_sync`, `last_error` de `invoice_accounting_sync`, `errors` de la synchro).
 - **Retour Odoo** : une facture au même HT mais sans TVA chez Odoo garde ses montants ici, avec un message. Un devis

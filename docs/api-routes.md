@@ -1002,11 +1002,11 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | DELETE | `/api/zoho-sign/disconnect` | [server/routes/zohoSign.ts:51](../server/routes/zohoSign.ts#L51) |
 | GET | `/api/zoho-sign/status` | [server/routes/zohoSign.ts:16](../server/routes/zohoSign.ts#L16) |
 | GET | `/api/zoho/auth` | [server/routes/zohoInvoice.ts:427](../server/routes/zohoInvoice.ts#L427) |
-| GET | `/api/zoho/callback` | [server/routes/zohoInvoice.ts:456](../server/routes/zohoInvoice.ts#L456) |
+| GET | `/api/zoho/callback` | [server/routes/zohoInvoice.ts:460](../server/routes/zohoInvoice.ts#L460) |
 | GET | `/api/zoho/callback-url` | [server/routes/zohoInvoice.ts:419](../server/routes/zohoInvoice.ts#L419) |
-| DELETE | `/api/zoho/disconnect` | [server/routes/zohoInvoice.ts:516](../server/routes/zohoInvoice.ts#L516) |
+| DELETE | `/api/zoho/disconnect` | [server/routes/zohoInvoice.ts:520](../server/routes/zohoInvoice.ts#L520) |
 | GET | `/api/zoho/status` | [server/routes/zohoInvoice.ts:404](../server/routes/zohoInvoice.ts#L404) |
-| POST | `/api/zoho/sync` | [server/routes/zohoInvoice.ts:531](../server/routes/zohoInvoice.ts#L531) |
+| POST | `/api/zoho/sync` | [server/routes/zohoInvoice.ts:535](../server/routes/zohoInvoice.ts#L535) |
 | POST | `/bucket` | [server/offlineGateway.ts:164](../server/offlineGateway.ts#L164) |
 | GET | `/bucket/:id` | [server/offlineGateway.ts:171](../server/offlineGateway.ts#L171) |
 | PUT | `/bucket/:id` | [server/offlineGateway.ts:188](../server/offlineGateway.ts#L188) |
