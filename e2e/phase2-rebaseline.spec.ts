@@ -24,7 +24,24 @@ const tenders = [
 ];
 
 
-for (const scene of ['notifications','feed-widget','tender-dashboard'] as const) {
+const projects = [
+  { id: 'a', project_code: '2529', name: 'Affaire Alpha' }, { id: 'b', project_code: '2607', name: 'Affaire Beta' },
+  { id: 'c', project_code: '2419', name: 'Affaire Gamma' }, { id: 'z', project_code: '1901', name: 'Affaire close', archived_at: '2026-01-01' },
+];
+const doc = (id: string, name: string, over = {}) => ({
+  id, name, project_id: null, phase: null, category: 'Autre', resource_type: 'projects', resource_id: null, version: 1,
+  file_url: 'x', uploaded_by: 'Test', uploaded_at: '2026-12-23T08:00:00Z', ...over,
+});
+
+const proposalBase = { created_at: '2026-12-01T10:00:00Z', client_id: '', archived_at: null };
+const seed = () => [
+  { ...proposalBase, id: 'p1', title: "Extension d'une maison", reference: 'DEVIS-2026-035', client_name: 'Client A', amount: 4800, status: 'Draft' },
+  { ...proposalBase, id: 'p2', title: 'Réhabilitation de bureaux', reference: 'DEVIS-2026-034', client_name: 'Client B', amount: 25200, status: 'Sent', sent_at: '2026-12-20T10:00:00Z' },
+  { ...proposalBase, id: 'p3', title: 'Permis de construire modificatif', reference: 'DEVIS-2026-030', client_name: 'Client C', amount: 2100, status: 'Accepted' },
+];
+
+
+for (const scene of ['notifications','feed-widget','tender-dashboard','ged','proposals-list'] as const) {
  for (const theme of ['light','dark'] as const) {
   test(scene + ' / ' + theme + ' / diagnostic', async ({ browser, baseURL }, info) => {
    test.skip(info.project.name !== 'desktop-chromium', 'Viewport matrix runs once');
@@ -40,6 +57,10 @@ for (const scene of ['notifications','feed-widget','tender-dashboard'] as const)
       const req=route.request(), url=new URL(req.url());
       if(url.origin!==origin) return route.abort();
       if(!['GET','HEAD'].includes(req.method())) {writes.add(req.method()+' '+url.pathname);return route.fulfill({status:403});}
+      if(url.pathname==='/api/projects') return route.fulfill({json:projects});
+      if(url.pathname==='/api/documents') return route.fulfill({json:[doc('d1','devis chauffage.pdf'),doc('d2','fiche technique.pdf'),doc('d3','cerfa.pdf'),doc('d4','plan RDC.pdf',{project_id:'b',phase:'PRO'})]});
+      if(url.pathname==='/api/proposals') return route.fulfill({json:seed()});
+      if(url.pathname==='/api/settings') return route.fulfill({json:{}});
       if(url.pathname==='/api/feed') return route.fulfill({json:feed()});
       if(url.pathname==='/api/tenders') return route.fulfill({json:tenders});
       if(url.pathname==='/api/milestones') return route.fulfill({json:[{id:'visite',tender_id:'mairie',title:'Visite du site',due_date:'2027-01-06T14:30',completed:false}]});
@@ -50,10 +71,12 @@ for (const scene of ['notifications','feed-widget','tender-dashboard'] as const)
      await context.addInitScript(theme=>{localStorage.setItem('i18nextLng','fr');localStorage.setItem('vite-ui-theme',theme);document.documentElement.classList.toggle('dark',theme==='dark');},theme);
      const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
      await page.clock.setFixedTime(new Date('2026-12-30T12:00:00+01:00'));
-     const path=scene==='tender-dashboard'?'tender-dashboard.html':'notifications.html';
+     const path=scene==='feed-widget'?'notifications.html':scene+'.html';
      const params=new URLSearchParams();if(theme==='dark')params.set('dark','1');if(scene==='feed-widget')params.set('widget','1');
-     await page.goto(origin+'/e2e/fixtures/'+path+'?'+params);
+     await page.goto(origin+'/e2e/fixtures/'+path+(scene==='proposals-list'&&theme==='dark'?'?dark':'?'+params));
      if(scene==='tender-dashboard') await expect(page.getByRole('heading',{name:'Échéances à venir'})).toBeVisible();
+     else if(scene==='ged') await expect(page.getByText('devis chauffage.pdf',{exact:true}).first()).toBeVisible();
+     else if(scene==='proposals-list') await expect(page.getByText("Extension d'une maison",{exact:true}).first()).toBeVisible();
      else await expect(page.getByText('Alice Martin a ajouté 5 documents au projet Groupe scolaire')).toBeVisible();
      await page.evaluate(()=>document.fonts.ready);
      const metrics=await page.evaluate(()=>({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),dark:document.documentElement.classList.contains('dark'),height:document.documentElement.scrollHeight,smallControls:[...document.querySelectorAll('button,a,input,select')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(r.width<24||r.height<24)}).length}));
