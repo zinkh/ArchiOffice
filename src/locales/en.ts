@@ -2465,6 +2465,7 @@ export default {
       "invoices_col_due_date": "Due Date",
       "invoices_col_status": "Status",
       "invoices_col_actions": "Actions",
+      "invoices_no_project": "No project",
       "invoices_count_invoices": "{{count}} invoice",
       "invoices_count_invoices_plural": "{{count}} invoices",
       "invoices_generate_factur_x": "Generate Factur-X",
