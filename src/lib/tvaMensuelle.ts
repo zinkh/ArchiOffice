@@ -289,13 +289,16 @@ export const ligneCa3 = (taux: number): string | null => LIGNES_CA3[String(taux)
 const sansAccents = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /**
- * Part déductible proposée d'après la catégorie : 0 % pour le logement et le
- * transport de personnes (CGI, ann. II, art. 206, IV), 80 % pour le carburant
- * d'une voiture de tourisme (CGI, art. 298, 4). Toujours modifiable.
+ * Part déductible proposée d'après la catégorie, toujours modifiable (BOFiP, BOI-TVA-DED-30-30) :
+ * 0 % pour le logement du dirigeant et du personnel, le transport de personnes, et l'achat, la
+ * location, la réparation ou les lubrifiants d'une voiture de tourisme ; 80 % pour son carburant.
+ * Un véhicule utilitaire ouvre droit à la totalité.
  */
 export function deductionProposee(categorie: string | null | undefined): number {
   const c = sansAccents(categorie ?? '');
-  if (/hotel|hebergement|logement|lodging|\btrain\b|taxi|\bvtc\b|\bavion\b|airfare|air travel|billet/.test(c)) return 0;
+  if (/utilitaire/.test(c)) return 100;
   if (/carburant|essence|gazole|diesel|fuel/.test(c)) return 80;
+  if (/hotel|hebergement|logement|lodging|\btrains?\b|taxi|\bvtc\b|\bavions?\b|airfare|air travel|ground transport|billet/.test(c)) return 0;
+  if (/lubrifiant|car rental|automobile|(location|achat|entretien|reparation|leasing|credit-bail).*(voiture|vehicule)/.test(c)) return 0;
   return 100;
 }

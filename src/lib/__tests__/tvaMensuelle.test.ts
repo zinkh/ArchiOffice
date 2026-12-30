@@ -80,6 +80,7 @@ describe('Outils', () => {
     expect(ajouterMois('2026-12', 1)).toBe('2027-01');
     expect(premierMoisOuvert('2026-01', new Set(['2026-01', '2026-02']))).toBe('2026-03');
     expect(['Hôtel', 'Carburant', 'Fournitures', null].map(deductionProposee)).toEqual([0, 80, 100, 100]);
+    expect(['Location de voiture', 'Entretien véhicule', 'Carburant utilitaire', 'Péage', 'Restaurant', 'Location de bureau'].map(deductionProposee)).toEqual([0, 0, 100, 100, 100, 100]);
     expect([20, 10, 5.5, 7].map(ligneCa3)).toEqual(['08', '9B', '09', null]);
   });
 });

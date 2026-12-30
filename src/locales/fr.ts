@@ -8225,7 +8225,7 @@ export default {
   "tva_montant_ht": "Montant HT",
   "tva_montant_tva": "Montant de TVA",
   "tva_part_deductible": "Part déductible (%)",
-  "tva_part_aide": "0 % pour l’hôtel et le transport de personnes, 80 % pour le carburant d’une voiture. À vérifier avec votre comptable.",
+  "tva_part_aide": "0 % pour l’hôtel, le train, l’avion, le taxi et la location ou l’entretien d’une voiture ; 80 % pour son carburant. À vérifier avec votre comptable.",
   "tva_immobilisation": "Immobilisation (matériel durable)",
   "tva_depuis_contacts": "Choisir dans les contacts",
   "tva_encaissement_titre": "Encaissement de {{numero}}",

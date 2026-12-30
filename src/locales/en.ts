@@ -8224,7 +8224,7 @@ export default {
   "tva_montant_ht": "Net amount",
   "tva_montant_tva": "VAT amount",
   "tva_part_deductible": "Deductible share (%)",
-  "tva_part_aide": "0% for hotels and passenger transport, 80% for car fuel. Check with your accountant.",
+  "tva_part_aide": "0% for hotels, trains, flights, taxis and car rental or maintenance; 80% for car fuel. Check with your accountant.",
   "tva_immobilisation": "Fixed asset (durable equipment)",
   "tva_depuis_contacts": "Choose from contacts",
   "tva_encaissement_titre": "Payment of {{numero}}",
