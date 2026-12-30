@@ -30,6 +30,8 @@ import {
   zohoInvoiceToLocalRow, flagInvoicesDeletedUpstream, applyZohoStatusToLocal, type ZohoAffaireInfo,
 } from '../zohoSync';
 import { avecMontantsZoho, ecartTtc, lignesAvecTaxeZoho } from '../connectorTotals';
+import { synchroniserEncaissementsZoho } from '../encaissements';
+import { ECRAN_TVA, enregistrerJetonZohoExpense, RETOUR_ZOHO_EXPENSE } from './zohoExpense';
 import { loadInvoiceClientContact, resolveOrCreateContactFromExternal, type ClientContactInfo } from '../invoiceClientContact';
 
 /**
@@ -326,6 +328,15 @@ async function pushCreditNoteToZohoInvoice(apiBase: string, headers: any, avoir:
   return { id: created.creditnote_id, number: created.creditnote_number || null };
 }
 
+/** URL de retour OAuth réellement envoyée à Zoho, partagée avec Zoho Expense. */
+export function getZohoRedirectUri(req: any): string {
+  // ZOHO_REDIRECT_URI env var wins — lets the admin hardcode the exact registered URI
+  if (process.env.ZOHO_REDIRECT_URI) return process.env.ZOHO_REDIRECT_URI;
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+  const host  = req.headers['x-forwarded-host']  || req.get('host');
+  return `${proto}://${host}/api/zoho/callback`;
+}
+
 export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId, getUserName, logActivity, requireTenantAdmin }: RouteDeps) {
   // Keyed by tenantId — this cache is shared by every request the process
   // handles across every tenant. A single unkeyed value here previously meant
@@ -404,14 +415,6 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
     }
   });
 
-  function getZohoRedirectUri(req: any): string {
-    // ZOHO_REDIRECT_URI env var wins — lets the admin hardcode the exact registered URI
-    if (process.env.ZOHO_REDIRECT_URI) return process.env.ZOHO_REDIRECT_URI;
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-    const host  = req.headers['x-forwarded-host']  || req.get('host');
-    return `${proto}://${host}/api/zoho/callback`;
-  }
-
   // GET /api/zoho/callback-url  — returns the redirect URI the server will actually use
   app.get('/api/zoho/callback-url', (req, res) => {
     res.json({ url: getZohoRedirectUri(req) });
@@ -454,13 +457,16 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
     const { code, error: oauthError, state } = req.query as any;
     const consumed = await consumeOAuthState(state);
     const tenantId = consumed?.tenantId;
+    // Même URL de retour pour Zoho Expense : l'état à usage unique dit quelle connexion revient.
+    const pourExpense = consumed?.returnTo === RETOUR_ZOHO_EXPENSE;
+    const ecran = pourExpense ? ECRAN_TVA : '/settings';
     if (oauthError || !code || !tenantId) {
       // `state` misses when the nonce expired (10 min), was already consumed, or
       // was minted by a server process that has since restarted — distinct from
       // Zoho refusing the grant, and worth telling the user apart.
       const reason = oauthError ? oauthErrorParam(oauthError) : (!code ? 'no_code' : 'expired_state');
       console.error('[GET /api/zoho/callback] no grant', { reason });
-      return res.redirect(`/settings?zoho_error=${reason}`);
+      return res.redirect(`${ecran}?zoho_error=${reason}`);
     }
     try {
       const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('tenant_id', tenantId).single();
@@ -486,7 +492,11 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
         // which of their console settings is wrong — the old bare
         // `zoho_error=1` said nothing.
         console.error('[GET /api/zoho/callback] token exchange failed', { error: resp.data?.error });
-        return res.redirect(`/settings?zoho_error=${oauthErrorParam(resp.data?.error)}`);
+        return res.redirect(`${ecran}?zoho_error=${oauthErrorParam(resp.data?.error)}`);
+      }
+      if (pourExpense) {
+        await enregistrerJetonZohoExpense(supabaseAdmin, tenantId, refresh_token);
+        return res.redirect(`${ECRAN_TVA}?zoho_connected=1`);
       }
       zohoAccessTokenCache.delete(tenantId); // invalidate cache
       await supabaseAdmin.from('settings').update({ zoho_refresh_token: encryptSecret(refresh_token) }).eq('tenant_id', tenantId);
@@ -498,7 +508,7 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
       // them landed here and became an indistinguishable `zoho_error=1`.
       const zohoError = error.response?.data?.error;
       console.error('[Zoho callback error]', error.response?.data ?? error.message);
-      res.redirect(`/settings?zoho_error=${oauthErrorParam(zohoError)}`);
+      res.redirect(`${ecran}?zoho_error=${oauthErrorParam(zohoError)}`);
     }
   });
 
@@ -749,6 +759,12 @@ export function registerZohoInvoiceRoutes(app: Express, { supabaseAdmin, getTena
             if (mapZohoStatus(zohoInv.status) === 'Cancelled') cancelledUpstream++;
           }
         }
+
+        // Dates et montants encaissés, pour la TVA due sur les encaissements.
+        const encaissements = await synchroniserEncaissementsZoho(supabaseAdmin, tenantId, zohoInvoices, async (id) =>
+          (await axios.get(`${apiBase}/invoices/${encodeURIComponent(id)}`, { headers, timeout: ZOHO_TIMEOUT_MS })).data?.invoice ?? null);
+        errors.push(...encaissements.erreurs);
+        remaining += encaissements.restants;
 
         // Une facture supprimée côté Zoho disparaît simplement de cette
         // liste — sans ce passage, la ligne locale restait figée à son

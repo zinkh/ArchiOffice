@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du module d’agents, facultatif et privé, n’y figurent pas. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1010 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1023 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1651](../server.ts#L1651) |
+| GET | `*` | [server.ts:1655](../server.ts#L1655) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
 | DELETE | `/admin/users/:id` | [server/offlineGateway.ts:136](../server/offlineGateway.ts#L136) |
 | GET | `/admin/users/:id` | [server/offlineGateway.ts:126](../server/offlineGateway.ts#L126) |
@@ -276,7 +276,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1173](../server.ts#L1173) |
+| GET | `/api/health` | [server.ts:1175](../server.ts#L1175) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/honoraires-previsionnel` | [server/routes/honorairesPrevisionnel.ts:37](../server/routes/honorairesPrevisionnel.ts#L37) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
@@ -301,16 +301,16 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | PUT | `/api/inspiration-public` | [server/routes/inspirationPublic.ts:70](../server/routes/inspirationPublic.ts#L70) |
 | GET | `/api/inspiration-public/:id/file` | [server/routes/inspirationPublic.ts:84](../server/routes/inspirationPublic.ts#L84) |
 | GET | `/api/inspiration-tags` | [server/routes/inspirationCatalogue.ts:66](../server/routes/inspirationCatalogue.ts#L66) |
-| GET | `/api/invoices` | [server/routes/invoices.ts:72](../server/routes/invoices.ts#L72) |
-| POST | `/api/invoices` | [server/routes/invoices.ts:135](../server/routes/invoices.ts#L135) |
-| DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:514](../server/routes/invoices.ts#L514) |
-| GET | `/api/invoices/:id` | [server/routes/invoices.ts:111](../server/routes/invoices.ts#L111) |
-| PUT | `/api/invoices/:id` | [server/routes/invoices.ts:296](../server/routes/invoices.ts#L296) |
+| GET | `/api/invoices` | [server/routes/invoices.ts:73](../server/routes/invoices.ts#L73) |
+| POST | `/api/invoices` | [server/routes/invoices.ts:136](../server/routes/invoices.ts#L136) |
+| DELETE | `/api/invoices/:id` | [server/routes/invoices.ts:518](../server/routes/invoices.ts#L518) |
+| GET | `/api/invoices/:id` | [server/routes/invoices.ts:112](../server/routes/invoices.ts#L112) |
+| PUT | `/api/invoices/:id` | [server/routes/invoices.ts:299](../server/routes/invoices.ts#L299) |
 | POST | `/api/invoices/:id/avoir` | [server/routes/invoiceCancellation.ts:176](../server/routes/invoiceCancellation.ts#L176) |
 | POST | `/api/invoices/:id/cancel` | [server/routes/invoiceCancellation.ts:92](../server/routes/invoiceCancellation.ts#L92) |
 | GET | `/api/invoices/:id/history` | [server/routes/invoiceCancellation.ts:298](../server/routes/invoiceCancellation.ts#L298) |
 | POST | `/api/invoices/:id/rectificative` | [server/routes/invoiceCancellation.ts:235](../server/routes/invoiceCancellation.ts#L235) |
-| POST | `/api/invoices/:id/sync-retry` | [server/routes/invoices.ts:563](../server/routes/invoices.ts#L563) |
+| POST | `/api/invoices/:id/sync-retry` | [server/routes/invoices.ts:567](../server/routes/invoices.ts#L567) |
 | POST | `/api/kb/databases/:id/import` | [server/routes/knowledgeBase.ts:400](../server/routes/knowledgeBase.ts#L400) |
 | GET | `/api/kb/databases/:id/properties` | [server/routes/knowledgeBase.ts:372](../server/routes/knowledgeBase.ts#L372) |
 | POST | `/api/kb/databases/:id/properties` | [server/routes/knowledgeBase.ts:460](../server/routes/knowledgeBase.ts#L460) |
@@ -945,6 +945,16 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | GET | `/api/time_entries/team-schedule` | [server/routes/timeTracking.ts:303](../server/routes/timeTracking.ts#L303) |
 | GET | `/api/time_entries/team-summary` | [server/routes/timeTracking.ts:269](../server/routes/timeTracking.ts#L269) |
 | GET | `/api/time_entries/weekly-summary` | [server/routes/timeTracking.ts:239](../server/routes/timeTracking.ts#L239) |
+| GET | `/api/tva` | [server/routes/tva.ts:121](../server/routes/tva.ts#L121) |
+| POST | `/api/tva/achats` | [server/routes/tva.ts:193](../server/routes/tva.ts#L193) |
+| DELETE | `/api/tva/achats/:id` | [server/routes/tva.ts:228](../server/routes/tva.ts#L228) |
+| PUT | `/api/tva/achats/:id` | [server/routes/tva.ts:202](../server/routes/tva.ts#L202) |
+| DELETE | `/api/tva/declarations/:mois` | [server/routes/tva.ts:252](../server/routes/tva.ts#L252) |
+| POST | `/api/tva/declarations/:mois` | [server/routes/tva.ts:232](../server/routes/tva.ts#L232) |
+| POST | `/api/tva/encaissements` | [server/routes/tva.ts:155](../server/routes/tva.ts#L155) |
+| DELETE | `/api/tva/encaissements/:id` | [server/routes/tva.ts:227](../server/routes/tva.ts#L227) |
+| PUT | `/api/tva/encaissements/:id` | [server/routes/tva.ts:174](../server/routes/tva.ts#L174) |
+| PUT | `/api/tva/reglages` | [server/routes/tva.ts:138](../server/routes/tva.ts#L138) |
 | POST | `/api/upload/avatar` | [server/routes/uploads.ts:49](../server/routes/uploads.ts#L49) |
 | POST | `/api/upload/logo` | [server/routes/uploads.ts:18](../server/routes/uploads.ts#L18) |
 | GET | `/api/urban-planning/details/:id` | [server/routes/geoProxy.ts:709](../server/routes/geoProxy.ts#L709) |
@@ -978,22 +988,25 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | DELETE | `/api/whatsapp/groups/:id` | [server/routes/whatsapp.ts:138](../server/routes/whatsapp.ts#L138) |
 | PATCH | `/api/whatsapp/groups/:id` | [server/routes/whatsapp.ts:127](../server/routes/whatsapp.ts#L127) |
 | POST | `/api/whatsapp/webhook/:token` | [server/routes/whatsapp.ts:46](../server/routes/whatsapp.ts#L46) |
-| GET | `/api/zoho-books/auth` | [server/routes/zohoBooks.ts:349](../server/routes/zohoBooks.ts#L349) |
-| GET | `/api/zoho-books/callback` | [server/routes/zohoBooks.ts:377](../server/routes/zohoBooks.ts#L377) |
-| GET | `/api/zoho-books/callback-url` | [server/routes/zohoBooks.ts:342](../server/routes/zohoBooks.ts#L342) |
-| DELETE | `/api/zoho-books/disconnect` | [server/routes/zohoBooks.ts:421](../server/routes/zohoBooks.ts#L421) |
-| GET | `/api/zoho-books/status` | [server/routes/zohoBooks.ts:322](../server/routes/zohoBooks.ts#L322) |
-| POST | `/api/zoho-books/sync` | [server/routes/zohoBooks.ts:438](../server/routes/zohoBooks.ts#L438) |
+| GET | `/api/zoho-books/auth` | [server/routes/zohoBooks.ts:350](../server/routes/zohoBooks.ts#L350) |
+| GET | `/api/zoho-books/callback` | [server/routes/zohoBooks.ts:378](../server/routes/zohoBooks.ts#L378) |
+| GET | `/api/zoho-books/callback-url` | [server/routes/zohoBooks.ts:343](../server/routes/zohoBooks.ts#L343) |
+| DELETE | `/api/zoho-books/disconnect` | [server/routes/zohoBooks.ts:422](../server/routes/zohoBooks.ts#L422) |
+| GET | `/api/zoho-books/status` | [server/routes/zohoBooks.ts:323](../server/routes/zohoBooks.ts#L323) |
+| POST | `/api/zoho-books/sync` | [server/routes/zohoBooks.ts:439](../server/routes/zohoBooks.ts#L439) |
+| GET | `/api/zoho-expense/auth` | [server/routes/zohoExpense.ts:81](../server/routes/zohoExpense.ts#L81) |
+| DELETE | `/api/zoho-expense/disconnect` | [server/routes/zohoExpense.ts:97](../server/routes/zohoExpense.ts#L97) |
+| POST | `/api/zoho-expense/sync` | [server/routes/zohoExpense.ts:114](../server/routes/zohoExpense.ts#L114) |
 | GET | `/api/zoho-sign/auth` | [server/routes/zohoSign.ts:22](../server/routes/zohoSign.ts#L22) |
 | GET | `/api/zoho-sign/callback` | [server/routes/zohoSign.ts:33](../server/routes/zohoSign.ts#L33) |
 | DELETE | `/api/zoho-sign/disconnect` | [server/routes/zohoSign.ts:51](../server/routes/zohoSign.ts#L51) |
 | GET | `/api/zoho-sign/status` | [server/routes/zohoSign.ts:16](../server/routes/zohoSign.ts#L16) |
-| GET | `/api/zoho/auth` | [server/routes/zohoInvoice.ts:424](../server/routes/zohoInvoice.ts#L424) |
-| GET | `/api/zoho/callback` | [server/routes/zohoInvoice.ts:453](../server/routes/zohoInvoice.ts#L453) |
-| GET | `/api/zoho/callback-url` | [server/routes/zohoInvoice.ts:416](../server/routes/zohoInvoice.ts#L416) |
-| DELETE | `/api/zoho/disconnect` | [server/routes/zohoInvoice.ts:506](../server/routes/zohoInvoice.ts#L506) |
-| GET | `/api/zoho/status` | [server/routes/zohoInvoice.ts:393](../server/routes/zohoInvoice.ts#L393) |
-| POST | `/api/zoho/sync` | [server/routes/zohoInvoice.ts:521](../server/routes/zohoInvoice.ts#L521) |
+| GET | `/api/zoho/auth` | [server/routes/zohoInvoice.ts:427](../server/routes/zohoInvoice.ts#L427) |
+| GET | `/api/zoho/callback` | [server/routes/zohoInvoice.ts:456](../server/routes/zohoInvoice.ts#L456) |
+| GET | `/api/zoho/callback-url` | [server/routes/zohoInvoice.ts:419](../server/routes/zohoInvoice.ts#L419) |
+| DELETE | `/api/zoho/disconnect` | [server/routes/zohoInvoice.ts:516](../server/routes/zohoInvoice.ts#L516) |
+| GET | `/api/zoho/status` | [server/routes/zohoInvoice.ts:404](../server/routes/zohoInvoice.ts#L404) |
+| POST | `/api/zoho/sync` | [server/routes/zohoInvoice.ts:531](../server/routes/zohoInvoice.ts#L531) |
 | POST | `/bucket` | [server/offlineGateway.ts:164](../server/offlineGateway.ts#L164) |
 | GET | `/bucket/:id` | [server/offlineGateway.ts:171](../server/offlineGateway.ts#L171) |
 | PUT | `/bucket/:id` | [server/offlineGateway.ts:188](../server/offlineGateway.ts#L188) |
@@ -1007,7 +1020,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1628](../server.ts#L1628) |
+| GET | `/manifest.webmanifest` | [server.ts:1632](../server.ts#L1632) |
 | PUT | `/mcp-upload/:ticket` | [server/routes/mcpUpload.ts:22](../server/routes/mcpUpload.ts#L22) |
 | POST | `/now` | [server/cloudSyncRoutes.ts:11](../server/cloudSyncRoutes.ts#L11) |
 | DELETE | `/object/:bucket` | [server/offlineGateway.ts:281](../server/offlineGateway.ts#L281) |

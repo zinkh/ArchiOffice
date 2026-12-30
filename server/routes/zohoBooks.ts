@@ -23,6 +23,7 @@ import {
   zohoInvoiceToLocalRow, flagInvoicesDeletedUpstream, type ZohoAffaireInfo,
 } from '../zohoSync';
 import { avecMontantsZoho, ecartTtc, lignesAvecTaxeZoho } from '../connectorTotals';
+import { synchroniserEncaissementsZoho } from '../encaissements';
 import { loadInvoiceClientContact, resolveOrCreateContactFromExternal, type ClientContactInfo } from '../invoiceClientContact';
 
 /**
@@ -586,6 +587,15 @@ export function registerZohoBooksRoutes(app: Express, { supabaseAdmin, getTenant
           // so a Books pull wrote statuses the app couldn't render.
           if (await applyZohoStatusToLocal(supabaseAdmin, tenantId, local, zohoInv, 'zoho_books')) pulled++;
         }
+
+        const encaissements = await synchroniserEncaissementsZoho(supabaseAdmin, tenantId, zohoInvoices, async (id) => {
+          const resp = await fetchWithTimeout(`${apiBase}/invoices/${encodeURIComponent(id)}?organization_id=${orgId}`, { headers }, ZOHO_TIMEOUT_MS);
+          const body = await resp.json() as any;
+          if (isRateLimited(resp.status, body)) throw Object.assign(new Error('Limite de requêtes Zoho atteinte.'), { rateLimited: true });
+          return body?.invoice ?? null;
+        });
+        errors.push(...encaissements.erreurs);
+        remaining += encaissements.restants;
 
         // Voir la même note dans zohoInvoice.ts : une facture supprimée côté
         // Zoho Books disparaît simplement de cette liste, sans que rien ne
