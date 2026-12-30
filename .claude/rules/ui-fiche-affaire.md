@@ -95,6 +95,15 @@ sur une famille rouvre la mission qu'on y consultait. Une famille sans onglet
 visible disparaît (hors mission chantier, cinq entrées). `PillTabs` porte
 désormais les rôles ARIA d'onglets et la navigation aux flèches.
 
+**Style classeur et pastille** (`FolderTabs`, `CountBadge`, `src/lib/openItems.ts`) : la bande des familles va d'un
+bord à l'autre, l'onglet actif se raccorde au panneau, en `--tblr-surface` à partir de 768 px (une barre collante posée
+dans ce panneau prend le même fond). Une seule pastille, selon la phase en cours : tâches ouvertes en études et en
+consultation (onglet TACHES), remarques non levées en VISA et DET (onglet DET), réserves en AOR (onglet AOR), reprise
+sur la famille et dans le menu « Aller à la section » du téléphone. Le nombre vient de
+`GET /api/projects/:id/open-items?type=` (comptage seul, sans les lignes), relu après une écriture qui peut le changer
+(`src/lib/apiWriteSignal.ts`, émis par `authInterceptor.ts`) et au retour sur la fenêtre. Lecture en échec ou zéro :
+pas de pastille. Une affaire partagée avec un confrère n'en a pas.
+
 L'onglet ouvert vit dans `?tab=` (sauf INFOS, le défaut), écrit en
 `replace` pour ne pas empiler l'historique : il survit au rechargement et au
 retour depuis un autre écran. L'état initial est lu dans l'adresse dès le

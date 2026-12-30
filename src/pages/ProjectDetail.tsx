@@ -86,6 +86,8 @@ import { PlansDropZone, PlansImportDialog, PlanName, PlanGrip } from '../compone
 import { usePlanReorder } from '../hooks/usePlanReorder';
 import { appliquerOrdre, idsTriesParNom, sensProchainTri, trierPlans } from '../lib/planOrder';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useOpenItemCount } from '../hooks/useOpenItemCount';
+import { openItemTypeForPhase } from '../lib/openItems';
 import { useUser } from '../UserContext';
 import { canWriteInvoices } from '../lib/invoicePermissions';
 import { InvoiceCancellationPanel } from '../components/invoices/InvoiceCancellationPanel';
@@ -818,6 +820,12 @@ export default function ProjectDetail() {
     }
     return result;
   }, [contratHonoraires, marchesTravaux, visas, ordresDeService, receptions, reserves, gpaReserves]);
+
+  // Pastille des onglets : tâches en études, remarques non levées en DET, réserves en AOR.
+  const openItemType = openItemTypeForPhase(actualCurrentPhase, tab =>
+    !CHANTIER_ONLY_TABS.includes(tab) || (!!project?.is_chantier && chantierTabState[tab]?.visible !== false));
+  const openItemCount = useOpenItemCount(project ? id : undefined, openItemType);
+  const openItems = openItemCount === null ? null : { type: openItemType, count: openItemCount };
 
   // Rapatrie les honoraires initiaux et le coût travaux prévisionnel depuis le
   // contrat MOE lié, plutôt que de laisser ces montants — déjà saisis dans le
@@ -2072,8 +2080,8 @@ export default function ProjectDetail() {
       )}
 
       {/* Tab bar : repliable au bureau. Sur téléphone, le sélecteur est déposé dans le fil d'Ariane et cette ligne disparaît. */}
-      <div className={`shrink-0 px-4 pt-3 items-start gap-2 ${sectionSlot ? 'hidden md:flex' : 'flex'}`}>
-        <div className="min-w-0 flex-1">
+      <div className={`shrink-0 relative px-4 pt-3 md:p-0 ${sectionSlot ? 'hidden md:block' : ''}`}>
+        <div className="min-w-0">
           <div id="onglets-affaire" className={ongletsReplies ? 'md:hidden' : undefined}>
             <ProjectTabBar
               panelId={projectPanelId}
@@ -2082,11 +2090,13 @@ export default function ProjectDetail() {
               isChantier={!!project.is_chantier}
               chantierTabState={chantierTabState}
               mobileSlot={sectionSlot}
+              openItems={openItems}
+              stripClassName="pr-12"
               mobileTrailing={sectionSlot && autosaveFailed ? undefined : autosaveIndicator}
             />
           </div>
           {ongletsReplies && (
-            <p className="hidden md:block text-sm font-semibold py-1.5" style={{ color: 'var(--tblr-muted)' }}>
+            <p className="hidden md:block text-sm font-semibold px-4 py-2.5 border-b" style={{ color: 'var(--tblr-muted)', background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)' }}>
               {t(`project_tab_title_${activeTab.toLowerCase()}`)}
             </p>
           )}
@@ -2098,14 +2108,14 @@ export default function ProjectDetail() {
           aria-controls="onglets-affaire"
           aria-label={t(ongletsReplies ? 'project_tabs_expand' : 'project_tabs_collapse')}
           title={t(ongletsReplies ? 'project_tabs_expand' : 'project_tabs_collapse')}
-          className="hidden md:inline-flex shrink-0 w-8 h-8 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--tblr-surface-2)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"
-          style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-muted)' }}
+          className="hidden md:inline-flex absolute right-3 top-1 w-8 h-8 items-center justify-center rounded-lg transition-colors hover:bg-[var(--tblr-surface-2)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"
+          style={{ color: 'var(--tblr-muted)' }}
         >
           {ongletsReplies ? <IconChevronDown size={16} aria-hidden /> : <IconChevronUp size={16} aria-hidden />}
         </button>
       </div>
 
-      <div id={projectPanelId} role="tabpanel" aria-label={t(`project_tab_title_${activeTab.toLowerCase()}`)} tabIndex={0} className={`flex-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] ${activeTab === 'INFOS' && !showFullEditor ? 'xl:min-h-0 xl:overflow-hidden' : 'lg:min-h-0 lg:overflow-hidden'}`}>
+      <div id={projectPanelId} role="tabpanel" aria-label={t(`project_tab_title_${activeTab.toLowerCase()}`)} tabIndex={0} className={`flex-1 md:bg-[var(--tblr-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] ${activeTab === 'INFOS' && !showFullEditor ? 'xl:min-h-0 xl:overflow-hidden' : 'lg:min-h-0 lg:overflow-hidden'}`}>
         {activeTab === 'INFOS' && !showFullEditor ? (
           <ProjectOverview
             shareControl={

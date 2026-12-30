@@ -66,7 +66,7 @@ export default function SharedProjectShell({ project, tenantName, grants, archiv
         <p className="px-4 pt-2 text-xs" style={{ color: 'var(--tblr-muted)' }}>{project.address}</p>
       )}
 
-      <div className="shrink-0 px-4 pt-3">
+      <div className="shrink-0 px-4 pt-3 md:px-0">
         <ProjectTabBar
           panelId={panelId} activeTab={activeTab} onChange={onTabChange}
           isChantier chantierTabState={{}} isTabVisible={tab => visible.has(tab)}
@@ -74,7 +74,7 @@ export default function SharedProjectShell({ project, tenantName, grants, archiv
       </div>
 
       <div id={panelId} role="tabpanel" aria-label={t(`project_tab_title_${activeTab.toLowerCase()}`)} tabIndex={0}
-        className="flex-1 p-4 sm:p-6 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]">
+        className="flex-1 md:bg-[var(--tblr-surface)] p-4 sm:p-6 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]">
         <div className="max-w-6xl mx-auto space-y-4 pb-10">{children}</div>
       </div>
 
