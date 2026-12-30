@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatPourcentage, repartirParPhase, type PhaseHonoraires } from '../../lib/repartitionPhases';
+import { facturationParPhase, type NoteFacturable } from '../../lib/facturationPhases';
+import type { FactureLue } from '../../lib/previsionnelMissions';
 import { formatCurrency } from '../../lib/utils';
 
 /** Répartition proposée tant qu'aucun contrat n'est rattaché à l'affaire. */
@@ -11,15 +13,22 @@ const DEFAULT_PHASES: PhaseHonoraires[] = [
   { id: 'det', name: 'DET', pct: 25 }, { id: 'aor', name: 'AOR', pct: 7 },
 ];
 
-/** Part et montant HT de chaque phase, d'après les missions du contrat. */
-export default function PhaseFeeSplit({ honoraires, missions }: {
+/** Part, montant HT, facturé et reste à facturer de chaque phase, d'après les missions du contrat. */
+export default function PhaseFeeSplit({ honoraires, missions, factures, notes }: {
   honoraires: number;
   missions?: Array<PhaseHonoraires & { incluse?: boolean }> | null;
+  factures: FactureLue[];
+  /** `null` tant que les notes ne sont pas lues : le facturé n'est alors pas affiché. */
+  notes: NoteFacturable[] | null;
 }) {
   const { t } = useTranslation();
   const repartition = useMemo(
     () => repartirParPhase(honoraires, missions?.filter(m => m.incluse) ?? DEFAULT_PHASES),
     [honoraires, missions],
+  );
+  const suivi = useMemo(
+    () => (notes ? facturationParPhase(repartition.phases, factures, notes) : null),
+    [repartition, factures, notes],
   );
   if (honoraires <= 0 || repartition.phases.length === 0) return null;
 
@@ -31,17 +40,34 @@ export default function PhaseFeeSplit({ honoraires, missions }: {
           {t('projectdetail_fees_split_total', { pct: formatPourcentage(repartition.totalPct), amount: formatCurrency(repartition.totalMontant) })}
         </p>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {repartition.phases.map(phase => (
           <div key={phase.id} className="min-w-0 flex flex-col justify-between text-center p-3 rounded-lg bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)]">
             <p className="text-[0.6875rem] font-bold uppercase break-words text-[var(--tblr-muted)]">{phase.name}</p>
             <div className="mt-1 tabular-nums whitespace-nowrap">
               <p className="text-sm font-bold text-[var(--tblr-text)]">{formatPourcentage(phase.pct)}</p>
               <p className="text-xs text-[var(--tblr-muted)] mt-0.5">{formatCurrency(phase.montant)}</p>
+              {suivi && (
+                <dl className="mt-2 pt-2 border-t border-[var(--tblr-border)] grid grid-cols-[auto_1fr] gap-x-2 text-[0.6875rem] text-[var(--tblr-muted)]">
+                  <dt className="text-left">{t('projectdetail_fees_split_billed')}</dt>
+                  <dd className="text-right">{formatCurrency(suivi.parPhase[phase.id].facture)}</dd>
+                  <dt className="text-left">{t('projectdetail_fees_split_left')}</dt>
+                  <dd className={`text-right font-semibold ${suivi.parPhase[phase.id].reste < 0 ? 'text-red-600' : 'text-[var(--tblr-text)]'}`}>{formatCurrency(suivi.parPhase[phase.id].reste)}</dd>
+                </dl>
+              )}
             </div>
           </div>
         ))}
       </div>
+      {suivi && (
+        <p className="mt-3 text-xs text-[var(--tblr-muted)] tabular-nums">
+          {[
+            t('projectdetail_fees_split_progress', { billed: formatCurrency(suivi.facture), left: formatCurrency(suivi.reste) }),
+            suivi.enPreparation > 0 && t('projectdetail_fees_split_pending', { amount: formatCurrency(suivi.enPreparation) }),
+            suivi.sansPhase !== 0 && t('projectdetail_fees_split_unassigned', { amount: formatCurrency(suivi.sansPhase) }),
+          ].filter(Boolean).join(' ')}
+        </p>
+      )}
     </div>
   );
 }

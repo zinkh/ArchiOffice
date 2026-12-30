@@ -2337,7 +2337,7 @@ export default function ProjectDetail() {
                         <ProjectProfitability
                           projectId={id}
                           honoraires={honRevises}
-                          missions={(linkedContratsMoe[0]?.missions_list ?? []) as any[]}
+                          missions={(contratHonoraires?.missions_list ?? []) as any[]}
                         />
                       );
                     })()}
@@ -2345,7 +2345,9 @@ export default function ProjectDetail() {
                     {/* Répartition par phases */}
                     <PhaseFeeSplit
                       honoraires={(Number(project.remuneration) || 0) + cumulAvenantsApprouves}
-                      missions={linkedContratsMoe[0]?.missions_list}
+                      missions={contratHonoraires?.missions_list}
+                      factures={invoices}
+                      notes={notesLoadedFor === id ? notesHonoraires : null}
                     />
                   </div>
                 </div>
