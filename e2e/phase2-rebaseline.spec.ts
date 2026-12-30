@@ -41,7 +41,7 @@ const seed = () => [
 ];
 
 
-for (const scene of ['notifications','feed-widget','tender-dashboard','ged','proposals-list'] as const) {
+for (const scene of ['notifications','feed-widget','tender-dashboard','ged','proposals-list','project-navigation'] as const) {
  for (const theme of ['light','dark'] as const) {
   test(scene + ' / ' + theme + ' / diagnostic', async ({ browser, baseURL }, info) => {
    test.skip(info.project.name !== 'desktop-chromium', 'Viewport matrix runs once');
@@ -75,6 +75,11 @@ for (const scene of ['notifications','feed-widget','tender-dashboard','ged','pro
      const params=new URLSearchParams();if(theme==='dark')params.set('dark','1');if(scene==='feed-widget')params.set('widget','1');
      await page.goto(origin+'/e2e/fixtures/'+path+(scene==='proposals-list'&&theme==='dark'?'?dark':'?'+params));
      if(scene==='tender-dashboard') await expect(page.getByRole('heading',{name:'Échéances à venir'})).toBeVisible();
+     else if(scene==='project-navigation') {
+       await expect(page.getByRole('heading',{name:'Navigation des affaires — scène synthétique'})).toBeVisible();
+       await expect(page.locator('nav:visible').first()).toBeVisible();
+       await expect(page.locator('nav:visible').getByText(/Réhabilitation du groupe scolaire/).first()).toBeVisible();
+     }
      else if(scene==='ged') await expect(page.getByText('devis chauffage.pdf',{exact:true}).first()).toBeVisible();
      else if(scene==='proposals-list') await expect(page.getByText("Extension d'une maison",{exact:true}).filter({visible:true}).first()).toBeVisible();
      else await expect(page.getByText('Alice Martin a ajouté 5 documents au projet Groupe scolaire')).toBeVisible();
