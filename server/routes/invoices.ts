@@ -12,6 +12,7 @@ import { assertTenantEntity } from '../assertTenantEntity';
 import { getActiveAccountingProvider, syncInvoiceToAccounting } from '../invoiceAccountingSync';
 import { loadContactInfo, loadInvoiceClientContact, resolveInvoiceClientId } from '../invoiceClientContact';
 import { computeInvoiceDueDate, resolveInvoicePaymentTermsDays } from '../invoiceDueDate';
+import { suivreStatutPaiement } from '../encaissements';
 import { dispatchWebhookEvent } from '../webhookDispatch';
 import { ensureCanWriteInvoices, getCallerRole, visibleProjectIds } from '../invoiceAccess';
 import { arrondiCentime, lignesConformes, memesLignes, resoudreMontants } from '../../src/lib/invoiceTotals';
@@ -241,6 +242,8 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
         const { error: itemErr } = await supabaseAdmin.from('invoice_items').insert(itemRows);
         if (itemErr) throw itemErr;
       }
+
+      if (finalStatus === 'Paid') await suivreStatutPaiement(supabaseAdmin, tenantId, { id, status: finalStatus, amount: montants.amount, total_amount: montants.total_amount, vat_rate: montants.vat_rate }, null);
 
       let accountingSyncResult: any = null;
       if (accountingProvider !== 'none') {
@@ -488,6 +491,7 @@ export function registerInvoiceRoutes(app: Express, { supabaseAdmin, getTenantId
       const project_name = (invoice as any)?.projects?.name || null;
       const { projects: _p, invoice_items, ...rest } = (invoice as any) || {};
 
+      if (invoice && existing.status) await suivreStatutPaiement(supabaseAdmin, tenantId, invoice, existing.status);
       if (existing.status !== 'Paid' && (invoice as any)?.status === 'Paid') {
         dispatchWebhookEvent(supabaseAdmin, tenantId, 'invoice.paid', {
           id, invoice_number: (invoice as any)?.invoice_number || null, project_id: finalProjectId, project_name,

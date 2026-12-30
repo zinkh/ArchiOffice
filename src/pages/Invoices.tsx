@@ -3,8 +3,8 @@ import { contratDeLAffaire, missionDe, missionsAcompte } from '../lib/acompteMis
 import type { ContratMOE } from '../types';
 import { accountingSyncProblem, type AccountingSyncResult } from '../lib/accountingSyncNotice';
 import { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { IconPlus, IconFileInvoice, IconCircleCheck, IconClock, IconX, IconTrash, IconDeviceFloppy, IconSearch, IconEdit, IconFileCode, IconChevronDown, IconChevronRight, IconArrowsSort, IconSortAscending, IconSortDescending, IconLayoutGrid, IconList, IconRefresh, IconSend, IconInfoCircle, IconEye, IconCloudUpload, IconLoader2, IconBuildingBank, IconBan } from '@tabler/icons-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { IconPlus, IconFileInvoice, IconCircleCheck, IconClock, IconX, IconTrash, IconDeviceFloppy, IconSearch, IconEdit, IconFileCode, IconChevronDown, IconChevronRight, IconArrowsSort, IconSortAscending, IconSortDescending, IconLayoutGrid, IconList, IconRefresh, IconSend, IconInfoCircle, IconEye, IconCloudUpload, IconLoader2, IconBuildingBank, IconBan, IconReceiptTax } from '@tabler/icons-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { launchOriginRef } from '../lib/launchOrigin';
 import { formatCurrency, cn } from '../lib/utils';
@@ -769,6 +769,7 @@ export default function Invoices() {
               {t('zoho_sync_btn')}
             </button>
           )}
+          {canWrite && <Link to="/invoices/tva" className="btn btn-secondary px-4 py-2.5"><IconReceiptTax size={18} /> {t('tva_bouton')}</Link>}
           {canWrite && (
             <button
               onClick={() => { setNewInvoice(inv => ({ ...inv, due_date: defaultDueDate(paymentTermsDays) })); setIsModalOpen(true); }}

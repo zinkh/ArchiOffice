@@ -53,6 +53,7 @@ const Tenders = lazy(() => import('./pages/Tenders'));
 const Specifications = lazy(() => import('./pages/Specifications'));
 const Team = lazy(() => import('./pages/Team'));
 const Gantt = lazy(() => import('./pages/Gantt'));
+const TvaMensuelle = lazy(() => import('./pages/TvaMensuelle'));
 const HonorairesPrevisionnel = lazy(() => import('./pages/HonorairesPrevisionnel'));
 const PlanDeCharge = lazy(() => import('./pages/PlanDeCharge'));
 const CalendarPage = lazy(() => import('./pages/Calendar'));
@@ -675,6 +676,7 @@ export default function App() {
               <Route path="/share-target" element={<ShareTarget />} />
               <Route path="/proposals" element={<Proposals />} />
               <Route path="/invoices" element={<Invoices />} />
+              <Route path="/invoices/tva" element={<TvaMensuelle />} />
               <Route path="/tenders" element={<Tenders />} />
               <Route path="/tenders/:id" element={<TenderDetail />} />
               <Route path="/specifications" element={<Specifications />} />

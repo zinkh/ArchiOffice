@@ -7,6 +7,11 @@ paths:
   - "server/routes/odoo.ts"
   - "server/routes/notesHonoraires*.ts"
   - "server/documentSequence.ts"
+  - "server/encaissements.ts"
+  - "server/routes/tva.ts"
+  - "src/lib/tva*.ts"
+  - "src/components/tva/**"
+  - "src/pages/TvaMensuelle.tsx"
   - "src/pages/Invoices.tsx"
   - "src/components/InvoiceGenerator.tsx"
   - "src/lib/noteHonoraires*.ts"
@@ -685,3 +690,21 @@ Pas encore couvert, voir ROADMAP.md : plan de charge prévisionnel (table d'affe
 - **Générateur** : ne s'ouvre qu'avec la facture complète lue (`GET /api/invoices/:id`) ; une facture sans ligne s'ouvre sur son montant et son taux (`lignesPourEdition`).
 - **Avoir** : chaque ligne change de signe (une remise reste opposée aux autres lignes). Dépôt d'un avoir sur Chorus Pro refusé (400 `AVOIR_NOT_SUPPORTED`).
 - Tests : `src/lib/__tests__/invoiceTotals.test.ts`, `tests/invoiceTotals.test.ts`, `tests/facturX.test.ts`.
+
+### TVA mensuelle à verser (`/invoices/tva`)
+
+- **Calcul unique** : `src/lib/tvaMensuelle.ts` (pur), partagé par le serveur, l'écran et l'export Excel. Arrondi à l'euro
+  ligne par ligne comme sur la CA3, crédit reporté d'un mois sur l'autre.
+- **Régime** (`tva_reglages.regime`) : `encaissements` par défaut (prestations de services, TVA due au mois du paiement),
+  `debits` en option (mois de la facture). Une facture annulée et son avoir ne comptent ni l'un ni l'autre.
+- **Encaissements** (`invoice_payments`, `server/encaissements.ts`) : `statut` (passage à « Payée », daté du jour), `zoho`
+  (date et TVA lues à la synchronisation Zoho Invoice ou Books), `manuel` (jamais réécrit). Une facture payée sans date est
+  signalée, aucune date n'est inventée. `montant_tva` porte la TVA d'une facture importée sans elle, sans modifier la facture.
+- **Achats** (`tva_achats`) : saisis ou lus dans Zoho Expense (`server/routes/zohoExpense.ts`, lecture seule, jeton À PART de
+  celui de Zoho Invoice, retour par `/api/zoho/callback`). Une ligne corrigée à la main (`modifie`) n'est plus réécrite. La part
+  déductible proposée (`deductionProposee`) reste modifiable.
+- **Mois déclarés** (`tva_declarations`) : chiffres figés, calculés par le serveur. Une pièce ajoutée après coup signale un
+  écart et ne change pas les mois suivants. Rien n'est transmis aux impôts.
+- **Accès** : serveur seul (RLS sans politique, droits client révoqués), refusé au rôle limité ; réglages et connexion Zoho
+  réservés aux administrateurs. Migration `supabase/migrate_tva_mensuelle.sql` ; absente, 503 `TVA_NOT_MIGRATED`.
+- **Tests** : `src/lib/__tests__/tvaMensuelle.test.ts`, `tests/tva.test.ts`, `tests/zohoExpense.test.ts`.
