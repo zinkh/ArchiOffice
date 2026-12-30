@@ -35,7 +35,7 @@ export async function envoyerAccuse(
       auth: { user, pass },
     });
     await transporter.sendMail({
-      from: `"${String(params.cabinet).replace(/["\r\n]/g, '')}" <${agence || user}>`,
+      from: `"${String(params.cabinet).replace(/["\\\r\n]/g, '')}" <${agence || user}>`,
       to: String(destinataire).trim(),
       replyTo: agence,
       subject,

@@ -47,7 +47,7 @@ export async function envoyerMailCabinet(supabaseAdmin: any, tenantId: string, m
       auth: { user, pass },
     });
     const agence = isValidEmail(s.email) ? String(s.email).trim() : undefined;
-    const nom = String(s.agency_name || 'Le cabinet').replace(/["\r\n]/g, '');
+    const nom = String(s.agency_name || 'Le cabinet').replace(/["\\\r\n]/g, '');
     await sendMailWithSenderFallback(transporter, {
       from: `"${nom}" <${agence || user}>`,
       to: String(mail.to).trim(),
