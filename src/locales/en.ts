@@ -1583,7 +1583,7 @@ export default {
       "landing3_nav_cta": "Free trial",
       "landing3_nav_menu": "Menu",
       "landing3_trial_cta": "14-day free trial",
-      "landing3_hero_oss": "Open source",
+      "landing3_hero_oss": "Public source code",
       "landing3_hero_tagline": "The all-in-one management app for architecture practices",
       "landing3_hero_title": "Your practice does more with its projects.",
       "landing3_hero_title_accent": "Much more.",
@@ -1664,8 +1664,8 @@ export default {
       "landing3_belief3_desc": "An offline desktop version, with cloud sync when you're back.",
       "landing3_belief4_title": "Every practice stays in its own space",
       "landing3_belief4_desc": "Data is isolated per practice, enforced server-side, without exception.",
-      "landing3_belief5_title": "The code is open",
-      "landing3_belief5_desc": "ArchiOffice is open source: you can read, audit and extend the software.",
+      "landing3_belief5_title": "The code is public",
+      "landing3_belief5_desc": "The ArchiOffice source code is public: you can read, audit and extend the software.",
       "landing3_github": "GitHub",
       "landing3_pricing_title": "A plan for every size of practice.",
       "landing3_pricing_subtitle": "Simple pricing, no commitment. Switch plans at any time.",
@@ -1707,7 +1707,7 @@ export default {
       "landing3_footer_projects": "Projects",
       "landing3_footer_col_firm": "Practice",
       "landing3_footer_register": "Create an account",
-      "landing3_footer_note": "ArchiOffice is open source software, made in France for architecture practices, with data hosted in Europe.",
+      "landing3_footer_note": "ArchiOffice is software with public source code, made in France for architecture practices, with data hosted in Europe.",
       "landing3_footer_code_link": "View the code on GitHub",
 
       // Login
