@@ -5006,6 +5006,8 @@ export default {
       "projectdetail_note_export_pdf": "Download note as PDF",
       "projectdetail_cover_change": "Change cover image",
       "projectdetail_cover_add": "Add a cover image",
+      "projectdetail_street_view_alt": "Street view of {{address}}",
+      "projectdetail_street_view_open": "View the photo on Panoramax",
       "projectdetail_full_name": "Project name",
       "projectdetail_full_client": "Client",
       "projectdetail_full_client_new": "New client",
