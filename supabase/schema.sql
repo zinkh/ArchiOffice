@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS tenants (
   suspended_at TIMESTAMPTZ,
   suspended_by UUID,
   suspension_reason TEXT,
+  -- Fonctions expérimentales activées par le superadmin, coupées par défaut —
+  -- supabase/migrate_experimental_features.sql.
+  experimental_features TEXT[] NOT NULL DEFAULT '{}',
   created_at  TIMESTAMPTZ DEFAULT NOW()
 );
 

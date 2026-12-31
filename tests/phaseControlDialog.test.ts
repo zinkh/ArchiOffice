@@ -32,11 +32,11 @@ describe('phase checklist dialog', () => {
   it('opens the project review, and shows no button when it is not installed', async () => {
     const onReview = vi.fn();
     await render(false, { onReview });
-    await act(async () => button('project_review_open').click());
+    await act(async () => button('project_review_open experimental_badge').click());
     expect(onReview).toHaveBeenCalledOnce();
     await act(async () => root!.unmount()); container.remove();
     await render();
-    expect(button('project_review_open')).toBeUndefined();
+    expect(button('project_review_open experimental_badge')).toBeUndefined();
   });
   it('suggests evidence without selecting Done, and sends the explicit task creation action', async () => {
     const { fetchMock, onComplete } = await render();

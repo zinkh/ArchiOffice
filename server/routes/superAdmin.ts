@@ -11,6 +11,7 @@ import type { Express } from 'express';
 import { isSuperAdmin } from '../superAdminAuth';
 import { logAdminAction } from '../adminAudit';
 import { sendPlatformMail } from '../mailer';
+import { enabledFeatures, isExperimentalFeature } from '../experimentalFeatures';
 import { invalidateSuspensionCache } from '../tenantSuspension';
 import {
   createTenantBackup,
@@ -122,6 +123,8 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
 
       res.json({
         ...tenant,
+        // Lu à part : la fiche s'ouvre même si la colonne manque encore.
+        experimental_features: await enabledFeatures(supabaseAdmin, id),
         user_count: members.length,
         project_count: (projectsRes.data ?? []).length,
         owner_email: owner?.email ?? null,
@@ -229,6 +232,23 @@ export function registerSuperAdminRoutes(app: Express, { supabaseAdmin }: RouteD
       res.json({ ok: true });
     } catch (e: any) {
       console.error("[POST /api/admin/tenants/:id/unsuspend]", e); res.status(500).json({ error: e.message }); }
+  });
+
+  // Fonction expérimentale : activée ou coupée pour un cabinet. Couper ne supprime aucune donnée.
+  app.put('/api/admin/tenants/:id/features/:feature', requireSuperAdmin, async (req: any, res: any) => {
+    try {
+      const { id, feature } = req.params;
+      if (!isExperimentalFeature(feature) || typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Fonction inconnue.' });
+      const { data: tenant, error: readError } = await supabaseAdmin.from('tenants').select('id, experimental_features').eq('id', id).maybeSingle();
+      if (readError) throw readError;
+      if (!tenant) return res.status(404).json({ error: 'Cabinet introuvable' });
+      const others = ((tenant as any).experimental_features ?? []).filter((f: string) => f !== feature);
+      const { error } = await supabaseAdmin.from('tenants').update({ experimental_features: req.body.enabled ? [...others, feature] : others }).eq('id', id);
+      if (error) throw error;
+      await logAdminAction(supabaseAdmin, req.user, 'tenant.feature_changed', id, { feature, enabled: req.body.enabled });
+      res.json({ experimental_features: await enabledFeatures(supabaseAdmin, id) });
+    } catch (e: any) {
+      console.error("[PUT /api/admin/tenants/:id/features/:feature]", e); res.status(500).json({ error: e.message }); }
   });
 
   // Sauvegardes d'un cabinet (server/tenantBackup.ts) : nocturnes, prises à la

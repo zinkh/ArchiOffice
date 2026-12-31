@@ -6,8 +6,7 @@ import {
   IconArrowLeft, IconLoader2, IconUsers, IconBuildingSkyscraper,
   IconCoin, IconNotes, IconDeviceFloppy, IconHistory, IconReceipt,
   IconLogin, IconMessageCircle, IconMail, IconX, IconSend, IconShieldCheck,
-  IconLock, IconLockOpen, IconDatabase, IconDownload, IconRestore, IconRobot,
-} from '@tabler/icons-react';
+  IconLock, IconLockOpen, IconDatabase, IconDownload, IconRestore, IconRobot, IconFlask } from '@tabler/icons-react';
 import { PLAN_LABELS, PlanSelect } from './AdminDashboard';
 
 interface Member { id: string; name: string; email: string; role: string; system_role: string; created_at: string }
@@ -21,6 +20,7 @@ interface TenantDetail {
   trial_ends_at: string | null; created_at: string;
   ai_credit_balance_eur_cents?: number;
   internal_notes: string | null;
+  experimental_features?: string[];
   suspended_at?: string | null; suspension_reason?: string | null;
   user_count: number; project_count: number;
   owner_email: string | null; owner_name: string | null;
@@ -42,6 +42,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'tenant.ai_provider_changed': 'Fournisseur IA modifié',
   'tenant.suspended': 'Cabinet suspendu',
   'tenant.unsuspended': 'Suspension levée',
+  'tenant.feature_changed': 'Fonction expérimentale modifiée',
   'tenant.backup_created': 'Sauvegarde lancée',
   'tenant.backup_downloaded': 'Sauvegarde téléchargée',
   'tenant.backup_restored': 'Sauvegarde restaurée',
@@ -449,6 +450,7 @@ export default function AdminTenantDetail() {
   const [emailTarget, setEmailTarget] = useState<EmailTarget | null>(null);
   const [appointing, setAppointing] = useState<string | null>(null);
   const [suspending, setSuspending] = useState(false);
+  const [savingFeature, setSavingFeature] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -516,6 +518,19 @@ export default function AdminTenantDetail() {
       alert(e.message ?? t('admin_tenant_detail_unsuspend_failed'));
     } finally {
       setSuspending(false);
+    }
+  }
+
+  async function handleFeature(feature: string, enabled: boolean) {
+    if (!id) return;
+    setSavingFeature(true);
+    try {
+      await apiFetch(`/api/admin/tenants/${id}/features/${feature}`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+      await load();
+    } catch (e: any) {
+      alert(e.message ?? t('admin_tenant_detail_feature_failed'));
+    } finally {
+      setSavingFeature(false);
     }
   }
 
@@ -659,6 +674,14 @@ export default function AdminTenantDetail() {
           {savingNotes ? <IconLoader2 size={14} className="animate-spin" /> : <IconDeviceFloppy size={14} />}
           Enregistrer
         </button>
+      </Card>
+
+      <Card title={t('admin_tenant_detail_features')} icon={<IconFlask size={16} style={{ color: 'var(--tblr-primary)' }} />}>
+        <label className="flex items-start gap-2 text-sm" style={{ color: 'var(--tblr-text)' }}>
+          <input type="checkbox" className="size-5 mt-0.5" disabled={savingFeature} checked={!!tenant.experimental_features?.includes('project_review')}
+            onChange={e => { void handleFeature('project_review', e.target.checked); }} />
+          <span><strong className="block">{t('project_review_open')}</strong><span style={{ color: 'var(--tblr-muted)' }}>{t('admin_tenant_detail_feature_review_hint')}</span></span>
+        </label>
       </Card>
 
       <TenantAiProviderCard tenantId={tenant.id} />
