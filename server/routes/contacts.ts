@@ -7,6 +7,7 @@
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { selectAllPages } from '../selectAllPages';
+import { alignerOrganismes, coherenceOrganisme } from '../organismes';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -42,6 +43,9 @@ const CONTACT_COLUMNS = new Set([
 export const RELATION_STATUSES = ['prospect', 'en_discussion', 'client', 'partenaire', 'inactif'] as const;
 const RELATION_KEYS = ['company_contact_id', 'relation_status', 'relation_reminder_on', 'relation_reminder_note'] as const;
 
+/** Champs dont l'écriture peut changer un rattachement. */
+const ORGANISME_KEYS = ['company_name', 'company_contact_id', 'first_name', 'last_name'] as const;
+
 /** Colonnes de suivi absentes (instance non migrée) : on réessaie sans elles plutôt que d'échouer. */
 function isMissingColumn(e: any): boolean {
   return ['42703', 'PGRST204'].includes(e?.code) && RELATION_KEYS.some(k => String(e?.message || '').includes(k));
@@ -49,21 +53,22 @@ function isMissingColumn(e: any): boolean {
 
 /**
  * Valide et normalise les champs de suivi présents dans `contact` (modifié en place).
- * Rend un message d'erreur, ou null. Une société de rattachement doit appartenir au
- * cabinet, ne pas être la fiche elle-même, et ne pas être elle-même rattachée (pas de chaîne).
+ * Rend le message d'erreur, et la fiche de l'organisme choisi. Un organisme doit appartenir au
+ * cabinet, ne pas être la fiche elle-même, et ne pas être lui-même rattaché (pas de chaîne).
  */
 async function normalizeRelation(
-  supabaseAdmin: any, tenantId: string, contact: Record<string, any>, selfId: string | null,
-): Promise<string | null> {
+  supabaseAdmin: any, tenantId: string, contact: Record<string, any>, selfId: string | null, userId: string,
+): Promise<{ erreur: string | null; organisme: any | null }> {
+  const refus = (erreur: string) => ({ erreur, organisme: null });
   if ('relation_status' in contact) {
     const v = contact.relation_status;
     if (v === '' || v == null) contact.relation_status = null;
-    else if (!(RELATION_STATUSES as readonly string[]).includes(v)) return 'Statut de relation inconnu.';
+    else if (!(RELATION_STATUSES as readonly string[]).includes(v)) return refus('Statut de relation inconnu.');
   }
   if ('relation_reminder_on' in contact) {
     const v = contact.relation_reminder_on;
     if (v === '' || v == null) contact.relation_reminder_on = null;
-    else if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) return 'Date de rappel invalide.';
+    else if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) return refus('Date de rappel invalide.');
   }
   if ('relation_reminder_note' in contact) {
     const v = contact.relation_reminder_note;
@@ -71,13 +76,14 @@ async function normalizeRelation(
   }
   if ('company_contact_id' in contact) {
     const v = contact.company_contact_id;
-    if (v === '' || v == null) { contact.company_contact_id = null; return null; }
-    if (typeof v !== 'string' || v === selfId) return 'Société de rattachement invalide.';
-    const { data } = await tenantScopedFrom(supabaseAdmin, tenantId, 'contacts').select('id, company_contact_id').eq('id', v).maybeSingle();
-    if (!data) return 'Société de rattachement introuvable.';
-    if ((data as any).company_contact_id) return 'La société choisie est elle-même rattachée à une autre fiche.';
+    if (v === '' || v == null) { contact.company_contact_id = null; return { erreur: null, organisme: null }; }
+    if (typeof v !== 'string' || v === selfId) return refus('Organisme invalide.');
+    const { data } = await tenantScopedFrom(supabaseAdmin, tenantId, 'contacts').select('*').eq('id', v).maybeSingle();
+    if (!data || ((data as any).is_personal && (data as any).owner_user_id && (data as any).owner_user_id !== userId)) return refus('Organisme introuvable.');
+    if ((data as any).company_contact_id) return refus('L’organisme choisi est lui-même rattaché à une autre fiche.');
+    return { erreur: null, organisme: data };
   }
-  return null;
+  return { erreur: null, organisme: null };
 }
 
 function pickContactColumns(body: Record<string, any>): Record<string, any> {
@@ -120,15 +126,16 @@ export function registerContactRoutes(app: Express, { supabaseAdmin, getTenantId
     console.log("POST /api/contacts hit");
     try {
       const tenantId = await getTenantId(req.user.id);
-      const contact = pickContactColumns(req.body);
-      const id = contact.id || crypto.randomUUID();
+      const saisie = pickContactColumns(req.body);
+      const id = saisie.id || crypto.randomUUID();
       // first_name/last_name are NOT NULL columns, but a company-only contact
       // (no named person) is a valid case the UI already supports — the web
       // form always sends '' for these when left blank, but a caller that
       // omits the keys entirely (e.g. the AI agent creating a company
       // contact) would otherwise hit a not-null constraint violation.
-      const relationError = await normalizeRelation(supabaseAdmin, tenantId, contact, id);
-      if (relationError) return res.status(400).json({ error: relationError });
+      const { erreur, organisme } = await normalizeRelation(supabaseAdmin, tenantId, saisie, id, req.user.id);
+      if (erreur) return res.status(400).json({ error: erreur });
+      const contact = coherenceOrganisme(saisie, null, organisme);
       const insertRow = (row: Record<string, any>) => tenantScopedFrom(supabaseAdmin, tenantId, 'contacts').insert(row);
       const withoutRelation = (row: Record<string, any>) => Object.fromEntries(Object.entries(row).filter(([k]) => !(RELATION_KEYS as readonly string[]).includes(k)));
       const row = {
@@ -144,6 +151,7 @@ export function registerContactRoutes(app: Express, { supabaseAdmin, getTenantId
       let { error } = await insertRow(row);
       if (error && isMissingColumn(error)) ({ error } = await insertRow(withoutRelation(row)));
       if (error) throw error;
+      if (contact.company_name) await alignerOrganismes(supabaseAdmin, tenantId);
       const contactName = contact.company_name || `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
       logActivity(tenantId, req.user.id, userName, `Création du contact "${contactName}"`, contactName, id, 'contact', 'Contacts');
@@ -158,7 +166,7 @@ export function registerContactRoutes(app: Express, { supabaseAdmin, getTenantId
     try {
       const tenantId = await getTenantId(req.user.id);
       const { id } = req.params;
-      const { data: existing } = await tenantScopedFrom(supabaseAdmin, tenantId, 'contacts').select('is_personal, owner_user_id').eq('id', id).maybeSingle();
+      const { data: existing } = await tenantScopedFrom(supabaseAdmin, tenantId, 'contacts').select('*').eq('id', id).maybeSingle();
       // A personal contact owned by someone else stays invisible in the list
       // (GET above), but the id can still leak elsewhere (an activity log, a
       // link shared between colleagues) — refuse the edit outright rather
@@ -179,14 +187,16 @@ export function registerContactRoutes(app: Express, { supabaseAdmin, getTenantId
         // it first, rather than staying invisible to everyone forever.
         ? ((existing as any)?.owner_user_id || req.user.id)
         : null;
-      const relationError = await normalizeRelation(supabaseAdmin, tenantId, updateData, id);
-      if (relationError) return res.status(400).json({ error: relationError });
+      const { erreur, organisme } = await normalizeRelation(supabaseAdmin, tenantId, updateData, id, req.user.id);
+      if (erreur) return res.status(400).json({ error: erreur });
+      const ligne = coherenceOrganisme(updateData, existing as any, organisme);
       const update = (row: Record<string, any>) => tenantScopedFrom(supabaseAdmin, tenantId, 'contacts').update(row).eq('id', id);
-      let { error } = await update(updateData);
+      let { error } = await update(ligne);
       if (error && isMissingColumn(error)) {
-        ({ error } = await update(Object.fromEntries(Object.entries(updateData).filter(([k]) => !(RELATION_KEYS as readonly string[]).includes(k)))));
+        ({ error } = await update(Object.fromEntries(Object.entries(ligne).filter(([k]) => !(RELATION_KEYS as readonly string[]).includes(k)))));
       }
       if (error) throw error;
+      if (ORGANISME_KEYS.some(k => k in ligne)) await alignerOrganismes(supabaseAdmin, tenantId);
       res.json({ success: true });
     } catch (e: any) {
       console.error("Error updating contact:", e.message);

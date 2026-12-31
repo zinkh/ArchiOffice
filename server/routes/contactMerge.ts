@@ -11,6 +11,7 @@
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { contactName, isMergeConfirmed, MERGE_MAX_CONTACTS, planSafeMerges, resolveMergePatch, type MergeContact } from '../../src/lib/contactMerge';
+import { alignerOrganismes } from '../organismes';
 import { selectAllPages } from '../selectAllPages';
 
 export interface RouteDeps {
@@ -81,6 +82,7 @@ export function registerContactMergeRoutes(app: Express, { supabaseAdmin, getTen
         throw error;
       }
 
+      await alignerOrganismes(supabaseAdmin, tenantId);
       const primary = contacts.find(c => c.id === primaryId)!;
       const names = contacts.filter(c => c.id !== primaryId).map(contactName).join(', ');
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
@@ -140,6 +142,7 @@ export function registerContactMergeRoutes(app: Express, { supabaseAdmin, getTen
         merged.push(g.primaryId);
       }
       if (merged.length) {
+        await alignerOrganismes(supabaseAdmin, tenantId);
         const userName = await getUserName(tenantId, req.user.id, req.user.email);
         logActivity(tenantId, req.user.id, userName, `Fusion automatique de ${merged.length} groupe(s) de doublons`, '', merged[0], 'contact', 'Contacts');
       }

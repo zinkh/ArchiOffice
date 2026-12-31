@@ -1,5 +1,6 @@
-// Choix de la société de rattachement : champ de recherche + liste déroulante des
-// entreprises du cabinet, avec proposition d'en créer une quand rien ne correspond.
+// Champ « Organisme » d'une personne : la fiche (société, association, collectivité...) à
+// laquelle elle est rattachée. Recherche dans les organismes du cabinet, création proposée
+// quand rien ne correspond. Un nom saisi avant ce champ, sans fiche, reste affiché tel quel.
 // La liste s'affiche dans le flux (pas en surimpression) : la fiche parente coupe
 // ce qui dépasse (overflow-hidden), une liste flottante serait tronquée.
 import { useMemo, useRef, useState } from 'react';
@@ -14,10 +15,13 @@ export interface CompanyChoice {
 
 interface Props {
   choices: CompanyChoice[];
-  /** Société actuellement rattachée (null = aucune). */
+  /** Organisme actuellement rattaché (null = aucun). */
   value: CompanyChoice | null;
-  /** Nom proposé pour la création quand le champ est vide (société saisie sur la fiche). */
-  suggestedName?: string;
+  /** Nom d'organisme écrit sur la fiche, sans fiche correspondante : affiché, et proposé à la création. */
+  textOnly?: string;
+  /** Ouvre la fiche de l'organisme rattaché. */
+  onOpen?: () => void;
+  labelledBy?: string;
   onSelect: (id: string | null) => void;
   onCreate: (name: string) => Promise<void> | void;
 }
@@ -26,7 +30,7 @@ const normalize = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 const MAX_RESULTS = 8;
 const BLUR_CLOSE_DELAY_MS = 150;
 
-export function CompanyPicker({ choices, value, suggestedName, onSelect, onCreate }: Props) {
+export function CompanyPicker({ choices, value, textOnly = '', onOpen, labelledBy, onSelect, onCreate }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -42,22 +46,22 @@ export function CompanyPicker({ choices, value, suggestedName, onSelect, onCreat
     return choices.filter(c => normalize(`${c.name} ${c.detail || ''}`).includes(needle)).slice(0, MAX_RESULTS);
   }, [choices, needle]);
 
-  // On propose de créer ce qui est tapé, ou à défaut la société déjà saisie sur la fiche.
-  const createName = typed || (suggestedName || '').trim();
+  // On propose de créer ce qui est tapé, ou à défaut l'organisme déjà saisi sur la fiche.
+  const createName = typed || textOnly.trim();
   const exactMatch = !!createName && choices.some(c => normalize(c.name) === normalize(createName));
   const canCreate = !!createName && !exactMatch;
   const optionCount = results.length + (canCreate ? 1 : 0);
 
   const close = () => { setOpen(false); setQuery(''); setActive(0); };
   const pick = (id: string | null) => { onSelect(id); close(); inputRef.current?.blur(); };
-  const create = async () => {
-    if (busy || !canCreate) return;
+  const create = async (name = createName) => {
+    if (busy || !name) return;
     setBusy(true);
-    try { await onCreate(createName); close(); } finally { setBusy(false); }
+    try { await onCreate(name); close(); } finally { setBusy(false); }
   };
   const choose = (index: number) => {
     if (index < results.length) pick(results[index].id);
-    else void create();
+    else if (canCreate) void create();
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -76,7 +80,9 @@ export function CompanyPicker({ choices, value, suggestedName, onSelect, onCreat
         <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm" style={{ background: 'var(--tblr-primary-lt)', border }}>
           <span className="flex items-center gap-1.5 min-w-0" style={{ color: 'var(--tblr-text)' }}>
             <IconBuilding size={15} className="shrink-0" style={{ color: 'var(--tblr-muted)' }} />
-            <span className="truncate">{value.name}</span>
+            {onOpen
+              ? <button type="button" className="truncate text-left hover:underline rounded focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" title={t('contacts_company_open')} onClick={onOpen}>{value.name}</button>
+              : <span className="truncate">{value.name}</span>}
           </span>
           <button type="button" aria-label={t('contacts_company_detach')} title={t('contacts_company_detach')}
             className="shrink-0 p-1 rounded pointer-coarse:min-h-11 pointer-coarse:min-w-11 inline-flex items-center justify-center"
@@ -86,10 +92,24 @@ export function CompanyPicker({ choices, value, suggestedName, onSelect, onCreat
         </div>
       )}
 
+      {!value && textOnly.trim() && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-md px-2 py-1.5 text-sm" style={{ background: 'var(--tblr-surface-2)', border }}>
+          <span className="flex items-center gap-1.5 min-w-0" style={{ color: 'var(--tblr-text)' }}>
+            <IconBuilding size={15} className="shrink-0" style={{ color: 'var(--tblr-muted)' }} />
+            <span className="break-words min-w-0">{textOnly.trim()}</span>
+            <span className="text-xs shrink-0" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_company_unlinked')}</span>
+          </span>
+          <button type="button" disabled={busy} className="text-xs font-medium inline-flex items-center gap-1 hover:underline pointer-coarse:min-h-11 disabled:opacity-60"
+            style={{ color: 'var(--tblr-primary)' }} onClick={() => void create(textOnly.trim())}>
+            <IconPlus size={13} /> {t('contacts_company_create_fiche')}
+          </button>
+        </div>
+      )}
+
       <div className="relative">
         <IconSearch size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--tblr-muted)' }} />
-        <input ref={inputRef} type="text" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
-          autoComplete="off" value={query} placeholder={value ? t('contacts_company_change') : t('contacts_company_search')}
+        <input ref={inputRef} type="text" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-labelledby={labelledBy}
+          autoComplete="off" value={query} placeholder={value || textOnly.trim() ? t('contacts_company_change') : t('contacts_company_search')}
           className="w-full pl-8 pr-2 py-1.5 rounded-md text-sm pointer-coarse:min-h-11"
           style={{ background: 'var(--tblr-surface)', border, color: 'var(--tblr-text)' }}
           onChange={e => { setQuery(e.target.value); setActive(0); setOpen(true); }}

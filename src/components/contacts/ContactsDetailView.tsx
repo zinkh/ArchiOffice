@@ -7,6 +7,7 @@ import { IconArrowLeft, IconBuilding, IconEdit, IconUser, IconAlertTriangle, Ico
 import type { Contact, Invoice, Project } from '../../types';
 import { fetchJson } from '../../lib/api';
 import { contactName } from '../../lib/contactMerge';
+import { estFicheOrganisme, organismesRattachables } from '../../lib/organismes';
 import { missingBuyerMentions } from '../../lib/invoiceLegalMentions';
 import CorrespondenceTab from '../CorrespondenceTab';
 import { CompanyPicker } from './CompanyPicker';
@@ -20,7 +21,7 @@ const TABS: Tab[] = ['overview', 'projects', 'billing', 'exchanges'];
 
 interface Props {
   contacts: Contact[];
-  /** Tous les contacts du cabinet, hors filtres : sert à choisir la société de rattachement. */
+  /** Tous les contacts du cabinet, hors filtres : sert à choisir l'organisme. */
   allContacts?: Contact[];
   projects: Pick<Project, 'id' | 'name' | 'client_id'>[];
   canSelect: boolean;
@@ -48,7 +49,6 @@ function Row({ label, value }: { label: string; value?: string | null }) {
 // Nom de la personne ; contactName() donne la priorité à la société, ce qui masquait l'interlocuteur.
 const personName = (c: Contact) => [c.first_name, c.last_name].map(s => (s || '').trim()).filter(Boolean).join(' ');
 const displayName = (c: Contact) => personName(c) || contactName(c);
-const isCompanyFiche = (c: Contact) => !!c.company_name && !personName(c);
 
 export function ContactsDetailView({ contacts, allContacts, projects, canSelect, selectedIds, onToggleSelected, onEdit, onChanged }: Props) {
   const { t } = useTranslation();
@@ -122,11 +122,12 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
   const pool = allContacts && allContacts.length ? allContacts : contacts;
   const company = active.company_contact_id ? pool.find(c => c.id === active.company_contact_id) : undefined;
   const people = pool.filter(c => c.company_contact_id === active.id);
-  const companyChoices = pool.filter(c => c.id !== active.id && !c.company_contact_id && isCompanyFiche(c));
-  const companyPickerChoices = companyChoices
+  const isOrganisme = estFicheOrganisme(active);
+  const companyPickerChoices = organismesRattachables(pool, active.id)
     .map(c => ({ id: c.id, name: contactName(c), detail: [c.category, c.city].filter(Boolean).join(' · ') }))
     .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-  // Crée la société (fiche « Entreprise » sans personne) puis y rattache la fiche ouverte.
+  // Crée la fiche de l'organisme puis y rattache la personne ouverte. Il peut s'agir d'une société,
+  // d'une association ou d'une collectivité : la catégorie est celle de la personne, pas « Entreprise ».
   // Quand le nom est celui déjà saisi sur la fiche, on reprend ses coordonnées.
   const createAndLinkCompany = async (name: string) => {
     setSaveError('');
@@ -134,7 +135,11 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
     try {
       const id = crypto.randomUUID();
       await fetchJson('/api/contacts', { method: 'POST', body: JSON.stringify({
-        id, company_name: name.trim(), first_name: '', last_name: '', category: 'Entreprise',
+        id, company_name: name.trim(), first_name: '', last_name: '', category: active.category || '',
+        ...(sameAsFiche ? {
+          vat_number: active.vat_number || '', address_work_street: active.address_work_street || '',
+          address_work_zip: active.address_work_zip || '', address_work_city: active.address_work_city || '',
+        } : {}),
         siret: sameAsFiche ? active.siret || '' : '', address: sameAsFiche ? active.address || '' : '',
         zip: sameAsFiche ? active.zip || '' : '', city: sameAsFiche ? active.city || '' : '',
       }) });
@@ -168,7 +173,7 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
               onClick={() => { transition.current = 'open'; setActiveId(c.id); setTab('overview'); setMobileFiche(true); }}>
               <div className="text-sm font-medium truncate" style={{ color: 'var(--tblr-text)' }}>{displayName(c)}</div>
               <div className="text-xs truncate" style={{ color: 'var(--tblr-muted)' }}>
-                {c.company_name && personName(c) ? c.company_name : c.category || c.email || ''}
+                {c.company_name && !estFicheOrganisme(c) ? c.company_name : c.category || c.email || ''}
               </div>
             </button>
           </li>
@@ -182,12 +187,12 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
           </button>
           <div className="min-w-0 flex-1">
             <h3 ref={headingRef} id={`${id}-heading`} tabIndex={-1} className="text-base font-semibold truncate focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" style={{ color: 'var(--tblr-text)' }}>
-              {isCompanyFiche(active)
+              {isOrganisme
                 ? <IconBuilding size={16} className="inline mr-1.5" style={{ color: 'var(--tblr-muted)' }} />
                 : <IconUser size={16} className="inline mr-1.5" style={{ color: 'var(--tblr-muted)' }} />}
               {displayName(active)}
             </h3>
-            <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{[personName(active) ? active.company_name : '', active.job_title, active.category].filter(Boolean).join(' · ')}</p>
+            <p className="text-xs" style={{ color: 'var(--tblr-muted)' }}>{[isOrganisme ? '' : active.company_name, active.job_title, active.category].filter(Boolean).join(' · ')}</p>
           </div>
           <button type="button" aria-label={t('contacts_action_edit', { name: [personName(active), active.company_name].filter(Boolean).join(' · ') || contactName(active) })} onClick={() => onEdit(active)} className="inline-flex items-center min-h-11 gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}>
@@ -251,20 +256,22 @@ export function ContactsDetailView({ contacts, allContacts, projects, canSelect,
                   </ul>
                 </>
               ) : null}
-              {(active.first_name || active.last_name) && (
+              {!isOrganisme && (
                 <div className="text-xs space-y-1" style={{ color: 'var(--tblr-muted)' }}>
-                  <span className="block">{t('contacts_company_link')}</span>
+                  <span id={`${id}-organisme`} className="block">{t('contacts_col_company')}</span>
                   <CompanyPicker key={active.id}
                     choices={companyPickerChoices}
                     value={company ? { id: company.id, name: contactName(company) } : null}
-                    suggestedName={active.company_contact_id ? '' : active.company_name || ''}
+                    textOnly={company ? '' : active.company_name || ''}
+                    labelledBy={`${id}-organisme`}
+                    onOpen={company && contacts.some(c => c.id === company.id) ? () => { setActiveId(company.id); setTab('overview'); } : undefined}
                     onSelect={id => saveRelation(active.id, { company_contact_id: id })}
                     onCreate={createAndLinkCompany} />
                 </div>
               )}
             </section>
             <dl>
-              <Row label={t('contacts_col_company')} value={active.company_name} />
+              {isOrganisme && <Row label={t('contacts_col_company')} value={active.company_name} />}
               <Row label={t('email')} value={email} />
               <Row label={t('phone')} value={active.phone || active.phone_mobile || active.phone_work} />
               <Row label={t('contacts_detail_address')} value={address} />
