@@ -7,6 +7,7 @@ import './pdfMetre';
 import { resolveSignedUrl } from '../../lib/signedStorageUrl';
 import { ratioPixels } from '../../lib/atelierMetre';
 import type { Point, TypePoste } from '../../lib/metreGeometrie';
+import { ancreTexte, decalageTexte, traitsAnnotation, type TypeAnnotation } from '../../lib/metreAnnotations';
 
 export interface TracePlan {
   id: string;
@@ -14,6 +15,8 @@ export interface TracePlan {
   couleur: string;
   deduction: boolean;
   points: Point[];
+  /** Présent pour une annotation (texte, flèche, cote, cadre) : elle ne se mesure pas. */
+  annotation?: { type: TypeAnnotation; texte: string };
 }
 
 interface Props {
@@ -39,6 +42,23 @@ interface Props {
 
 const liste = (points: Point[]) => points.map(p => `${p.x},${p.y}`).join(' ');
 
+/** `u` : unités de page par pixel d'écran, pour des textes et des pointes de taille constante. */
+function Annotation({ trace, choisie, u }: { trace: TracePlan; choisie: boolean; u: number }) {
+  const { type, texte } = trace.annotation!;
+  const ancre = ancreTexte(type, trace.points);
+  return (
+    <g data-annotation={type} pointerEvents="none">
+      {traitsAnnotation(type, trace.points, 12 * u).map((ligne, i) => (
+        <polyline key={i} points={liste(ligne)} fill="none" stroke={trace.couleur} strokeWidth={choisie ? 3.5 : 2} vectorEffect="non-scaling-stroke" />
+      ))}
+      {texte && (
+        <text x={ancre.x} y={ancre.y + decalageTexte(type, trace.points) * 9 * u} fontSize={13 * u} fontWeight={600} textAnchor="middle" dominantBaseline="middle"
+          fill={trace.couleur} stroke="#ffffff" strokeWidth={4 * u} strokeLinejoin="round" paintOrder="stroke">{texte}</text>
+      )}
+    </g>
+  );
+}
+
 function Forme({ trace, choisie, rayon }: { trace: TracePlan; choisie: boolean; rayon: number }) {
   const trait = {
     stroke: trace.couleur,
@@ -46,6 +66,7 @@ function Forme({ trace, choisie, rayon }: { trace: TracePlan; choisie: boolean; 
     vectorEffect: 'non-scaling-stroke' as const,
     strokeDasharray: trace.deduction ? '6 4' : undefined,
   };
+  if (trace.annotation) return <Annotation trace={trace} choisie={choisie} u={rayon / 5} />;
   if (trace.type === 'comptage') {
     return <>{trace.points.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={rayon} fill={trace.couleur} fillOpacity={0.75} {...trait} />)}</>;
   }
@@ -138,7 +159,7 @@ export function MetrePlan(props: Props) {
         {traces.filter(tr => tr.id !== selection).map(tr => <Forme key={tr.id} trace={tr} choisie={false} rayon={rayon} />)}
         {choisie && <Forme trace={{ ...choisie, points }} choisie rayon={rayon} />}
         {brouillon && <Forme trace={brouillon} choisie={false} rayon={rayon} />}
-        {brouillon && brouillon.type !== 'comptage' && brouillon.points.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={rayon * 0.6} fill={brouillon.couleur} />)}
+        {brouillon && (brouillon.type !== 'comptage' || brouillon.annotation) && brouillon.points.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={rayon * 0.6} fill={brouillon.couleur} />)}
         {cotes.map((cote, i) => (
           <g key={i}>
             <polyline points={liste(cote)} stroke="#111827" strokeWidth={2} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" fill="none" />
@@ -160,6 +181,7 @@ export function MetrePlan(props: Props) {
               style={{ cursor: 'move' }} onClick={e => e.stopPropagation()}
               onDoubleClick={e => {
                 e.stopPropagation();
+                if (choisie.annotation) return;
                 if (points.length > (ferme ? 3 : choisie.type === 'lineaire' ? 2 : 1)) props.onPoints(points.filter((_, k) => k !== i));
               }}
               onPointerDown={e => saisir(e, points, i)} />

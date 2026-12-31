@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ModalShell } from '../ui/ModalShell';
 import { lireSaisie } from '../../lib/atelierMetre';
+import { TEXTE_MAX } from '../../lib/metreAnnotations';
 import { COULEURS_POSTES, type TypePoste } from '../../lib/metreGeometrie';
 import { metresApi, type EntreePoste, type LotAffaire, type PosteMesure, type SourcePdf } from '../../lib/metresApi';
 import { dimensionsPage, nombreDePages } from './pdfMetre';
@@ -168,20 +169,39 @@ export function PageDialogue({ projectId, busy, onValider, onClose }: {
   );
 }
 
-export interface ChoixReperage { pages: string[]; format: 'a3' | 'a4'; nb: boolean }
+export function TexteDialogue({ initial, obligatoire, busy, onValider, onClose }: {
+  initial: string; obligatoire: boolean; busy: boolean; onValider: (texte: string) => void; onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [texte, setTexte] = useState(initial);
+  const valide = !obligatoire || !!texte.trim();
+  return (
+    <ModalShell title={t('metres_annot_titre')} subtitle={obligatoire ? undefined : t('metres_annot_facultatif')} size="md" onClose={onClose} busy={busy} bodyClassName="p-4 sm:p-6"
+      footer={<Pied onClose={onClose} valide={valide} busy={busy} libelle={t('metres_valider')} />}>
+      <form id="metre-form" onSubmit={e => { e.preventDefault(); if (valide) onValider(texte); }}>
+        <label className={champ}>{t('metres_annot_texte')}
+          <input className="tblr-input w-full" autoFocus maxLength={TEXTE_MAX} value={texte} onChange={e => setTexte(e.target.value)} />
+        </label>
+      </form>
+    </ModalShell>
+  );
+}
 
-export function ReperageDialogue({ pages, busy, onValider, onClose }: {
-  pages: { id: string; nom: string }[]; busy: boolean; onValider: (c: ChoixReperage) => void; onClose: () => void;
+export interface ChoixReperage { pages: string[]; format: 'a3' | 'a4'; nb: boolean; annotations: boolean }
+
+export function ReperageDialogue({ pages, avecAnnotations, busy, onValider, onClose }: {
+  pages: { id: string; nom: string }[]; avecAnnotations: boolean; busy: boolean; onValider: (c: ChoixReperage) => void; onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [choisies, setChoisies] = useState(() => pages.map(p => p.id));
   const [format, setFormat] = useState<'a3' | 'a4'>('a3');
   const [nb, setNb] = useState(false);
+  const [annotations, setAnnotations] = useState(true);
   const valide = choisies.length > 0;
   return (
     <ModalShell title={t('metres_reperages')} size="md" onClose={onClose} busy={busy} bodyClassName="p-4 sm:p-6"
       footer={<Pied onClose={onClose} valide={valide} busy={busy} libelle={t(busy ? 'metres_reperages_encours' : 'metres_reperages_generer')} />}>
-      <form id="metre-form" className="space-y-4" onSubmit={e => { e.preventDefault(); if (valide) onValider({ pages: choisies, format, nb }); }}>
+      <form id="metre-form" className="space-y-4" onSubmit={e => { e.preventDefault(); if (valide) onValider({ pages: choisies, format, nb, annotations }); }}>
         <fieldset className="space-y-1">
           <legend className="text-sm font-medium mb-1">{t('metres_pages')}</legend>
           {pages.map(p => (
@@ -204,6 +224,12 @@ export function ReperageDialogue({ pages, busy, onValider, onClose }: {
             <option value="nb">{t('metres_reperages_nb')}</option>
           </select>
         </label>
+        {avecAnnotations && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={annotations} onChange={e => setAnnotations(e.target.checked)} />
+            {t('metres_reperages_annotations')}
+          </label>
+        )}
       </form>
     </ModalShell>
   );

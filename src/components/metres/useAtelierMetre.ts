@@ -6,11 +6,22 @@ import { useLectureGarantie } from '../../hooks/useLectureGarantie';
 import { accrocher, contraindreOrtho, formeSousLePoint, pointsMinimum, sansDoublons } from '../../lib/atelierMetre';
 import { calculerForme, type NatureForme, type Point } from '../../lib/metreGeometrie';
 import { metresApi, type DonneesMetres } from '../../lib/metresApi';
+import { annotationSousLePoint, libelleAnnotation, pointsAnnotation, COULEUR_ANNOTATION, type Annotation, type TypeAnnotation } from '../../lib/metreAnnotations';
 import type { ProNotify } from '../pro/DPGFWorkspace';
 import { formatNombre } from './formatMetre';
 import type { TracePlan } from './MetrePlan';
 
-export type Outil = 'selection' | 'calage' | 'controle' | 'ajout' | 'deduction';
+export type Outil = 'selection' | 'calage' | 'controle' | 'ajout' | 'deduction' | TypeAnnotation;
+
+const estAnnotation = (o: Outil): o is TypeAnnotation => o === 'texte' || o === 'fleche' || o === 'cote' || o === 'cadre';
+
+/** Une annotation passe par les mêmes poignées qu'un tracé : points seuls, sans insertion ni retrait. */
+function traceAnnotation(a: Pick<Annotation, 'id' | 'type' | 'points' | 'texte' | 'couleur'>, echelle: number | null, langue: string): TracePlan {
+  return {
+    id: a.id, type: 'comptage', couleur: a.couleur, deduction: false, points: a.points,
+    annotation: { type: a.type, texte: a.type === 'cote' ? libelleAnnotation({ ...a, texte: a.texte }, echelle, langue) : a.texte ?? '' },
+  };
+}
 
 /** Rayon d'accrochage et de sélection, en pixels d'écran. */
 const TOLERANCE_PX = 8;
@@ -30,6 +41,8 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
   const [selection, setSelection] = useState<string | null>(null);
   const [cote, setCote] = useState<{ pour: 'calage' | 'controle'; a: Point; b: Point } | null>(null);
   const [ouverture, setOuverture] = useState<Point[] | null>(null);
+  /** Texte en cours de saisie : annotation à créer (points) ou à modifier (id). */
+  const [saisie, setSaisie] = useState<{ type: TypeAnnotation; points: Point[] } | { id: string; type: TypeAnnotation } | null>(null);
   const [busy, setBusy] = useState(false);
   const occupe = useRef(false);
 
@@ -41,10 +54,13 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
   const page = pages.find(p => p.id === pageId) ?? pages[0] ?? null;
   const poste = postes.find(p => p.id === posteId) ?? null;
   const formesPage = (donnees?.formes ?? []).filter(f => f.page_id === page?.id);
-  const traces: TracePlan[] = formesPage.flatMap(f => {
+  const annotationsPage = (donnees?.annotations ?? []).filter(a => a.page_id === page?.id);
+  const tracesFormes: TracePlan[] = formesPage.flatMap(f => {
     const p = postes.find(x => x.id === f.poste_id);
     return p ? [{ id: f.id, type: p.type, couleur: p.couleur, deduction: f.nature === 'deduction', points: f.points }] : [];
   });
+  const echelle = page?.metres_par_unite ?? null;
+  const traces: TracePlan[] = [...tracesFormes, ...annotationsPage.map(a => traceAnnotation(a, echelle, i18n.language))];
   const mesurable = !!page && !!poste && (poste.type === 'comptage' || !!page.metres_par_unite);
 
   const abandonner = () => { setBrouillon([]); setCurseur(null); };
@@ -84,6 +100,22 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
     if (ok) { abandonner(); setOuverture(null); }
   };
 
+  const creerAnnotation = async (type: TypeAnnotation, points: Point[], texte: string | null) => {
+    if (!page) return;
+    const ok = await executer(() => metresApi.creerAnnotation(projectId, { page_id: page.id, type, points, texte, couleur: COULEUR_ANNOTATION }));
+    if (ok) { abandonner(); setSaisie(null); }
+  };
+
+  const validerSaisie = async (texte: string) => {
+    if (!saisie) return;
+    const contenu = texte.trim() || null;
+    if ('points' in saisie) { await creerAnnotation(saisie.type, saisie.points, contenu); return; }
+    const a = annotationsPage.find(x => x.id === saisie.id);
+    if (a && await executer(() => metresApi.majAnnotation(projectId, a.id, { texte: contenu }, a.updated_at))) setSaisie(null);
+  };
+
+  const fermerSaisie = () => { setSaisie(null); abandonner(); };
+
   const terminer = () => {
     if (!poste || (outil !== 'ajout' && outil !== 'deduction')) return;
     const points = sansDoublons(brouillon, DOUBLON_PX / zoom);
@@ -95,7 +127,7 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
 
   const placer = (p: Point, shift: boolean): Point => {
     if (accroche) {
-      const sommets = [...traces.flatMap(tr => tr.points), ...brouillon];
+      const sommets = [...tracesFormes.flatMap(tr => tr.points), ...brouillon];
       const aimante = accrocher(p, sommets, TOLERANCE_PX / zoom);
       if (aimante !== p) return aimante;
     }
@@ -108,7 +140,8 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
   const clic = (brut: Point, shift: boolean) => {
     if (!page || busy) return;
     if (outil === 'selection') {
-      setSelection(formeSousLePoint(traces, brut, TOLERANCE_PX / zoom));
+      // Les annotations sont dessinées au-dessus des tracés : elles passent d'abord.
+      setSelection(annotationSousLePoint(annotationsPage, brut, TOLERANCE_PX / zoom) ?? formeSousLePoint(tracesFormes, brut, TOLERANCE_PX / zoom));
       return;
     }
     const p = placer(brut, shift);
@@ -116,6 +149,14 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
       if (!brouillon.length) { setBrouillon([p]); return; }
       setCote({ pour: outil, a: brouillon[0], b: p });
       setBrouillon([brouillon[0], p]);
+      return;
+    }
+    if (estAnnotation(outil)) {
+      const points = [...brouillon, p];
+      if (points.length < pointsAnnotation(outil)) { setBrouillon(points); return; }
+      if (outil === 'cote') { void creerAnnotation(outil, points, null); return; }
+      setBrouillon(points);
+      setSaisie({ type: outil, points });
       return;
     }
     if (!poste || !mesurable) return;
@@ -131,18 +172,25 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
 
   const annulerDernier = () => setBrouillon(b => b.slice(0, -1));
 
-  const trace: TracePlan | null = (outil === 'ajout' || outil === 'deduction') && poste && brouillon.length
+  const apercu = estAnnotation(outil) && brouillon.length
+    ? traceAnnotation({
+      id: 'brouillon', type: outil, couleur: COULEUR_ANNOTATION, texte: null,
+      points: brouillon.length < pointsAnnotation(outil) && curseur ? [...brouillon, curseur] : brouillon,
+    }, echelle, i18n.language)
+    : null;
+
+  const trace: TracePlan | null = apercu ?? ((outil === 'ajout' || outil === 'deduction') && poste && brouillon.length
     ? {
       id: 'brouillon', type: poste.type, couleur: poste.couleur, deduction: outil === 'deduction',
       points: curseur && poste.type !== 'comptage' ? [...brouillon, curseur] : brouillon,
     }
-    : null;
+    : null);
   const cotes = (outil === 'calage' || outil === 'controle') && brouillon.length
     ? [brouillon.length > 1 ? brouillon : [...brouillon, ...(curseur ? [curseur] : [])]]
     : page?.calage && outil === 'selection' ? [[page.calage.a, page.calage.b]] : [];
 
   const etiquette = (() => {
-    if (!trace || !poste || poste.type === 'comptage' || !page?.metres_par_unite || trace.points.length < 2) return null;
+    if (!trace || trace.annotation || !poste || poste.type === 'comptage' || !page?.metres_par_unite || trace.points.length < 2) return null;
     const mesure = calculerForme(
       { id: poste.id, type: trace.points.length < 3 && poste.type === 'surface' ? 'lineaire' : poste.type, hauteur: null },
       { id: '', posteId: poste.id, pageId: page.id, nature: 'ajout', points: trace.points }, page.metres_par_unite,
@@ -158,7 +206,8 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
   }, [donnees]);
 
   return {
-    lecture, donnees, pages, postes, page, poste, traces, formesPage, mesurable,
+    lecture, donnees, pages, postes, page, poste, traces, formesPage, annotationsPage, mesurable,
+    saisie, setSaisie, validerSaisie, fermerSaisie,
     outil, choisirOutil, ortho, setOrtho, accroche, setAccroche, zoom, setZoom,
     brouillon, trace, cotes, etiquette, selection, setSelection, cote, setCote, ouverture, setOuverture,
     busy, executer, choisirPage, choisirPoste,

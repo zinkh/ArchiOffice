@@ -2,7 +2,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  IconAngle, IconArrowBackUp, IconCheck, IconMagnet, IconPointer, IconRuler2, IconRulerMeasure, IconShape, IconShapeOff,
+  IconAngle, IconArrowBackUp, IconArrowUpRight, IconArrowsHorizontal, IconCheck, IconLetterT, IconMagnet, IconPencil, IconSquare, IconPointer, IconRuler2, IconRulerMeasure, IconShape, IconShapeOff,
   IconTrash, IconZoomIn, IconZoomOut,
 } from '@tabler/icons-react';
 import type { TypePoste } from '../../lib/metreGeometrie';
@@ -25,6 +25,8 @@ export function MetreBarre(props: {
   outil: Outil; onOutil: (o: Outil) => void; type: TypePoste | null; mesurable: boolean; page: boolean; calee: boolean;
   trace: number; onTerminer: () => void; onRetour: () => void;
   selection: boolean; onSupprimer: () => void;
+  /** Présent quand l'annotation choisie porte un texte modifiable. */
+  onTexte?: () => void;
   ortho: boolean; onOrtho: () => void; accroche: boolean; onAccroche: () => void;
   zoom: number; onZoom: (z: number) => void;
 }) {
@@ -39,8 +41,15 @@ export function MetreBarre(props: {
       <Separateur />
       <Bouton cle="metres_outil_ajout" icone={<IconShape size={18} />} actif={outil === 'ajout'} disabled={!props.mesurable} onClick={() => onOutil('ajout')} />
       <Bouton cle="metres_outil_deduction" icone={<IconShapeOff size={18} />} actif={outil === 'deduction'} disabled={!props.mesurable || type === 'comptage'} onClick={() => onOutil('deduction')} />
+      <Separateur />
+      <Bouton cle="metres_annot_texte" icone={<IconLetterT size={18} />} actif={outil === 'texte'} disabled={!props.page} onClick={() => onOutil('texte')} />
+      <Bouton cle="metres_annot_fleche" icone={<IconArrowUpRight size={18} />} actif={outil === 'fleche'} disabled={!props.page} onClick={() => onOutil('fleche')} />
+      <Bouton cle="metres_annot_cote" icone={<IconArrowsHorizontal size={18} />} actif={outil === 'cote'} disabled={!props.calee} onClick={() => onOutil('cote')} />
+      <Bouton cle="metres_annot_cadre" icone={<IconSquare size={18} />} actif={outil === 'cadre'} disabled={!props.page} onClick={() => onOutil('cadre')} />
+      <Separateur />
       <Bouton cle="metres_terminer" icone={<IconCheck size={18} />} disabled={!props.trace} onClick={props.onTerminer} />
       <Bouton cle="metres_retour_point" icone={<IconArrowBackUp size={18} />} disabled={!props.trace} onClick={props.onRetour} />
+      {props.onTexte && <Bouton cle="metres_annot_modifier" icone={<IconPencil size={18} />} onClick={props.onTexte} />}
       <Bouton cle="metres_supprimer_forme" icone={<IconTrash size={18} />} disabled={!props.selection} onClick={props.onSupprimer} />
       <Separateur />
       <Bouton cle="metres_ortho" icone={<IconAngle size={18} />} actif={props.ortho} onClick={props.onOrtho} />

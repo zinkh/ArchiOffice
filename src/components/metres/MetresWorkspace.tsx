@@ -10,9 +10,9 @@ import { useAtelierMetre } from './useAtelierMetre';
 import { MetrePlan } from './MetrePlan';
 import { MetreBarre } from './MetreBarre';
 import { PagesPanneau, PostesPanneau } from './MetrePanneaux';
-import { NombreDialogue, PageDialogue, PosteDialogue, ReperageDialogue, type ChoixReperage } from './MetreDialogues';
+import { NombreDialogue, PageDialogue, PosteDialogue, ReperageDialogue, TexteDialogue, type ChoixReperage } from './MetreDialogues';
 import { imagePage } from './pdfMetre';
-import { dessinerPastille, dessinerTraces, preparerReperage } from '../../lib/metreReperage';
+import { dessinerAnnotations, dessinerPastille, dessinerTraces, preparerReperage } from '../../lib/metreReperage';
 import { exporterReperages } from '../../lib/metreReperagePdf';
 import { fetchAgencySettings } from '../../lib/pdfLetterhead';
 import { formatNombre } from './formatMetre';
@@ -57,13 +57,16 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
     if (!a.donnees) return;
     setGeneration(true);
     try {
-      await exporterReperages(preparerReperage(a.donnees, lots, choix.pages, choix.nb), await fetchAgencySettings(), {
+      await exporterReperages(preparerReperage(a.donnees, lots, choix.pages, choix.nb, choix.annotations), await fetchAgencySettings(), {
         format: choix.format,
         projectName,
         pastille,
         imagePlan: async (planche, largeurMm) => ({
           format: 'JPEG',
-          dataUrl: await imagePage(planche.page.file_url!, planche.page.page_number, largeurMm, (ctx, echelle, mm) => dessinerTraces(ctx, planche.traces, echelle, mm)),
+          dataUrl: await imagePage(planche.page.file_url!, planche.page.page_number, largeurMm, (ctx, echelle, mm) => {
+            dessinerTraces(ctx, planche.traces, echelle, mm);
+            dessinerAnnotations(ctx, planche.annotations, planche.page.metres_par_unite, choix.nb, echelle, mm);
+          }),
         }),
       });
       setReperages(false);
@@ -84,12 +87,18 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
   const supprimerForme = async () => {
     const id = a.selection;
     if (!id) return;
-    if (!await confirm({ title: t('metres_supprimer_forme'), message: t('metres_supprimer_forme_message'), confirmLabel: t('metres_supprimer'), cancelLabel: t('metres_annuler'), tone: 'danger' })) return;
-    await a.executer(() => metresApi.supprimerForme(projectId, id));
+    const annotation = a.annotationsPage.some(x => x.id === id);
+    if (!await confirm({
+      title: t(annotation ? 'metres_annot_supprimer' : 'metres_supprimer_forme'),
+      message: t(annotation ? 'metres_annot_supprimer_message' : 'metres_supprimer_forme_message'),
+      confirmLabel: t('metres_supprimer'), cancelLabel: t('metres_annuler'), tone: 'danger',
+    })) return;
+    await a.executer(() => (annotation ? metresApi.supprimerAnnotation : metresApi.supprimerForme)(projectId, id));
   };
 
   const supprimerPage = async (p: PageMetre) => {
-    const formes = a.donnees?.formes.filter(f => f.page_id === p.id).length ?? 0;
+    const formes = (a.donnees?.formes.filter(f => f.page_id === p.id).length ?? 0)
+      + (a.donnees?.annotations?.filter(x => x.page_id === p.id).length ?? 0);
     if (!await confirm({ title: t('metres_retirer_page', { nom: p.nom }), message: t('metres_retirer_page_message', { count: formes }), confirmLabel: t('metres_supprimer'), cancelLabel: t('metres_annuler'), tone: 'danger' })) return;
     await a.executer(() => metresApi.supprimerPage(projectId, p.id));
   };
@@ -138,6 +147,10 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
     a.choisirOutil('selection');
   };
 
+  const annotationChoisie = a.annotationsPage.find(x => x.id === a.selection) ?? null;
+  /** Une page se retrouve dans les repérages si elle porte un tracé ou une annotation. */
+  const annotee = (pageId: string) => !!a.donnees?.formes.some(f => f.page_id === pageId) || !!a.donnees?.annotations?.some(x => x.page_id === pageId);
+
   if (a.lecture.etat === 'erreur') {
     return (
       <div className="flex-1 p-6">
@@ -152,7 +165,9 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
   if (!a.lecture.pret || !a.donnees) return <p className="flex-1 p-8 text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('metres_chargement')}</p>;
   if (!a.donnees.disponible) return <p className="flex-1 p-8 text-sm">{t('metres_indisponible')}</p>;
 
-  const aide = a.outil === 'calage' || a.outil === 'controle' ? t('metres_aide_cote')
+  const aide = a.outil === 'texte' ? t('metres_annot_aide_point')
+    : a.outil === 'fleche' || a.outil === 'cote' || a.outil === 'cadre' ? t('metres_annot_aide_deux')
+    : a.outil === 'calage' || a.outil === 'controle' ? t('metres_aide_cote')
     : a.outil === 'selection' ? (a.selection ? t('metres_aide_selection') : null)
       : a.poste?.type === 'comptage' ? t('metres_aide_comptage') : t('metres_aide_trace');
 
@@ -160,7 +175,7 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       <aside className="shrink-0 border-b lg:w-60 lg:overflow-y-auto lg:border-b-0 lg:border-r" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}>
         <PagesPanneau pages={a.pages} active={a.page?.id ?? null} onChoisir={a.choisirPage} onAjouter={() => setAjoutPage(true)} onSupprimer={p => { void supprimerPage(p); }}
-          onReperages={a.donnees.formes.length ? () => setReperages(true) : undefined} />
+          onReperages={a.pages.some(p => annotee(p.id)) ? () => setReperages(true) : undefined} />
       </aside>
 
       <div className="flex min-h-[60dvh] min-w-0 flex-1 flex-col lg:min-h-0">
@@ -168,12 +183,13 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
           outil={a.outil} onOutil={a.choisirOutil} type={a.poste?.type ?? null} mesurable={a.mesurable} page={!!a.page} calee={!!a.page?.metres_par_unite}
           trace={a.brouillon.length} onTerminer={a.terminer} onRetour={a.annulerDernier}
           selection={!!a.selection} onSupprimer={() => { void supprimerForme(); }}
+          onTexte={annotationChoisie ? () => a.setSaisie({ id: annotationChoisie.id, type: annotationChoisie.type }) : undefined}
           ortho={a.ortho} onOrtho={() => a.setOrtho(v => !v)} accroche={a.accroche} onAccroche={() => a.setAccroche(v => !v)}
           zoom={a.zoom} onZoom={a.setZoom}
         />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1 text-xs" style={{ color: 'var(--tblr-muted)' }} aria-live="polite">
+        <div className="flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1 text-xs" style={{ color: 'var(--tblr-muted)' }} aria-live="polite">
           {a.page && !a.page.metres_par_unite && <span style={{ color: 'var(--tblr-warning)' }}>{t('metres_a_caler')}</span>}
-          {a.page && !a.poste && <span>{t('metres_choisir_poste')}</span>}
+          {a.page && !a.poste && a.outil === 'selection' && !a.selection && <span>{t('metres_choisir_poste')}</span>}
           {aide && <span>{aide}</span>}
           {ecart !== null && (
             <span style={{ color: ecart > ECART_TOLERE ? 'var(--tblr-warning)' : 'var(--tblr-success)' }}>
@@ -192,6 +208,10 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
               curseur={a.outil === 'selection' ? 'default' : 'crosshair'}
               onClic={a.clic} onDoubleClic={a.terminer} onSurvol={a.survol}
               onPoints={points => {
+                if (annotationChoisie) {
+                  void a.executer(() => metresApi.majAnnotation(projectId, annotationChoisie.id, { points }, annotationChoisie.updated_at));
+                  return;
+                }
                 const forme = a.formesPage.find(f => f.id === a.selection);
                 if (forme) void a.executer(() => metresApi.majForme(projectId, forme.id, points, forme.updated_at));
               }}
@@ -209,7 +229,7 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
       <AnimatePresence>
         {reperages && (
           <ReperageDialogue key="reperages" busy={generation} onClose={() => setReperages(false)}
-            pages={a.pages.filter(p => a.donnees!.formes.some(f => f.page_id === p.id))}
+            pages={a.pages.filter(p => annotee(p.id))} avecAnnotations={!!a.donnees.annotations?.length}
             onValider={c => { void genererReperages(c); }} />
         )}
         {ajoutPage && (
@@ -243,6 +263,11 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
           <NombreDialogue key="cote" titre={t(a.cote.pour === 'calage' ? 'metres_outil_calage' : 'metres_outil_controle')}
             aide={t('metres_cote_aide')} libelle={t('metres_distance_reelle')}
             onClose={() => { a.setCote(null); a.abandonner(); }} onValider={n => { void appliquerCote(n); }} />
+        )}
+        {a.saisie && (
+          <TexteDialogue key="texte" busy={a.busy} obligatoire={a.saisie.type === 'texte'}
+            initial={'id' in a.saisie ? a.annotationsPage.find(x => x.id === (a.saisie as { id: string }).id)?.texte ?? '' : ''}
+            onClose={a.fermerSaisie} onValider={texte => { void a.validerSaisie(texte); }} />
         )}
         {a.ouverture && (
           <NombreDialogue key="ouverture" titre={t('metres_ouverture')} libelle={t('metres_hauteur_ouverture')}

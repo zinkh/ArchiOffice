@@ -188,3 +188,49 @@ describe('métrés : lot d’un poste', () => {
     }
   });
 });
+
+describe('métrés : annotations', () => {
+  const fleche = (page_id: string) => ({ page_id, type: 'fleche', points: [{ x: 10, y: 10 }, { x: 50, y: 50 }], texte: ' Seuil à reprendre ' });
+
+  it('crée, relit, modifie et supprime une annotation sans toucher aux quantités', async () => {
+    const c = monter();
+    const { pageId, posteId } = await preparer(c);
+    await appeler(c, 'post', '/formes', { poste_id: posteId, page_id: pageId, points: carre });
+    const cree = await appeler(c, 'post', '/annotations', fleche(pageId));
+    expect(cree.status).toBe(201);
+    expect(cree.body).toMatchObject({ texte: 'Seuil à reprendre', couleur: '#111827' });
+    const modifiee = await appeler(c, 'put', `/annotations/${cree.body.id}`, { texte: 'Seuil' });
+    expect(modifiee.body).toMatchObject({ texte: 'Seuil', points: cree.body.points });
+    const lu = await appeler(c, 'get', '');
+    expect(lu.body.annotations).toHaveLength(1);
+    expect(lu.body.postes[0].total).toBe(25);
+    expect((await appeler(c, 'delete', `/annotations/${cree.body.id}`)).status).toBe(200);
+    expect((await appeler(c, 'get', '')).body.annotations).toEqual([]);
+  });
+
+  it('refuse une saisie invalide, un autre cabinet et une écriture périmée', async () => {
+    const c = monter();
+    const { pageId } = await preparer(c);
+    for (const mauvaise of [
+      { ...fleche(pageId), type: 'nuage' },
+      { ...fleche(pageId), points: [{ x: 10, y: 10 }] },
+      { ...fleche(pageId), points: [{ x: 10, y: 10 }, { x: 5000, y: 0 }] },
+      { page_id: pageId, type: 'texte', points: [{ x: 1, y: 1 }], texte: ' ' },
+      { ...fleche(pageId), couleur: 'rouge' },
+    ]) expect((await appeler(c, 'post', '/annotations', mauvaise)).status).toBe(400);
+    const cree = await appeler(c, 'post', '/annotations', fleche(pageId));
+    const autre = monter();
+    expect((await appeler(autre, 'delete', `/annotations/${cree.body.id}`)).status).toBe(404);
+    expect((await appeler(autre, 'post', '/annotations', fleche(pageId))).status).toBe(400);
+    expect((await appeler(c, 'put', `/annotations/${cree.body.id}`, { texte: 'x', base_updated_at: 'ancien' })).status).toBe(409);
+  });
+
+  it('demande confirmation avant de retirer une page annotée', async () => {
+    const c = monter();
+    const { pageId } = await preparer(c);
+    await appeler(c, 'post', '/annotations', fleche(pageId));
+    expect((await appeler(c, 'delete', `/pages/${pageId}`)).body).toMatchObject({ code: 'CONFIRM_REQUIRED', annotations: 1 });
+    expect((await appeler(c, 'delete', `/pages/${pageId}?confirm=1`)).status).toBe(200);
+    expect((await appeler(c, 'get', '')).body.annotations).toEqual([]);
+  });
+});

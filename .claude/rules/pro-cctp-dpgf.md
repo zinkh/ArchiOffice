@@ -601,6 +601,11 @@ nul sur un titre resté sans sous-article le convertit en article (écran : `qua
   tracés dessinés sur le canvas ; couleur ou hachures noir et blanc ; A3 ou A4 paysage ; légende par lot), puis le
   récapitulatif. Préparation et dessin dans `src/lib/metreReperage.ts`, mise en page à la charte dans
   `metreReperagePdf.ts`, image de la page dans `pdfMetre.ts` (surface de canvas plafonnée pour iOS).
-- Reste à faire : annotations. Pas de pincement à deux doigts (zoom par boutons).
+- **Annotations** (`src/lib/metreAnnotations.ts`, table `metre_annotations`, `supabase/migrate_metres_annotations.sql`) : texte,
+  flèche avec légende, cote libre (longueur recalculée d'après le calage), cadre. Hors de toute quantité, sans poste. Routes
+  `.../metres/annotations` ; retirer une page annotée demande confirmation. Table absente : les métrés restent lisibles.
+  Repérages PDF : dessinées par-dessus les tracés (noires en noir et blanc), case « Inclure les annotations ».
+  Couleur unique à la saisie (`COULEUR_ANNOTATION`), pas encore de choix à l'écran.
+- Pas de pincement à deux doigts (zoom par boutons).
 - Tests : `tests/metres.test.ts`, `tests/metresWorkspace.test.ts`, `src/lib/__tests__/metreGeometrie.test.ts`,
   `src/lib/__tests__/atelierMetre.test.ts`, `src/lib/__tests__/metreLiaison.test.ts`, `tests/metresLiaisonUi.test.ts`, `src/lib/__tests__/metreReperage.test.ts`.

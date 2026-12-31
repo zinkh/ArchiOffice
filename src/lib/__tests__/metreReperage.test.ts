@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { dessinerTraces, preparerReperage } from '../metreReperage';
+import { dessinerAnnotations, dessinerTraces, preparerReperage } from '../metreReperage';
+import { annotationSousLePoint, libelleAnnotation } from '../metreAnnotations';
 import { exporterReperages } from '../metreReperagePdf';
 import type { DonneesMetres } from '../metresApi';
 
@@ -87,5 +88,35 @@ describe('repérages : PDF', () => {
     });
     expect(nom).toBe('Reperages_Maison_temoin.pdf');
     for (const attendu of ['(P1|3)', '(P3|3)', 'du tirage', 'M02 Cloisons', '07 Cloisons']) expect(pdf).toContain(attendu);
+  });
+});
+
+describe('annotations', () => {
+  const points = [{ x: 0, y: 0 }, { x: 300, y: 400 }];
+  const note = (id: string, type: 'fleche' | 'cote' | 'cadre', page_id = 'v') => ({ id, page_id, type, points, texte: 'Note', couleur: '#dc2626', updated_at: 'x' });
+  const avecNotes = { ...donnees, annotations: [note('n1', 'cote')] };
+
+  it('calcule la longueur d’une cote d’après le calage', () => {
+    expect(libelleAnnotation(note('n', 'cote'), 0.02)).toBe('10\u00a0m Note');
+    expect(libelleAnnotation(note('n', 'cote'), null)).toBe('Note');
+    expect(libelleAnnotation(note('n', 'fleche'), 0.02)).toBe('Note');
+  });
+
+  it('se sélectionne sur le trait, un cadre seulement par son bord', () => {
+    expect(annotationSousLePoint([note('f', 'fleche')], { x: 150, y: 200 }, 5)).toBe('f');
+    expect(annotationSousLePoint([note('c', 'cadre')], { x: 150, y: 200 }, 5)).toBeNull();
+    expect(annotationSousLePoint([note('c', 'cadre')], { x: 300, y: 200 }, 5)).toBe('c');
+  });
+
+  it('entre dans les repérages, même sur une page sans tracé, sauf si on l’écarte', () => {
+    expect(preparerReperage(avecNotes, lots, toutes, false).planches.map(p => p.page.id)).toContain('v');
+    expect(preparerReperage(avecNotes, lots, toutes, false, false).planches.map(p => p.page.id)).not.toContain('v');
+  });
+
+  it('se dessine avec son texte, en noir en noir et blanc', () => {
+    const c = contexte();
+    dessinerAnnotations(c.ctx, [note('n1', 'cote')], 0.02, true, 1, 8);
+    expect(c.textes).toEqual(['10\u00a0m Note']);
+    expect(c.couleurs).not.toContain('#dc2626');
   });
 });

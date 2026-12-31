@@ -90,7 +90,7 @@ export async function exporterReperages(reperage: Reperage, settings: AgencySett
     doc.addImage(image.dataUrl, image.format, MARGE, yPlan, largeur, hauteur, undefined, 'FAST');
     doc.setDrawColor(156, 163, 175); doc.setLineWidth(0.25);
     doc.rect(MARGE, yPlan, largeur, hauteur);
-    tableau(planche.legende, ['Poste', 'Sur ce plan'], e => [`${e.poste.repere} ${e.poste.nom}`, quantite(e.quantite, e.poste.unite)], {
+    if (planche.legende.length) tableau(planche.legende, ['Poste', 'Sur ce plan'], e => [`${e.poste.repere} ${e.poste.nom}`, quantite(e.quantite, e.poste.unite)], {
       startY: yPlan,
       margin: { ...base.margin, left: pageW - MARGE - colonne },
       columnStyles: { 0: { cellWidth: PASTILLE.l + 3 }, 2: { cellWidth: 24, halign: 'right' } },
@@ -102,24 +102,27 @@ export async function exporterReperages(reperage: Reperage, settings: AgencySett
     }
   }
 
-  if (reperage.planches.length) doc.addPage();
-  let y = titre('Récapitulatif des métrés', '', drawAgencyHeader(doc, settings, entete) + 2);
-  const avertissements = [
-    reperage.nonCalees.length ? `Totaux incomplets, pages non calées : ${reperage.nonCalees.join(', ')}.` : '',
-    reperage.sansFichier.length ? `Plans dont le fichier est inaccessible, sans planche : ${reperage.sansFichier.join(', ')}.` : '',
-  ].filter(Boolean);
-  if (avertissements.length) {
-    doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor(75, 85, 99);
-    const lignes = doc.splitTextToSize(avertissements.join(' '), doc.internal.pageSize.getWidth() - MARGE * 2) as string[];
-    doc.text(lignes, MARGE, y + 1);
-    y += lignes.length * 4 + 1;
-  }
-  tableau(reperage.recapitulatif, ['Poste', 'Détail par plan', 'Total'], e => [
-    `${e.poste.repere} ${e.poste.nom}`,
-    e.parPage.map(l => `${l.page} : ${quantite(l.quantite, e.poste.unite)}`).join('\n'),
-    quantite(e.quantite, e.poste.unite),
-  ], { startY: y + 1, columnStyles: { 0: { cellWidth: PASTILLE.l + 3 }, 3: { cellWidth: 32, halign: 'right', fontStyle: 'bold' } } });
+  // Des plans seulement annotés n'ont rien à totaliser.
+  if (reperage.recapitulatif.length) {
+    if (reperage.planches.length) doc.addPage();
+    let y = titre('Récapitulatif des métrés', '', drawAgencyHeader(doc, settings, entete) + 2);
+    const avertissements = [
+      reperage.nonCalees.length ? `Totaux incomplets, pages non calées : ${reperage.nonCalees.join(', ')}.` : '',
+      reperage.sansFichier.length ? `Plans dont le fichier est inaccessible, sans planche : ${reperage.sansFichier.join(', ')}.` : '',
+    ].filter(Boolean);
+    if (avertissements.length) {
+      doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor(75, 85, 99);
+      const lignes = doc.splitTextToSize(avertissements.join(' '), doc.internal.pageSize.getWidth() - MARGE * 2) as string[];
+      doc.text(lignes, MARGE, y + 1);
+      y += lignes.length * 4 + 1;
+    }
+    tableau(reperage.recapitulatif, ['Poste', 'Détail par plan', 'Total'], e => [
+      `${e.poste.repere} ${e.poste.nom}`,
+      e.parPage.map(l => `${l.page} : ${quantite(l.quantite, e.poste.unite)}`).join('\n'),
+      quantite(e.quantite, e.poste.unite),
+    ], { startY: y + 1, columnStyles: { 0: { cellWidth: PASTILLE.l + 3 }, 3: { cellWidth: 32, halign: 'right', fontStyle: 'bold' } } });
 
+  }
   drawAgencyFooters(doc, settings, entete);
   await enregistrerPdf(doc, nomSur(`Reperages_${options.projectName || 'metres'}.pdf`), options.sortie);
 }

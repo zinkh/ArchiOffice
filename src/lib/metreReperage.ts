@@ -2,6 +2,7 @@
 // Logique pure (le contexte de dessin est fourni par l'appelant) ; la mise en page est dans metreReperagePdf.ts.
 import type { DonneesMetres, LotAffaire, PageMetre, PosteMesure } from './metresApi';
 import type { Point, TypePoste } from './metreGeometrie';
+import { ancreTexte, decalageTexte, libelleAnnotation, traitsAnnotation, type Annotation } from './metreAnnotations';
 
 export interface StylePoste {
   couleur: string;
@@ -30,6 +31,7 @@ export interface EntreeLegende {
 export interface Planche {
   page: PageMetre;
   traces: TraceReperage[];
+  annotations: Annotation[];
   legende: EntreeLegende[];
 }
 
@@ -44,12 +46,13 @@ export interface Reperage {
 
 const arrondi = (n: number) => Math.round(n * 100) / 100;
 
-export function preparerReperage(donnees: DonneesMetres, lots: readonly LotAffaire[], pageIds: readonly string[], nb: boolean): Reperage {
+export function preparerReperage(donnees: DonneesMetres, lots: readonly LotAffaire[], pageIds: readonly string[], nb: boolean, annotations = true): Reperage {
+  const annotationsDe = (pageId: string) => (annotations ? (donnees.annotations ?? []).filter(a => a.page_id === pageId) : []);
   const nomLot = (p: PosteMesure) => {
     const lot = lots.find(l => l.id === p.lot_id);
     return lot ? `${lot.lot_number} ${lot.lot_title}` : '';
   };
-  const pages = donnees.pages.filter(p => pageIds.includes(p.id) && donnees.formes.some(f => f.page_id === p.id));
+  const pages = donnees.pages.filter(p => pageIds.includes(p.id) && (donnees.formes.some(f => f.page_id === p.id) || annotationsDe(p.id).length));
   // Un poste garde le même motif sur toutes les planches ; rangement par lot, sans lot en dernier.
   const postes = [...donnees.postes].sort((a, b) =>
     Number(!nomLot(a)) - Number(!nomLot(b)) || nomLot(a).localeCompare(nomLot(b), 'fr', { numeric: true }) || a.numero - b.numero);
@@ -70,13 +73,13 @@ export function preparerReperage(donnees: DonneesMetres, lots: readonly LotAffai
       const poste = donnees.postes.find(p => p.id === f.poste_id);
       return poste ? [{ type: poste.type, points: f.points, deduction: f.nature === 'deduction', repere: poste.repere, style: style(poste) }] : [];
     });
-    return { page, traces, legende: postes.filter(p => formes.some(f => f.poste_id === p.id)).map(p => entree(p, [page])) };
+    return { page, traces, annotations: annotationsDe(page.id), legende: postes.filter(p => formes.some(f => f.poste_id === p.id)).map(p => entree(p, [page])) };
   });
 
   return {
     planches,
     recapitulatif: postes.filter(p => donnees.formes.some(f => f.poste_id === p.id && pages.some(g => g.id === f.page_id))).map(p => entree(p, pages)),
-    nonCalees: pages.filter(p => !p.metres_par_unite).map(p => p.nom),
+    nonCalees: pages.filter(p => !p.metres_par_unite && donnees.formes.some(f => f.page_id === p.id)).map(p => p.nom),
     sansFichier: pages.filter(p => !p.file_url).map(p => p.nom),
   };
 }
@@ -139,7 +142,7 @@ function remplir(ctx: CanvasRenderingContext2D, t: { points: Point[]; deduction:
   ctx.restore();
 }
 
-function repere(ctx: CanvasRenderingContext2D, texte: string, x: number, y: number, mm: number): void {
+function ecrire(ctx: CanvasRenderingContext2D, texte: string, x: number, y: number, mm: number, couleur = '#111827'): void {
   if (!texte) return;
   ctx.setLineDash([]);
   ctx.font = `bold ${2.6 * mm}px Helvetica, Arial, sans-serif`;
@@ -149,7 +152,7 @@ function repere(ctx: CanvasRenderingContext2D, texte: string, x: number, y: numb
   ctx.lineJoin = 'round'; // sans quoi le liseré fait des pointes autour des « M »
   ctx.strokeStyle = '#ffffff';
   ctx.strokeText(texte, x, y);
-  ctx.fillStyle = '#111827';
+  ctx.fillStyle = couleur;
   ctx.fillText(texte, x, y);
 }
 
@@ -194,7 +197,24 @@ export function dessinerTraces(ctx: CanvasRenderingContext2D, traces: readonly T
     if (a && b && !t.deduction) etiquettes.push([t.repere, (a.x + b.x) / 2, (a.y + b.y) / 2]);
   }
   // Les repères en dernier, pour qu'aucun tracé ne les recouvre.
-  etiquettes.forEach(([texte, x, y]) => repere(ctx, texte, x, y, mm));
+  etiquettes.forEach(([texte, x, y]) => ecrire(ctx, texte, x, y, mm));
+}
+
+/** Annotations de la page, par-dessus les tracés : mêmes traits qu'à l'écran, noires en noir et blanc. */
+export function dessinerAnnotations(
+  ctx: CanvasRenderingContext2D, annotations: readonly Annotation[], metresParUnite: number | null, nb: boolean, echelle: number, mm: number,
+): void {
+  ctx.setLineDash([]);
+  for (const a of annotations) {
+    const couleur = nb ? '#000000' : a.couleur;
+    const points = a.points.map(p => ({ x: p.x * echelle, y: p.y * echelle }));
+    ctx.strokeStyle = couleur;
+    ctx.lineWidth = 0.35 * mm;
+    for (const ligne of traitsAnnotation(a.type, points, 2.8 * mm)) { chemin(ctx, ligne, false); ctx.stroke(); }
+    const texte = libelleAnnotation(a, metresParUnite);
+    const ancre = ancreTexte(a.type, points);
+    if (texte) ecrire(ctx, texte, ancre.x, ancre.y + decalageTexte(a.type, points) * 2.2 * mm, mm, couleur);
+  }
 }
 
 /** Pastille de légende, dessinée avec le même code que le plan (taille en millimètres). */

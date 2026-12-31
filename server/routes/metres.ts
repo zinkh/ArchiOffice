@@ -7,6 +7,7 @@ import {
   calculerForme, metresParUnite, totauxPoste, validerForme, COEFFICIENT_MAX, COULEURS_POSTES as COULEURS, HAUTEUR_MAX,
   type Calage, type FormeMetre, type PosteMetre, type TypePoste,
 } from '../../src/lib/metreGeometrie';
+import { pointsAnnotation, COULEUR_ANNOTATION, TEXTE_MAX, TYPES_ANNOTATION } from '../../src/lib/metreAnnotations';
 
 export interface RouteDeps {
   supabaseAdmin: any;
@@ -23,6 +24,7 @@ const DIMENSION_MAX = 100_000;
 const PAGE_COLONNES = 'id, project_id, source_type, source_id, page_number, nom, largeur, hauteur, calage, metres_par_unite, updated_at';
 const POSTE_COLONNES = 'id, project_id, numero, nom, type, couleur, hauteur, coefficient, lot_id, updated_at';
 const FORME_COLONNES = 'id, project_id, poste_id, page_id, nature, points, hauteur, libelle, updated_at';
+const ANNOTATION_COLONNES = 'id, project_id, page_id, type, points, texte, couleur, updated_at';
 
 class Refus extends Error {
   constructor(public status: number, message: string, public extra: Row = {}) { super(message); }
@@ -129,10 +131,21 @@ export function registerMetreRoutes(app: Express, { supabaseAdmin, getTenantId }
     return (data ?? []).length;
   }
 
+  async function annotationsDe(pageId: string, tenantId: string): Promise<number> {
+    const { data, error } = await supabaseAdmin.from('metre_annotations').select('id').eq('tenant_id', tenantId).eq('page_id', pageId);
+    if (error && !tableAbsente(error)) throw error;
+    return (data ?? []).length;
+  }
+
   async function supprimer(table: 'metre_pages' | 'metre_postes', colonne: 'poste_id' | 'page_id', id: string, tenantId: string, confirme: boolean) {
     const formes = await formesLiees(colonne, id, tenantId);
-    if (formes > 0 && !confirme) {
-      throw new Refus(409, `La suppression emporte ${formes} forme(s) mesurée(s).`, { code: 'CONFIRM_REQUIRED', formes });
+    const annotations = table === 'metre_pages' ? await annotationsDe(id, tenantId) : 0;
+    if (formes + annotations > 0 && !confirme) {
+      throw new Refus(409, `La suppression emporte ${formes} forme(s) mesurée(s) et ${annotations} annotation(s).`, { code: 'CONFIRM_REQUIRED', formes, annotations });
+    }
+    if (annotations) {
+      const { error } = await supabaseAdmin.from('metre_annotations').delete().eq('tenant_id', tenantId).eq('page_id', id);
+      if (error) throw error;
     }
     // Les formes d'abord : en base elles suivraient en cascade, on ne s'en remet pas à elle seule.
     const enfants = await supabaseAdmin.from('metre_formes').delete().eq('tenant_id', tenantId).eq(colonne, id);
@@ -187,6 +200,9 @@ export function registerMetreRoutes(app: Express, { supabaseAdmin, getTenantId }
       if (!tableAbsente(e)) throw e;
       return res.json({ disponible: false, pages: [], postes: [], formes: [] });
     }
+    // La table des annotations est arrivée après : son absence ne bloque pas les métrés.
+    const annotations = await lireTout('metre_annotations', ANNOTATION_COLONNES, tenantId, projectId)
+      .catch(e => { if (!tableAbsente(e)) throw e; return [] as Row[]; });
     const [plans, documents] = await Promise.all(['plan', 'document'].map(async type => {
       const ids = pages.filter(p => p.source_type === type).map(p => p.source_id);
       if (!ids.length) return [] as Row[];
@@ -200,6 +216,7 @@ export function registerMetreRoutes(app: Express, { supabaseAdmin, getTenantId }
     const formesMetre = formes.map(enForme);
     res.json({
       disponible: true,
+      annotations,
       pages: pages
         .map(p => ({ ...p, file_url: fichier(p)?.file_url ?? null, source_disponible: !!fichier(p) }))
         .sort((a: Row, b: Row) => a.nom.localeCompare(b.nom, 'fr', { numeric: true }) || a.page_number - b.page_number),
@@ -333,6 +350,46 @@ export function registerMetreRoutes(app: Express, { supabaseAdmin, getTenantId }
   app.delete(`${base}/formes/:formeId`, route(async ({ req, res, tenantId, projectId }) => {
     const forme = await charger('metre_formes', 'id', req.params.formeId, tenantId, projectId, 'Forme');
     const { error } = await supabaseAdmin.from('metre_formes').delete().eq('id', forme.id).eq('tenant_id', tenantId);
+    if (error) throw error;
+    res.json({ success: true });
+  }));
+
+  // ── Annotations ────────────────────────────────────────────────────────────
+  function lireAnnotation(body: Row, page: Row, existante?: Row) {
+    const m = (k: string) => (body[k] !== undefined ? body[k] : existante?.[k]);
+    const type = m('type');
+    if (!TYPES_ANNOTATION.includes(type)) throw new Refus(400, `Type invalide : ${TYPES_ANNOTATION.join(', ')}.`);
+    const points = lirePoints(m('points'));
+    if (points.length !== pointsAnnotation(type)) throw new Refus(400, `Il faut ${pointsAnnotation(type)} point(s).`);
+    if (!points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.y >= 0 && p.x <= page.largeur && p.y <= page.hauteur)) {
+      throw new Refus(400, 'Un point est hors de la page.');
+    }
+    const contenu = texte(m('texte'), TEXTE_MAX);
+    if (type === 'texte' && !contenu) throw new Refus(400, 'Le texte est obligatoire.');
+    const couleur = m('couleur') ?? COULEUR_ANNOTATION;
+    if (typeof couleur !== 'string' || !/^#[0-9a-f]{6}$/i.test(couleur)) throw new Refus(400, 'Couleur invalide.');
+    return { type, points, texte: contenu, couleur };
+  }
+
+  app.post(`${base}/annotations`, route(async ({ req, res, tenantId, projectId }) => {
+    const body = req.body ?? {};
+    const page = await charger('metre_pages', PAGE_COLONNES, body.page_id, tenantId, projectId, 'Page', 400);
+    const cree = await inserer('metre_annotations', ANNOTATION_COLONNES, {
+      ...lireAnnotation(body, page), page_id: page.id, tenant_id: tenantId, project_id: projectId, updated_at: new Date().toISOString(),
+    });
+    res.status(201).json(cree);
+  }));
+
+  app.put(`${base}/annotations/:annotationId`, route(async ({ req, res, tenantId, projectId }) => {
+    const a = await charger('metre_annotations', ANNOTATION_COLONNES, req.params.annotationId, tenantId, projectId, 'Annotation');
+    const page = await charger('metre_pages', PAGE_COLONNES, a.page_id, tenantId, projectId, 'Page');
+    const patch = lireAnnotation({ ...req.body, type: a.type }, page, a);
+    res.json(await modifier('metre_annotations', ANNOTATION_COLONNES, a.id, tenantId, patch, req.body?.base_updated_at));
+  }));
+
+  app.delete(`${base}/annotations/:annotationId`, route(async ({ req, res, tenantId, projectId }) => {
+    const a = await charger('metre_annotations', 'id', req.params.annotationId, tenantId, projectId, 'Annotation');
+    const { error } = await supabaseAdmin.from('metre_annotations').delete().eq('id', a.id).eq('tenant_id', tenantId);
     if (error) throw error;
     res.json({ success: true });
   }));

@@ -1,5 +1,6 @@
 // Client des métrés sur plan (server/routes/metres.ts) et liste des PDF mesurables d'une affaire.
 import { apiFetch } from './api';
+import type { Annotation, TypeAnnotation } from './metreAnnotations';
 import type { Calage, NatureForme, Point, TotauxPoste, TypePoste } from './metreGeometrie';
 
 export interface PageMetre {
@@ -48,7 +49,10 @@ export interface DonneesMetres {
   pages: PageMetre[];
   postes: PosteMesure[];
   formes: FormeMesuree[];
+  annotations?: Annotation[];
 }
+
+export type EntreeAnnotation = { page_id: string; type: TypeAnnotation; points: Point[]; texte: string | null; couleur: string };
 
 export interface SourcePdf { type: 'plan' | 'document'; id: string; nom: string; fileUrl: string }
 
@@ -78,6 +82,10 @@ export const metresApi = {
   majForme: (p: string, id: string, points: Point[], base: string) =>
     apiFetch(`${racine(p)}/formes/${id}`, envoi('PUT', { points, base_updated_at: base })),
   supprimerForme: (p: string, id: string) => apiFetch(`${racine(p)}/formes/${id}`, envoi('DELETE')),
+  creerAnnotation: (p: string, corps: EntreeAnnotation) => apiFetch<Annotation>(`${racine(p)}/annotations`, envoi('POST', corps)),
+  majAnnotation: (p: string, id: string, corps: { points?: Point[]; texte?: string | null }, base: string) =>
+    apiFetch(`${racine(p)}/annotations/${id}`, envoi('PUT', { ...corps, base_updated_at: base })),
+  supprimerAnnotation: (p: string, id: string) => apiFetch(`${racine(p)}/annotations/${id}`, envoi('DELETE')),
   /** Les PDF de l'affaire : plans puis documents. Une lecture en échec remonte, jamais une liste vide. */
   async sources(p: string): Promise<SourcePdf[]> {
     const q = `?project_id=${encodeURIComponent(p)}`;
