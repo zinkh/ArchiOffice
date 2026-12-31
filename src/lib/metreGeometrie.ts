@@ -53,6 +53,8 @@ export interface TotauxPoste {
   negatif: boolean;
 }
 
+/** Couleurs proposées pour les postes, distinctes sur un plan noir et blanc (couleurs de DONNÉES). */
+export const COULEURS_POSTES = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#4d7c0f', '#475569'];
 export const POINTS_MAX = 2000;
 export const HAUTEUR_MAX = 1000;
 export const COEFFICIENT_MAX = 1000;

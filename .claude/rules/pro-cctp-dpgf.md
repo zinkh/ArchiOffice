@@ -585,6 +585,11 @@ nul sur un titre resté sans sous-article le convertit en article (écran : `qua
 - Routes `server/routes/metres.ts` sous `/api/projects/:projectId/metres` : PDF seulement, suppression emportant des
   formes en 409 `CONFIRM_REQUIRED` (`?confirm=1`), `base_updated_at` en 409 `DOC_STALE`, instance non migrée
   `disponible: false` en lecture et 503 en écriture.
-- Reste à faire : atelier de métré, liaison DPGF/CCTP (`serialiserMetre` devra garder le lien avec la mesure),
-  repérages PDF avec légendes.
-- Tests : `tests/metres.test.ts`, `src/lib/__tests__/metreGeometrie.test.ts`.
+- Atelier : onglet PRO > « Métrés » (`src/components/metres/`, état dans `useAtelierMetre.ts`, gestes purs dans
+  `src/lib/atelierMetre.ts`). Chaque geste écrit une seule ligne puis relit ; aucune écriture tant que la lecture n'a
+  pas réussi ; un tracé dont l'enregistrement échoue reste à l'écran. La cote de contrôle n'est pas enregistrée.
+  `METRES`, comme `LOTS`, n'a pas de document DPGF (`sansDocument` dans `ProTab.tsx`).
+- Reste à faire : liaison DPGF/CCTP (`serialiserMetre` devra garder le lien avec la mesure) et regroupement des postes
+  par lot, repérages PDF avec légendes, annotations. Pas de pincement à deux doigts (zoom par boutons).
+- Tests : `tests/metres.test.ts`, `tests/metresWorkspace.test.ts`, `src/lib/__tests__/metreGeometrie.test.ts`,
+  `src/lib/__tests__/atelierMetre.test.ts`.

@@ -4,7 +4,7 @@
 // (server/archivedProjectGuard.ts) couvre donc les écritures sans rien ajouter.
 import type { Express } from 'express';
 import {
-  calculerForme, metresParUnite, totauxPoste, validerForme, COEFFICIENT_MAX, HAUTEUR_MAX,
+  calculerForme, metresParUnite, totauxPoste, validerForme, COEFFICIENT_MAX, COULEURS_POSTES as COULEURS, HAUTEUR_MAX,
   type Calage, type FormeMetre, type PosteMetre, type TypePoste,
 } from '../../src/lib/metreGeometrie';
 
@@ -16,8 +16,7 @@ export interface RouteDeps {
 type Row = Record<string, any>;
 
 const TYPES: readonly TypePoste[] = ['surface', 'lineaire', 'comptage'];
-/** Couleurs attribuées aux postes dans l'ordre, distinctes sur un plan noir et blanc. */
-const COULEURS = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#4d7c0f', '#475569'];
+
 const PAGE_LECTURE = 1000;
 const ESSAIS_NUMERO = 6;
 const DIMENSION_MAX = 100_000;
