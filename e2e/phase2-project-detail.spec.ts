@@ -74,7 +74,7 @@ async function assertLocalTable(region: Locator, label: string) {
   if (result.range > 2) expect.soft(result.moved, label + ' : colonnes accessibles par défilement').toBeGreaterThan(0);
 }
 
-async function captureHonosState(page: Page, info: TestInfo, name: string) {
+async function captureLayoutState(page: Page, info: TestInfo, name: string) {
   const state = await page.evaluate(() => ({
     viewport: innerWidth,
     documentWidth: document.documentElement.scrollWidth,
@@ -161,6 +161,66 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
         expect.soft(ready,capture+' : écran attendu').toBe(true);
         expect.soft(metrics.dark,capture+' : thème').toBe(theme==='dark');
         expect.soft(errors,capture+' : erreurs JavaScript').toEqual([]);
+        if(ready&&section==='PRO'){
+          const panel=page.getByRole('tabpanel',{name:panelTitle,exact:true});
+          const tree=panel.getByRole('region',{name:'Structure',exact:true});
+          const editor=panel.getByRole('region',{name:'Édition',exact:true,includeHidden:true});
+          const navigation=panel.getByRole('group',{name:'Espace CCTP',exact:true});
+          const first=tree.locator('[data-search-id="lot-go-0"]');
+          const second=tree.locator('[data-search-id="lot-go-1"]');
+          const compact=size!=='desktop';
+          await expect(first).toBeVisible({timeout:30000});
+          const width=(await tree.boundingBox())?.width??0;
+          expect.soft(width,capture+' : largeur initiale de la structure').toBeGreaterThan(0);
+          if(compact){
+            await expect(navigation.getByRole('button',{name:'Structure',exact:true})).toHaveAttribute('aria-pressed','true');
+            await expect(editor).toBeHidden();
+            const panelWidth=(await panel.boundingBox())?.width??0;
+            expect.soft(width,capture+' : structure pleine largeur').toBeGreaterThanOrEqual(panelWidth*0.9);
+          }else{
+            await expect(navigation).toHaveCount(0);
+            await expect(editor).toBeVisible();
+          }
+          await captureLayoutState(page,info,capture+'-structure');
+          await first.getByText('Ouvrage fictif 1',{exact:true}).click();
+          await expect(editor).toBeVisible();
+          const title=editor.locator('input[placeholder="Titre…"]');
+          await expect(title).toHaveValue('Ouvrage fictif 1');
+          const editorWidth=(await editor.boundingBox())?.width??0;
+          if(compact){
+            await expect(tree).toBeHidden();
+            const edition=navigation.getByRole('button',{name:'Édition',exact:true});
+            await expect(edition).toHaveAttribute('aria-pressed','true');
+            await expect(edition).toBeFocused();
+            expect.soft(editorWidth,capture+' : largeur conservée au passage en édition').toBeGreaterThanOrEqual(width-1);
+          }else{
+            await expect(tree).toBeVisible();
+            expect.soft(editorWidth,capture+' : édition à côté de la structure').toBeGreaterThan(width);
+          }
+          await captureLayoutState(page,info,capture+'-edition');
+          if(compact){
+            const structure=navigation.getByRole('button',{name:'Structure',exact:true});
+            const edition=navigation.getByRole('button',{name:'Édition',exact:true});
+            await structure.click();
+            await expect(first).toBeVisible();
+            await expect(first.getByRole('checkbox')).toBeChecked();
+            await second.getByRole('checkbox').check();
+            await expect(first.getByRole('checkbox')).toBeChecked();
+            await expect(second.getByRole('checkbox')).toBeChecked();
+            await expect(editor).toBeHidden();
+            await edition.click();
+            await expect(editor).toBeVisible();
+            await expect(editor.getByRole('heading',{name:/2 éléments sélectionnés/i})).toBeVisible();
+            await captureLayoutState(page,info,capture+'-multiselection');
+            await structure.click();
+            await second.getByText('Ouvrage fictif 2',{exact:true}).click();
+            await expect(title).toHaveValue('Ouvrage fictif 2');
+            await expect(tree).toBeHidden();
+          }
+          expect.soft(writes.size,capture+' : aucune écriture').toBe(0);
+          expect.soft(errors,capture+' : erreurs après navigation CCTP').toEqual([]);
+          await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+        }
         if(ready&&section==='HONOS'){
           const panel=page.getByRole('tabpanel',{name:panelTitle,exact:true});
           expect.soft(metrics.overflow,capture+' : aucun débordement de la page').toBe(0);
@@ -170,12 +230,12 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           await expect(panel.locator('#note-numero')).toBeVisible();
           await expect(panel.getByRole('button',{name:'Créer la note',exact:true})).toBeVisible();
           await assertLocalTable(panel.getByRole('region',{name:'Ventilation par mission'}),capture+' / ventilation');
-          await captureHonosState(page,info,capture+'-nouvelle-note');
+          await captureLayoutState(page,info,capture+'-nouvelle-note');
           await panel.getByRole('button',{name:'Annuler',exact:true}).click();
           await expect(panel.locator('#note-numero')).not.toBeVisible();
           await panel.getByRole('button',{name:'Nouvel avenant',exact:true}).click();
           await expect(panel.locator('#avenant-numero')).toBeVisible();
-          await captureHonosState(page,info,capture+'-nouvel-avenant');
+          await captureLayoutState(page,info,capture+'-nouvel-avenant');
           await panel.getByRole('button',{name:'Annuler',exact:true}).click();
           await expect(panel.locator('#avenant-numero')).not.toBeVisible();
           // Même affaire, cette fois avec une note existante : montants et actions
@@ -192,7 +252,7 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
               expect.soft(bounds?.height??0,label+' : hauteur tactile').toBeGreaterThanOrEqual(44);
             }
           }
-          await captureHonosState(page,info,capture+'-note-existante');
+          await captureLayoutState(page,info,capture+'-note-existante');
           expect.soft(writes.size,capture+' : aucune écriture').toBe(0);
           expect.soft(errors,capture+' : erreurs après ouverture des formulaires').toEqual([]);
           await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);

@@ -128,6 +128,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
   const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog();
   const { toast, showToast } = useToastWithUndo();
   const isMobile = useMediaQuery('(max-width: 767px)');
+  const compactCctp = useMediaQuery('(max-width: 1023px)');
 
   // Les actions du document affiché, déclarées par l'atelier (useProToolbar).
   const [toolbar, setToolbar] = useState<ToolbarRegistration | null>(null);
@@ -718,8 +719,8 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
       { id: 'pro-freeze', label: t('pro_dossier_freeze'), icon: <IconCamera size={16} />, onClick: () => { void creerInstantane(); }, disabled: !dpgf },
       { id: 'pro-history', label: t('pro_dossier_history'), icon: <IconHistory size={16} />, onClick: () => { void ouvrirVersions(); } },
     ] : []),
-    ...(canSplit ? [{ id: 'pro-compare', label: t('pro_dossier_compare'), icon: <IconLayoutColumns size={16} />, onClick: () => setSplitView(v => !v), checked: splitView }] : []),
-    ...(hasTree && !isMobile ? [{ id: 'pro-tree', label: t('pro_dossier_show_structure'), icon: <IconLayoutSidebar size={16} />, onClick: toggleTree, checked: showTree }] : []),
+    ...(canSplit && !(activeSubTab === 'CCTP' && compactCctp) ? [{ id: 'pro-compare', label: t('pro_dossier_compare'), icon: <IconLayoutColumns size={16} />, onClick: () => setSplitView(v => !v), checked: splitView }] : []),
+    ...(hasTree && !isMobile && !(activeSubTab === 'CCTP' && compactCctp) ? [{ id: 'pro-tree', label: t('pro_dossier_show_structure'), icon: <IconLayoutSidebar size={16} />, onClick: toggleTree, checked: showTree }] : []),
     { id: 'pro-print-sep', separator: true as const },
     { id: 'pro-print', label: t('pro_dossier_print'), icon: <IconPrinter size={16} />, onClick: handlePrint },
   ];
@@ -940,7 +941,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
         {/* CCTP */}
         {activeSubTab === 'CCTP' && (
           <>
-          <div className={`flex flex-col overflow-hidden ${splitView ? 'w-1/2 border-r border-[var(--tblr-border)]' : 'flex-1'}`}>
+          <div className={`flex flex-col min-w-0 overflow-hidden ${splitView && !compactCctp ? 'w-1/2 border-r border-[var(--tblr-border)]' : 'flex-1'}`}>
             {dpgfLoading ? (
               <div className="flex items-center gap-2 p-8 text-[var(--tblr-muted)]">
                 <div className="w-4 h-4 border-2 border-[var(--tblr-primary)] border-t-transparent rounded-full animate-spin" />
@@ -950,7 +951,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
               <CCTPEditor searchTarget={cibleRecherche} onImportDocument={() => setImportDocCible('dpgf')} dpgf={dpgf} onChange={editDpgf} showTree={showTree} onToggleTree={toggleTree} onDropExternal={draggedLigne ? handleDropExternalCctp : undefined} projectName={projectName} contexte={contexte} notify={notify} auteur={currentUser?.name} />
             ) : null}
           </div>
-          {splitView && (
+          {splitView && !compactCctp && (
             <div className="w-1/2 flex flex-col overflow-hidden">
               <RightPanelHeader projectId={rightProjectId} currentProjectId={projectId} onChange={setRightProjectId} onClose={() => setSplitView(false)} />
               {displayedRightLoading ? <div className="flex items-center justify-center flex-1 text-[var(--tblr-muted)]">Chargement…</div> : displayedRightDpgf ? <ProReadOnlyPanel dpgf={displayedRightDpgf} cctp onDragStart={ligne => setDraggedLigne(ligne)} /> : null}

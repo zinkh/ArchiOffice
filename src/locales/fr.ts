@@ -553,6 +553,8 @@ export default {
   "pro_expand_all": "Tout développer",
   "pro_hide_structure": "Masquer la structure",
   "pro_structure": "Structure",
+  "pro_cctp_workspace": "Espace CCTP",
+  "pro_cctp_editor_pane": "Édition",
   "pro_copied_one": "{{count}} article copié",
   "pro_copied_other": "{{count}} articles copiés",
   "pro_copy": "Copier",
