@@ -5,8 +5,7 @@ import {
   IconInfoCircle, IconChecklist, IconReceipt2, IconFileDescription, IconUsersGroup,
   IconBuildingFactory2, IconMail, IconChevronDown, IconFolders,
 } from '@tabler/icons-react';
-import { FolderTabs, type FolderTabItem } from '../ui/FolderTabs';
-import { CountBadge, type CountBadgeData } from '../ui/CountBadge';
+import { PillTabs, type PillTabItem } from '../ui/PillTabs';
 import { BottomSheet, SheetOption } from '../ui/BottomSheet';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { cn } from '../../lib/utils';
@@ -16,7 +15,6 @@ import {
   CHANTIER_ONLY_TABS, groupOfTab, isMissionCode, tabForGroup, visibleTabGroups,
   type ProjectTabGroupId, type ProjectTabId,
 } from '../../lib/projectTabs';
-import { OPEN_ITEM_TAB, OPEN_ITEM_TONE, type OpenItemType } from '../../lib/openItems';
 
 interface ProjectTabBarProps {
   activeTab: string;
@@ -37,10 +35,6 @@ interface ProjectTabBarProps {
    * invité ne montre que les ateliers que le cabinet lui a accordés.
    */
   isTabVisible?: (tab: ProjectTabId) => boolean;
-  /** Éléments à résoudre selon la phase en cours, en pastille sur l'onglet concerné et sa famille. */
-  openItems?: { type: OpenItemType; count: number } | null;
-  /** Marge à droite de la bande (ordinateur), quand l'appelant y pose un bouton. */
-  stripClassName?: string;
 }
 
 const GROUP_ICONS: Record<ProjectTabGroupId, React.ElementType> = {
@@ -65,7 +59,7 @@ const GROUP_HINTS: Partial<Record<ProjectTabGroupId, string>> = { ETUDES: 'ESQ�
  * niveau. Les inspirations, le PRO et les notices vivent sous « Études » ; les missions de
  * chantier (VISA, DET, RDT, AOR) vivent sous « Chantier ».
  */
-export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabState, mobileTrailing, mobileSlot, panelId, isTabVisible, openItems, stripClassName }: ProjectTabBarProps) {
+export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabState, mobileTrailing, mobileSlot, panelId, isTabVisible }: ProjectTabBarProps) {
   const { t } = useTranslation();
   // Sous 768 px, deux barres défilantes cédaient la place au contenu et
   // tronquaient leurs libellés : un seul sélecteur ouvre une feuille en liste.
@@ -74,7 +68,7 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
   // Dernier onglet consulté dans chaque famille : revenir au chantier rouvre
   // la mission qu'on venait de quitter plutôt que la première.
   const lastTabByGroup = useRef<Partial<Record<ProjectTabGroupId, ProjectTabId>>>({});
-  const subTabsRef = useHorizontalScrollHints<HTMLDivElement>('[aria-selected="true"]', `${activeTab}:${openItems?.count ?? 0}`);
+  const subTabsRef = useHorizontalScrollHints<HTMLDivElement>('[aria-selected="true"]', activeTab);
 
   const isVisible = (tab: ProjectTabId) =>
     (isTabVisible ? isTabVisible(tab) : true)
@@ -90,20 +84,11 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
   const horsMission = (tab: string) => !!chantierTabState[tab]?.horsMission;
   const horsMissionLabel = t('project_tab_hors_mission');
 
-  // Rien à résoudre : pas de pastille, plutôt qu'un zéro coloré.
-  const openCount: CountBadgeData | undefined = openItems && openItems.count > 0 ? {
-    value: openItems.count,
-    label: t(`project_tab_open_${openItems.type}`, { count: openItems.count }),
-    tone: OPEN_ITEM_TONE[openItems.type],
-  } : undefined;
-  const countOf = (tab: string) => (openItems && tab === OPEN_ITEM_TAB[openItems.type] ? openCount : undefined);
-
-  const groupItems: FolderTabItem[] = groups.map(g => ({
+  const groupItems: PillTabItem[] = groups.map(g => ({
     id: g.id,
     label: t(`project_tab_group_${g.id.toLowerCase()}`),
     icon: GROUP_ICONS[g.id],
     hint: GROUP_HINTS[g.id],
-    count: g.tabs.map(countOf).find(Boolean),
     title: g.tabs.length === 1 ? t(`project_tab_title_${g.tabs[0].toLowerCase()}`) : undefined,
     // Une famille entière hors mission le dit au premier niveau ; sinon le
     // repère reste sur la mission concernée, au second niveau.
@@ -137,12 +122,7 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
                 key={g.id}
                 selected={g.tabs[0] === activeTab}
                 onSelect={() => choose(g.tabs[0])}
-                trailing={(horsMission(g.tabs[0]) || countOf(g.tabs[0])) ? (
-                  <span className="flex items-center gap-2">
-                    {countOf(g.tabs[0]) && <CountBadge {...countOf(g.tabs[0])!} />}
-                    {horsMission(g.tabs[0]) && <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span>}
-                  </span>
-                ) : undefined}
+                trailing={horsMission(g.tabs[0]) ? <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span> : undefined}
               >
                 <Icon size={18} aria-hidden className="shrink-0" />
                 {groupLabel}
@@ -161,9 +141,8 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
                   indent
                   selected={tab === activeTab}
                   onSelect={() => choose(tab)}
-                  trailing={(isMissionCode(tab) || horsMission(tab) || countOf(tab)) ? (
+                  trailing={(isMissionCode(tab) || horsMission(tab)) ? (
                     <span className="flex items-center gap-2">
-                      {countOf(tab) && <CountBadge {...countOf(tab)!} />}
                       {horsMission(tab) && <span className="text-[0.6875rem] font-semibold">{horsMissionLabel}</span>}
                       {isMissionCode(tab) && <span style={{ color: 'var(--tblr-muted)' }}>{tab}</span>}
                     </span>
@@ -189,13 +168,12 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
                 aria-haspopup="dialog"
                 aria-expanded={sheetOpen}
                 aria-current="page"
-                aria-label={[t('project_tab_picker_open', { current: currentLabel }), countOf(activeTab)?.label].filter(Boolean).join(', ')}
+                aria-label={t('project_tab_picker_open', { current: currentLabel })}
                 onClick={() => setSheetOpen(true)}
                 className="min-h-11 min-w-0 inline-flex items-center gap-1 rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"
                 style={{ color: 'var(--tblr-primary)' }}
               >
                 <span className="truncate">{currentLabel}</span>
-                {countOf(activeTab) && <CountBadge {...countOf(activeTab)!} />}
                 <IconChevronDown size={14} aria-hidden className="shrink-0" />
               </button>
               {mobileTrailing}
@@ -213,7 +191,7 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
           type="button"
           aria-haspopup="dialog"
           aria-expanded={sheetOpen}
-          aria-label={[t('project_tab_picker_open', { current: currentLabel }), countOf(activeTab)?.label].filter(Boolean).join(', ')}
+          aria-label={t('project_tab_picker_open', { current: currentLabel })}
           onClick={() => setSheetOpen(true)}
           className="min-h-11 min-w-0 flex-1 inline-flex items-center gap-2 rounded-lg border px-3 text-left text-[0.9375rem] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           style={{ background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)', color: 'var(--tblr-text)' }}
@@ -223,7 +201,6 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
           {showMission && (
             <span className="truncate min-w-0 font-medium" style={{ color: 'var(--tblr-muted)' }}>· {currentMission}</span>
           )}
-          {countOf(activeTab) && <CountBadge {...countOf(activeTab)!} />}
           {currentGroup && horsMission(activeTab) && (
             <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-semibold shrink-0" style={{ background: 'var(--tblr-surface-2)', color: 'var(--tblr-muted)' }}>
               {horsMissionLabel}
@@ -238,10 +215,8 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
   }
 
   return (
-    <div>
-      <FolderTabs
-        className={stripClassName}
-        panelId={panelId}
+    <div className="space-y-2">
+      <PillTabs
         ariaLabel={t('project_tab_bar_label')}
         activeId={activeGroup?.id ?? ''}
         onChange={selectGroup}
@@ -253,8 +228,8 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
           role="tablist"
           onKeyDown={e => navigateTabList(e, activeVisibleGroup.tabs, activeTab, tab => onChange(tab as ProjectTabId))}
           aria-label={t(`project_tab_group_${activeVisibleGroup.id.toLowerCase()}`)}
-          className="scroll-fade-x flex items-center gap-1 overflow-x-auto max-w-full px-4 pt-1 border-b"
-          style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}
+          className="scroll-fade-x flex items-center gap-1 overflow-x-auto max-w-full border-b"
+          style={{ borderColor: 'var(--tblr-border)' }}
         >
           {activeVisibleGroup.tabs.map(tab => {
             const isActive = tab === activeTab;
@@ -265,7 +240,7 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
                 role="tab"
                 aria-selected={isActive}
                 aria-controls={panelId}
-                aria-label={[t(`project_tab_title_${tab.toLowerCase()}`), countOf(tab)?.label].filter(Boolean).join(', ')}
+                aria-label={t(`project_tab_title_${tab.toLowerCase()}`)}
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => onChange(tab)}
                 title={t(`project_tab_title_${tab.toLowerCase()}`)}
@@ -280,7 +255,6 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
               >
                 <span className="font-bold">{tab}</span>
                 {!ONGLETS_SANS_INTITULE.has(tab) && <span className="hidden md:inline">{t(`project_tab_title_${tab.toLowerCase()}`)}</span>}
-                {countOf(tab) && <span className="self-center"><CountBadge {...countOf(tab)!} /></span>}
                 {horsMission(tab) && (
                   <span
                     className="px-1.5 py-0.5 rounded text-[0.6875rem] font-semibold"

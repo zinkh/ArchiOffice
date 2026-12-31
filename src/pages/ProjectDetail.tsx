@@ -86,8 +86,6 @@ import { PlansDropZone, PlansImportDialog, PlanName, PlanGrip } from '../compone
 import { usePlanReorder } from '../hooks/usePlanReorder';
 import { appliquerOrdre, idsTriesParNom, sensProchainTri, trierPlans } from '../lib/planOrder';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { useOpenItemCount } from '../hooks/useOpenItemCount';
-import { openItemTypeForPhase } from '../lib/openItems';
 import { useUser } from '../UserContext';
 import { canWriteInvoices } from '../lib/invoicePermissions';
 import { InvoiceCancellationPanel } from '../components/invoices/InvoiceCancellationPanel';
@@ -820,12 +818,6 @@ export default function ProjectDetail() {
     }
     return result;
   }, [contratHonoraires, marchesTravaux, visas, ordresDeService, receptions, reserves, gpaReserves]);
-
-  // Pastille des onglets : tâches en études, remarques non levées en DET, réserves en AOR.
-  const openItemType = openItemTypeForPhase(actualCurrentPhase, tab =>
-    !CHANTIER_ONLY_TABS.includes(tab) || (!!project?.is_chantier && chantierTabState[tab]?.visible !== false));
-  const openItemCount = useOpenItemCount(project ? id : undefined, openItemType);
-  const openItems = openItemCount === null ? null : { type: openItemType, count: openItemCount };
 
   // Rapatrie les honoraires initiaux et le coût travaux prévisionnel depuis le
   // contrat MOE lié, plutôt que de laisser ces montants — déjà saisis dans le
@@ -2080,8 +2072,8 @@ export default function ProjectDetail() {
       )}
 
       {/* Tab bar : repliable au bureau. Sur téléphone, le sélecteur est déposé dans le fil d'Ariane et cette ligne disparaît. */}
-      <div className={`shrink-0 relative px-4 pt-3 md:p-0 ${sectionSlot ? 'hidden md:block' : ''}`}>
-        <div className="min-w-0">
+      <div className={`shrink-0 px-4 pt-3 items-start gap-2 ${sectionSlot ? 'hidden md:flex' : 'flex'}`}>
+        <div className="min-w-0 flex-1">
           <div id="onglets-affaire" className={ongletsReplies ? 'md:hidden' : undefined}>
             <ProjectTabBar
               panelId={projectPanelId}
@@ -2090,13 +2082,11 @@ export default function ProjectDetail() {
               isChantier={!!project.is_chantier}
               chantierTabState={chantierTabState}
               mobileSlot={sectionSlot}
-              openItems={openItems}
-              stripClassName="pr-12"
               mobileTrailing={sectionSlot && autosaveFailed ? undefined : autosaveIndicator}
             />
           </div>
           {ongletsReplies && (
-            <p className="hidden md:block text-sm font-semibold px-4 py-2.5 border-b" style={{ color: 'var(--tblr-muted)', background: 'var(--tblr-surface)', borderColor: 'var(--tblr-border)' }}>
+            <p className="hidden md:block text-sm font-semibold py-1.5" style={{ color: 'var(--tblr-muted)' }}>
               {t(`project_tab_title_${activeTab.toLowerCase()}`)}
             </p>
           )}
@@ -2108,14 +2098,14 @@ export default function ProjectDetail() {
           aria-controls="onglets-affaire"
           aria-label={t(ongletsReplies ? 'project_tabs_expand' : 'project_tabs_collapse')}
           title={t(ongletsReplies ? 'project_tabs_expand' : 'project_tabs_collapse')}
-          className="hidden md:inline-flex absolute right-3 top-1 w-8 h-8 items-center justify-center rounded-lg transition-colors hover:bg-[var(--tblr-surface-2)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"
-          style={{ color: 'var(--tblr-muted)' }}
+          className="hidden md:inline-flex shrink-0 w-8 h-8 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--tblr-surface-2)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"
+          style={{ borderColor: 'var(--tblr-border)', color: 'var(--tblr-muted)' }}
         >
           {ongletsReplies ? <IconChevronDown size={16} aria-hidden /> : <IconChevronUp size={16} aria-hidden />}
         </button>
       </div>
 
-      <div id={projectPanelId} role="tabpanel" aria-label={t(`project_tab_title_${activeTab.toLowerCase()}`)} tabIndex={0} className={`flex-1 md:bg-[var(--tblr-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] ${activeTab === 'INFOS' && !showFullEditor ? 'xl:min-h-0 xl:overflow-hidden' : 'lg:min-h-0 lg:overflow-hidden'}`}>
+      <div id={projectPanelId} role="tabpanel" aria-label={t(`project_tab_title_${activeTab.toLowerCase()}`)} tabIndex={0} className={`flex-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] ${activeTab === 'INFOS' && !showFullEditor ? 'xl:min-h-0 xl:overflow-hidden' : 'lg:min-h-0 lg:overflow-hidden'}`}>
         {activeTab === 'INFOS' && !showFullEditor ? (
           <ProjectOverview
             shareControl={
@@ -2187,7 +2177,7 @@ export default function ProjectDetail() {
               </div>
             )}
             {activeTab === 'HONOS' && (
-              <div className="space-y-8">
+              <div className="min-w-0 w-full space-y-8">
 
                 {/* ── Contrat MOE lié ────────────────────────────────────── */}
                 <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -2253,7 +2243,7 @@ export default function ProjectDetail() {
                 {/* ── Honoraires MOE ─────────────────────────────────────── */}
                 <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
                   <CardHeader icon={IconCurrencyEuro} title={t('projectdetail_fees_title')} />
-                  <div className="p-6 space-y-6">
+                  <div className="p-4 sm:p-6 space-y-6">
                     {/* KPIs */}
                     {(() => {
                       const honInit = Number(project.remuneration) || 0;
@@ -2264,7 +2254,7 @@ export default function ProjectDetail() {
                       const partAgence = honRevises * (partInteretContrat ?? 100) / 100;
                       const restant = partAgence - encaisses;
                       return (
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                           {[
                             { label: t('projectdetail_fees_initial'), value: honInit, color: 'blue', sub: contratHonoraires ? t('projectdetail_fees_initial_sub_contract') : t('projectdetail_fees_initial_sub_manual') },
                             { label: t('projectdetail_fees_amendments'), value: cumul, color: cumul >= 0 ? 'green' : 'red', sub: t('projectdetail_fees_amendments_sub', { count: moeAvenantsApprouves.length }) },
@@ -2396,7 +2386,7 @@ export default function ProjectDetail() {
                     )}
                   />
                   {isAddingOsMoe && (
-                    <div className="p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
+                    <div className="p-4 sm:p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div className="space-y-1">
                           <label htmlFor="avenant-numero" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_amendment_number')} <span aria-hidden className="text-red-500">*</span></label>
@@ -2482,7 +2472,7 @@ export default function ProjectDetail() {
                             placeholder={t('projectdetail_amendment_delay_reason_placeholder')} />
                         </div>
                       )}
-                      <div className="flex justify-end gap-3">
+                      <div className="flex flex-wrap justify-end gap-3">
                         <button type="button" onClick={() => setIsAddingOsMoe(false)} className="px-4 py-2 text-sm font-bold text-[var(--tblr-muted)] hover:text-zinc-900 dark:hover:text-white transition-colors">{t('projectdetail_dialog_cancel')}</button>
                         <button type="button" onClick={handleCreateOsMoe} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition">{t('projectdetail_amendment_create')}</button>
                       </div>
@@ -2505,7 +2495,10 @@ export default function ProjectDetail() {
                       </div>
                     );
                   })()}
-                  <div className="overflow-x-auto">
+                  {/* Le libellé sr-only de la dernière colonne est en position absolue :
+                      le cadre défilant doit être son bloc contenant, pas la page. */}
+                  <div role="region" aria-label={t('projectdetail_amendments_title')} tabIndex={0}
+                    className="relative min-w-0 max-w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]">
                     <table className="min-w-full text-sm">
                       <thead className="bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] font-bold uppercase text-[0.6875rem] tracking-wider">
                         <tr>
@@ -2518,7 +2511,7 @@ export default function ProjectDetail() {
                           <th className="px-4 py-3 text-center">{t('projectdetail_col_delays')}</th>
                           <th className="px-4 py-3 text-center">{t('projectdetail_col_status')}</th>
                           <th className="px-4 py-3 text-center">{t('projectdetail_col_next_step')}</th>
-                          <th className="px-4 py-3 w-16"><span className="sr-only">{t('projectdetail_col_actions')}</span></th>
+                          <th className="relative px-4 py-3 w-16"><span className="sr-only">{t('projectdetail_col_actions')}</span></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--tblr-border)]">
@@ -3130,7 +3123,7 @@ export default function ProjectDetail() {
 
                       {/* KPIs notes */}
                       {notesHonoraires.length > 0 && (
-                        <div className="px-6 pt-4 pb-2 grid grid-cols-3 gap-3">
+                        <div className="px-4 sm:px-6 pt-4 pb-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
                           {[
                             { label: t('projectdetail_notes_kpi_ht'), value: totalNotesHT, color: 'blue' },
                             { label: t('projectdetail_notes_kpi_ttc'), value: totalNotesTTC, color: 'indigo' },
@@ -3154,7 +3147,7 @@ export default function ProjectDetail() {
 
                       {/* Formulaire nouvelle note */}
                       {isAddingNote && noteForm && (
-                        <div className="p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
+                        <div className="p-4 sm:p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
                           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div className="space-y-1">
                               <label htmlFor="note-numero" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_note_number')}</label>
@@ -3195,7 +3188,8 @@ export default function ProjectDetail() {
                                 sa largeur naturelle sans jamais la plafonner à celle du
                                 conteneur, pour que le débordement se traduise par le défilement
                                 horizontal de ce conteneur plutôt que par des colonnes tassées. */}
-                            <div className="overflow-x-auto rounded-lg border border-[var(--tblr-border)]">
+                            <div role="region" aria-label={t('projectdetail_note_breakdown')} tabIndex={0}
+                              className="relative min-w-0 max-w-full overflow-x-auto rounded-lg border border-[var(--tblr-border)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]">
                               <table className="min-w-full text-xs border-collapse">
                                 <thead>
                                   <tr className="bg-[var(--tblr-surface-2)]">
@@ -3278,9 +3272,9 @@ export default function ProjectDetail() {
                                             largeur qui reste fixe pendant le défilement horizontal
                                             des colonnes financières — la garder compacte laisse plus
                                             de place à ces dernières sur un écran étroit. */}
-                                        <td className="p-2 font-semibold text-zinc-600 dark:text-zinc-300 whitespace-nowrap sticky left-0 bg-white dark:bg-zinc-900">
-                                          <span className="inline-flex items-center gap-1.5">
-                                            {basePhase?.name || phase.phase_name}
+                                        <td className="p-2 font-semibold text-zinc-600 dark:text-zinc-300 whitespace-normal sm:whitespace-nowrap sticky left-0 bg-white dark:bg-zinc-900">
+                                          <span className="inline-flex max-w-[8rem] sm:max-w-none items-center gap-1.5">
+                                            <span className="min-w-0 break-words">{basePhase?.name || phase.phase_name}</span>
                                             {(noteForm.cotraitants_facturation || []).length > 0 && (
                                               <button type="button" title={t('projectdetail_note_reset_split')} aria-label={t('projectdetail_note_reset_split_aria', { mission: basePhase?.name || phase.phase_name })}
                                                 className="p-0.5 rounded text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 flex-shrink-0"
@@ -3487,7 +3481,7 @@ export default function ProjectDetail() {
                             );
                           })()}
 
-                          <div className="flex gap-2 justify-end pt-2 border-t border-[var(--tblr-border)]">
+                          <div className="flex flex-wrap gap-2 justify-end pt-2 border-t border-[var(--tblr-border)]">
                             <button type="button" onClick={() => { setIsAddingNote(false); setNoteForm(null); setEditingNote(null); }} className="px-4 py-2 text-sm font-bold text-[var(--tblr-muted)] hover:text-zinc-900 dark:hover:text-white transition-colors">{t('projectdetail_dialog_cancel')}</button>
                             <button type="button" onClick={saveNote} disabled={isSavingNote || invalidProgress || overLimit || notesLoadedFor !== id} aria-busy={isSavingNote} className="px-4 py-2 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition disabled:opacity-60 disabled:cursor-wait">
                               {isSavingNote && <span aria-hidden className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
@@ -3510,7 +3504,7 @@ export default function ProjectDetail() {
                             const pctCumule = pctCumulGroupement([...previousNotesFor(note.contrat_id ?? null, note.date, note.id), note], honRevises);
                             return (
                               <div key={note.id} className="p-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
-                                <div className="flex items-start justify-between gap-4">
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap mb-1">
                                       {note.numero && <span className="text-[0.6875rem] font-mono px-2 py-0.5 rounded bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)]">{note.numero}</span>}
@@ -3527,7 +3521,7 @@ export default function ProjectDetail() {
                                         ))}
                                       </div>
                                     )}
-                                    <div className="flex gap-4 mt-1 text-xs text-[var(--tblr-muted)]">
+                                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs text-[var(--tblr-muted)]">
                                       <span className="font-bold text-blue-600">{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(note.montant_ht)} {t('projectdetail_ht')}</span>
                                       <span>{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(note.montant_ttc)} {t('projectdetail_ttc')}</span>
                                       {honRevises > 0 && (
@@ -3565,7 +3559,7 @@ export default function ProjectDetail() {
                                       );
                                     })()}
                                   </div>
-                                  <div className="flex items-center gap-1 flex-shrink-0">
+                                  <div className="flex flex-wrap items-center gap-1 shrink-0 self-end sm:self-auto">
                                     {canWriteInvoices(currentUser?.system_role) && !note.invoice_id && (
                                       <button
                                         type="button"
@@ -3573,7 +3567,7 @@ export default function ProjectDetail() {
                                         onClick={() => createFactureFromNote(note)}
                                         disabled={generatingInvoiceNoteId === note.id}
                                         aria-busy={generatingInvoiceNoteId === note.id}
-                                        className="mr-1 h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border text-[0.8125rem] font-semibold transition-colors hover:bg-[var(--tblr-primary-lt)] disabled:opacity-60 disabled:cursor-wait"
+                                        className="mr-1 h-11 sm:h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border text-[0.8125rem] font-semibold transition-colors hover:bg-[var(--tblr-primary-lt)] disabled:opacity-60 disabled:cursor-wait"
                                         style={{ borderColor: 'var(--tblr-primary)', color: 'var(--tblr-primary)' }}
                                       >
                                         {generatingInvoiceNoteId === note.id
@@ -3583,14 +3577,14 @@ export default function ProjectDetail() {
                                         <span className="sm:hidden">{t('projectdetail_generate_invoice_short')}</span>
                                       </button>
                                     )}
-                                    <button type="button" title={t('projectdetail_note_export_pdf')} aria-label={t('projectdetail_note_export_pdf')} onClick={() => exportNotePdf(note)} className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconFileDownload size={16} /></button>
+                                    <button type="button" title={t('projectdetail_note_export_pdf')} aria-label={t('projectdetail_note_export_pdf')} onClick={() => exportNotePdf(note)} className="w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconFileDownload size={16} /></button>
                                     <button type="button" title={t('projectdetail_edit_note')} aria-label={t('projectdetail_edit_note')} onClick={() => {
                                       setNoteProgressDraft({});
                                       setEditingNote(note);
                                       setNoteForm(noteFormFromSaved(note));
                                       setIsAddingNote(true);
-                                    }} className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconEdit size={16} /></button>
-                                    <button type="button" title={t('projectdetail_delete_note')} aria-label={t('projectdetail_delete_note')} onClick={() => deleteNote(note.id)} className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-danger)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconTrash size={16} /></button>
+                                    }} className="w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconEdit size={16} /></button>
+                                    <button type="button" title={t('projectdetail_delete_note')} aria-label={t('projectdetail_delete_note')} onClick={() => deleteNote(note.id)} className="w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-danger)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconTrash size={16} /></button>
                                   </div>
                                 </div>
                               </div>

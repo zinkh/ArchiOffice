@@ -298,9 +298,9 @@ Sobres et précis : chaque composant se reconnaît à son trait, pas à sa coule
 - **Fil d'Ariane d'affaire** (`ProjectBreadcrumb`, sous 768 px) : collé sous l'en-tête sur une fiche affaire, « accueil › Projets › numéro et nom › section ▾ ». La section, en bleu Tabler avec un chevron, ouvre la liste des sections : pas de second sélecteur dans la page. Il remplace les onglets d'affaires, réservés à l'ordinateur. Le nom se tronque avant la section.
 - **Mobile:** tiroir que l'on referme d'un geste, qui suit le doigt et décide sur le point d'arrivée projeté.
 
-### Onglets de classeur (fiche affaire)
-- `FolderTabs`, réservé aux familles d'onglets d'une affaire : bande grise sur toute la largeur, onglets inactifs atténués séparés par un filet vertical, onglet actif en surface, coins du haut à 8 px, évasé en bas et sans trait pour se raccorder au contenu. Le panneau dessous est donc en surface à partir de 768 px.
-- **Pastille** (`CountBadge`) : nombre d'éléments à résoudre, une couleur par type dans la palette des étiquettes : tâches en bleu, remarques non levées en ocre, réserves en brique. Rien à résoudre, pas de pastille.
+### Onglets de classeur (affaires ouvertes)
+- `ProjectTabsBar`, dans l'en-tête, à partir de 768 px : l'en-tête devient une bande grise dès qu'une affaire est ouverte ; onglets inactifs atténués séparés par un filet vertical, onglet actif en surface, coins du haut à 8 px, évasé en bas et sans trait pour se raccorder à la fiche. Réservé à ces onglets : les sections d'une affaire gardent les Pill Tabs.
+- **Pastille** (`CountBadge`) : nombre d'éléments à résoudre dans l'affaire, une couleur par type dans la palette des étiquettes : tâches en bleu, remarques non levées en ocre, réserves en brique. Rien à résoudre, pas de pastille.
 
 ### Pill Tabs
 - Piste en surface en retrait, rayon 8 px, 4 px de marge intérieure ; onglet actif en surface, texte encre en 600, souffle ; onglets inactifs atténués.
