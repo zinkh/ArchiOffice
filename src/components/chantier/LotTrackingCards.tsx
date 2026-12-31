@@ -9,11 +9,11 @@ import {
 } from '../../lib/siteReportLotSuivi';
 
 /**
- * « Présence & suivi des lots » au téléphone : une carte par lot, à la place du
- * tableau. Repliée, elle montre le lot et son statut (le geste le plus fréquent
- * sur place) ; dépliée, effectif, retards, pénalités, bâtiments et convocation.
- * Lieu et heure de convocation restent au bureau (tableau) : au téléphone, l'heure
- * par défaut de la section vaut pour tous les lots.
+ * « Présence & suivi des lots » en largeur compacte : une carte par lot, à la
+ * place du tableau. Repliée, elle montre le lot et son statut ; dépliée,
+ * effectif, retards, pénalités, bâtiments et convocation.
+ * Sur tablette, les champs de lieu et d'heure par lot restent disponibles.
+ * Au téléphone, l'heure par défaut de la section vaut pour tous les lots.
  */
 export const DEFAULT_LIEU = 'Sur site';
 
@@ -28,7 +28,7 @@ function Labeled({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-// Champ de carte : toujours encadré (la carte n'existe que sous 768 px), 44 px de haut.
+// Champ de carte : toujours encadré, 44 px de haut.
 const CARD_FIELD =
   'w-full min-h-11 rounded-md border border-[var(--tblr-border)] bg-[var(--tblr-surface)] px-2.5 py-2 text-sm text-[var(--tblr-text)] focus:border-[var(--tblr-primary)] outline-none';
 
@@ -47,7 +47,7 @@ const ACTION_BTN =
 
 export function LotTrackingCards({
   lots, statusLabels, getStatus, onStatus, getTracking, onTrack,
-  batiments, retardCumule, onOpenPenalites,
+  batiments, retardCumule, onOpenPenalites, allowLotConvocation = false, heureDefaut = '',
 }: {
   lots: ProjectLot[];
   statusLabels: Record<PresenceStatus, string>;
@@ -60,6 +60,9 @@ export function LotTrackingCards({
   /** Somme des retards de la semaine de tous les comptes-rendus jusqu'à celui-ci. */
   retardCumule: (lotId: string) => number;
   onOpenPenalites: (lotId: string) => void;
+  /** Les champs individuels sont conservés sur tablette ; pas de saisie par lot au téléphone. */
+  allowLotConvocation?: boolean;
+  heureDefaut?: string;
 }) {
   // Cartes repliées par défaut : un chantier de dix lots se parcourt d'un coup d'œil.
   const [ouverts, setOuverts] = useState<ReadonlySet<string>>(() => new Set());
@@ -70,7 +73,7 @@ export function LotTrackingCards({
   });
 
   return (
-    <ul className="space-y-2">
+    <ul aria-label="Fiches du suivi des lots" className="space-y-2 min-w-0">
       {lots.map(lot => {
         const t = getTracking(lot.id);
         const company = lot.contact_name?.split(' - ')[0];
@@ -92,7 +95,7 @@ export function LotTrackingCards({
         ].filter(Boolean).join(' · ');
 
         return (
-          <li key={lot.id} className="rounded-xl border border-[var(--tblr-border)] bg-[var(--tblr-surface)]">
+          <li key={lot.id} data-lot-id={lot.id} className="rounded-xl border border-[var(--tblr-border)] bg-[var(--tblr-surface)]">
             <button
               type="button"
               aria-expanded={ouvert}
@@ -194,8 +197,23 @@ export function LotTrackingCards({
                   Convoqué à la prochaine réunion
                 </label>
 
+                {allowLotConvocation && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Labeled label="Lieu de la réunion">
+                      <DraftInput aria-label={`Lieu de la réunion, ${lot.lot_title}`}
+                        className={CARD_FIELD} value={t?.lieu ?? DEFAULT_LIEU}
+                        onCommit={v => onTrack(lot.id, { lieu: v.trim() || DEFAULT_LIEU })} />
+                    </Labeled>
+                    <Labeled label="Heure de convocation">
+                      <DraftInput type="time" aria-label={`Heure de convocation, ${lot.lot_title}`}
+                        className={CARD_FIELD} title={heureDefaut ? `Heure par défaut : ${heureDefaut}` : undefined}
+                        value={t?.heure || heureDefaut || ''}
+                        onCommit={v => onTrack(lot.id, { heure: v && v !== heureDefaut ? v : undefined })} />
+                    </Labeled>
+                  </div>
+                )}
                 <div className="min-w-0">
-                  <button type="button" className={ACTION_BTN} onClick={() => onOpenPenalites(lot.id)}>
+                  <button type="button" className={ACTION_BTN} aria-label={`Ajouter une pénalité, ${lot.lot_title}`} onClick={() => onOpenPenalites(lot.id)}>
                     <IconPlus size={16} aria-hidden /> Pénalité
                   </button>
                   {(penalites || intemperies > 0) && (

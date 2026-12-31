@@ -28,14 +28,14 @@ export function Section({ id, title, icon: Icon, action, children }: {
     });
   };
   return (
-    <section id={id ? `chantier-${id}` : undefined} className="rounded-xl p-4 sm:p-5 scroll-mt-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
+    <section id={id ? `chantier-${id}` : undefined} aria-label={title} className="rounded-xl p-4 sm:p-5 scroll-mt-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
       <div className={cn('flex flex-wrap items-center justify-between gap-x-3 gap-y-2', open && 'mb-3')}>
         <button
           type="button"
           onClick={toggle}
           aria-expanded={open}
           aria-controls={bodyId}
-          className="flex items-center gap-2 min-w-0 text-left text-sm font-bold text-[var(--tblr-text)] pointer-coarse:min-h-11"
+          className="flex items-center gap-2 min-w-0 text-left text-sm font-bold text-[var(--tblr-text)] min-h-11 lg:min-h-0 pointer-coarse:min-h-11"
         >
           {Icon && <Icon size={18} />}
           <span className="min-w-0">{title}</span>

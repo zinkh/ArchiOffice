@@ -25,7 +25,13 @@ const auditNote = {id:'note-fictive',project_id:id,contrat_id:contract.id,numero
   phases:[{phase_id:'pro',phase_name:'PRO',avancement_pct:10,montant_phase:2700,part_pct:100}],cotraitants_facturation:[],sous_traitants_facturation:[],notes:'',invoice_id:null};
 const full = {project,milestones,invoices,ordres_de_service:[],avenants_moe:[],marches_entreprises:[],visas:[],receptions:[],reserves:[],plans:[]};
 const report = {id:'cr-fictif',project_id:id,report_number:8,date:'2026-12-17',nextMeeting:'2027-01-07',statut:'brouillon',meteo:'Couvert',temperature:5,
-  effectif_total:6,attendance:[],lot_tracking:[],meetingNotes:'Vérifier la coordination des entreprises.'};
+  effectif_total:6,heure_convocation:'09:00',
+  attendance:[{name:'Entreprise A',role:'Gros œuvre',status:'P',present:true},{name:'Entreprise B',role:'Électricité',status:'AE',present:false,excused:true}],
+  lot_tracking:[{lot_id:'lot-go',effectif:6,retard_semaine:3,lieu:'Salle de réunion',heure:'09:30',convoque_reunion_suivante:true,
+    penalites:[{id:'penalite-test',type:'retard_execution',jours:1,montant_jour:100}]},{lot_id:'lot-elec',effectif:0,retard_semaine:0}],
+  meetingNotes:'Vérifier la coordination des entreprises.'};
+const reportOlder = {...report,id:'cr-fictif-ancien',report_number:7,date:'2026-12-10',statut:'diffuse',
+  lot_tracking:[{lot_id:'lot-go',effectif:4,retard_semaine:2}]};
 const dpgf = {id:'dpgf-fictif',projectId:id,titre:'DPGF fictif',version:'1.0',dateCreation:'2026-08-01',statut:'draft',TVA:20,totalHT:960,totalTTC:1152,
   multiBatiments:false,lots:lots.map(l=>({id:'doc-'+l.id,projectLotId:l.id,numero:l.lot_number,titre:l.lot_title,sousTotal:480,chapitres:[{
     id:'chap-'+l.id,numero:l.lot_number+'.1',titre:'Travaux',lignes:Array.from({length:4},(_,i)=>({id:l.id+'-'+i,numero:l.lot_number+'.1.'+(i+1),designation:'Ouvrage fictif '+(i+1),type:'ouvrage',unite:'m²',quantite:2,prixUnitaire:60,prixTotal:120}))}]}))};
@@ -57,7 +63,7 @@ const known: Record<string, unknown> = {
   '/api/projects':[project], ['/api/projects/'+id]:project,
   ['/api/projects/'+id+'/full']:full, ['/api/projects/'+id+'/lots']:lots,
   ['/api/projects/'+id+'/dpgf']:dpgf,['/api/projects/'+id+'/act']:{act_phase:'preparation',consultation:{},updated_at:'2026-12-01T10:00:00Z'},
-  ['/api/projects/'+id+'/reports']:[report],['/api/projects/'+id+'/phase-history']:[{phase:'DET',entered_at:'2026-11-01T08:00:00Z',exited_at:null}],
+  ['/api/projects/'+id+'/reports']:[report,reportOlder],['/api/projects/'+id+'/phase-history']:[{phase:'DET',entered_at:'2026-11-01T08:00:00Z',exited_at:null}],
   '/api/open-items':{[id]:{type:'remarques',count:5}},
   ['/api/projects/'+id+'/time-by-phase']:{by_phase:{PRO:{hours:140,billableHours:128,costCents:840000},ACT:{hours:42,billableHours:36,costCents:252000},DET:{hours:105,billableHours:90,costCents:630000}},unrated_user_ids:[],costs_available:true},
   '/api/team':teams, '/api/contrats_moe':[contract], '/api/invoices':invoices, '/api/milestones':milestones,
@@ -71,7 +77,7 @@ const listPaths = [
   '/api/contacts','/api/project_categories','/api/tenders','/api/notes_honoraires','/api/ordres_de_service','/api/avenants_moe',
   '/api/visas','/api/receptions','/api/reserves','/api/gpa_reserves','/api/permits','/api/rfis','/api/plans','/api/tasks','/api/documents',
   '/api/reunions','/api/meetings','/api/courriers','/api/phone-calls','/api/mail/accounts','/api/mail/links','/api/mail/folder-links',
-  '/api/team/join-requests','/api/marches-entreprises/'+id,'/api/reports/cr-fictif/observations','/api/reports/cr-fictif/notes',
+  '/api/team/join-requests','/api/marches-entreprises/'+id,'/api/reports/cr-fictif/observations','/api/reports/cr-fictif/notes','/api/reports/cr-fictif-ancien/observations','/api/reports/cr-fictif-ancien/notes','/api/croquis',
   ...['members','activity','phase-notes','observations','lot-intervenants','depot/questions','depot/quantites/reponses','dpgf/versions'].map(s=>'/api/projects/'+id+'/'+s),
 ];
 for (const path of listPaths) known[path]=[];
@@ -310,6 +316,86 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           expect.soft(writes.size,capture+' : aucune écriture').toBe(0);
           expect.soft(errors,capture+' : erreurs après navigation ACT').toEqual([]);
           await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+        }
+        if(ready&&section==='DET'){
+          const panel=page.getByRole('tabpanel',{name:panelTitle,exact:true});
+          const number=panel.getByRole('spinbutton',{name:'Numéro du compte-rendu'});
+          const newer=panel.getByRole('button',{name:'Compte-rendu plus récent'});
+          const older=panel.getByRole('button',{name:'Compte-rendu plus ancien'});
+          await expect(number).toHaveValue('8');
+          await expect(newer).toBeDisabled();
+          if(size!=='desktop'){
+            const tabs=panel.getByRole('tablist',{name:'Sections du chantier'});
+            const more=tabs.getByRole('tab',{name:'Plus',exact:true});
+            const b=await more.boundingBox(), t=await tabs.boundingBox();
+            expect(b&&t&&b.x+b.width<=t.x+t.width+1).toBeTruthy();
+            expect(b?.height).toBeGreaterThanOrEqual(44);
+            await more.click();
+            const sheet=page.getByRole('dialog',{name:'Autres sections du chantier'});
+            await expect(sheet).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(sheet).not.toBeVisible();
+            await expect(more).toBeFocused();
+            await panel.getByRole('button',{name:/Tous les comptes-rendus/}).click();
+            const history=page.getByRole('dialog',{name:'Comptes-rendus du chantier'});
+            await expect(history.getByRole('button',{name:/CR 8/})).toHaveAttribute('aria-current','true');
+            await captureLayoutState(page,info,capture+'-historique');
+            await history.getByRole('button',{name:/CR 7/}).click();
+            await expect(history).not.toBeVisible();
+          }else{
+            await panel.getByRole('region',{name:'Historique des comptes-rendus'}).getByRole('button',{name:/CR 7/}).click();
+          }
+          await expect(number).toHaveValue('7');
+          await expect(older).toBeDisabled();
+          await newer.click();
+          await expect(number).toHaveValue('8');
+          const actions=panel.getByRole('group',{name:'Actions du compte-rendu'});
+          for(const label of ['PDF','Dupliquer','Diffuser']){
+            const action=actions.getByRole('button',{name:label,exact:true});
+            await expect(action).toBeVisible();
+            const b=await action.boundingBox();
+            expect(b&&b.x>=0&&b.x+b.width<=viewport.width+1).toBeTruthy();
+            if(size!=='desktop')expect(b?.height).toBeGreaterThanOrEqual(44);
+          }
+          const follow=panel.getByRole('region',{name:'Présence & suivi des lots'});
+          await follow.scrollIntoViewIfNeeded();
+          await expect(follow.getByRole('combobox',{name:'Statut de présence, Gros œuvre'})).toHaveValue('P');
+          await expect(follow.getByRole('combobox',{name:'Statut de présence, Électricité'})).toHaveValue('AE');
+          let go: Locator=follow;
+          if(size==='desktop'){
+            await assertLocalTable(follow.getByRole('region',{name:'Tableau du suivi des lots'}),capture+' / suivi des lots');
+          }else{
+            const cards=follow.getByRole('list',{name:'Fiches du suivi des lots'});
+            await expect(cards.getByRole('listitem')).toHaveCount(2);
+            go=cards.locator('[data-lot-id="lot-go"]');
+            const expand=go.getByRole('button',{name:/Déplier le suivi du lot/});
+            await expand.click();
+            await expect(go.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded','true');
+          }
+          await expect(go.getByRole('spinbutton',{name:'Effectif, Gros œuvre'})).toHaveValue('6');
+          await expect(go.getByRole('spinbutton',{name:'Retard de la semaine en jours, Gros œuvre'})).toHaveValue('3');
+          await expect(go.locator('output[aria-label="Retard cumulé en jours, Gros œuvre, calculé"]')).toHaveText('5');
+          await expect(go.getByRole('checkbox',{name:size==='desktop'?'Convoqué à la prochaine réunion, Gros œuvre':'Convoqué à la prochaine réunion',exact:true})).toBeChecked();
+          const place=go.getByRole('textbox',{name:'Lieu de la réunion, Gros œuvre'});
+          const time=go.locator('input[type="time"][aria-label="Heure de convocation, Gros œuvre"]');
+          if(size==='mobile'){
+            await expect(place).toHaveCount(0);
+            await expect(time).toHaveCount(0);
+          }else{
+            await expect(place).toHaveValue('Salle de réunion');
+            await expect(time).toHaveValue('09:30');
+          }
+          await captureLayoutState(page,info,capture+'-suivi-lots');
+          const penalty=go.getByRole('button',{name:'Ajouter une pénalité, Gros œuvre'});
+          await penalty.click();
+          const dialog=page.getByRole('dialog',{name:'Pénalités',exact:true});
+          await expect(dialog.getByText('Total',{exact:true})).toBeVisible();
+          await captureLayoutState(page,info,capture+'-penalite');
+          await page.keyboard.press('Escape');
+          await expect(dialog).not.toBeVisible();
+          await expect(penalty).toBeFocused();
+          expect.soft([...writes],capture+' : aucune écriture').toEqual([]);
+          expect.soft(errors,capture+' : erreurs JavaScript').toEqual([]);
         }
         if(ready&&section==='HONOS'){
           const panel=page.getByRole('tabpanel',{name:panelTitle,exact:true});
