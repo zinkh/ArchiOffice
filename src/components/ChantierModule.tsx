@@ -1556,7 +1556,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                             type="time"
                             aria-label="Heure de convocation par défaut, tous les lots"
                             title="Heure de convocation de tous les lots, modifiable pour chacun"
-                            className="w-28 min-h-11 lg:min-h-0 rounded-md border border-[var(--tblr-border)] bg-[var(--tblr-surface)] px-2.5 py-1.5 text-sm text-[var(--tblr-text)] focus:border-[var(--tblr-primary)] outline-none"
+                            className="w-36 max-w-full min-h-11 lg:min-h-0 rounded-md border border-[var(--tblr-border)] bg-[var(--tblr-surface)] px-2.5 py-1.5 text-sm text-[var(--tblr-text)] focus:border-[var(--tblr-primary)] outline-none"
                             value={heureDefaut}
                             onCommit={v => updateReportField('heure_convocation', v && HEURE_VALIDE.test(v) ? v : null)}
                           />

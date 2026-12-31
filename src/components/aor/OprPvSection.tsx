@@ -1,7 +1,7 @@
 // Liste des PV d'OPR par lot (bloc « Réception » de l'onglet AOR) : un PV par lot, avec son
 // statut, ses réserves et ses échéances déduits. En marché privé, le modèle simplifié du cabinet ;
 // en marché public, les formulaires EXE4 et EXE5 (la décision EXE6, EXE7 et la levée des réserves
-// EXE8, EXE9 ne sont pas encore proposées). Tableau au bureau, liste de cartes sous 768 px (un
+// EXE8, EXE9 ne sont pas encore proposées). Tableau au bureau, liste de cartes sous 1024 px (un
 // seul rendu monté).
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
@@ -38,7 +38,7 @@ export function OprPvSection({ projectId, projet, marchePublic, settings, onRese
   const { t } = useTranslation();
   const api = useOprPv(projectId);
   const { confirm, dialog } = useConfirmDialog();
-  const bureau = useMediaQuery('(min-width: 768px)');
+  const bureau = useMediaQuery('(min-width: 1024px)');
   const [ouvert, setOuvert] = useState<string | 'nouveau' | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -106,7 +106,7 @@ export function OprPvSection({ projectId, projet, marchePublic, settings, onRese
 
   const actions = (pv: PvOpr) => (
     <div className="flex items-center gap-1 justify-end">
-      <button type="button" className="btn btn-secondary" onClick={() => setOuvert(pv.id)}>{t('opr_open')}</button>
+      <button type="button" className="btn btn-secondary min-h-11 lg:min-h-0 pointer-coarse:min-h-11" onClick={() => setOuvert(pv.id)}>{t('opr_open')}</button>
       {!marchePublic && (
         <button type="button" aria-label={`${t('opr_pdf')} ${pv.reference_pv ?? ''}`} className="p-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]" onClick={() => telecharger(pv, 'pdf')}><IconDownload size={16} /></button>
       )}
@@ -155,7 +155,7 @@ export function OprPvSection({ projectId, projet, marchePublic, settings, onRese
         {!api.chargement && liste.length === 0 && api.marches.length > 0 && <p className="text-sm text-[var(--tblr-muted)]">{t('opr_empty')}</p>}
 
         {liste.length > 0 && (bureau ? (
-          <div className="overflow-x-auto">
+          <div role="region" aria-label={t('opr_title')} tabIndex={0} className="relative min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--tblr-primary)]">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase text-[var(--tblr-muted)]">
@@ -186,7 +186,7 @@ export function OprPvSection({ projectId, projet, marchePublic, settings, onRese
             </table>
           </div>
         ) : (
-          <ul className="space-y-3">
+          <ul aria-label={t('opr_title')} className="space-y-3">
             {liste.map(pv => (
               <li key={pv.id} className="rounded-lg border border-[var(--tblr-border)] p-3 space-y-1">
                 <p className="font-semibold">{lot(pv)}</p>

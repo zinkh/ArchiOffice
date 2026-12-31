@@ -32,6 +32,26 @@ const report = {id:'cr-fictif',project_id:id,report_number:8,date:'2026-12-17',n
   meetingNotes:'Vérifier la coordination des entreprises.'};
 const reportOlder = {...report,id:'cr-fictif-ancien',report_number:7,date:'2026-12-10',statut:'diffuse',
   lot_tracking:[{lot_id:'lot-go',effectif:4,retard_semaine:2}]};
+// Jeu local de réception : deux réserves, un PV général et un PV d'OPR public.
+const reception = {id:'pv-general',project_id:id,reference_pv:'PV-RECETTE-01',date:'2026-12-17',type:'provisoire',
+  has_reserves:true,reserves_count:2,lieu:'Groupe scolaire',date_limite_levee:'2027-01-15',signataires:'[]',observations:'',pv_valide:false};
+const opr = {...reception,id:'pv-opr-go',reference_pv:'OPR-RECETTE-01',regime:'public',marche_id:'marche-go',lot_id:'lot-go',
+  ccag_version:'2021',date_opr:'2026-12-17',has_reserves:false,reserves_count:0};
+const reservesAor = [
+  {id:'reserve-aor-1',project_id:id,reception_id:reception.id,number:1,title:'Reprise du seuil de la porte',status:'A faire',
+    batiment:'École',local:'Hall',lots:JSON.stringify(['Gros œuvre']),entreprises:JSON.stringify(['Entreprise A']),due_date:'2026-12-24',created_at:'2026-12-17',photos:[]},
+  {id:'reserve-aor-2',project_id:id,reception_id:reception.id,number:2,title:'Contrôle de la prise électrique',status:'Levée',
+    batiment:'Restaurant',local:'Salle',lots:JSON.stringify(['Électricité']),entreprises:JSON.stringify(['Entreprise B']),due_date:'2027-01-15',created_at:'2026-12-17',photos:[]},
+];
+const marchesAor=[{id:'marche-go',project_id:id,lot_numero:'01',lot_titre:'Gros œuvre',entreprise_nom:'Entreprise A',type_marche:'forfait',
+  objet:'Travaux fictifs',contact_id:null,entreprise_siret:null,date_signature:'2026-08-01',date_notification:'2026-08-03'}];
+const doeRequises=['plans_execution','notices'];
+const doeAor={disponible:true,reglages:{deadline_at:'2027-01-15',instructions:null,required_pieces:doeRequises,reminder_enabled:true,reminder_interval_days:7,reminder_max:3},
+  requises:doeRequises,synthese:{entreprises:1,aSolliciter:1,enAttente:0,aAnalyser:0,aCorriger:0,visees:0,avancement:0},archive_prete:false,
+  entreprises:[{key:'entreprise-a',nom:'Entreprise A',contact_id:null,email:'entreprise-a@example.invalid',lots:[{id:'lot-go',lot_number:'01',lot_title:'Gros œuvre'}],
+    request:null,requises:doeRequises,dispenses:[],statut:'a_solliciter',couverture:{requises:doeRequises,manquantes:doeRequises,validees:[],enAttente:[],nonClasses:[],taux:0},
+    avis_suggere:'defavorable',prochaine_relance:null,documents:[],visa:null,visas:[]}],
+  non_affectes:[],archives:[],recaps_observations:[],moa:{nom:'Commune fictive',email:null}};
 const dpgf = {id:'dpgf-fictif',projectId:id,titre:'DPGF fictif',version:'1.0',dateCreation:'2026-08-01',statut:'draft',TVA:20,totalHT:960,totalTTC:1152,
   multiBatiments:false,lots:lots.map(l=>({id:'doc-'+l.id,projectLotId:l.id,numero:l.lot_number,titre:l.lot_title,sousTotal:480,chapitres:[{
     id:'chap-'+l.id,numero:l.lot_number+'.1',titre:'Travaux',lignes:Array.from({length:4},(_,i)=>({id:l.id+'-'+i,numero:l.lot_number+'.1.'+(i+1),designation:'Ouvrage fictif '+(i+1),type:'ouvrage',unite:'m²',quantite:2,prixUnitaire:60,prixTotal:120}))}]}))};
@@ -124,6 +144,7 @@ const scenes = [
   ['PRO',"Études de projet : CCTP, DPGF et lots","CCTP"],
   ['ACT',"Assistance pour la passation des contrats de travaux","Lots de travaux"],
   ['DET',"Direction des travaux","Compte-rendu de visite n°"],
+  ['AOR','Réception','Reprise du seuil de la porte'],
   ['CORRESPONDANCE',"Correspondance de l'affaire","Courrier postal"],
   ['TVA','TVA à verser','À verser'],
 ] as const;
@@ -145,6 +166,13 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           if(!['GET','HEAD'].includes(req.method())){writes.add(req.method()+' '+url.pathname);return route.fulfill({status:403,json:{error:'Lecture seule - fixture'}});}
           if(url.pathname==='/api/notes_honoraires' && withNote)return route.fulfill({json:[auditNote]});
           if(url.pathname==='/api/projects/'+id+'/act' && withActData)return route.fulfill({json:actRecette});
+          if(section==='AOR'){
+            if(url.pathname==='/api/projects/'+id+'/full')return route.fulfill({json:{...full,receptions:[reception,opr],reserves:reservesAor,marches_entreprises:marchesAor}});
+            if(url.pathname==='/api/receptions')return route.fulfill({json:[reception,opr]});
+            if(url.pathname==='/api/reserves')return route.fulfill({json:reservesAor});
+            if(url.pathname==='/api/marches-entreprises/'+id)return route.fulfill({json:marchesAor});
+            if(url.pathname==='/api/projects/'+id+'/doe')return route.fulfill({json:doeAor});
+          }
           if(url.pathname in known)return route.fulfill({json:known[url.pathname]});
           if(url.pathname==='/api/projects/'+id+'/bpu')return route.fulfill({status:404,json:{error:'Document absent'}});
           if(url.pathname.startsWith('/api/')){unknown.add(url.pathname);return route.fulfill({status:501,json:{error:'Route non simulée - fixture'}});}
@@ -394,6 +422,67 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           await page.keyboard.press('Escape');
           await expect(dialog).not.toBeVisible();
           await expect(penalty).toBeFocused();
+          expect.soft([...writes],capture+' : aucune écriture').toEqual([]);
+          expect.soft(errors,capture+' : erreurs JavaScript').toEqual([]);
+        }
+        if(ready&&section==='AOR'){
+          const panel=page.getByRole('tabpanel',{name:panelTitle,exact:true});
+          const nav=panel.getByRole('navigation',{name:'Sections de la réception'});
+          const buttons=nav.getByRole('button');
+          await expect(buttons).toHaveCount(4);
+          if(size!=='desktop'){
+            const frame=await nav.boundingBox();
+            for(const button of await buttons.all()){
+              const b=await button.boundingBox();
+              expect(frame&&b&&b.x>=frame.x&&b.x+b.width<=frame.x+frame.width+1).toBeTruthy();
+              expect(b?.height).toBeGreaterThanOrEqual(44);
+            }
+          }
+          const reserves=panel.getByRole('region',{name:'Réserves',exact:true});
+          const filters=reserves.getByRole('group',{name:'Filtrer les réserves'});
+          await filters.getByRole('button',{name:'Toutes',exact:true}).click();
+          const search=reserves.getByRole('searchbox',{name:'Rechercher une réserve'});
+          await expect(reserves.getByText('Reprise du seuil de la porte',{exact:true})).toBeVisible();
+          await expect(reserves.getByText('Contrôle de la prise électrique',{exact:true})).toBeVisible();
+          await search.fill('seuil');
+          await expect(reserves.getByText('Contrôle de la prise électrique',{exact:true})).toHaveCount(0);
+          await search.fill('');
+          await filters.getByRole('button',{name:'Levées',exact:true}).click();
+          await expect(reserves.getByText('Contrôle de la prise électrique',{exact:true})).toBeVisible();
+          await expect(reserves.getByText('Reprise du seuil de la porte',{exact:true})).toHaveCount(0);
+          await filters.getByRole('button',{name:'Toutes',exact:true}).click();
+          if(size!=='mobile')await assertLocalTable(reserves.getByRole('region',{name:'Tableau : Réserves'}),capture+' / réserves');
+          await captureLayoutState(page,info,capture+'-reserves');
+          const doeButton=nav.getByRole('button',{name:/DOE/});
+          await doeButton.click();
+          const doe=panel.getByRole('region',{name:'DOE',exact:true});
+          await expect(doe.getByRole('button',{name:'Ouvrir le dossier de Entreprise A'})).toBeVisible();
+          await expect(doe.getByRole('progressbar',{name:'Avancement des visas'})).toHaveAttribute('aria-valuenow','0');
+          if(size!=='desktop')await expect(reserves).not.toBeVisible();
+          await captureLayoutState(page,info,capture+'-doe');
+          await nav.getByRole('button',{name:/Réception/}).click();
+          const pv=panel.getByRole('region',{name:'Réception',exact:true});
+          await expect(pv.getByText('OPR-RECETTE-01',{exact:false}).filter({visible:true}).first()).toBeVisible();
+          if(size==='desktop')await assertLocalTable(pv.getByRole('region',{name:"PV d'OPR par lot",exact:true}),capture+' / OPR');
+          else await expect(pv.getByRole('list',{name:"PV d'OPR par lot",exact:true})).toBeVisible();
+          await expect(pv.getByText('PV-RECETTE-01',{exact:true}).filter({visible:true})).toBeVisible();
+          await captureLayoutState(page,info,capture+'-reception');
+          await pv.getByRole('button',{name:'Nouveau procès-verbal',exact:true}).click();
+          const reference=pv.getByRole('textbox',{name:'Référence du PV'});
+          await reference.fill('PV-BROUILLON-TEST');
+          await pv.getByRole('button',{name:'Ajouter une réserve',exact:true}).click();
+          await pv.getByRole('textbox',{name:'Intitulé de la réserve 1'}).fill('Vérifier la finition');
+          await pv.getByRole('button',{name:'Ajouter un signataire',exact:true}).click();
+          await pv.getByRole('textbox',{name:'Nom du signataire'}).fill('Signataire fictif');
+          await pv.getByRole('textbox',{name:'Qualité du signataire'}).fill('Maître d’ouvrage');
+          await expect(reference).toHaveValue('PV-BROUILLON-TEST');
+          await captureLayoutState(page,info,capture+'-formulaire-pv');
+          await pv.getByRole('button',{name:'Annuler',exact:true}).click();
+          await expect(reference).toHaveCount(0);
+          await nav.getByRole('button',{name:/Plans/}).click();
+          const plans=panel.getByRole('region',{name:'Plans',exact:true});
+          await expect(plans.getByText('Aucun plan déposé pour cette opération.').filter({visible:true}).first()).toBeVisible();
+          await captureLayoutState(page,info,capture+'-plans');
           expect.soft([...writes],capture+' : aucune écriture').toEqual([]);
           expect.soft(errors,capture+' : erreurs JavaScript').toEqual([]);
         }

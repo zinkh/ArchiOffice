@@ -5403,7 +5403,7 @@ export default function ProjectDetail() {
 
                   {/* Formulaire PV */}
                   {showPvForm && (
-                    <div className="p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
+                    <div className="p-3 sm:p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="space-y-1">
                           <label htmlFor="pv-reference" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_pv_reference')}</label>
@@ -5466,7 +5466,7 @@ export default function ProjectDetail() {
                                 type="text"
                                 aria-label={t('projectdetail_pv_reserve_title_named', { n: idx + 1 })}
                                 placeholder={t('projectdetail_pv_reserve_title')}
-                                className="flex-1 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-amber-400"
+                                className="min-w-0 flex-1 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-amber-400"
                                 value={r.title}
                                 onChange={e => setPvForm(prev => ({ ...prev, reserves_list: prev.reserves_list.map((x, i) => i === idx ? { ...x, title: e.target.value } : x) }))}
                               />
@@ -5477,12 +5477,12 @@ export default function ProjectDetail() {
                                   reserves_list: prev.reserves_list.filter((_, i) => i !== idx),
                                   has_reserves: prev.reserves_list.length > 1,
                                 }))}
-                                className="p-1.5 text-red-400 hover:text-red-600 transition-colors shrink-0"
+                                className="min-h-11 min-w-11 p-1.5 text-red-400 hover:text-red-600 transition-colors shrink-0"
                               >
                                 <IconX size={14} />
                               </button>
                             </div>
-                            <div className="grid grid-cols-2 gap-2 pl-7">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:pl-7 [&>input]:min-w-0">
                               <input type="text" aria-label={t('projectdetail_pv_building')} placeholder={t('projectdetail_pv_building')} className="bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-500" value={r.batiment} onChange={e => setPvForm(prev => ({ ...prev, reserves_list: prev.reserves_list.map((x, i) => i === idx ? { ...x, batiment: e.target.value } : x) }))} />
                               <input type="text" aria-label={t('projectdetail_pv_room')} placeholder={t('projectdetail_pv_room')} className="bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-500" value={r.local} onChange={e => setPvForm(prev => ({ ...prev, reserves_list: prev.reserves_list.map((x, i) => i === idx ? { ...x, local: e.target.value } : x) }))} />
                               <input type="text" aria-label={t('projectdetail_pv_lots')} placeholder={t('projectdetail_pv_lots')} className="bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-500" value={r.lots} onChange={e => setPvForm(prev => ({ ...prev, reserves_list: prev.reserves_list.map((x, i) => i === idx ? { ...x, lots: e.target.value } : x) }))} />
@@ -5511,10 +5511,10 @@ export default function ProjectDetail() {
                           </button>
                         </div>
                         {pvForm.signataires.map((sig, idx) => (
-                          <div key={idx} className="flex gap-2 items-center">
+                          <div key={idx} className="flex flex-wrap sm:flex-nowrap gap-2 items-center [&>input]:basis-full sm:[&>input]:basis-0">
                             <input type="text" aria-label={t('projectdetail_pv_signatory_name')} placeholder={t('projectdetail_pv_signatory_name')} className="flex-1 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500" value={sig.nom} onChange={e => setPvForm(prev => ({ ...prev, signataires: prev.signataires.map((s, i) => i === idx ? { ...s, nom: e.target.value } : s) }))} />
                             <input type="text" aria-label={t('projectdetail_pv_signatory_role')} placeholder={t('projectdetail_pv_signatory_role_placeholder')} className="flex-1 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500" value={sig.role} onChange={e => setPvForm(prev => ({ ...prev, signataires: prev.signataires.map((s, i) => i === idx ? { ...s, role: e.target.value } : s) }))} />
-                            <button title={t('projectdetail_pv_signatory_remove')} aria-label={t('projectdetail_pv_signatory_remove')} type="button" onClick={() => setPvForm(prev => ({ ...prev, signataires: prev.signataires.filter((_, i) => i !== idx) }))} className="p-2 text-red-400 hover:text-red-600 transition-colors"><IconX size={14} /></button>
+                            <button title={t('projectdetail_pv_signatory_remove')} aria-label={t('projectdetail_pv_signatory_remove')} type="button" onClick={() => setPvForm(prev => ({ ...prev, signataires: prev.signataires.filter((_, i) => i !== idx) }))} className="min-h-11 min-w-11 p-2 text-red-400 hover:text-red-600 transition-colors"><IconX size={14} /></button>
                           </div>
                         ))}
                       </div>
@@ -5643,7 +5643,7 @@ export default function ProjectDetail() {
                     )}
                   </div>
 
-                  <div className="hidden md:block overflow-x-auto">
+                  <div role="region" aria-label={t('projectdetail_pv_title')} tabIndex={0} className="hidden md:block min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--tblr-primary)]">
                     <table className="min-w-full text-sm">
                       <thead className="bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] font-bold uppercase text-[0.6875rem] tracking-wider">
                         <tr>

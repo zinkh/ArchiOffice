@@ -600,14 +600,15 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
 
         {/* Filtres et recherche */}
         <div className="px-3 sm:px-4 py-3 border-b border-[var(--tblr-border)] flex items-center gap-2 flex-wrap">
-          {/* Une seule ligne, même sur téléphone : boutons bas (32 px au doigt) et défilement si l'écran est trop étroit. */}
-          <div className="flex items-center gap-1 flex-nowrap w-full sm:w-auto overflow-x-auto">
+          {/* Les quatre filtres restent visibles, même sur téléphone. */}
+          <div role="group" aria-label="Filtrer les réserves" className="flex flex-wrap items-center gap-1 w-full sm:w-auto">
             {FILTERS.map(f => (
               <button
                 key={f.id}
                 onClick={() => setFilter(f.id)}
+                aria-pressed={filter === f.id}
                 className={cn(
-                  'shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[0.8125rem] font-bold transition-colors pointer-coarse:min-h-8',
+                  'shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[0.8125rem] font-bold transition-colors min-h-11 lg:min-h-8',
                   filter === f.id ? 'bg-blue-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]',
                 )}
               >
@@ -655,6 +656,7 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Rechercher…"
+              aria-label="Rechercher une réserve"
               className="w-full pl-8 pr-3 py-1.5 pointer-coarse:min-h-11 rounded-lg text-sm bg-zinc-100 dark:bg-zinc-800 border-none outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -792,7 +794,7 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
 
         {/* Bureau : tableau groupé par lot / entreprise */}
         {isDesktop && (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label={`Tableau : ${title}`} tabIndex={0} className="relative min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--tblr-primary)]">
           <table className="min-w-full text-sm">
             <thead className="bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] font-bold uppercase text-[0.6875rem] tracking-wider">
               <tr>
