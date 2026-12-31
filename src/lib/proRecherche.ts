@@ -228,8 +228,10 @@ export function trouvaillePourId(doc: DocumentRecherche | null | undefined, arti
     return null;
   };
   for (let lotIdx = 0; lotIdx < doc.lots.length; lotIdx++) {
+    if (doc.lots[lotIdx].id === articleId) return trouvaillePourPosition(doc, { kind: 'lot', lotIdx });
     const chapitres = doc.lots[lotIdx].chapitres;
     for (let chapIdx = 0; chapIdx < chapitres.length; chapIdx++) {
+      if (chapitres[chapIdx].id === articleId) return trouvaillePourPosition(doc, { kind: 'chapitre', lotIdx, chapIdx });
       const chemin = trouve(chapitres[chapIdx].lignes, []);
       if (chemin) return trouvaillePourPosition(doc, { kind: 'ligne', lotIdx, chapIdx, lignePath: chemin });
     }

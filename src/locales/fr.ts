@@ -736,6 +736,13 @@ export default {
   "pro_control_code_prix_nul": "Prix unitaire nul",
   "pro_control_code_batiment_absent": "Bâtiment non affecté",
   "pro_control_code_phase_absente": "Phase non affectée",
+  "pro_control_code_dtu_inconnu": "DTU {{detail}} absent de la liste officielle de janvier 2026 : inexistant, remplacé ou mal numéroté",
+  "pro_norms_title": "Normes citées",
+  "pro_norms_dtu": "DTU de la liste officielle",
+  "pro_norms_dtu_hint": "Le numéro existe. Vérifiez que l'objet correspond bien à l'ouvrage.",
+  "pro_norms_other": "Autres textes, non contrôlés",
+  "pro_norms_other_hint": "ArchiOffice n'a pas de liste pour ces textes. Vérifiez-les avant de diffuser le CCTP.",
+  "pro_norms_unavailable": "La liste officielle des DTU n'a pas pu être lue : leurs numéros ne sont pas contrôlés.",
   // versions dialog
   "pro_versions_title": "Versions figées du dossier PRO",
   "pro_versions_subtitle": "CCTP, DPGF et estimation au même instant",
