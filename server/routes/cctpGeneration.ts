@@ -21,6 +21,8 @@ import type { Express } from 'express';
 import * as Sentry from '@sentry/node';
 import { createHash } from 'crypto';
 import { aiGenerationLimiter, cctpLotLimiter } from '../rateLimit';
+import { consigneDtu } from '../../src/lib/normesCctp';
+import { loadReferentiels } from './referentiels';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { estPhoto, mimePhotoLisible } from '../../src/lib/fichePhoto';
 import { CORRECTIONS_SYSTEM_PROMPT, construireTacheCorrections, normaliserArticles, normaliserCorrections } from '../proControlSuggest';
@@ -298,6 +300,15 @@ export function registerCctpGenerationRoutes(app: Express, deps: RouteDeps) {
     return brief ? `\n\n${brief.text}` : '';
   }
 
+  /** Liste officielle des DTU, pour que le modèle n'en invente pas. Une instance sans la table rédige sans elle :
+   *  le rapport de contrôle relève ensuite les numéros inconnus. */
+  async function dtuContext(): Promise<string> {
+    try { return consigneDtu((await loadReferentiels(supabaseAdmin)).dtu); } catch (e: any) {
+      console.warn('[cctp generation] liste des DTU indisponible :', e?.message);
+      return '';
+    }
+  }
+
   // Résumé de ce que la revue de projet transmettrait au modèle, montré avant l'envoi.
   app.get('/api/projects/:projectId/cctp/review-brief', async (req: any, res: any) => {
     try {
@@ -351,7 +362,7 @@ export function registerCctpGenerationRoutes(app: Express, deps: RouteDeps) {
       if (!docs.length) return res.status(400).json({ error: 'Aucune des pièces sélectionnées n\'appartient à cette affaire.' });
 
       const agents = await import('@zinkh/archioffice-ai');
-      const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}${await reviewContext(tenantId, projectId, req.body)}`;
+      const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}${await reviewContext(tenantId, projectId, req.body)}${await dtuContext()}`;
       const ignored: string[] = [];
 
       if (engine === 'nomic') {
@@ -465,7 +476,7 @@ ${JSON.stringify(CCTP_SCHEMA)}`;
     const docs = ((docRows as any[]) || []).filter(d => d.project_id === projectId).sort((a, b) => String(a.id).localeCompare(String(b.id)));
     if (!docs.length) return { status: 400, error: 'Aucune des pièces sélectionnées n\'appartient à cette affaire.' };
 
-    const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}${await reviewContext(tenantId, projectId, body)}`;
+    const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}${await reviewContext(tenantId, projectId, body)}${await dtuContext()}`;
     const key = `${tenantId}|${projectId}|${docs.map(d => d.id).join(',')}`;
     const ignored: string[] = [];
     let combined = '';
@@ -639,7 +650,7 @@ ${JSON.stringify(CCTP_SCHEMA)}`;
         existant: req.body?.ameliorer ? str(req.body?.texte_existant, MAX_POSTE_TEXT_CHARS) : '',
         instructions: str(req.body?.instructions, MAX_INSTRUCTIONS_CHARS), voisins,
       });
-      const contexte = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${await reviewContext(tenantId, req.params.projectId, req.body)}`;
+      const contexte = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${await reviewContext(tenantId, req.params.projectId, req.body)}${await dtuContext()}`;
       const out = await callModel(tenantId, req.user.id, '', '', `${contexte}\n\n${tache}`, POSTE_SYSTEM_PROMPT, photosLues.map(({ data, mimeType }) => ({ data, mimeType })), POSTE_TIMEOUT_MS);
       if ('error' in out) return res.status(out.status).json({ error: out.error, code: out.code });
       const texte = nettoyerTextePoste(out.text);

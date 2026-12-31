@@ -7,7 +7,10 @@ export interface ProIssue {
   severity: ProIssueSeverity;
   code: string;
   message: string;
+  /** Article, ou chapitre ou lot pour une anomalie de leur texte. */
   articleId?: string;
+  /** Précision affichée dans le libellé (numéro de la norme en cause). */
+  detail?: string;
   /** Champ que l'IA peut proposer de corriger pour cette anomalie (jamais un prix ni une quantité). */
   fixable?: 'unite' | 'cctpDescription' | 'designation';
 }

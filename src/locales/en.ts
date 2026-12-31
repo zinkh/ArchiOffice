@@ -737,6 +737,13 @@ export default {
   "pro_control_code_prix_nul": "Zero unit price",
   "pro_control_code_batiment_absent": "No building assigned",
   "pro_control_code_phase_absente": "No phase assigned",
+  "pro_control_code_dtu_inconnu": "DTU {{detail}} is not on the official January 2026 list: it does not exist, was replaced or is misnumbered",
+  "pro_norms_title": "Standards cited",
+  "pro_norms_dtu": "DTUs on the official list",
+  "pro_norms_dtu_hint": "The number exists. Check that its subject matches the work described.",
+  "pro_norms_other": "Other texts, not checked",
+  "pro_norms_other_hint": "ArchiOffice has no list for these texts. Check them before issuing the CCTP.",
+  "pro_norms_unavailable": "The official DTU list could not be read, so DTU numbers are not checked.",
   // versions dialog
   "pro_versions_title": "Frozen versions of the PRO file",
   "pro_versions_subtitle": "CCTP, DPGF and estimate at the same instant",

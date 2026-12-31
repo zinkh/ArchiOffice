@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconX, IconAlertTriangle, IconCircleX, IconChevronRight, IconChevronDown, IconSparkles, IconLoader2 } from '@tabler/icons-react';
 import { validateProDocument, type ProIssue } from '../../lib/proValidation';
+import { controlerNormes, type DtuOfficiel, type NormeCitee } from '../../lib/normesCctp';
 import { trouvaillePourId } from '../../lib/proRecherche';
 import type { DPGF } from '../../types/dpgf';
 import { apiFetch } from '../../lib/api';
@@ -12,6 +13,8 @@ import {
 interface ProControlPanelProps {
   dpgf: DPGF;
   projectId?: string;
+  /** Liste officielle des DTU. null : elle n'a pas pu être lue, les normes ne sont pas contrôlées. */
+  dtu?: DtuOfficiel[] | null;
   /** Applique des corrections de texte proposées par l'IA (unité, désignation, description). */
   onApplyCorrections?: (corrections: CorrectionIA[]) => void;
   onClose: () => void;
@@ -24,6 +27,27 @@ interface ProControlPanelProps {
 interface GroupeArticle { id: string; numero: string; libelle: string; issues: ProIssue[] }
 interface GroupeLot { cle: string; titre: string; articles: GroupeArticle[]; erreurs: number; avertissements: number }
 
+/** Normes relevées dans le texte, avec leur objet officiel et les postes qui les citent. */
+const NormesCitees: React.FC<{ titre: string; aide: string; normes: NormeCitee[]; dpgf: DPGF; onGoTo: (id: string) => void }> = ({ titre, aide, normes, dpgf, onGoTo }) => (
+  <div className="space-y-1.5">
+    <p className="font-semibold">{titre} ({normes.length})</p>
+    <p className="text-zinc-500">{aide}</p>
+    <ul className="space-y-2">
+      {normes.map(n => (
+        <li key={n.libelle}>
+          <p><span className="font-medium">{n.libelle}</span>{n.titre && ` : ${n.titre}`}</p>
+          <p className="flex flex-wrap gap-x-3">
+            {n.postes.map(id => {
+              const cible = trouvaillePourId(dpgf, id);
+              return cible && <button key={id} type="button" className="underline text-left" onClick={() => onGoTo(id)}>{`${cible.numero} ${cible.libelle}`.trim()}</button>;
+            })}
+          </p>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 /** Libellé court d'une anomalie : celui du code, sinon la fin du message sans le préfixe de l'article. */
 const finDeMessage = (m: string) => (m.includes(' : ') ? m.split(' : ').slice(1).join(' : ') : m);
 
@@ -32,7 +56,7 @@ const finDeMessage = (m: string) => (m.includes(' : ') ? m.split(' : ').slice(1)
  * article, recalculées à chaque modification du document (une anomalie corrigée
  * disparaît). Non bloquant : l'atelier reste utilisable à côté.
  */
-export const ProControlPanel: React.FC<ProControlPanelProps> = ({ dpgf, projectId, onApplyCorrections, onClose, onGoTo, activeId }) => {
+export const ProControlPanel: React.FC<ProControlPanelProps> = ({ dpgf, projectId, dtu, onApplyCorrections, onClose, onGoTo, activeId }) => {
   const { t } = useTranslation();
   const [erreursSeulement, setErreursSeulement] = useState(false);
   const [replies, setReplies] = useState<Set<string>>(new Set());
@@ -40,7 +64,9 @@ export const ProControlPanel: React.FC<ProControlPanelProps> = ({ dpgf, projectI
   const [iaEnCours, setIaEnCours] = useState(false);
   const [iaErreur, setIaErreur] = useState<string | null>(null);
 
-  const issues = useMemo(() => validateProDocument(dpgf), [dpgf]);
+  const sansListe = dtu !== undefined && !dtu?.length;
+  const normes = useMemo(() => controlerNormes(dpgf, dtu ?? []), [dpgf, dtu]);
+  const issues = useMemo(() => [...validateProDocument(dpgf), ...normes.issues], [dpgf, normes]);
   const erreurs = issues.filter(i => i.severity === 'error').length;
   const avertissements = issues.length - erreurs;
 
@@ -229,7 +255,7 @@ export const ProControlPanel: React.FC<ProControlPanelProps> = ({ dpgf, projectI
                             {issue.severity === 'error'
                               ? <IconCircleX size={13} className="mt-0.5 shrink-0 text-red-600" aria-label="Erreur" />
                               : <IconAlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-600" aria-label="Avertissement" />}
-                            <span>{t(`pro_control_code_${issue.code}`, { defaultValue: finDeMessage(issue.message) })}</span>
+                            <span>{t(`pro_control_code_${issue.code}`, { defaultValue: finDeMessage(issue.message), detail: issue.detail })}</span>
                           </span>
                         ))}
                       </span>
@@ -257,6 +283,14 @@ export const ProControlPanel: React.FC<ProControlPanelProps> = ({ dpgf, projectI
             </ul>}
           </section>
         ))}
+        {(normes.dtu.length > 0 || normes.autres.length > 0 || sansListe) && (
+          <section aria-label={t('pro_norms_title')} className="border-t px-4 py-3 text-xs space-y-3" style={{ borderColor: 'var(--tblr-border)' }}>
+            <h4 className="text-sm font-semibold">{t('pro_norms_title')}</h4>
+            {sansListe && <p role="alert" className="text-amber-600">{t('pro_norms_unavailable')}</p>}
+            {normes.dtu.length > 0 && <NormesCitees titre={t('pro_norms_dtu')} aide={t('pro_norms_dtu_hint')} normes={normes.dtu} dpgf={dpgf} onGoTo={onGoTo} />}
+            {normes.autres.length > 0 && <NormesCitees titre={t('pro_norms_other')} aide={t('pro_norms_other_hint')} normes={normes.autres} dpgf={dpgf} onGoTo={onGoTo} />}
+          </section>
+        )}
       </div>
     </aside>
   );
