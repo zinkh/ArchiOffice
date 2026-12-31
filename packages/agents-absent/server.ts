@@ -27,6 +27,8 @@ export function registerProjectReviewRoutes(..._args: any[]): void {}
 export async function onProjectPhaseChanged(..._args: any[]): Promise<void> {}
 /** Données confirmées de la revue, pour la rédaction du CCTP. Sans le module : rien à transmettre. */
 export async function projectReviewBrief(..._args: any[]): Promise<{ text: string; items: string[] } | null> { return null; }
+/** Notes vérifiées, pour la rédaction des notices réglementaires. */
+export async function projectNoticeBrief(..._args: any[]): Promise<string | null> { return null; }
 export function startProjectReviewDrafts(..._args: any[]): () => void { return () => {}; }
 export function startAgentScheduler(..._args: any[]): () => void { return () => {}; }
 /** Aucun jeton MCP n'est valable sans le module qui les délivre. */
