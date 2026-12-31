@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Select from 'react-select';
 import { motion, animate, useDragControls, useMotionValue, useReducedMotion } from 'motion/react';
@@ -86,7 +86,7 @@ function formFromReserve(r: ReserveLike | null): FormState {
   };
 }
 
-const inputClass = 'w-full bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500';
+const inputClass = 'w-full min-w-0 min-h-11 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500';
 const labelClass = 'text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase tracking-wider';
 
 /**
@@ -101,6 +101,8 @@ const labelClass = 'text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercas
  */
 export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, couleurs, pendingPlan, existingMarkers, onClose, onSaved, onDeleted, onConvertedToGpa, nav }: ReserveDetailProps) {
   const { t } = useTranslation();
+  const fieldId = useId();
+  const id = (name: string) => `${fieldId}-${name}`;
   const isNew = !reserve;
   const [form, setForm] = useState<FormState>(() => formFromReserve(reserve));
   const [photos, setPhotos] = useState<ReservePhoto[]>(reserve?.photos || []);
@@ -445,6 +447,7 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
         }}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={id('dialog-title')}
       >
         {/* En-tête, qui sert aussi de poignée sur téléphone */}
         <div
@@ -458,9 +461,9 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
               <div className="w-9 h-1.5 rounded-full bg-[var(--tblr-border)]" />
             </div>
           )}
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--tblr-border)]">
-            <div className="min-w-0 flex-1">
-              <div className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 px-4 py-3 border-b border-[var(--tblr-border)]">
+            <div className="min-w-0 basis-full sm:basis-auto flex-1">
+              <div id={id('dialog-title')} className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">
                 {isNew ? 'Nouvelle réserve' : `Réserve N° ${reserve?.number ?? '-'}`}
               </div>
               <div className="font-bold text-[var(--tblr-text)] truncate">{form.title || (isNew ? '' : reserve?.title)}</div>
@@ -469,19 +472,19 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
               <div className="flex items-center gap-0.5" role="group" aria-label={t('reserve_detail_nav_label')}>
                 <button
                   type="button" onClick={() => naviguer('prev')} disabled={!nav.onPrev}
-                  className="p-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-lg hover:bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] disabled:opacity-30"
+                  className="p-2 min-h-11 min-w-11 rounded-lg hover:bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] disabled:opacity-30"
                   aria-label={t('reserve_detail_prev')} title={t('reserve_detail_prev')}
                 ><IconChevronLeft size={18} /></button>
                 <span className="px-1 text-[0.6875rem] font-bold tabular-nums text-[var(--tblr-muted)]" aria-live="polite">{nav.index + 1} / {nav.total}</span>
                 <button
                   type="button" onClick={() => naviguer('next')} disabled={!nav.onNext}
-                  className="p-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-lg hover:bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] disabled:opacity-30"
+                  className="p-2 min-h-11 min-w-11 rounded-lg hover:bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] disabled:opacity-30"
                   aria-label={t('reserve_detail_next')} title={t('reserve_detail_next')}
                 ><IconChevronRight size={18} /></button>
               </div>
             )}
-            <StatusSelect value={form.status} onChange={s => set('status', s)} />
-            <button onClick={onClose} className="p-2 rounded-lg hover:bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)]" aria-label="Fermer">
+            <StatusSelect value={form.status} onChange={s => set('status', s)} label="Statut rapide" className="min-w-0 max-w-[9rem] sm:max-w-[12rem] min-h-11" />
+            <button type="button" onClick={onClose} className="ml-auto shrink-0 min-h-11 min-w-11 p-2 rounded-lg hover:bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)]" aria-label="Fermer">
               <IconX size={18} />
             </button>
           </div>
@@ -492,8 +495,8 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
           {error && <div className="text-xs font-medium text-red-600 bg-red-50 dark:bg-red-900/20 rounded-lg p-2">{error}</div>}
 
           <div className="space-y-1">
-            <label className={labelClass}>Intitulé</label>
-            <input type="text" className={inputClass} value={form.title} onChange={e => set('title', e.target.value)} placeholder="ex : Peinture à reprendre" autoFocus={isNew} />
+            <label className={labelClass} htmlFor={id('title')}>Intitulé</label>
+            <input id={id('title')} type="text" className={inputClass} value={form.title} onChange={e => set('title', e.target.value)} placeholder="ex : Peinture à reprendre" autoFocus={isNew} />
           </div>
 
           {/* Photos : le geste principal sur le chantier, donc en haut de la fiche */}
@@ -612,19 +615,19 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className={labelClass}>Bâtiment</label>
-              <input type="text" className={inputClass} value={form.batiment} onChange={e => set('batiment', e.target.value)} placeholder="ex : Bâtiment A" />
+              <label className={labelClass} htmlFor={id('batiment')}>Bâtiment</label>
+              <input id={id('batiment')} type="text" className={inputClass} value={form.batiment} onChange={e => set('batiment', e.target.value)} placeholder="ex : Bâtiment A" />
             </div>
             <div className="space-y-1">
-              <label className={labelClass}>Local</label>
-              <input type="text" className={inputClass} value={form.local} onChange={e => set('local', e.target.value)} placeholder="ex : Salle 12" />
+              <label className={labelClass} htmlFor={id('local')}>Local</label>
+              <input id={id('local')} type="text" className={inputClass} value={form.local} onChange={e => set('local', e.target.value)} placeholder="ex : Salle 12" />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className={labelClass}>Lots</label>
-              <Select
+              <label className={labelClass} htmlFor={id('lots')}>Lots</label>
+              <Select inputId={id('lots')}
                 isMulti
                 options={withCurrent(lotOptions, form.lots)}
                 value={form.lots.map(v => ({ value: v, label: v }))}
@@ -636,8 +639,8 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
               />
             </div>
             <div className="space-y-1">
-              <label className={labelClass}>En charge (entreprises)</label>
-              <Select
+              <label className={labelClass} htmlFor={id('entreprises')}>En charge (entreprises)</label>
+              <Select inputId={id('entreprises')}
                 isMulti
                 options={withCurrent(entrepriseOptions, form.entreprises)}
                 value={form.entreprises.map(v => ({ value: v, label: v }))}
@@ -660,36 +663,36 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
             </p>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className={labelClass}>Créée le</label>
-              <input
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1 min-w-0">
+              <label className={labelClass} htmlFor={id('created')}>Créée le</label>
+              <input id={id('created')}
                 type="date" className={inputClass} value={form.created_at}
                 onChange={e => setForm(prev => ({ ...prev, created_at: e.target.value, due_date: isNew ? plusDays(e.target.value, 15) : prev.due_date }))}
               />
             </div>
             <div className="space-y-1">
-              <label className={labelClass}>Échéance {retard > 0 && <span className="text-red-600">(+{retard} j)</span>}</label>
-              <input type="date" className={inputClass} value={form.due_date} onChange={e => set('due_date', e.target.value)} />
+              <label className={labelClass} htmlFor={id('deadline')}>Échéance {retard > 0 && <span className="text-red-600">(+{retard} j)</span>}</label>
+              <input id={id('deadline')} type="date" className={inputClass} value={form.due_date} onChange={e => set('due_date', e.target.value)} />
             </div>
           </div>
 
           <div className="space-y-1 sm:hidden">
-            <label className={labelClass}>Statut</label>
-            <select className={inputClass} value={form.status} onChange={e => set('status', e.target.value as ReserveStatus)}>
+            <label className={labelClass} htmlFor={id('status')}>Statut</label>
+            <select id={id('status')} className={inputClass} value={form.status} onChange={e => set('status', e.target.value as ReserveStatus)}>
               {RESERVE_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
 
           {/* En bas de la fiche : on le saisit une fois les champs structurés renseignés. */}
           <div className="space-y-1">
-            <label className={labelClass}>Commentaire</label>
-            <textarea className={cn(inputClass, 'min-h-[72px]')} value={form.description} onChange={e => set('description', e.target.value)} placeholder="État constaté, ce qui reste à faire…" />
+            <label className={labelClass} htmlFor={id('comment')}>Commentaire</label>
+            <textarea id={id('comment')} className={cn(inputClass, 'min-h-[72px]')} value={form.description} onChange={e => set('description', e.target.value)} placeholder="État constaté, ce qui reste à faire…" />
           </div>
         </div>
 
         {/* Pied */}
-        <div className="flex items-center gap-2 px-4 py-3 border-t border-[var(--tblr-border)] shrink-0" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-t border-[var(--tblr-border)] shrink-0" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
           {!isNew && (
             <button type="button" onClick={handleDelete} className="p-2.5 rounded-lg text-[var(--tblr-muted)] hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20" title="Supprimer la réserve" aria-label="Supprimer la réserve">
               <IconTrash size={18} />
@@ -703,7 +706,7 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
             </button>
           )}
           <div className="flex-1" />
-          <button type="button" onClick={onClose} className="px-4 py-2.5 text-sm font-bold text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]">Annuler</button>
+          <button type="button" onClick={onClose} className="min-h-11 px-4 py-2.5 text-sm font-bold text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]">Annuler</button>
           {!isNew && nav?.onNext && (
             <button
               type="button"
@@ -718,7 +721,7 @@ export function ReserveDetail({ apiBase, projectId, reserve, plans, lotsList, co
             type="button"
             onClick={() => handleSave()}
             disabled={saving || preparing > 0}
-            className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold disabled:opacity-50"
+            className="flex min-h-11 items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold disabled:opacity-50"
           >
             {saving ? <IconLoader2 size={16} className="animate-spin" /> : <IconDeviceFloppy size={16} />}
             {isNew ? 'Créer la réserve' : 'Enregistrer'}

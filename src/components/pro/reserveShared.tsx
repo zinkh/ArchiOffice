@@ -58,11 +58,12 @@ export function statusPillClass(status: ReserveStatus): string {
 export { parseJsonList } from '../../lib/jsonList';
 
 /** Sélecteur de statut en pastille colorée — le même dans la liste et la fiche. */
-export function StatusSelect({ value, onChange, className }: { value: ReserveStatus; onChange: (s: ReserveStatus) => void; className?: string }) {
+export function StatusSelect({ value, onChange, className, label }: { value: ReserveStatus; onChange: (s: ReserveStatus) => void; className?: string; label?: string }) {
   return (
     <select
       className={cn('pill-select', statusPillClass(value), className)}
       title={value}
+      aria-label={label}
       value={value}
       onClick={e => e.stopPropagation()}
       onChange={e => onChange(e.target.value as ReserveStatus)}

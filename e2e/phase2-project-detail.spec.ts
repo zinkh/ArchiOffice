@@ -43,6 +43,12 @@ const reservesAor = [
   {id:'reserve-aor-2',project_id:id,reception_id:reception.id,number:2,title:'Contrôle de la prise électrique',status:'Levée',
     batiment:'Restaurant',local:'Salle',lots:JSON.stringify(['Électricité']),entreprises:JSON.stringify(['Entreprise B']),due_date:'2027-01-15',created_at:'2026-12-17',photos:[]},
 ];
+// GPA : le point pour mémoire, bien qu'ayant une ancienne date, ne doit pas compter en retard.
+const reservesGpa=[
+  {...reservesAor[0],id:'gpa-fissure',reception_id:null,number:1,title:'Fissure du seuil après réception',description:'Reprise du joint nécessaire',reponse:'Entreprise avisée.',status:'En cours'},
+  {...reservesAor[1],id:'gpa-prise',reception_id:null,number:2,title:'Prise électrique remise en service',status:'Levée'},
+  {...reservesAor[0],id:'gpa-memoire',reception_id:null,number:3,title:'Point consigné pour mémoire',status:'Pour mémoire'},
+];
 const marchesAor=[{id:'marche-go',project_id:id,lot_numero:'01',lot_titre:'Gros œuvre',entreprise_nom:'Entreprise A',type_marche:'forfait',
   objet:'Travaux fictifs',contact_id:null,entreprise_siret:null,date_signature:'2026-08-01',date_notification:'2026-08-03'}];
 const doeRequises=['plans_execution','notices'];
@@ -145,6 +151,7 @@ const scenes = [
   ['ACT',"Assistance pour la passation des contrats de travaux","Lots de travaux"],
   ['DET',"Direction des travaux","Compte-rendu de visite n°"],
   ['AOR','Réception','Reprise du seuil de la porte'],
+  ['GPA','Garantie de parfait achèvement','Fissure du seuil après réception'],
   ['CORRESPONDANCE',"Correspondance de l'affaire","Courrier postal"],
   ['TVA','TVA à verser','À verser'],
 ] as const;
@@ -166,6 +173,7 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           if(!['GET','HEAD'].includes(req.method())){writes.add(req.method()+' '+url.pathname);return route.fulfill({status:403,json:{error:'Lecture seule - fixture'}});}
           if(url.pathname==='/api/notes_honoraires' && withNote)return route.fulfill({json:[auditNote]});
           if(url.pathname==='/api/projects/'+id+'/act' && withActData)return route.fulfill({json:actRecette});
+          if(section==='GPA'&&(url.pathname==='/api/gpa-reserves'||url.pathname==='/api/gpa_reserves'))return route.fulfill({json:reservesGpa});
           if(section==='AOR'){
             if(url.pathname==='/api/projects/'+id+'/full')return route.fulfill({json:{...full,receptions:[reception,opr],reserves:reservesAor,marches_entreprises:marchesAor}});
             if(url.pathname==='/api/receptions')return route.fulfill({json:[reception,opr]});
@@ -466,6 +474,12 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           if(size==='desktop')await assertLocalTable(pv.getByRole('region',{name:"PV d'OPR par lot",exact:true}),capture+' / OPR');
           else await expect(pv.getByRole('list',{name:"PV d'OPR par lot",exact:true})).toBeVisible();
           await expect(pv.getByText('PV-RECETTE-01',{exact:true}).filter({visible:true})).toBeVisible();
+          if(size!=='mobile'){
+            const table=pv.getByRole('region',{name:'Procès-verbaux de réception',exact:true});
+            await assertLocalTable(table,capture+' / PV général');
+            const contained=await table.evaluate(el=>el.querySelector<HTMLElement>('th .sr-only')?.offsetParent===el);
+            expect(contained,capture+' : libellé de colonne ancré dans son tableau').toBe(true);
+          }
           await captureLayoutState(page,info,capture+'-reception');
           await pv.getByRole('button',{name:'Nouveau procès-verbal',exact:true}).click();
           const reference=pv.getByRole('textbox',{name:'Référence du PV'});
@@ -483,6 +497,64 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           const plans=panel.getByRole('region',{name:'Plans',exact:true});
           await expect(plans.getByText('Aucun plan déposé pour cette opération.').filter({visible:true}).first()).toBeVisible();
           await captureLayoutState(page,info,capture+'-plans');
+          expect.soft([...writes],capture+' : aucune écriture').toEqual([]);
+          expect.soft(errors,capture+' : erreurs JavaScript').toEqual([]);
+        }
+        if(ready&&section==='GPA'){
+          const panel=page.getByRole('tabpanel',{name:panelTitle,exact:true});
+          const filters=panel.getByRole('group',{name:'Filtrer les réserves'});
+          const search=panel.getByRole('searchbox',{name:'Rechercher une réserve'});
+          const fissure=panel.getByRole('button',{name:/Ouvrir la réserve n° 1 : Fissure/});
+          const prise=panel.getByRole('button',{name:/Ouvrir la réserve n° 2 : Prise/});
+          const memoire=panel.getByRole('button',{name:/Ouvrir la réserve n° 3 : Point/});
+          await filters.getByRole('button',{name:'Toutes',exact:true}).click();
+          await expect(fissure).toBeVisible();
+          await expect(prise).toBeVisible();
+          await expect(memoire).toBeVisible();
+          await expect(panel.getByRole('combobox',{name:'Statut de la réserve n° 1'})).toHaveValue('En cours');
+          await filters.getByRole('button',{name:'En retard',exact:true}).click();
+          await expect(fissure).toBeVisible();
+          await expect(prise).toHaveCount(0);
+          await expect(memoire).toHaveCount(0);
+          await captureLayoutState(page,info,capture+'-retards');
+          await filters.getByRole('button',{name:'Levées',exact:true}).click();
+          await expect(prise).toBeVisible();
+          await expect(fissure).toHaveCount(0);
+          await filters.getByRole('button',{name:'Toutes',exact:true}).click();
+          await search.fill('fissure');
+          await expect(fissure).toBeVisible();
+          await expect(prise).toHaveCount(0);
+          await search.fill('');
+          if(size!=='mobile')await assertLocalTable(panel.getByRole('region',{name:'Tableau : Réserves de parfait achèvement (GPA)'}),capture+' / réserves GPA');
+          await captureLayoutState(page,info,capture+'-liste');
+          // Ouvrir une vraie fiche par son bouton, puis naviguer sans modifier ni enregistrer.
+          await fissure.focus();
+          await fissure.press('Enter');
+          const detail=page.getByRole('dialog',{name:'Réserve N° 1',exact:true});
+          await expect(detail.getByRole('textbox',{name:'Intitulé'})).toHaveValue('Fissure du seuil après réception');
+          await expect(detail.getByRole('textbox',{name:'Suivi / réponse'})).toHaveValue('Entreprise avisée.');
+          await expect(detail.getByRole('combobox',{name:'Statut rapide'})).toHaveValue('En cours');
+          await captureLayoutState(page,info,capture+'-fiche');
+          const nav=detail.getByRole('group',{name:'Naviguer entre les réserves'});
+          const next=nav.getByRole('button',{name:'Réserve suivante'});
+          if(await next.isEnabled())await next.click();else await nav.getByRole('button',{name:'Réserve précédente'}).click();
+          const other=page.getByRole('dialog',{name:/Réserve N° [23]/});
+          await expect(other).toBeVisible();
+          await expect(other.getByRole('textbox',{name:'Intitulé'})).not.toHaveValue('Fissure du seuil après réception');
+          await other.getByRole('button',{name:'Fermer',exact:true}).click();
+          await expect(other).not.toBeVisible();
+          // Annuler un brouillon local : aucun POST/PUT ne doit être effectué.
+          await panel.getByRole('button',{name:'Créer une réserve',exact:true}).click();
+          const draft=page.getByRole('dialog',{name:'Nouvelle réserve',exact:true});
+          await draft.getByRole('textbox',{name:'Intitulé'}).fill('Réserve fictive non enregistrée');
+          await draft.getByRole('textbox',{name:'Bâtiment'}).fill('École');
+          await draft.getByRole('textbox',{name:'Local'}).fill('Hall');
+          await draft.getByRole('textbox',{name:'Commentaire'}).fill('Brouillon de recette');
+          await expect(draft.getByRole('button',{name:'Créer la réserve',exact:true})).toBeEnabled();
+          await captureLayoutState(page,info,capture+'-creation');
+          await draft.getByRole('button',{name:'Annuler',exact:true}).click();
+          await expect(draft).not.toBeVisible();
+          await expect(panel.getByText('Réserve fictive non enregistrée',{exact:true})).toHaveCount(0);
           expect.soft([...writes],capture+' : aucune écriture').toEqual([]);
           expect.soft(errors,capture+' : erreurs JavaScript').toEqual([]);
         }

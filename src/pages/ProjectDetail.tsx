@@ -5643,7 +5643,7 @@ export default function ProjectDetail() {
                     )}
                   </div>
 
-                  <div role="region" aria-label={t('projectdetail_pv_title')} tabIndex={0} className="hidden md:block min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--tblr-primary)]">
+                  <div role="region" aria-label={t('projectdetail_pv_title')} tabIndex={0} className="hidden md:block relative min-w-0 max-w-full overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--tblr-primary)]">
                     <table className="min-w-full text-sm">
                       <thead className="bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] font-bold uppercase text-[0.6875rem] tracking-wider">
                         <tr>
