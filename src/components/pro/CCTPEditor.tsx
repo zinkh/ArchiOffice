@@ -23,7 +23,7 @@ import { DecoupagePanel, SelecteursDecoupage } from './DecoupagePanel';
 import type { ArticleBibliotheque } from '../../types/library';
 import { CctpGenerateDialog } from './CctpGenerateDialog';
 import { IconArrowUp, IconArrowDown } from '@tabler/icons-react';
-import { lotsDepuisGeneration, type CctpGenerationEngine, type GeneratedLot } from '../../lib/cctpGeneration';
+import { fusionnerGeneration, lotsExistants, type CctpGenerationEngine, type GeneratedLot } from '../../lib/cctpGeneration';
 import { SignedImage } from '../SignedImage';
 import { IconPhotoPlus, IconX } from '@tabler/icons-react';
 import { useCibleRecherche } from '../../hooks/useCibleRecherche';
@@ -291,14 +291,15 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
   };
 
   // ── Génération par IA ─────────────────────────────────────────────────────
-  // Les lots proposés s'ajoutent après les lots existants, jamais à leur
-  // place : un CCTP déjà rédigé ne doit pas être écrasé par une proposition.
+  // Un lot de même intitulé est complété, un autre s'ajoute à la fin : un texte
+  // déjà rédigé n'est jamais écrasé par une proposition (fusionnerGeneration).
   const insererGeneration = (generated: GeneratedLot[], engine: CctpGenerationEngine) => {
-    const nouveaux = lotsDepuisGeneration(generated, dpgf.lots.length, engine, uid);
-    mutateDPGF(d => { d.lots.push(...nouveaux); });
+    const { lots, touches } = fusionnerGeneration(dpgf.lots, generated, engine, uid);
+    const nouveaux = lots.filter(l => touches.includes(l.id));
+    mutateDPGF(d => { d.lots = lots; });
     setExpandedLots(prev => new Set([...prev, ...nouveaux.map(l => l.id)]));
     setExpandedChaps(prev => new Set([...prev, ...nouveaux.flatMap(l => l.chapitres.map(c => c.id))]));
-    setSelection({ kind: 'lot', lotIdx: dpgf.lots.length });
+    setSelection({ kind: 'lot', lotIdx: Math.max(0, lots.findIndex(l => l.id === touches[0])) });
     setCompactPane('editor');
     setShowGenerate(false);
   };
@@ -825,6 +826,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
         <CctpGenerateDialog
           projectId={dpgf.projectId}
           onClose={() => setShowGenerate(false)}
+          existants={lotsExistants(dpgf.lots)}
           onGenerated={insererGeneration}
         />
       )}
