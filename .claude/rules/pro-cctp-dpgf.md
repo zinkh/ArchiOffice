@@ -589,7 +589,14 @@ nul sur un titre resté sans sous-article le convertit en article (écran : `qua
   `src/lib/atelierMetre.ts`). Chaque geste écrit une seule ligne puis relit ; aucune écriture tant que la lecture n'a
   pas réussi ; un tracé dont l'enregistrement échoue reste à l'écran. La cote de contrôle n'est pas enregistrée.
   `METRES`, comme `LOTS`, n'a pas de document DPGF (`sansDocument` dans `ProTab.tsx`).
-- Reste à faire : liaison DPGF/CCTP (`serialiserMetre` devra garder le lien avec la mesure) et regroupement des postes
-  par lot, repérages PDF avec légendes, annotations. Pas de pincement à deux doigts (zoom par boutons).
+- **Liaison avec le métré des articles** (`src/lib/metreLiaison.ts`) : une ligne de métré par poste et par page, avec
+  `QuantiteDetail.mesure = { posteId, pageId, valeur }`. Le document n'est JAMAIS modifié tout seul : bandeau
+  « Actualiser » (annulable) dans CCTP, DPGF et Estimation (`mesuresPlans.tsx`) ou « Reprendre » ligne par ligne.
+  Une ligne dont le calcul diffère de `valeur` (retouchée à la main, proposition d'un confrère comprise) n'est plus
+  écrasée. La fenêtre de métré n'importe que `mesuresContext.ts`, sans client API (tests et document partagé).
+- **Poste et lot** : `metre_postes.lot_id` (facultatif, `supabase/migrate_metres_lots.sql`), lot de la même affaire ;
+  supprimer le lot garde le poste.
+- `react-pdf` 11 : garder `suspense={false}` sur `Document` et `Page`, sinon un PDF illisible blanchit l'écran.
+- Reste à faire : repérages PDF avec légendes, annotations. Pas de pincement à deux doigts (zoom par boutons).
 - Tests : `tests/metres.test.ts`, `tests/metresWorkspace.test.ts`, `src/lib/__tests__/metreGeometrie.test.ts`,
-  `src/lib/__tests__/atelierMetre.test.ts`.
+  `src/lib/__tests__/atelierMetre.test.ts`, `src/lib/__tests__/metreLiaison.test.ts`, `tests/metresLiaisonUi.test.ts`.

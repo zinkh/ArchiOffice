@@ -21,15 +21,16 @@ const PAGE_LECTURE = 1000;
 const ESSAIS_NUMERO = 6;
 const DIMENSION_MAX = 100_000;
 const PAGE_COLONNES = 'id, project_id, source_type, source_id, page_number, nom, largeur, hauteur, calage, metres_par_unite, updated_at';
-const POSTE_COLONNES = 'id, project_id, numero, nom, type, couleur, hauteur, coefficient, updated_at';
+const POSTE_COLONNES = 'id, project_id, numero, nom, type, couleur, hauteur, coefficient, lot_id, updated_at';
 const FORME_COLONNES = 'id, project_id, poste_id, page_id, nature, points, hauteur, libelle, updated_at';
 
 class Refus extends Error {
   constructor(public status: number, message: string, public extra: Row = {}) { super(message); }
 }
 
-/** Table absente : la migration supabase/migrate_metres.sql n'a pas été jouée. */
-const tableAbsente = (e: any) => e?.code === '42P01' || e?.code === 'PGRST205';
+/** Table ou colonne absente : les migrations supabase/migrate_metres*.sql n'ont pas été jouées. */
+const tableAbsente = (e: any) => e?.code === '42P01' || e?.code === 'PGRST205'
+  || ((e?.code === '42703' || e?.code === 'PGRST204') && String(e?.message ?? '').includes('lot_id'));
 
 const texte = (v: unknown, max: number): string | null => {
   const s = typeof v === 'string' ? v.trim() : '';
@@ -163,7 +164,12 @@ export function registerMetreRoutes(app: Express, { supabaseAdmin, getTenantId }
     const hauteur = hauteurBrute == null ? null : nombre(hauteurBrute, HAUTEUR_MAX, 'Hauteur invalide.');
     if (hauteur !== null && type !== 'lineaire') throw new Refus(400, 'La hauteur ne vaut que pour un poste linéaire.');
     const coefficient = nombre(m('coefficient') ?? 1, COEFFICIENT_MAX, 'Coefficient invalide.');
-    return { nom, type: type as TypePoste, couleur, hauteur, coefficient };
+    return { nom, type: type as TypePoste, couleur, hauteur, coefficient, lot_id: texte(m('lot_id'), 200) };
+  }
+
+  /** Le lot d'un poste doit être un lot de CETTE affaire. */
+  async function verifierLot(lotId: string | null, tenantId: string, projectId: string) {
+    if (lotId) await charger('project_lots', 'id', lotId, tenantId, projectId, 'Lot', 400);
   }
 
   // ── Lecture ────────────────────────────────────────────────────────────────
@@ -261,6 +267,7 @@ export function registerMetreRoutes(app: Express, { supabaseAdmin, getTenantId }
       const postes = await lireTout('metre_postes', 'id, numero', tenantId, projectId);
       const numero = Math.max(0, ...postes.map(p => p.numero)) + 1;
       const valeurs = lirePoste({ ...body, couleur: body.couleur ?? COULEURS[(numero - 1) % COULEURS.length] });
+      await verifierLot(valeurs.lot_id, tenantId, projectId);
       try {
         const cree = await inserer('metre_postes', POSTE_COLONNES, {
           ...valeurs, numero, tenant_id: tenantId, project_id: projectId, updated_at: new Date().toISOString(),
@@ -279,6 +286,7 @@ export function registerMetreRoutes(app: Express, { supabaseAdmin, getTenantId }
     if (valeurs.type !== poste.type && await formesLiees('poste_id', poste.id, tenantId) > 0) {
       throw new Refus(409, 'Le type d’un poste déjà mesuré ne change pas : créez un autre poste.', { code: 'TYPE_LOCKED' });
     }
+    if (valeurs.lot_id !== poste.lot_id) await verifierLot(valeurs.lot_id, tenantId, projectId);
     res.json(await modifier('metre_postes', POSTE_COLONNES, poste.id, tenantId, valeurs, req.body?.base_updated_at));
   }));
 

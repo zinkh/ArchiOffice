@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
-  charger: vi.fn(), creerPoste: vi.fn(), creerForme: vi.fn(), creerPage: vi.fn(), sources: vi.fn(),
+  charger: vi.fn(), creerPoste: vi.fn(), creerForme: vi.fn(), creerPage: vi.fn(), sources: vi.fn(), lots: vi.fn(),
 }));
 vi.mock('../src/lib/metresApi', () => ({ metresApi: api }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'fr' } }) }));
@@ -22,7 +22,7 @@ async function monter() {
   return { host, fermer: async () => { await act(async () => root.unmount()); host.remove(); } };
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); api.lots.mockResolvedValue([]); });
 afterEach(() => vi.unstubAllGlobals());
 
 it('n’offre aucune écriture quand la lecture échoue, et permet de réessayer', async () => {

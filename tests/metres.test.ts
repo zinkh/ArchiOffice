@@ -161,3 +161,30 @@ describe('métrés : garde-fous', () => {
     }
   });
 });
+
+describe('métrés : lot d’un poste', () => {
+  const lot = (c: Ctx, id: string, projectId = c.projectId) =>
+    fakeSupabaseAdmin.seed('project_lots', [{ id, tenant_id: c.tenantId, project_id: projectId, lot_number: '01', lot_title: 'Sols' }]);
+
+  it('rattache un poste à un lot de l’affaire, puis le détache', async () => {
+    const c = monter();
+    const id = `lot-${c.tenantId}`;
+    lot(c, id);
+    const cree = await appeler(c, 'post', '/postes', { nom: 'Parquet', type: 'surface', lot_id: id });
+    expect(cree.body.lot_id).toBe(id);
+    const renomme = await appeler(c, 'put', `/postes/${cree.body.id}`, { nom: 'Parquet chêne' });
+    expect(renomme.body.lot_id).toBe(id);
+    const detache = await appeler(c, 'put', `/postes/${cree.body.id}`, { lot_id: null });
+    expect(detache.body.lot_id).toBeNull();
+  });
+
+  it('refuse un lot d’une autre affaire ou d’un autre cabinet', async () => {
+    const c = monter();
+    const autre = monter();
+    lot(c, `ailleurs-${c.tenantId}`, 'autre-affaire');
+    lot(autre, `etranger-${autre.tenantId}`);
+    for (const lot_id of [`ailleurs-${c.tenantId}`, `etranger-${autre.tenantId}`, 'inconnu']) {
+      expect((await appeler(c, 'post', '/postes', { nom: 'A', type: 'surface', lot_id })).status).toBe(400);
+    }
+  });
+});

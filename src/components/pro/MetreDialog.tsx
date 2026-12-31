@@ -9,6 +9,9 @@ import { formatQuantite } from '../../lib/quantiteFormat';
 import {
   appliquerMetre, calculerSaisie, estLigneVide, formuleCourante, libelleDetail, MAX_LIGNES_METRE, totalMetre, totauxParBatiment, validerMetre,
 } from '../../lib/quantites';
+import { etatLigne, ligneDeMesure, memeMesure, actualiserDetails, type MesurePlan } from '../../lib/metreLiaison';
+import { useMesuresContext } from '../metres/mesuresContext';
+import { ImportMesures } from '../metres/ImportMesures';
 
 interface Props {
   ligne: Ligne;
@@ -56,6 +59,10 @@ export function MetreDialog({ ligne, onClose, onSave, applyLabel, erreur, batime
   const { t } = useTranslation();
   const parBatiment = !!batiments?.length;
   const [lignes, setLignes] = useState<QuantiteDetail[]>(() => lignesInitiales(ligne, batiments));
+  const plans = useMesuresContext();
+  // Lignes de départ fabriquées depuis la quantité saisie (pas un métré enregistré) : une mesure reprise des
+  // plans les remplace tant qu'elles n'ont pas été touchées, sinon la quantité serait comptée deux fois.
+  const amorces = useRef(new Set(ligne.quantiteDetails?.length ? [] : lignes));
   const [focusId, setFocusId] = useState<string | null>(null);
   const [repliees, setRepliees] = useState<ReadonlySet<string>>(new Set());
   const titreId = useRef(`metre-titre-${ligne.id}`).current;
@@ -139,6 +146,7 @@ export function MetreDialog({ ligne, onClose, onSave, applyLabel, erreur, batime
         </div>
         {d.id === idSansBatiment && <p role="alert" className="text-xs text-red-700 dark:text-red-400">{t('pro_metre_error_building', { n })}</p>}
         {invalide && <p role="alert" className="text-xs text-red-700 dark:text-red-400">{t('pro_metre_error_line')}</p>}
+        {suivi(d)}
       </div>
     );
   };
@@ -187,6 +195,32 @@ export function MetreDialog({ ligne, onClose, onSave, applyLabel, erreur, batime
     );
   };
 
+  const ajouterMesures = (mesures: MesurePlan[], batimentId?: string) => setLignes(v => {
+    const gardees = v.filter(d => !(amorces.current.has(d) && (!batimentId || d.batimentId === batimentId)));
+    const nouvelles = mesures.filter(m => !gardees.some(d => memeMesure(d, m))).map(m => ligneDeMesure(m, batimentId));
+    return [...gardees.filter(d => !estLigneVide(d)), ...nouvelles].slice(0, MAX_LIGNES_METRE);
+  });
+
+  /** Sous une ligne liée à un plan : ce que le plan dit aujourd'hui. */
+  const suivi = (d: QuantiteDetail) => {
+    if (!d.mesure || plans?.etat !== 'pret') return null;
+    const etat = etatLigne(d, plans.mesures);
+    const source = plans.mesures.find(m => memeMesure(d, m));
+    return (
+      <p className="text-xs flex flex-wrap items-center gap-2" style={{ color: etat === 'a_jour' ? 'var(--tblr-muted)' : 'var(--tblr-warning)' }}>
+        {etat === 'a_jour' && t('metres_ligne_a_jour')}
+        {etat === 'perimee' && t('metres_ligne_perimee', { valeur: formatQuantite(source!.valeur) })}
+        {etat === 'modifiee' && t('metres_ligne_modifiee')}
+        {etat === 'disparue' && t('metres_ligne_disparue')}
+        {etat === 'perimee' && (
+          <button type="button" className="btn btn-ghost" onClick={() => setLignes(v => v.map(x => (x.id === d.id ? actualiserDetails([x], plans.mesures)[0] : x)))}>
+            {t('metres_reprendre')}
+          </button>
+        )}
+      </p>
+    );
+  };
+
   const message = !validation.ok
     ? validation.erreur.type === 'total_negatif' ? t('pro_metre_error_negative')
       : validation.erreur.type === 'hors_limites' ? t('pro_metre_error_limits')
@@ -214,6 +248,7 @@ export function MetreDialog({ ligne, onClose, onSave, applyLabel, erreur, batime
         </div>
 
         <div className="px-5 py-4 space-y-2">
+          {plans && <ImportMesures plans={plans} lignes={lignes} unite={ligne.unite} batiments={batiments} onAjouter={ajouterMesures} />}
           {parBatiment ? (
             <>
               {branches.map(branche)}

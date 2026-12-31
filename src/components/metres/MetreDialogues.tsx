@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ModalShell } from '../ui/ModalShell';
 import { lireSaisie } from '../../lib/atelierMetre';
 import { COULEURS_POSTES, type TypePoste } from '../../lib/metreGeometrie';
-import { metresApi, type EntreePoste, type PosteMesure, type SourcePdf } from '../../lib/metresApi';
+import { metresApi, type EntreePoste, type LotAffaire, type PosteMesure, type SourcePdf } from '../../lib/metresApi';
 import { dimensionsPage, nombreDePages } from './pdfMetre';
 
 const champ = 'block text-sm font-medium space-y-1';
@@ -37,8 +37,8 @@ export function NombreDialogue({ titre, aide, libelle, onValider, onClose }: {
   );
 }
 
-export function PosteDialogue({ poste, mesure, couleurProposee, onValider, onClose, busy }: {
-  poste: PosteMesure | null; mesure: boolean; couleurProposee: string; busy: boolean;
+export function PosteDialogue({ lots, poste, mesure, couleurProposee, onValider, onClose, busy }: {
+  lots: LotAffaire[]; poste: PosteMesure | null; mesure: boolean; couleurProposee: string; busy: boolean;
   onValider: (p: EntreePoste) => void; onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -49,13 +49,14 @@ export function PosteDialogue({ poste, mesure, couleurProposee, onValider, onClo
   const [coefficient, setCoefficient] = useState(String(poste?.coefficient ?? 1).replace('.', ','));
   const h = hauteur.trim() ? lireSaisie(hauteur) : null;
   const c = lireSaisie(coefficient);
+  const [lot, setLot] = useState(poste?.lot_id ?? '');
   const valide = !!nom.trim() && c !== null && (type !== 'lineaire' || !hauteur.trim() || h !== null);
   return (
     <ModalShell title={poste ? t('metres_modifier_poste_titre') : t('metres_nouveau_poste')} size="md" onClose={onClose} busy={busy} bodyClassName="p-4 sm:p-6"
       footer={<Pied onClose={onClose} valide={valide} busy={busy} libelle={t('metres_enregistrer')} />}>
       <form id="metre-form" className="space-y-4" onSubmit={e => {
         e.preventDefault();
-        if (valide) onValider({ nom: nom.trim(), type, couleur, hauteur: type === 'lineaire' ? h : null, coefficient: c! });
+        if (valide) onValider({ nom: nom.trim(), type, couleur, hauteur: type === 'lineaire' ? h : null, coefficient: c!, lot_id: lot || null });
       }}>
         <label className={champ}>{t('metres_nom_poste')}
           <input className="tblr-input w-full" autoFocus maxLength={200} value={nom} onChange={e => setNom(e.target.value)} />
@@ -76,6 +77,14 @@ export function PosteDialogue({ poste, mesure, couleurProposee, onValider, onClo
         <label className={champ}>{t('metres_coefficient')}
           <input className="tblr-input w-full" inputMode="decimal" value={coefficient} onChange={e => setCoefficient(e.target.value)} />
         </label>
+        {lots.length > 0 && (
+          <label className={champ}>{t('metres_lot')}
+            <select className="tblr-input w-full" value={lot} onChange={e => setLot(e.target.value)}>
+              <option value="">{t('metres_sans_lot')}</option>
+              {lots.map(l => <option key={l.id} value={l.id}>{l.lot_number} {l.lot_title}</option>)}
+            </select>
+          </label>
+        )}
         <fieldset>
           <legend className="text-sm font-medium mb-1">{t('metres_couleur')}</legend>
           <div className="flex flex-wrap gap-2">

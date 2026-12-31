@@ -108,9 +108,10 @@ export function MetrePlan(props: Props) {
 
   return (
     <div className="relative bg-white mx-auto" style={{ width: largeur * zoom, height: hauteur * zoom }}>
+      {/* Sans suspense={false}, react-pdf 11 jette l'erreur de lecture et tout l'écran disparaît. */}
       {url && (
-        <Document file={url} onLoadError={() => setErreur(true)} loading={<p className="p-6 text-sm">{t('metres_chargement')}</p>}>
-          <Page pageNumber={numero} scale={zoom} devicePixelRatio={ratioPixels(largeur, hauteur, zoom, window.devicePixelRatio || 1)}
+        <Document file={url} suspense={false} onLoadError={() => setErreur(true)} loading={<p className="p-6 text-sm">{t('metres_chargement')}</p>}>
+          <Page suspense={false} pageNumber={numero} scale={zoom} devicePixelRatio={ratioPixels(largeur, hauteur, zoom, window.devicePixelRatio || 1)}
             renderTextLayer={false} renderAnnotationLayer={false} />
         </Document>
       )}

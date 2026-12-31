@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
 import { ecartControle, COULEURS_POSTES } from '../../lib/metreGeometrie';
-import { metresApi, type PageMetre, type PosteMesure } from '../../lib/metresApi';
+import { metresApi, type LotAffaire, type PageMetre, type PosteMesure } from '../../lib/metresApi';
 import type { ProNotify } from '../pro/DPGFWorkspace';
 import { useAtelierMetre } from './useAtelierMetre';
 import { MetrePlan } from './MetrePlan';
@@ -16,13 +16,25 @@ import { formatNombre } from './formatMetre';
 /** Au-delà de cet écart entre la cote de contrôle et l'échelle, le calage est à revoir (en %). */
 const ECART_TOLERE = 1;
 
-export function MetresWorkspace({ projectId, notify }: { projectId: string; notify: ProNotify }) {
+export function MetresWorkspace({ projectId, notify, usages }: {
+  projectId: string; notify: ProNotify;
+  /** Par poste, les articles du DPGF qui en reprennent une mesure. */
+  usages?: Record<string, string[]>;
+}) {
   const { t, i18n } = useTranslation();
   const a = useAtelierMetre(projectId, notify);
   const { confirm, dialog } = useConfirmDialog();
   const [ajoutPage, setAjoutPage] = useState(false);
   const [edition, setEdition] = useState<{ poste: PosteMesure | null } | null>(null);
   const [ecart, setEcart] = useState<number | null>(null);
+  const [lots, setLots] = useState<LotAffaire[]>([]);
+
+  // Les lots servent à classer les postes ; leur échec ne bloque pas la mesure.
+  useEffect(() => {
+    let annule = false;
+    metresApi.lots(projectId).then(l => { if (!annule) setLots(l); }).catch(() => { if (!annule) setLots([]); });
+    return () => { annule = true; };
+  }, [projectId]);
   const zone = useRef<HTMLDivElement>(null);
 
   // À l'ouverture d'une page, le plan est ajusté à la largeur disponible.
@@ -47,7 +59,7 @@ export function MetresWorkspace({ projectId, notify }: { projectId: string; noti
 
   const supprimerPoste = async (p: PosteMesure) => {
     const formes = a.donnees?.formes.filter(f => f.poste_id === p.id).length ?? 0;
-    if (!await confirm({ title: t('metres_supprimer_poste', { nom: p.nom }), message: t('metres_supprimer_poste_message', { count: formes }), confirmLabel: t('metres_supprimer'), cancelLabel: t('metres_annuler'), tone: 'danger' })) return;
+    if (!await confirm({ title: t('metres_supprimer_poste', { nom: p.nom }), message: [t('metres_supprimer_poste_message', { count: formes }), usages?.[p.id] && t('metres_poste_utilise', { articles: usages[p.id].join(', ') })].filter(Boolean).join(' '), confirmLabel: t('metres_supprimer'), cancelLabel: t('metres_annuler'), tone: 'danger' })) return;
     await a.executer(() => metresApi.supprimerPoste(projectId, p.id));
   };
 
@@ -151,7 +163,7 @@ export function MetresWorkspace({ projectId, notify }: { projectId: string; noti
       </div>
 
       <aside className="shrink-0 border-t lg:w-72 lg:overflow-y-auto lg:border-l lg:border-t-0" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}>
-        <PostesPanneau postes={a.postes} pages={a.pages} pageActive={a.page?.id ?? null} actif={a.poste?.id ?? null}
+        <PostesPanneau lots={lots} usages={usages} postes={a.postes} pages={a.pages} pageActive={a.page?.id ?? null} actif={a.poste?.id ?? null}
           onChoisir={a.choisirPoste} onAjouter={() => setEdition({ poste: null })}
           onModifier={poste => setEdition({ poste })} onSupprimer={p => { void supprimerPoste(p); }} />
       </aside>
@@ -168,7 +180,7 @@ export function MetresWorkspace({ projectId, notify }: { projectId: string; noti
             }} />
         )}
         {edition && (
-          <PosteDialogue key="poste" poste={edition.poste} busy={a.busy}
+          <PosteDialogue key="poste" lots={lots} poste={edition.poste} busy={a.busy}
             mesure={!!edition.poste && !!a.donnees.formes.some(f => f.poste_id === edition.poste!.id)}
             couleurProposee={COULEURS_POSTES[a.postes.length % COULEURS_POSTES.length]}
             onClose={() => setEdition(null)}

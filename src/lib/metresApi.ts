@@ -26,6 +26,7 @@ export interface PosteMesure extends TotauxPoste {
   couleur: string;
   hauteur: number | null;
   coefficient: number;
+  lot_id?: string | null;
   updated_at: string;
 }
 
@@ -51,7 +52,8 @@ export interface DonneesMetres {
 
 export interface SourcePdf { type: 'plan' | 'document'; id: string; nom: string; fileUrl: string }
 
-export type EntreePoste = { nom: string; type: TypePoste; couleur: string; hauteur: number | null; coefficient: number };
+export type EntreePoste = { nom: string; type: TypePoste; couleur: string; hauteur: number | null; coefficient: number; lot_id: string | null };
+export interface LotAffaire { id: string; lot_number: string; lot_title: string }
 export type EntreeForme = { poste_id: string; page_id: string; nature: NatureForme; points: Point[]; hauteur?: number };
 
 const racine = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/metres`;
@@ -61,6 +63,7 @@ const confirme = '?confirm=1';
 const estPdf = (nom: string, url: string) => /\.pdf(\?|$)/i.test(url) || /\.pdf$/i.test(nom) || url.includes('application/pdf');
 
 export const metresApi = {
+  lots: (p: string) => apiFetch<LotAffaire[]>(`/api/projects/${encodeURIComponent(p)}/lots`),
   charger: (p: string) => apiFetch<DonneesMetres>(racine(p)),
   creerPage: (p: string, corps: { source_type: 'plan' | 'document'; source_id: string; page_number: number; nom: string; largeur: number; hauteur: number }) =>
     apiFetch<PageMetre>(`${racine(p)}/pages`, envoi('POST', corps)),

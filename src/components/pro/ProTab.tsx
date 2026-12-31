@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { CCTPEditor } from './CCTPEditor';
 import { DPGFWorkspace } from './DPGFWorkspace';
 import { MetresWorkspace } from '../metres/MetresWorkspace';
+import { BandeauMesures, MesuresContext, useMesuresPlans } from '../metres/mesuresPlans';
+import { articlesParPoste } from '../../lib/metreLiaison';
 import { EstimationEditor } from './EstimationEditor';
 import { ProExportDialog } from './ProExportDialog';
 import { BPUWorkspace } from './BPUWorkspace';
@@ -155,6 +157,10 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
     snapshot: instantaneAutomatique,
   });
   const { doc: dpgf, setDoc: setDpgf, loading: dpgfLoading, saveStatus, saveNow: handleSave } = dpgfDoc;
+
+  // Mesures des plans, reprises dans le métré des articles (CCTP, DPGF, Estimation).
+  const documentDpgf = activeSubTab === 'CCTP' || activeSubTab === 'DPGF' || activeSubTab === 'ESTIMATION';
+  const mesuresPlans = useMesuresPlans(projectId, documentDpgf);
 
   // ── État du rapport de contrôle (remplace window.alert) ──────────────────
   // Volet latéral : les anomalies sont recalculées par le volet à chaque modification du document.
@@ -741,6 +747,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
   };
 
   return (
+    <MesuresContext.Provider value={mesuresPlans}>
     <ProToolbarContext.Provider value={toolbarRegistry}>
     <div id="printable-pro" className="flex flex-col h-[calc(100dvh-200px)] min-h-[500px] lg:h-full lg:min-h-[28rem]">
 
@@ -931,6 +938,9 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
           </button>
         </div>
       )}
+      {documentDpgf && dpgf && !activeDoc.loadError && (
+        <BandeauMesures plans={mesuresPlans} lots={dpgf.lots} onActualiser={lots => editDpgf({ ...dpgf, lots })} />
+      )}
       {!sansDocument(activeSubTab) && activeDoc.loadError && (
         <ProLoadErrorPanel erreur={activeDoc.loadError} onRetry={activeDoc.retryLoad} />
       )}
@@ -943,7 +953,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
           </div>
         )}
 
-        {activeSubTab === 'METRES' && <MetresWorkspace projectId={projectId} notify={notify} />}
+        {activeSubTab === 'METRES' && <MetresWorkspace projectId={projectId} notify={notify} usages={dpgf ? articlesParPoste(dpgf.lots) : undefined} />}
 
         {/* CCTP */}
         {activeSubTab === 'CCTP' && (
@@ -1094,6 +1104,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
       )}
     </div>
     </ProToolbarContext.Provider>
+    </MesuresContext.Provider>
   );
 };
 
