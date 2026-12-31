@@ -29,11 +29,12 @@ export function RecapSituationsLot({ marches, situations }: RecapSituationsLotPr
     <section aria-label="Récapitulatif des situations par lot" className="space-y-4">
       <h3 className="text-sm font-semibold">Récapitulatif des situations par lot</h3>
       {recaps.map((recap) => (
-        <div key={recap.marche.id} className="rounded-lg border overflow-x-auto" style={{ borderColor: 'var(--tblr-border)' }}>
+        <div key={recap.marche.id} className="min-w-0 rounded-lg border" style={{ borderColor: 'var(--tblr-border)' }}>
           <div className="px-3 py-2 border-b text-sm font-semibold flex flex-wrap items-baseline justify-between gap-2" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
             <span>{recap.lot}</span>
             <span className="text-xs font-normal" style={{ color: 'var(--tblr-muted)' }}>{recap.marche.entreprise_nom}</span>
           </div>
+          <div role="region" aria-label={`Récapitulatif : ${recap.lot}`} tabIndex={0} className="relative min-w-0 overflow-x-auto rounded-b-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500">
           <table className="min-w-full text-sm">
             <thead>
               <tr className="border-b" style={{ borderColor: 'var(--tblr-border)' }}>
@@ -74,6 +75,7 @@ export function RecapSituationsLot({ marches, situations }: RecapSituationsLotPr
               </tr>
             </tfoot>
           </table>
+          </div>
         </div>
       ))}
     </section>

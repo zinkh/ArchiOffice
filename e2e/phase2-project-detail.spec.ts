@@ -51,6 +51,23 @@ const reservesGpa=[
 ];
 const marchesAor=[{id:'marche-go',project_id:id,lot_numero:'01',lot_titre:'Gros œuvre',entreprise_nom:'Entreprise A',type_marche:'forfait',
   objet:'Travaux fictifs',contact_id:null,entreprise_siret:null,date_signature:'2026-08-01',date_notification:'2026-08-03'}];
+// RDT : deux marchés indépendants ; une situation payée, une à vérifier, une certifiée.
+const marchesRdt=[
+  {...marchesAor[0],type_marche:'marche',montant_ht:100000,tva_rate:20,retenue_garantie_pct:5},
+  {id:'marche-elec',project_id:id,lot_numero:'02',lot_titre:'Électricité',entreprise_nom:'Entreprise B',type_marche:'marche',
+    montant_ht:50000,tva_rate:20,retenue_garantie_pct:5},
+];
+const situationsRdt=[
+  {id:'sit-go-1',project_id:id,marche_id:'marche-go',numero_situation:1,etat:'Payée',mode_saisie:'simple',
+    date_situation:'2026-10-31',date_reception_situation:'2026-11-02',date_paiement:'2026-11-20',reference_entreprise:'SIT-GO-01',
+    montant_presente_ht:20000,montant_admis_ht:20000},
+  {id:'sit-go-2',project_id:id,marche_id:'marche-go',numero_situation:2,etat:'Brouillon',mode_saisie:'simple',
+    date_situation:'2026-11-30',date_reception_situation:'2026-12-02',reference_entreprise:'SIT-GO-02',
+    montant_presente_ht:50000,montant_admis_ht:45000,notes_moe:'Contrôler les ouvrages admis.'},
+  {id:'sit-elec-1',project_id:id,marche_id:'marche-elec',numero_situation:1,etat:'Validée',mode_saisie:'simple',
+    date_situation:'2026-11-30',date_reception_situation:'2026-12-02',reference_entreprise:'SIT-ELEC-01',
+    montant_presente_ht:10000,montant_admis_ht:10000},
+];
 const doeRequises=['plans_execution','notices'];
 const doeAor={disponible:true,reglages:{deadline_at:'2027-01-15',instructions:null,required_pieces:doeRequises,reminder_enabled:true,reminder_interval_days:7,reminder_max:3},
   requises:doeRequises,synthese:{entreprises:1,aSolliciter:1,enAttente:0,aAnalyser:0,aCorriger:0,visees:0,avancement:0},archive_prete:false,
@@ -152,6 +169,7 @@ const scenes = [
   ['DET',"Direction des travaux","Compte-rendu de visite n°"],
   ['AOR','Réception','Reprise du seuil de la porte'],
   ['GPA','Garantie de parfait achèvement','Fissure du seuil après réception'],
+  ['RDT','Règlement des travaux','Récapitulatif des situations par lot'],
   ['CORRESPONDANCE',"Correspondance de l'affaire","Courrier postal"],
   ['TVA','TVA à verser','À verser'],
 ] as const;
@@ -174,6 +192,11 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           if(url.pathname==='/api/notes_honoraires' && withNote)return route.fulfill({json:[auditNote]});
           if(url.pathname==='/api/projects/'+id+'/act' && withActData)return route.fulfill({json:actRecette});
           if(section==='GPA'&&(url.pathname==='/api/gpa-reserves'||url.pathname==='/api/gpa_reserves'))return route.fulfill({json:reservesGpa});
+          if(section==='RDT'){
+            if(url.pathname==='/api/marches-entreprises/'+id)return route.fulfill({json:marchesRdt});
+            if(url.pathname==='/api/situations/'+id)return route.fulfill({json:situationsRdt});
+            if(url.pathname==='/api/projects/'+id+'/sous-traitants')return route.fulfill({json:[{id:'st-go-test',marche_id:'marche-go',nom:'Sous-traitant fictif',objet:'Coffrage'}]});
+          }
           if(section==='AOR'){
             if(url.pathname==='/api/projects/'+id+'/full')return route.fulfill({json:{...full,receptions:[reception,opr],reserves:reservesAor,marches_entreprises:marchesAor}});
             if(url.pathname==='/api/receptions')return route.fulfill({json:[reception,opr]});
@@ -555,6 +578,87 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           await draft.getByRole('button',{name:'Annuler',exact:true}).click();
           await expect(draft).not.toBeVisible();
           await expect(panel.getByText('Réserve fictive non enregistrée',{exact:true})).toHaveCount(0);
+          expect.soft([...writes],capture+' : aucune écriture').toEqual([]);
+          expect.soft(errors,capture+' : erreurs JavaScript').toEqual([]);
+        }
+        if(ready&&section==='RDT'){
+          const panel=page.getByRole('tabpanel',{name:panelTitle,exact:true});
+          const go=panel.getByRole('region',{name:'Lot 01 · Gros œuvre',exact:true});
+          const elec=panel.getByRole('region',{name:'Lot 02 · Électricité',exact:true});
+          const recapGo=panel.getByRole('region',{name:'Récapitulatif : 01 Gros œuvre',exact:true});
+          const recapElec=panel.getByRole('region',{name:'Récapitulatif : 02 Électricité',exact:true});
+          await assertLocalTable(recapGo,capture+' / récapitulatif GO');
+          await assertLocalTable(recapElec,capture+' / récapitulatif électricité');
+          await expect(recapGo).toHaveAttribute('tabindex','0');
+          // Cumul indépendant par marché ; retenue de garantie de 5 % sur le TTC.
+          const euro=(n:number)=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+          const row2=recapGo.getByRole('row').nth(2);
+          await expect(row2.getByRole('cell').nth(2)).toHaveText(euro(45000));
+          await expect(row2.getByRole('cell').nth(3)).toHaveText(euro(25000));
+          await expect(row2.getByRole('cell').nth(4)).toHaveText(euro(28500));
+          await expect(row2.getByRole('cell').nth(8)).toHaveText(euro(1500));
+          await expect(recapGo.getByRole('row').nth(1).getByRole('cell').nth(7)).toHaveText(euro(0));
+          await expect(recapElec.getByRole('row').nth(1).getByRole('cell').nth(4)).toHaveText(euro(11400));
+          await expect(go.getByRole('progressbar')).toHaveAttribute('aria-valuenow','45');
+          await expect(elec.getByRole('progressbar')).toHaveAttribute('aria-valuenow','20');
+          if(size!=='mobile')await assertLocalTable(go.getByRole('region',{name:'Situations de travaux et certificats de paiement : Lot 01 · Gros œuvre'}),capture+' / liste GO');
+          await captureLayoutState(page,info,capture+'-recapitulatifs');
+          const add=panel.getByRole('button',{name:'Ajouter un marché',exact:true});
+          await add.click();
+          const market=page.getByRole('dialog',{name:'Nouveau marché de travaux'});
+          await expect(market).toBeFocused();
+          const close=market.getByRole('button',{name:'Fermer',exact:true});
+          await page.keyboard.press('Tab');
+          await expect(close).toBeFocused();
+          await page.keyboard.press('Shift+Tab');
+          await expect(market.getByRole('button',{name:'Enregistrer',exact:true})).toBeFocused();
+          await market.getByRole('textbox',{name:'Entreprise',exact:true}).fill('Entreprise fictive non enregistrée');
+          await captureLayoutState(page,info,capture+'-marche');
+          await market.getByRole('button',{name:'Annuler',exact:true}).click();
+          await expect(market).not.toBeVisible();
+          await expect(add).toBeFocused();
+          const open=go.getByRole('button',{name:'Ouvrir la situation n° 2 de Entreprise A',exact:true});
+          await open.focus();
+          await open.press('Enter');
+          const situation=page.getByRole('dialog',{name:'Situation de travaux n° 2'});
+          const admitted=situation.getByRole('spinbutton',{name:'Cumul HT admis',exact:true});
+          await expect(admitted).toHaveValue('45000');
+          const preview=situation.getByRole('complementary',{name:'Certificat de paiement',exact:true});
+          await expect(preview.getByText(euro(28500),{exact:true})).toBeVisible();
+          await admitted.fill('40000');
+          await expect(preview.getByText(euro(22800),{exact:true})).toBeVisible();
+          await captureLayoutState(page,info,capture+'-situation');
+          // Le mode détaillé réutilise le DPGF local ; le tableau reste dans la fenêtre.
+          await situation.getByRole('radio',{name:'Avancement par ligne du DPGF',exact:true}).click();
+          const lines=situation.getByRole('region',{name:'Avancement par ligne du DPGF',exact:true});
+          await assertLocalTable(lines,capture+' / avancement détaillé');
+          const lineFilter=situation.getByRole('searchbox',{name:'Filtrer les lignes'});
+          await lineFilter.fill('Ouvrage fictif 1');
+          await expect(lines.getByText('Ouvrage fictif 1',{exact:false})).toBeVisible();
+          await expect(lines.getByText('Ouvrage fictif 2',{exact:false})).toHaveCount(0);
+          await lineFilter.fill('');
+          await captureLayoutState(page,info,capture+'-avancement-detaille');
+          await situation.getByRole('radio',{name:'Montant global',exact:true}).click();
+          // Échap ne ferme pas la situation tant que la confirmation est active.
+          await page.keyboard.press('Escape');
+          const confirmation=page.getByRole('alertdialog',{name:'Fermer sans enregistrer ?'});
+          await expect(confirmation).toBeVisible();
+          await confirmation.getByRole('button',{name:'Continuer la saisie',exact:true}).click();
+          await expect(situation).toBeVisible();
+          await expect(admitted).toHaveValue('40000');
+          await page.keyboard.press('Escape');
+          await confirmation.getByRole('button',{name:'Fermer sans enregistrer',exact:true}).click();
+          await expect(situation).not.toBeVisible();
+          await expect(open).toBeFocused();
+          await expect(row2.getByRole('cell').nth(2)).toHaveText(euro(45000));
+          const paid=go.getByRole('button',{name:'Ouvrir la situation n° 1 de Entreprise A',exact:true});
+          await paid.click();
+          const locked=page.getByRole('dialog',{name:'Situation de travaux n° 1'});
+          await expect(locked.getByRole('spinbutton',{name:'Cumul HT admis',exact:true})).toBeDisabled();
+          await captureLayoutState(page,info,capture+'-situation-payee');
+          await page.keyboard.press('Escape');
+          await expect(locked).not.toBeVisible();
+          await expect(paid).toBeFocused();
           expect.soft([...writes],capture+' : aucune écriture').toEqual([]);
           expect.soft(errors,capture+' : erreurs JavaScript').toEqual([]);
         }

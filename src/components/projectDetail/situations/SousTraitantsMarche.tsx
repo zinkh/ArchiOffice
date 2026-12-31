@@ -66,13 +66,13 @@ export function SousTraitantsMarche({ marcheId, liste, onChange, showToast }: {
         <ul className="mt-2 divide-y divide-[var(--tblr-border)]">
           {liste.map((st) => (
             <li key={st.id} className="py-2 flex items-start gap-3">
-              <div className="min-w-0 flex-1 text-sm">
+              <div className="min-w-0 flex-1 text-sm break-words">
                 <div className="font-semibold text-[var(--tblr-text)]">{st.nom}</div>
                 <div className="text-xs text-[var(--tblr-muted)]">
                   {[st.objet, st.adresse, st.siret ? `SIRET ${st.siret}` : null].filter(Boolean).join(' · ')}
                 </div>
               </div>
-              <button type="button" className={boutonSecondaire + ' px-2'} onClick={() => retirer(st)}
+              <button type="button" className={boutonSecondaire + ' px-2 min-w-11 min-h-11 lg:min-w-0 lg:min-h-0'} onClick={() => retirer(st)}
                 aria-label={t('situations_travaux_subcontractor_delete_named', { name: st.nom })}>
                 <IconTrash size={14} />
               </button>

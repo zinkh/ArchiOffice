@@ -48,7 +48,7 @@ export function AvancementLignesTable({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[12rem]">
+        <div className="relative flex-1 basis-48 min-w-0">
           <IconSearch size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--tblr-muted)]" aria-hidden />
           <label htmlFor={`${uid}-filtre`} className="sr-only">{t('situations_travaux_lines_filter')}</label>
           <input
@@ -70,7 +70,7 @@ export function AvancementLignesTable({
 
       {/* Au bureau, la liste défile dans son cadre ; sur un téléphone, c'est la
           fenêtre entière qui défile (pas de défilement dans le défilement). */}
-      <div className="overflow-x-auto lg:overflow-auto lg:max-h-[50dvh] rounded-lg border border-[var(--tblr-border)]">
+      <div role="region" aria-label={t("situations_travaux_mode_detailed")} tabIndex={0} className="relative min-w-0 overflow-x-auto lg:overflow-auto lg:max-h-[50dvh] rounded-lg border border-[var(--tblr-border)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500">
         <table className="min-w-full text-xs">
           <thead className="sticky top-0 z-10 bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] text-[0.6875rem] font-bold uppercase">
             <tr>
