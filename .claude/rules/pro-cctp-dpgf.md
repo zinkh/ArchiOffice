@@ -597,6 +597,10 @@ nul sur un titre resté sans sous-article le convertit en article (écran : `qua
 - **Poste et lot** : `metre_postes.lot_id` (facultatif, `supabase/migrate_metres_lots.sql`), lot de la même affaire ;
   supprimer le lot garde le poste.
 - `react-pdf` 11 : garder `suspense={false}` sur `Document` et `Page`, sinon un PDF illisible blanchit l'écran.
-- Reste à faire : repérages PDF avec légendes, annotations. Pas de pincement à deux doigts (zoom par boutons).
+- **Repérages PDF** (bouton sous la liste des pages) : une planche par page tracée (plan en image, environ 200 ppp,
+  tracés dessinés sur le canvas ; couleur ou hachures noir et blanc ; A3 ou A4 paysage ; légende par lot), puis le
+  récapitulatif. Préparation et dessin dans `src/lib/metreReperage.ts`, mise en page à la charte dans
+  `metreReperagePdf.ts`, image de la page dans `pdfMetre.ts` (surface de canvas plafonnée pour iOS).
+- Reste à faire : annotations. Pas de pincement à deux doigts (zoom par boutons).
 - Tests : `tests/metres.test.ts`, `tests/metresWorkspace.test.ts`, `src/lib/__tests__/metreGeometrie.test.ts`,
-  `src/lib/__tests__/atelierMetre.test.ts`, `src/lib/__tests__/metreLiaison.test.ts`, `tests/metresLiaisonUi.test.ts`.
+  `src/lib/__tests__/atelierMetre.test.ts`, `src/lib/__tests__/metreLiaison.test.ts`, `tests/metresLiaisonUi.test.ts`, `src/lib/__tests__/metreReperage.test.ts`.

@@ -167,3 +167,44 @@ export function PageDialogue({ projectId, busy, onValider, onClose }: {
     </ModalShell>
   );
 }
+
+export interface ChoixReperage { pages: string[]; format: 'a3' | 'a4'; nb: boolean }
+
+export function ReperageDialogue({ pages, busy, onValider, onClose }: {
+  pages: { id: string; nom: string }[]; busy: boolean; onValider: (c: ChoixReperage) => void; onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [choisies, setChoisies] = useState(() => pages.map(p => p.id));
+  const [format, setFormat] = useState<'a3' | 'a4'>('a3');
+  const [nb, setNb] = useState(false);
+  const valide = choisies.length > 0;
+  return (
+    <ModalShell title={t('metres_reperages')} size="md" onClose={onClose} busy={busy} bodyClassName="p-4 sm:p-6"
+      footer={<Pied onClose={onClose} valide={valide} busy={busy} libelle={t(busy ? 'metres_reperages_encours' : 'metres_reperages_generer')} />}>
+      <form id="metre-form" className="space-y-4" onSubmit={e => { e.preventDefault(); if (valide) onValider({ pages: choisies, format, nb }); }}>
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium mb-1">{t('metres_pages')}</legend>
+          {pages.map(p => (
+            <label key={p.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={choisies.includes(p.id)}
+                onChange={e => setChoisies(v => (e.target.checked ? [...v, p.id] : v.filter(id => id !== p.id)))} />
+              {p.nom}
+            </label>
+          ))}
+        </fieldset>
+        <label className={champ}>{t('metres_reperages_format')}
+          <select className="tblr-input w-full" value={format} onChange={e => setFormat(e.target.value as 'a3' | 'a4')}>
+            <option value="a3">A3</option>
+            <option value="a4">A4</option>
+          </select>
+        </label>
+        <label className={champ}>{t('metres_reperages_rendu')}
+          <select className="tblr-input w-full" value={nb ? 'nb' : 'couleur'} onChange={e => setNb(e.target.value === 'nb')}>
+            <option value="couleur">{t('metres_reperages_couleur')}</option>
+            <option value="nb">{t('metres_reperages_nb')}</option>
+          </select>
+        </label>
+      </form>
+    </ModalShell>
+  );
+}

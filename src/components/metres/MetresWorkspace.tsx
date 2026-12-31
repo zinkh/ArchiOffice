@@ -10,14 +10,28 @@ import { useAtelierMetre } from './useAtelierMetre';
 import { MetrePlan } from './MetrePlan';
 import { MetreBarre } from './MetreBarre';
 import { PagesPanneau, PostesPanneau } from './MetrePanneaux';
-import { NombreDialogue, PageDialogue, PosteDialogue } from './MetreDialogues';
+import { NombreDialogue, PageDialogue, PosteDialogue, ReperageDialogue, type ChoixReperage } from './MetreDialogues';
+import { imagePage } from './pdfMetre';
+import { dessinerPastille, dessinerTraces, preparerReperage } from '../../lib/metreReperage';
+import { exporterReperages } from '../../lib/metreReperagePdf';
+import { fetchAgencySettings } from '../../lib/pdfLetterhead';
 import { formatNombre } from './formatMetre';
 
 /** Au-delà de cet écart entre la cote de contrôle et l'échelle, le calage est à revoir (en %). */
 const ECART_TOLERE = 1;
 
-export function MetresWorkspace({ projectId, notify, usages }: {
-  projectId: string; notify: ProNotify;
+/** Pastille de légende : image de 8 x 4 mm dessinée comme le plan. */
+function pastille(type: Parameters<typeof dessinerPastille>[1], style: Parameters<typeof dessinerPastille>[2]): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = 96;
+  canvas.height = 48;
+  const ctx = canvas.getContext('2d');
+  if (ctx) dessinerPastille(ctx, type, style, 8, 4, 12);
+  return canvas.toDataURL('image/png');
+}
+
+export function MetresWorkspace({ projectId, projectName, notify, usages }: {
+  projectId: string; projectName?: string; notify: ProNotify;
   /** Par poste, les articles du DPGF qui en reprennent une mesure. */
   usages?: Record<string, string[]>;
 }) {
@@ -36,6 +50,29 @@ export function MetresWorkspace({ projectId, notify, usages }: {
     return () => { annule = true; };
   }, [projectId]);
   const zone = useRef<HTMLDivElement>(null);
+  const [reperages, setReperages] = useState(false);
+  const [generation, setGeneration] = useState(false);
+
+  const genererReperages = async (choix: ChoixReperage) => {
+    if (!a.donnees) return;
+    setGeneration(true);
+    try {
+      await exporterReperages(preparerReperage(a.donnees, lots, choix.pages, choix.nb), await fetchAgencySettings(), {
+        format: choix.format,
+        projectName,
+        pastille,
+        imagePlan: async (planche, largeurMm) => ({
+          format: 'JPEG',
+          dataUrl: await imagePage(planche.page.file_url!, planche.page.page_number, largeurMm, (ctx, echelle, mm) => dessinerTraces(ctx, planche.traces, echelle, mm)),
+        }),
+      });
+      setReperages(false);
+    } catch {
+      notify(t('metres_reperages_erreur'), { type: 'error' });
+    } finally {
+      setGeneration(false);
+    }
+  };
 
   // À l'ouverture d'une page, le plan est ajusté à la largeur disponible.
   useEffect(() => {
@@ -122,7 +159,8 @@ export function MetresWorkspace({ projectId, notify, usages }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       <aside className="shrink-0 border-b lg:w-60 lg:overflow-y-auto lg:border-b-0 lg:border-r" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface)' }}>
-        <PagesPanneau pages={a.pages} active={a.page?.id ?? null} onChoisir={a.choisirPage} onAjouter={() => setAjoutPage(true)} onSupprimer={p => { void supprimerPage(p); }} />
+        <PagesPanneau pages={a.pages} active={a.page?.id ?? null} onChoisir={a.choisirPage} onAjouter={() => setAjoutPage(true)} onSupprimer={p => { void supprimerPage(p); }}
+          onReperages={a.donnees.formes.length ? () => setReperages(true) : undefined} />
       </aside>
 
       <div className="flex min-h-[60dvh] min-w-0 flex-1 flex-col lg:min-h-0">
@@ -169,6 +207,11 @@ export function MetresWorkspace({ projectId, notify, usages }: {
       </aside>
 
       <AnimatePresence>
+        {reperages && (
+          <ReperageDialogue key="reperages" busy={generation} onClose={() => setReperages(false)}
+            pages={a.pages.filter(p => a.donnees!.formes.some(f => f.page_id === p.id))}
+            onValider={c => { void genererReperages(c); }} />
+        )}
         {ajoutPage && (
           <PageDialogue key="page" projectId={projectId} busy={a.busy} onClose={() => setAjoutPage(false)}
             onValider={async page => {

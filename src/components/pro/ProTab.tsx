@@ -953,7 +953,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
           </div>
         )}
 
-        {activeSubTab === 'METRES' && <MetresWorkspace projectId={projectId} notify={notify} usages={dpgf ? articlesParPoste(dpgf.lots) : undefined} />}
+        {activeSubTab === 'METRES' && <MetresWorkspace projectId={projectId} projectName={projectName} notify={notify} usages={dpgf ? articlesParPoste(dpgf.lots) : undefined} />}
 
         {/* CCTP */}
         {activeSubTab === 'CCTP' && (

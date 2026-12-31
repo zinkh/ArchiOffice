@@ -1,7 +1,7 @@
 // Colonnes de l'atelier de métré : les pages de plan à gauche, les postes et leurs totaux à droite.
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconAlertTriangle, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconAlertTriangle, IconFileTypePdf, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { formatNombre } from './formatMetre';
 import type { LotAffaire, PageMetre, PosteMesure } from '../../lib/metresApi';
 
@@ -17,8 +17,10 @@ function Entete({ libelle, action, onAction }: { libelle: string; action: string
   );
 }
 
-export function PagesPanneau({ pages, active, onChoisir, onAjouter, onSupprimer }: {
+export function PagesPanneau({ pages, active, onChoisir, onAjouter, onSupprimer, onReperages }: {
   pages: PageMetre[]; active: string | null; onChoisir: (id: string) => void; onAjouter: () => void; onSupprimer: (p: PageMetre) => void;
+  /** Absent tant qu'aucune page ne porte de tracé. */
+  onReperages?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -40,6 +42,11 @@ export function PagesPanneau({ pages, active, onChoisir, onAjouter, onSupprimer 
           </li>
         ))}
       </ul>
+      {onReperages && (
+        <div className="p-3">
+          <button type="button" className="btn btn-secondary w-full" onClick={onReperages}><IconFileTypePdf size={16} aria-hidden />{t('metres_reperages')}</button>
+        </div>
+      )}
     </section>
   );
 }
