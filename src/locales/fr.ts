@@ -5163,6 +5163,8 @@ export default {
       "projectdetail_note_export_pdf": "Télécharger la note en PDF",
       "projectdetail_cover_change": "Changer l'image de couverture",
       "projectdetail_cover_add": "Ajouter une image de couverture",
+      "projectdetail_street_view_alt": "Vue de la rue au {{address}}",
+      "projectdetail_street_view_open": "Voir la photo sur Panoramax",
       "projectdetail_full_name": "Nom de l'affaire",
       "projectdetail_full_client": "Maître d'ouvrage",
       "projectdetail_full_client_new": "Nouveau maître d'ouvrage",
