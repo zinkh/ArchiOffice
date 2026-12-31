@@ -4,6 +4,9 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next';
 import { CCTPEditor } from './CCTPEditor';
 import { DPGFWorkspace } from './DPGFWorkspace';
+import { MetresWorkspace } from '../metres/MetresWorkspace';
+import { BandeauMesures, MesuresContext, useMesuresPlans } from '../metres/mesuresPlans';
+import { articlesParPoste } from '../../lib/metreLiaison';
 import { EstimationEditor } from './EstimationEditor';
 import { ProExportDialog } from './ProExportDialog';
 import { BPUWorkspace } from './BPUWorkspace';
@@ -52,7 +55,10 @@ import { VersionsDialog } from './VersionsDialog';
 
 // ── types ─────────────────────────────────────────────────────────────────────
 
-type SubTab = 'LOTS' | 'CCTP' | 'DPGF' | 'ESTIMATION' | 'BPU' | 'DQE';
+/** Sous-onglets sans document DPGF ou BPU : ni enregistrement, ni barre d'outils de document. */
+const sansDocument = (tab: string) => tab === 'LOTS' || tab === 'METRES';
+
+type SubTab = 'LOTS' | 'CCTP' | 'DPGF' | 'ESTIMATION' | 'METRES' | 'BPU' | 'DQE';
 interface DpgfVersion { id: string; label: string; phase?: string; version?: string; created_at: string }
 
 interface ProTabProps {
@@ -152,6 +158,10 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
     snapshot: instantaneAutomatique,
   });
   const { doc: dpgf, setDoc: setDpgf, loading: dpgfLoading, saveStatus, saveNow: handleSave } = dpgfDoc;
+
+  // Mesures des plans, reprises dans le métré des articles (CCTP, DPGF, Estimation).
+  const documentDpgf = activeSubTab === 'CCTP' || activeSubTab === 'DPGF' || activeSubTab === 'ESTIMATION';
+  const mesuresPlans = useMesuresPlans(projectId, documentDpgf);
 
   // ── État du rapport de contrôle (remplace window.alert) ──────────────────
   // Volet latéral : les anomalies sont recalculées par le volet à chaque modification du document.
@@ -628,6 +638,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
     { id: 'CCTP', label: 'CCTP', title: t('pro_tab_cctp_title') },
     { id: 'DPGF', label: 'DPGF', title: t('pro_tab_dpgf_title') },
     { id: 'ESTIMATION', label: t('pro_tab_estimation') },
+    { id: 'METRES', label: t('pro_tab_metres'), title: t('pro_tab_metres_title') },
     { id: 'BPU', label: 'BPU', title: t('pro_tab_bpu_title') },
     { id: 'DQE', label: 'DQE', title: t('pro_tab_dqe_title') },
   ];
@@ -641,14 +652,14 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
   const activeDoc = isBpuTab ? bpuDoc : dpgfDoc;
   const activeLoaded = isBpuTab ? !bpuLoading && !!bpu : !dpgfLoading && !!dpgf;
   // « Enregistré » ne se dit que quand rien n'attend : une saisie dans le délai avant envoi est « en attente ».
-  const indicatorStatus: AutosaveStatus = activeSubTab === 'LOTS' || !activeLoaded ? 'idle'
+  const indicatorStatus: AutosaveStatus = sansDocument(activeSubTab) || !activeLoaded ? 'idle'
     : activeSaveStatus === 'idle' ? (activeDoc.dirty ? 'pending' : 'saved')
     : activeSaveStatus === 'conflict' || activeSaveStatus === 'empty-refused' ? 'error' : activeSaveStatus;
   const saveActive = isBpuTab ? handleBpuSave : handleSave;
 
   // Ctrl+S (⌘+S) enregistre tout de suite le document à l'écran.
   const saveActiveRef = useRef<(() => Promise<void>) | null>(null);
-  saveActiveRef.current = activeSubTab === 'LOTS' ? null : saveActive;
+  saveActiveRef.current = sansDocument(activeSubTab) ? null : saveActive;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
@@ -663,7 +674,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
   // Ctrl+Z annule, Ctrl+Maj+Z ou Ctrl+Y rétablit, sur le document à l'écran : celui du CCTP, du DPGF et de
   // l'estimation, ou celui du BPU et du DQE. Dans un champ de saisie, c'est l'annulation du champ lui-même qui
   // joue : on n'y touche pas.
-  const documentAnnulable = activeSubTab !== 'LOTS';
+  const documentAnnulable = !sansDocument(activeSubTab);
   const historiqueActif = isBpuTab ? historiqueBpu : historiqueDpgf;
   const annulerActif = isBpuTab ? annulerBpu : annulerDpgf;
   const retablirActif = isBpuTab ? retablirBpu : retablirDpgf;
@@ -685,7 +696,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
   }, []);
 
   // Menu « ⋯ » : ce qui concerne le dossier PRO plutôt que le document.
-  const hasTree = activeSubTab !== 'LOTS';
+  const hasTree = !sansDocument(activeSubTab);
   // Recherche : la trouvaille choisie est relue par l'atelier ouvert, qui la
   // déplie, la sélectionne et la montre (useCibleRecherche). Elle ne survit pas
   // à un changement d'onglet.
@@ -713,14 +724,14 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
     setCibleRecherche({ ...t, nonce: ++nonceRecherche.current });
     if (!atelierDocument) setActiveSubTab('CCTP');
   };
-  const docRecherche = activeSubTab === 'LOTS' ? null : isBpuTab ? bpu : dpgf;
+  const docRecherche = sansDocument(activeSubTab) ? null : isBpuTab ? bpu : dpgf;
   const cibleImportFichier: 'dpgf' | 'bpu' | null = isBpuTab ? 'bpu' : (activeSubTab === 'CCTP' || activeSubTab === 'DPGF') ? 'dpgf' : null;
   const dossierEntries: ToolbarMenuEntry[] = [
     ...(cibleImportFichier ? [
       { id: 'pro-import-doc', label: t('pro_import_document'), icon: <IconFileImport size={16} />, onClick: () => setImportDocCible(cibleImportFichier), disabled: cibleImportFichier === 'bpu' ? !bpu : !dpgf },
       { id: 'pro-import-sep', separator: true as const },
     ] : []),
-    ...(!isBpuTab && activeSubTab !== 'LOTS' ? [
+    ...(!isBpuTab && !sansDocument(activeSubTab) ? [
       { id: 'pro-check', label: t('pro_dossier_check'), icon: <IconChecklist size={16} />, onClick: controlerDossier, disabled: !dpgf },
       { id: 'pro-freeze', label: t('pro_dossier_freeze'), icon: <IconCamera size={16} />, onClick: () => { void creerInstantane(); }, disabled: !dpgf },
       { id: 'pro-history', label: t('pro_dossier_history'), icon: <IconHistory size={16} />, onClick: () => { void ouvrirVersions(); } },
@@ -737,11 +748,13 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
     CCTP:       'CCTP — Cahier des Clauses Techniques Particulières',
     DPGF:       'DPGF — Décomposition du Prix Global et Forfaitaire',
     ESTIMATION: 'Estimation Prévisionnelle',
+    METRES:     'Métrés sur plan',
     BPU:        'BPU — Bordereau de Prix Unitaires',
     DQE:        'DQE — Détail Quantitatif Estimatif',
   };
 
   return (
+    <MesuresContext.Provider value={mesuresPlans}>
     <ProToolbarContext.Provider value={toolbarRegistry}>
     <div id="printable-pro" className="flex flex-col h-[calc(100dvh-200px)] min-h-[500px] lg:h-full lg:min-h-[28rem]">
 
@@ -781,7 +794,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
         )}
         <div className="ml-auto min-w-0">
           <ProToolbar
-            items={activeSubTab === 'LOTS' ? [] : toolbar?.source.current ?? []}
+            items={sansDocument(activeSubTab) ? [] : toolbar?.source.current ?? []}
             resolve={() => toolbar?.source.current ?? []}
             dossierEntries={dossierEntries}
             dossierLabel={t('pro_dossier_menu')}
@@ -798,12 +811,12 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
           />
         </div>
       </div>
-      {activeSubTab !== 'LOTS' && activeSaveStatus === 'conflict' && <ProConflictBanner onResolve={async choice => {
+      {!sansDocument(activeSubTab) && activeSaveStatus === 'conflict' && <ProConflictBanner onResolve={async choice => {
         await activeDoc.resolveConflict(choice);
         // « Recharger » remplace le document par la version à jour : l'historique n'a plus de sens.
         if (choice === 'reload') (isBpuTab ? historiqueBpu : historiqueDpgf).vider();
       }} />}
-      {activeSubTab !== 'LOTS' && activeLoaded && activeDoc.recovered && (
+      {!sansDocument(activeSubTab) && activeLoaded && activeDoc.recovered && (
         <ProDraftBanner
           enregistreLe={activeDoc.recovered.enregistreLe}
           historique={!isBpuTab}
@@ -815,10 +828,10 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
           onDiscard={activeDoc.discardRecovered}
         />
       )}
-      {activeSubTab !== 'LOTS' && activeLoaded && activeSaveStatus === 'error' && activeDoc.failingSince !== null && (
+      {!sansDocument(activeSubTab) && activeLoaded && activeSaveStatus === 'error' && activeDoc.failingSince !== null && (
         <ProSaveFailingBanner failingSince={activeDoc.failingSince} lastError={activeDoc.lastError} onRetry={saveActive} />
       )}
-      {activeSubTab !== 'LOTS' && activeLoaded && activeDoc.emptyRefused && (
+      {!sansDocument(activeSubTab) && activeLoaded && activeDoc.emptyRefused && (
         <ProEmptyRefusedBanner onConfirm={activeDoc.confirmEmptySave} onReload={activeDoc.reload} />
       )}
       {showExport && dpgf && (
@@ -933,10 +946,13 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
           </button>
         </div>
       )}
-      {activeSubTab !== 'LOTS' && activeDoc.loadError && (
+      {documentDpgf && dpgf && !activeDoc.loadError && (
+        <BandeauMesures plans={mesuresPlans} lots={dpgf.lots} onActualiser={lots => editDpgf({ ...dpgf, lots })} />
+      )}
+      {!sansDocument(activeSubTab) && activeDoc.loadError && (
         <ProLoadErrorPanel erreur={activeDoc.loadError} onRetry={activeDoc.retryLoad} />
       )}
-      <div className={activeSubTab !== 'LOTS' && activeDoc.loadError ? 'hidden' : 'flex-1 overflow-hidden flex'}>
+      <div className={!sansDocument(activeSubTab) && activeDoc.loadError ? 'hidden' : 'flex-1 overflow-hidden flex'}>
 
         {/* LOTS */}
         {activeSubTab === 'LOTS' && (
@@ -944,6 +960,8 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
             <LotsManager key={lotsVersion} projectId={projectId} onChange={synchroniserLots} onRename={renameLot} />
           </div>
         )}
+
+        {activeSubTab === 'METRES' && <MetresWorkspace projectId={projectId} projectName={projectName} notify={notify} usages={dpgf ? articlesParPoste(dpgf.lots) : undefined} />}
 
         {/* CCTP */}
         {activeSubTab === 'CCTP' && (
@@ -1094,6 +1112,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
       )}
     </div>
     </ProToolbarContext.Provider>
+    </MesuresContext.Provider>
   );
 };
 

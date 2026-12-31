@@ -576,3 +576,38 @@ commentaire, ni un sous-total (`estArticleChiffrable`). Totaux du DPGF (`sumLign
 (copie `estTypeChiffrable` dans le paquet des agents) appliquent la même règle. Saisir une quantité ou un prix non
 nul sur un titre resté sans sous-article le convertit en article (écran : `quantitePatch`/`prixPatch` ; agent :
 `manage_dpgf update_ligne`). Incident d'origine : SELIA lot 03, déc. 2026 (`tests/agentConsultationPostes.test.ts`).
+
+## Métrés sur plans PDF (`supabase/migrate_metres.sql`)
+
+- Tables `metre_pages` (page de plan calée), `metre_postes` (ce qu'on mesure), `metre_formes` (géométrie), à part du
+  document DPGF pour que son autosave ne les écrase pas. Hors `SYNC_TABLES` (pas de synchronisation desktop).
+- Quantités jamais stockées : recalculées par `src/lib/metreGeometrie.ts` (coordonnées en unités de page PDF à
+  l'échelle 1). Sans calage, pas de valeur (jamais 0). Poste linéaire avec hauteur = surface de mur, les ouvertures
+  sont des formes `deduction` avec leur propre hauteur. Total d'un poste = somme des pages arrondies.
+- Routes `server/routes/metres.ts` sous `/api/projects/:projectId/metres` : PDF seulement, suppression emportant des
+  formes en 409 `CONFIRM_REQUIRED` (`?confirm=1`), `base_updated_at` en 409 `DOC_STALE`, instance non migrée
+  `disponible: false` en lecture et 503 en écriture.
+- Atelier : onglet PRO > « Métrés » (`src/components/metres/`, état dans `useAtelierMetre.ts`, gestes purs dans
+  `src/lib/atelierMetre.ts`). Chaque geste écrit une seule ligne puis relit ; aucune écriture tant que la lecture n'a
+  pas réussi ; un tracé dont l'enregistrement échoue reste à l'écran. La cote de contrôle n'est pas enregistrée.
+  `METRES`, comme `LOTS`, n'a pas de document DPGF (`sansDocument` dans `ProTab.tsx`).
+- **Liaison avec le métré des articles** (`src/lib/metreLiaison.ts`) : une ligne de métré par poste et par page, avec
+  `QuantiteDetail.mesure = { posteId, pageId, valeur }`. Le document n'est JAMAIS modifié tout seul : bandeau
+  « Actualiser » (annulable) dans CCTP, DPGF et Estimation (`mesuresPlans.tsx`) ou « Reprendre » ligne par ligne.
+  Une ligne dont le calcul diffère de `valeur` (retouchée à la main, proposition d'un confrère comprise) n'est plus
+  écrasée. La fenêtre de métré n'importe que `mesuresContext.ts`, sans client API (tests et document partagé).
+- **Poste et lot** : `metre_postes.lot_id` (facultatif, `supabase/migrate_metres_lots.sql`), lot de la même affaire ;
+  supprimer le lot garde le poste.
+- `react-pdf` 11 : garder `suspense={false}` sur `Document` et `Page`, sinon un PDF illisible blanchit l'écran.
+- **Repérages PDF** (bouton sous la liste des pages) : une planche par page tracée (plan en image, environ 200 ppp,
+  tracés dessinés sur le canvas ; couleur ou hachures noir et blanc ; A3 ou A4 paysage ; légende par lot), puis le
+  récapitulatif. Préparation et dessin dans `src/lib/metreReperage.ts`, mise en page à la charte dans
+  `metreReperagePdf.ts`, image de la page dans `pdfMetre.ts` (surface de canvas plafonnée pour iOS).
+- **Annotations** (`src/lib/metreAnnotations.ts`, table `metre_annotations`, `supabase/migrate_metres_annotations.sql`) : texte,
+  flèche avec légende, cote libre (longueur recalculée d'après le calage), cadre. Hors de toute quantité, sans poste. Routes
+  `.../metres/annotations` ; retirer une page annotée demande confirmation. Table absente : les métrés restent lisibles.
+  Repérages PDF : dessinées par-dessus les tracés (noires en noir et blanc), case « Inclure les annotations ».
+  Couleur choisie dans la barre d'outils (`COULEURS_ANNOTATION`, noir par défaut) : elle sert aux prochaines annotations et repeint celle qui est sélectionnée.
+- Pas de pincement à deux doigts (zoom par boutons).
+- Tests : `tests/metres.test.ts`, `tests/metresWorkspace.test.ts`, `src/lib/__tests__/metreGeometrie.test.ts`,
+  `src/lib/__tests__/atelierMetre.test.ts`, `src/lib/__tests__/metreLiaison.test.ts`, `tests/metresLiaisonUi.test.ts`, `src/lib/__tests__/metreReperage.test.ts`.

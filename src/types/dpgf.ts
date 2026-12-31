@@ -74,6 +74,8 @@ export interface QuantiteDetail {
   local?: string;
   quantite: number;
   note?: string;
+  /** Ligne reprise d'une mesure sur plan (src/lib/metreLiaison.ts) ; `valeur` est celle reprise. */
+  mesure?: { posteId: string; pageId: string; valeur: number };
 }
 
 /**
