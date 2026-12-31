@@ -112,6 +112,7 @@ import type { CadastreParcel } from '../components/MapLibreCadastre';
 import { summarizeParcels } from '../lib/cadastreSelection';
 import { AddressAutocomplete } from '../components/AddressAutocomplete';
 import { HistoricalMonuments } from '../components/HistoricalMonuments';
+import { ProjectStreetView } from '../components/projectDetail/ProjectStreetView';
 import ACTModule from '../components/ACTModule';
 import { ContactAutocomplete } from '../components/ContactAutocomplete';
 import { ContactModal } from '../components/ContactModal';
@@ -3628,9 +3629,7 @@ export default function ProjectDetail() {
                         {project.image_url ? (
                           <img src={project.image_url} alt={project.name} className="absolute inset-0 w-full h-full object-cover" referrerPolicy="no-referrer" />
                         ) : (
-                          <div aria-hidden className="absolute top-4 left-4 sm:inset-0 sm:flex sm:items-center sm:justify-center text-white/30">
-                            <IconUpload size={40} />
-                          </div>
+                          <ProjectStreetView address={project.address} />
                         )}
                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 pointer-coarse:bg-transparent pointer-coarse:items-start pointer-coarse:justify-end pointer-coarse:p-3 transition-opacity flex items-center justify-center">
                           <label className="cursor-pointer bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-6 py-3 pointer-coarse:px-3 pointer-coarse:py-2 rounded-lg font-bold border border-white/30 transition focus-within:ring-2 focus-within:ring-white">
