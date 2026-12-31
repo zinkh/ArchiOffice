@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import '../src/i18n';
+import { changeLanguageLazy, i18nReady } from '../src/i18n';
 
 vi.mock('../src/lib/api', () => ({ apiFetch: async () => ({ corrections: [] }) }));
 import { ProControlPanel } from '../src/components/pro/ProControlPanel';
@@ -50,6 +50,30 @@ describe('ProControlPanel', () => {
     await act(async () => { bloc.click(); });
     expect(onGoTo).toHaveBeenCalledWith('b');
     await act(async () => { root.unmount(); });
+  });
+
+  it('signale un DTU inconnu, montre l\'objet des autres et dit quand la liste manque', async () => {
+    await i18nReady;
+    await changeLanguageLazy('fr');
+    const avecNormes = structuredClone(doc);
+    avecNormes.lots[1].chapitres[0].lignes[0].cctpDescription = 'Selon NF DTU 36.2, NF DTU 99.9 et NF EN 14351-1.';
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    const onGoTo = vi.fn();
+    const rendre = (dtu: any) => act(async () => { root.render(React.createElement(ProControlPanel, { dpgf: avecNormes, dtu, onClose: () => {}, onGoTo })); });
+    await rendre([{ code: 'NF DTU 36.2', numero: '36.2', titre: 'Menuiseries intérieures' }]);
+    expect(el.textContent).toContain('DTU 99.9 absent de la liste officielle');
+    const normes = el.querySelector('section[aria-label="Normes citées"]')!;
+    expect(normes.textContent).toContain('NF DTU 36.2 : Menuiseries intérieures');
+    expect(normes.textContent).toContain('NF EN 14351-1');
+    expect(normes.textContent).not.toContain('99.9');
+    await act(async () => { (normes.querySelector('button') as HTMLButtonElement).click(); });
+    expect(onGoTo).toHaveBeenCalledWith('b');
+    await rendre(null);
+    expect(el.querySelector('section[aria-label="Normes citées"] [role="alert"]')?.textContent).toContain('ne sont pas contrôlés');
+    expect(el.textContent).not.toContain('absent de la liste officielle');
+    await act(async () => { root.unmount(); });
+    await changeLanguageLazy('en');
   });
 
   it('n\'affiche que les erreurs sur demande', async () => {

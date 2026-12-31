@@ -21,7 +21,7 @@ let cache: any = null;
 let cachedAt = 0;
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
-async function loadReferentiels(supabaseAdmin: any) {
+export async function loadReferentiels(supabaseAdmin: any) {
   if (cache && Date.now() - cachedAt < CACHE_TTL_MS) return cache;
 
   const [sfb, corpsEtat, dtu, liens, naf] = await Promise.all([

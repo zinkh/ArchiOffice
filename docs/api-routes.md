@@ -133,7 +133,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/api/calendar/accounts/:connectionId/refresh` | [server/routes/calendarAccounts.ts:32](../server/routes/calendarAccounts.ts#L32) |
 | PUT | `/api/calendar/calendars/:id` | [server/routes/calendarAccounts.ts:50](../server/routes/calendarAccounts.ts#L50) |
 | POST | `/api/calendar/calendars/:id/default` | [server/routes/calendarAccounts.ts:78](../server/routes/calendarAccounts.ts#L78) |
-| GET | `/api/cctp/generation-engines` | [server/routes/cctpGeneration.ts:317](../server/routes/cctpGeneration.ts#L317) |
+| GET | `/api/cctp/generation-engines` | [server/routes/cctpGeneration.ts:328](../server/routes/cctpGeneration.ts#L328) |
 | POST | `/api/chorus-pro/attach-etat-acompte/:situationId` | [server/routes/chorusPro.ts:373](../server/routes/chorusPro.ts#L373) |
 | DELETE | `/api/chorus-pro/disconnect` | [server/routes/chorusPro.ts:118](../server/routes/chorusPro.ts#L118) |
 | GET | `/api/chorus-pro/invoices` | [server/routes/chorusPro.ts:265](../server/routes/chorusPro.ts#L265) |
@@ -592,12 +592,12 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | DELETE | `/api/projects/:projectId/bpu/offres/:offreId` | [server/routes/bpu.ts:217](../server/routes/bpu.ts#L217) |
 | PUT | `/api/projects/:projectId/bpu/offres/:offreId` | [server/routes/bpu.ts:157](../server/routes/bpu.ts#L157) |
 | POST | `/api/projects/:projectId/bpu/offres/:offreId/vers-bibliotheque` | [server/routes/bpu.ts:197](../server/routes/bpu.ts#L197) |
-| POST | `/api/projects/:projectId/cctp/draft-poste` | [server/routes/cctpGeneration.ts:593](../server/routes/cctpGeneration.ts#L593) |
-| POST | `/api/projects/:projectId/cctp/generate` | [server/routes/cctpGeneration.ts:333](../server/routes/cctpGeneration.ts#L333) |
-| POST | `/api/projects/:projectId/cctp/generate-lot` | [server/routes/cctpGeneration.ts:566](../server/routes/cctpGeneration.ts#L566) |
-| POST | `/api/projects/:projectId/cctp/plan` | [server/routes/cctpGeneration.ts:547](../server/routes/cctpGeneration.ts#L547) |
-| POST | `/api/projects/:projectId/cctp/read-piece` | [server/routes/cctpGeneration.ts:533](../server/routes/cctpGeneration.ts#L533) |
-| GET | `/api/projects/:projectId/cctp/review-brief` | [server/routes/cctpGeneration.ts:302](../server/routes/cctpGeneration.ts#L302) |
+| POST | `/api/projects/:projectId/cctp/draft-poste` | [server/routes/cctpGeneration.ts:604](../server/routes/cctpGeneration.ts#L604) |
+| POST | `/api/projects/:projectId/cctp/generate` | [server/routes/cctpGeneration.ts:344](../server/routes/cctpGeneration.ts#L344) |
+| POST | `/api/projects/:projectId/cctp/generate-lot` | [server/routes/cctpGeneration.ts:577](../server/routes/cctpGeneration.ts#L577) |
+| POST | `/api/projects/:projectId/cctp/plan` | [server/routes/cctpGeneration.ts:558](../server/routes/cctpGeneration.ts#L558) |
+| POST | `/api/projects/:projectId/cctp/read-piece` | [server/routes/cctpGeneration.ts:544](../server/routes/cctpGeneration.ts#L544) |
+| GET | `/api/projects/:projectId/cctp/review-brief` | [server/routes/cctpGeneration.ts:313](../server/routes/cctpGeneration.ts#L313) |
 | POST | `/api/projects/:projectId/cctp/textes` | [server/routes/dpgf.ts:219](../server/routes/dpgf.ts#L219) |
 | GET | `/api/projects/:projectId/chantier-decoupage` | [server/routes/chantierDecoupage.ts:19](../server/routes/chantierDecoupage.ts#L19) |
 | PUT | `/api/projects/:projectId/chantier-decoupage` | [server/routes/chantierDecoupage.ts:34](../server/routes/chantierDecoupage.ts#L34) |
@@ -654,7 +654,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | PUT | `/api/projects/:projectId/planning-chantier` | [server/routes/planningChantier.ts:141](../server/routes/planningChantier.ts#L141) |
 | POST | `/api/projects/:projectId/planning-chantier/generate` | [server/routes/planningChantier.ts:230](../server/routes/planningChantier.ts#L230) |
 | POST | `/api/projects/:projectId/planning-chantier/import-pdf` | [server/routes/planningChantier.ts:336](../server/routes/planningChantier.ts#L336) |
-| POST | `/api/projects/:projectId/pro/control/suggest` | [server/routes/cctpGeneration.ts:655](../server/routes/cctpGeneration.ts#L655) |
+| POST | `/api/projects/:projectId/pro/control/suggest` | [server/routes/cctpGeneration.ts:666](../server/routes/cctpGeneration.ts#L666) |
 | GET | `/api/projects/:projectId/reports` | [server/routes/siteReports.ts:25](../server/routes/siteReports.ts#L25) |
 | POST | `/api/projects/:projectId/reports` | [server/routes/siteReports.ts:48](../server/routes/siteReports.ts#L48) |
 | GET | `/api/projects/:projectId/reserve-exports` | [server/routes/reserveExports.ts:44](../server/routes/reserveExports.ts#L44) |
