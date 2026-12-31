@@ -66,6 +66,7 @@ import { registerMessagingRoutes } from "./server/routes/messaging";
 import { registerContactSyncRoutes } from "./server/routes/contactSync";
 import { registerGeoProxyRoutes } from "./server/routes/geoProxy";
 import { registerGeoTravelRoutes } from "./server/routes/geoTravel";
+import { registerStreetViewRoutes } from "./server/routes/streetView";
 import { registerMafRoutes } from "./server/routes/maf";
 import { registerTimeTrackingRoutes } from "./server/routes/timeTracking";
 import { registerLeaveRoutes } from "./server/routes/leave";
@@ -1351,6 +1352,7 @@ export async function createApp() {
   registerContactSyncRoutes(app, { supabaseAdmin, getTenantId });
   registerGeoProxyRoutes(app);
   registerGeoTravelRoutes(app);
+  registerStreetViewRoutes(app);
   registerMafRoutes(app, { supabaseAdmin, getTenantId });
   registerTimeTrackingRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireManagerOf, resolveReportIds, isAdmin, requireTenantAdmin });
   registerLeaveRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity, requireManagerOf, resolveReportIds, isAdmin, requireTenantAdmin, businessDaysBetween });
@@ -1375,7 +1377,8 @@ export async function createApp() {
   registerProposalFeasibilityRoutes(app, { supabaseAdmin, getTenantId, loadSiteData: loadFeasibilitySiteData });
   registerProposalFeasibilityAiRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents, loadSiteData: loadFeasibilitySiteData });
   registerProposalRevisionRoutes(app, { supabaseAdmin, getTenantId });
-  registerCctpGenerationRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
+  registerCctpGenerationRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents,
+    projectBrief: async (tenantId, projectId) => (await import('@zinkh/archioffice-agents/server')).projectReviewBrief(supabaseAdmin, tenantId, projectId) });
   registerPlanningChantierRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerTenderPartnerSolicitationRoutes(app, { supabaseAdmin, getTenantId });
   registerMilestoneRoutes(app, { supabaseAdmin, getTenantId });

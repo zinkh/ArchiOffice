@@ -172,21 +172,21 @@ function Header() {
   return (
     <>
     <header
-      className="sticky top-0 z-40 w-full border-b"
+      className={cn('sticky top-0 z-40 w-full border-b', openTabs.length > 0 && 'header-classeur')}
       style={{
-        background: 'var(--tblr-surface)',
+        background: 'var(--header-bg, var(--tblr-surface))',
         borderColor: 'var(--tblr-border)',
         // viewport-fit=cover : sous la barre d'état d'une PWA installée,
         // le fond de l'en-tête remonte jusqu'en haut, son contenu non.
         height: 'calc(var(--tblr-navbar-h) + env(safe-area-inset-top, 0px))',
         paddingTop: 'env(safe-area-inset-top, 0px)',
-        boxShadow: 'var(--tblr-shadow)',
+        boxShadow: 'var(--header-shadow, var(--tblr-shadow))',
       }}
     >
       <div className="h-full px-4 flex items-center justify-between gap-4">
 
         {/* Left: hamburger (mobile) + page title (desktop) */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="h-full flex items-center gap-3 min-w-0">
           <button
             type="button"
             aria-label={t('a11y_mobile_navigation')}
@@ -215,7 +215,7 @@ function Header() {
             </h1>
           )}
           {openTabs.length > 0 && (
-            <div className="hidden md:flex min-w-0 flex-1">
+            <div className="hidden md:flex h-full min-w-0 flex-1">
               <ProjectTabsBar />
             </div>
           )}

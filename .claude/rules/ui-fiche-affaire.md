@@ -95,14 +95,12 @@ sur une famille rouvre la mission qu'on y consultait. Une famille sans onglet
 visible disparaît (hors mission chantier, cinq entrées). `PillTabs` porte
 désormais les rôles ARIA d'onglets et la navigation aux flèches.
 
-**Style classeur et pastille** (`FolderTabs`, `CountBadge`, `src/lib/openItems.ts`) : la bande des familles va d'un
-bord à l'autre, l'onglet actif se raccorde au panneau, en `--tblr-surface` à partir de 768 px (une barre collante posée
-dans ce panneau prend le même fond). Une seule pastille, selon la phase en cours : tâches ouvertes en études et en
-consultation (onglet TACHES), remarques non levées en VISA et DET (onglet DET), réserves en AOR (onglet AOR), reprise
-sur la famille et dans le menu « Aller à la section » du téléphone. Le nombre vient de
-`GET /api/projects/:id/open-items?type=` (comptage seul, sans les lignes), relu après une écriture qui peut le changer
-(`src/lib/apiWriteSignal.ts`, émis par `authInterceptor.ts`) et au retour sur la fenêtre. Lecture en échec ou zéro :
-pas de pastille. Une affaire partagée avec un confrère n'en a pas.
+**Affaires ouvertes en style classeur, avec pastille** (`ProjectTabsBar`, `CountBadge`, `src/lib/openItems.ts`) : le
+style classeur porte sur les onglets d'AFFAIRES de l'en-tête, pas sur les sections de la fiche (Khaldoun, 31/12/2026).
+La pastille suit la phase en cours de chaque affaire : tâches ouvertes en études et en consultation, remarques non
+levées en VISA et DET, réserves en AOR. Lue par `GET /api/open-items?project_ids=` (une requête par type), relue après
+une écriture qui peut la changer (`src/lib/apiWriteSignal.ts`, émis par `authInterceptor.ts`) et au retour sur la
+fenêtre, au plus une fois par minute. Lecture en échec ou zéro : pas de pastille.
 
 L'onglet ouvert vit dans `?tab=` (sauf INFOS, le défaut), écrit en
 `replace` pour ne pas empiler l'historique : il survit au rechargement et au
@@ -341,3 +339,16 @@ Les animations suivent les principes d'interface fluide d'Apple, sans toucher
 - **La source fait foi** : source levée = tâche terminée ; rouverte seulement si la synchronisation l'avait fermée ou si le groupe grossit. Assigné et priorité ne sont jamais réécrits. Supprimer une tâche automatique la masque (`dismissed_at`) : jamais recréée.
 - **Synchronisation** (`server/taskSync.ts`, `tests/taskSync.test.ts`) : `POST /api/projects/:id/tasks/sync` à l'ouverture de l'onglet, et `taskSyncTrigger` (monté sur `/api` après le garde d'archivage) qui la relance 1,5 s après toute écriture réussie d'une source. Une par affaire à la fois ; rien sur une affaire archivée. Les écritures faites par les agents (MCP) se rattrapent à l'ouverture de l'onglet.
 - **Gantt global** : `GET /api/tasks?exclude_auto=1` écarte les tâches automatiques ; le Kanban et le calendrier les montrent.
+
+### Vue de rue à défaut d'image de couverture
+
+Sans `image_url`, le bandeau de la fiche complète montre une photo de rue de l'adresse (`ProjectStreetView.tsx`).
+Source : Panoramax (IGN, OpenStreetMap France), libre, sans clé. Pas Google Street View : ses conditions interdisent
+d'associer ses images à une carte, et la fiche affiche le cadastre.
+
+- `GET /api/street-view?address=` (`server/streetView.ts`) géocode, choisit la photo la plus proche (3 à 40 m) et rend
+  ses métadonnées ; `view: null` = aucune photo, 502 = panne (jamais mise en cache). Seules les coordonnées partent.
+- Le navigateur charge les images et recadre les panoramas à 360° vers le bâtiment (`src/lib/streetViewImage.ts`,
+  `src/lib/panoramaView.ts`). Pas côté serveur : l'instance OpenStreetMap France coupe les connexions depuis notre cloud.
+- L'auteur, la licence et le lien vers la photo restent affichés (CC BY-SA ou Etalab). La vue n'est jamais écrite dans
+  `image_url` : exports et références ne la reprennent pas.

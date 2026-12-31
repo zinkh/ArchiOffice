@@ -4,11 +4,11 @@ Généré avec `npm run docs:routes`. Vérifier avec `npm run docs:check`.
 
 Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du module d’agents, facultatif et privé, n’y figurent pas. Il relève les appels HTTP app/router/*Router avec chemins littéraux, y compris les tableaux. Les commentaires et tests sont exclus. Les préfixes de montage des routers ne sont pas résolus ; les déclarations conditionnelles restent listées, même si leur mode n’est pas actif. Les fabriques de routes, alias de receivers et app.route(...).get(...) ne sont pas développés. Ce n’est ni une liste garantie des routes actives ni un contrat de paramètres ou d’autorisations. Lire [API.md](../API.md), [MCP.md](../MCP.md) et le gestionnaire lié avant intégration.
 
-1024 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
+1026 déclarations littérales relevées. Les chemins relatifs appartiennent à leur router.
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1659](../server.ts#L1659) |
+| GET | `*` | [server.ts:1662](../server.ts#L1662) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
 | DELETE | `/admin/users/:id` | [server/offlineGateway.ts:136](../server/offlineGateway.ts#L136) |
 | GET | `/admin/users/:id` | [server/offlineGateway.ts:126](../server/offlineGateway.ts#L126) |
@@ -133,7 +133,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/api/calendar/accounts/:connectionId/refresh` | [server/routes/calendarAccounts.ts:32](../server/routes/calendarAccounts.ts#L32) |
 | PUT | `/api/calendar/calendars/:id` | [server/routes/calendarAccounts.ts:50](../server/routes/calendarAccounts.ts#L50) |
 | POST | `/api/calendar/calendars/:id/default` | [server/routes/calendarAccounts.ts:78](../server/routes/calendarAccounts.ts#L78) |
-| GET | `/api/cctp/generation-engines` | [server/routes/cctpGeneration.ts:282](../server/routes/cctpGeneration.ts#L282) |
+| GET | `/api/cctp/generation-engines` | [server/routes/cctpGeneration.ts:328](../server/routes/cctpGeneration.ts#L328) |
 | POST | `/api/chorus-pro/attach-etat-acompte/:situationId` | [server/routes/chorusPro.ts:373](../server/routes/chorusPro.ts#L373) |
 | DELETE | `/api/chorus-pro/disconnect` | [server/routes/chorusPro.ts:118](../server/routes/chorusPro.ts#L118) |
 | GET | `/api/chorus-pro/invoices` | [server/routes/chorusPro.ts:265](../server/routes/chorusPro.ts#L265) |
@@ -276,7 +276,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1177](../server.ts#L1177) |
+| GET | `/api/health` | [server.ts:1178](../server.ts#L1178) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/honoraires-previsionnel` | [server/routes/honorairesPrevisionnel.ts:37](../server/routes/honorairesPrevisionnel.ts#L37) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
@@ -447,6 +447,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | GET | `/api/odoo/status` | [server/routes/odoo.ts:241](../server/routes/odoo.ts#L241) |
 | POST | `/api/odoo/sync` | [server/routes/odoo.ts:270](../server/routes/odoo.ts#L270) |
 | POST | `/api/odoo/test` | [server/routes/odoo.ts:614](../server/routes/odoo.ts#L614) |
+| GET | `/api/open-items` | [server/routes/projectOpenItems.ts:52](../server/routes/projectOpenItems.ts#L52) |
 | GET | `/api/ordres_de_service` | [server/routes/ordresDeService.ts:142](../server/routes/ordresDeService.ts#L142) |
 | POST | `/api/ordres_de_service` | [server/routes/ordresDeService.ts:157](../server/routes/ordresDeService.ts#L157) |
 | DELETE | `/api/ordres_de_service/:id` | [server/routes/ordresDeService.ts:212](../server/routes/ordresDeService.ts#L212) |
@@ -550,7 +551,6 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | GET | `/api/projects/:id/notices` | [server/routes/projectNotices.ts:138](../server/routes/projectNotices.ts#L138) |
 | PUT | `/api/projects/:id/notices/:kind/:phase` | [server/routes/projectNotices.ts:154](../server/routes/projectNotices.ts#L154) |
 | POST | `/api/projects/:id/notices/:kind/:phase/generate-ai` | [server/routes/projectNotices.ts:175](../server/routes/projectNotices.ts#L175) |
-| GET | `/api/projects/:id/open-items` | [server/routes/projectOpenItems.ts:43](../server/routes/projectOpenItems.ts#L43) |
 | POST | `/api/projects/:id/phase` | [server/routes/projectPhaseHistory.ts:70](../server/routes/projectPhaseHistory.ts#L70) |
 | GET | `/api/projects/:id/phase-controls` | [server/routes/projectPhaseHistory.ts:43](../server/routes/projectPhaseHistory.ts#L43) |
 | PUT | `/api/projects/:id/phase-controls/config` | [server/routes/projectPhaseHistory.ts:52](../server/routes/projectPhaseHistory.ts#L52) |
@@ -592,11 +592,12 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | DELETE | `/api/projects/:projectId/bpu/offres/:offreId` | [server/routes/bpu.ts:217](../server/routes/bpu.ts#L217) |
 | PUT | `/api/projects/:projectId/bpu/offres/:offreId` | [server/routes/bpu.ts:157](../server/routes/bpu.ts#L157) |
 | POST | `/api/projects/:projectId/bpu/offres/:offreId/vers-bibliotheque` | [server/routes/bpu.ts:197](../server/routes/bpu.ts#L197) |
-| POST | `/api/projects/:projectId/cctp/draft-poste` | [server/routes/cctpGeneration.ts:558](../server/routes/cctpGeneration.ts#L558) |
-| POST | `/api/projects/:projectId/cctp/generate` | [server/routes/cctpGeneration.ts:298](../server/routes/cctpGeneration.ts#L298) |
-| POST | `/api/projects/:projectId/cctp/generate-lot` | [server/routes/cctpGeneration.ts:531](../server/routes/cctpGeneration.ts#L531) |
-| POST | `/api/projects/:projectId/cctp/plan` | [server/routes/cctpGeneration.ts:512](../server/routes/cctpGeneration.ts#L512) |
-| POST | `/api/projects/:projectId/cctp/read-piece` | [server/routes/cctpGeneration.ts:498](../server/routes/cctpGeneration.ts#L498) |
+| POST | `/api/projects/:projectId/cctp/draft-poste` | [server/routes/cctpGeneration.ts:604](../server/routes/cctpGeneration.ts#L604) |
+| POST | `/api/projects/:projectId/cctp/generate` | [server/routes/cctpGeneration.ts:344](../server/routes/cctpGeneration.ts#L344) |
+| POST | `/api/projects/:projectId/cctp/generate-lot` | [server/routes/cctpGeneration.ts:577](../server/routes/cctpGeneration.ts#L577) |
+| POST | `/api/projects/:projectId/cctp/plan` | [server/routes/cctpGeneration.ts:558](../server/routes/cctpGeneration.ts#L558) |
+| POST | `/api/projects/:projectId/cctp/read-piece` | [server/routes/cctpGeneration.ts:544](../server/routes/cctpGeneration.ts#L544) |
+| GET | `/api/projects/:projectId/cctp/review-brief` | [server/routes/cctpGeneration.ts:313](../server/routes/cctpGeneration.ts#L313) |
 | POST | `/api/projects/:projectId/cctp/textes` | [server/routes/dpgf.ts:219](../server/routes/dpgf.ts#L219) |
 | GET | `/api/projects/:projectId/chantier-decoupage` | [server/routes/chantierDecoupage.ts:19](../server/routes/chantierDecoupage.ts#L19) |
 | PUT | `/api/projects/:projectId/chantier-decoupage` | [server/routes/chantierDecoupage.ts:34](../server/routes/chantierDecoupage.ts#L34) |
@@ -653,7 +654,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | PUT | `/api/projects/:projectId/planning-chantier` | [server/routes/planningChantier.ts:141](../server/routes/planningChantier.ts#L141) |
 | POST | `/api/projects/:projectId/planning-chantier/generate` | [server/routes/planningChantier.ts:230](../server/routes/planningChantier.ts#L230) |
 | POST | `/api/projects/:projectId/planning-chantier/import-pdf` | [server/routes/planningChantier.ts:336](../server/routes/planningChantier.ts#L336) |
-| POST | `/api/projects/:projectId/pro/control/suggest` | [server/routes/cctpGeneration.ts:620](../server/routes/cctpGeneration.ts#L620) |
+| POST | `/api/projects/:projectId/pro/control/suggest` | [server/routes/cctpGeneration.ts:666](../server/routes/cctpGeneration.ts#L666) |
 | GET | `/api/projects/:projectId/reports` | [server/routes/siteReports.ts:25](../server/routes/siteReports.ts#L25) |
 | POST | `/api/projects/:projectId/reports` | [server/routes/siteReports.ts:48](../server/routes/siteReports.ts#L48) |
 | GET | `/api/projects/:projectId/reserve-exports` | [server/routes/reserveExports.ts:44](../server/routes/reserveExports.ts#L44) |
@@ -832,6 +833,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/api/storage/tree-migration/preview` | [server/routes/desktopStorage.ts:106](../server/routes/desktopStorage.ts#L106) |
 | POST | `/api/storage/tree-migration/purge` | [server/routes/desktopStorage.ts:145](../server/routes/desktopStorage.ts#L145) |
 | POST | `/api/storage/tree-migration/start` | [server/routes/desktopStorage.ts:116](../server/routes/desktopStorage.ts#L116) |
+| GET | `/api/street-view` | [server/routes/streetView.ts:9](../server/routes/streetView.ts#L9) |
 | DELETE | `/api/study-boards/:id` | [server/routes/studyBoards.ts:161](../server/routes/studyBoards.ts#L161) |
 | GET | `/api/study-boards/:id` | [server/routes/studyBoards.ts:115](../server/routes/studyBoards.ts#L115) |
 | PUT | `/api/study-boards/:id` | [server/routes/studyBoards.ts:126](../server/routes/studyBoards.ts#L126) |
@@ -1021,7 +1023,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1636](../server.ts#L1636) |
+| GET | `/manifest.webmanifest` | [server.ts:1639](../server.ts#L1639) |
 | PUT | `/mcp-upload/:ticket` | [server/routes/mcpUpload.ts:22](../server/routes/mcpUpload.ts#L22) |
 | POST | `/now` | [server/cloudSyncRoutes.ts:11](../server/cloudSyncRoutes.ts#L11) |
 | DELETE | `/object/:bucket` | [server/offlineGateway.ts:281](../server/offlineGateway.ts#L281) |

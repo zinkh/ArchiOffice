@@ -46,6 +46,7 @@ import { useDocHistory } from '../../hooks/useDocHistory';
 import { apiFetch } from '../../lib/api';
 import { useUser } from '../../UserContext';
 import { validateProDocument } from '../../lib/proValidation';
+import { controlerNormes, type DtuOfficiel } from '../../lib/normesCctp';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
 import { useToastWithUndo } from '../../hooks/useToastWithUndo';
 import { Toast } from '../ui/Toast';
@@ -166,14 +167,20 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
   // Volet latéral : les anomalies sont recalculées par le volet à chaque modification du document.
   const [controleOuvert, setControleOuvert] = useState(false);
 
-  const controlerDossier = useCallback(() => {
+  const [dtu, setDtu] = useState<DtuOfficiel[] | null>(null);
+
+  const controlerDossier = useCallback(async () => {
     if (!dpgf) return;
-    if (!validateProDocument(dpgf).length) {
+    // La liste officielle des DTU ne se charge qu'au contrôle. Sans elle, le volet dit que les normes ne sont pas contrôlées.
+    const liste = dtu ?? await apiFetch<{ dtu: DtuOfficiel[] }>('/api/referentiels').then(r => r.dtu ?? [], () => null);
+    setDtu(liste);
+    const normes = controlerNormes(dpgf, liste ?? []);
+    if (liste?.length && !validateProDocument(dpgf).length && !normes.issues.length && !normes.dtu.length && !normes.autres.length) {
       showToast(t('pro_control_toast_ok'), 'success');
       return;
     }
     setControleOuvert(true);
-  }, [dpgf, showToast, t]);
+  }, [dpgf, dtu, showToast, t]);
 
   const creerInstantane = useCallback(async () => {
     if (!dpgf) return;
@@ -912,6 +919,7 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
         <ProControlPanel
           dpgf={dpgf}
           projectId={projectId}
+          dtu={dtu}
           onApplyCorrections={corrections => editDpgf(appliquerCorrections(dpgf, corrections))}
           activeId={cibleRecherche?.id ?? null}
           onGoTo={allerALAnomalie}
