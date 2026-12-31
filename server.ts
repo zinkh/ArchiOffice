@@ -148,6 +148,7 @@ import { registerOrdresDeServiceRoutes } from "./server/routes/ordresDeService";
 import { registerAvenantsMoeRoutes } from "./server/routes/avenantsMoe";
 import { registerVisaRoutes } from "./server/routes/visas";
 import { registerVisaSuiviRoutes } from "./server/routes/visaSuivi";
+import { registerMetreRoutes } from "./server/routes/metres";
 import { registerValidationCircuitRoutes } from "./server/routes/validationCircuits";
 import { startValidationReminders } from "./server/validationCircuits";
 import { registerTvaRoutes } from "./server/routes/tva";
@@ -1431,6 +1432,7 @@ export async function createApp() {
   registerAvenantsMoeRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity });
   registerVisaRoutes(app, { supabaseAdmin, getTenantId, storeBusinessFile });
   registerVisaSuiviRoutes(app, { supabaseAdmin, getTenantId });
+  registerMetreRoutes(app, { supabaseAdmin, getTenantId });
   registerValidationCircuitRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, isAdmin });
   registerTvaRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, logActivity });
   registerZohoExpenseRoutes(app, { supabaseAdmin, getTenantId, requireTenantAdmin, getUserName, logActivity, getZohoRedirectUri });
