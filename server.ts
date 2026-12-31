@@ -1330,7 +1330,8 @@ export async function createApp() {
   registerProjectPhaseNotesRoutes(app, { supabaseAdmin, getTenantId, getUserName });
   registerProjectArchiveRoutes(app, { supabaseAdmin, getTenantId, getUserName, requireRole, storeBusinessFile, checkQuota });
   registerChantierDecoupageRoutes(app, { supabaseAdmin, getTenantId });
-  registerProjectNoticeRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
+  registerProjectNoticeRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents,
+    verifiedCalculations: async (tenantId, projectId, kind) => !(await hasFeature(supabaseAdmin, tenantId, 'project_review')) ? null : (await import('@zinkh/archioffice-agents/server')).projectNoticeBrief(supabaseAdmin, tenantId, projectId, kind) });
   registerDiagReportRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerMailAiRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerProjectStakeholdersRoutes(app, { supabaseAdmin, getTenantId });
