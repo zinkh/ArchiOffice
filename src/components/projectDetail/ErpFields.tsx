@@ -1,7 +1,7 @@
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ErpCalcul } from '../../types';
-import { ERP_CATEGORIES, ERP_TYPES, categorieFromEffectif, formatTypeEtCat, parseTypeEtCat } from '../../lib/erp';
+import { ERP_CATEGORIES, ERP_TYPES, formatTypeEtCat, parseTypeEtCat } from '../../lib/erp';
 import { calculerEffectif, categorieErp, descriptionSeuils, naturesDuType, natureParShort } from '../../lib/erpEffectif';
 
 interface Props {
@@ -38,15 +38,19 @@ export function ErpFields({ value, calcul, onCalculChange, effectifPublic, effec
   };
 
   const nombres = useMemo(() => Object.fromEntries(Object.entries(quantites).map(([k, v]) => [k, Number(v) || 0])), [quantites]);
-  const calcule = nature ? calculerEffectif(nature, nombres, declare === '' ? undefined : Number(declare)) : null;
-  const aSaisi = !!calcule && calcule.total > 0;
-  const effectifTotal = aSaisi ? calcule!.total : effectifPublic + effectifPersonnel;
-  const verdict = categorieErp(nature, effectifTotal, {
+  const brut = nature ? calculerEffectif(nature, nombres, declare === '' ? undefined : Number(declare)) : null;
+  // La plupart des types ne calculent que le public : le personnel reste alors celui de la fiche.
+  const personnel = nature?.lignes.some(l => l.facteur.personnel) && brut ? brut.personnel : effectifPersonnel;
+  const calcule = brut && { ...brut, personnel, total: brut.public + personnel };
+  const aSaisi = !!brut && brut.total > 0;
+  const effectif = aSaisi ? { public: brut!.public, personnel } : { public: effectifPublic, personnel: effectifPersonnel };
+  const effectifTotal = effectif.public + effectif.personnel;
+  const verdict = categorieErp(nature, effectif, {
     sousSol: Number(sousSol) || 0,
     etages: Number(etages) || 0,
     residents: nature?.residentsLigne ? nombres[nature.residentsLigne] : undefined,
   });
-  const propose = verdict.categorie ?? categorieFromEffectif(effectifTotal);
+  const propose = verdict.categorie;
 
   const set = (patch: Partial<{ code: string; nature: string; categorie: number | null }>) =>
     onChange(formatTypeEtCat({ code, categorie, nature: natureShort, ...patch }));
@@ -148,7 +152,7 @@ export function ErpFields({ value, calcul, onCalculChange, effectifPublic, effec
               )}
               {verdict.categorie != null && (
                 <p className="text-sm text-[var(--tblr-text)]" aria-live="polite">
-                  {t('projectdetail_erp_verdict', { cat: ERP_CATEGORIES[verdict.categorie - 1].label, count: effectifTotal })}
+                  {t('projectdetail_erp_verdict', { cat: ERP_CATEGORIES[verdict.categorie - 1].label, public: effectif.public, personnel: effectif.personnel })}
                   {verdict.motifs.length > 0 && <span className="block text-xs text-[var(--tblr-muted)]">{verdict.motifs.join(', ')}</span>}
                 </p>
               )}

@@ -1,6 +1,7 @@
 /**
  * Calcul de l'effectif des ERP par type d'établissement et seuils de la 5e catégorie
- * (documents « Mode de calcul de l'effectif des E.R.P. par type » et tableau des seuils).
+ * Contrôlé le 31/12/2026 : règlement de sécurité du 25 juin 1980 (GN 1), seuils de Service-public.fr (F32351),
+ * mémento 5e catégorie du SDIS 86 (janvier 2024), article M 2 modifié par les arrêtés des 13 juin et 15 novembre 2017.
  */
 
 /** Personnes comptées par unité saisie : public (dont visiteurs) et personnel. */
@@ -24,8 +25,12 @@ export interface FormuleErp {
 export interface SeuilsErp {
   sousSol: number | null | 'interdit';
   etages: number | null;
-  /** Effectif total (public + personnel), tous niveaux. */
+  /** Seuil des étages quand tout l'établissement tient sur un seul niveau, situé en étage. */
+  etageSeul?: number;
+  /** Effectif du public, tous niveaux. */
   total: number | null;
+  /** Le seuil total compte aussi le personnel (type J). */
+  avecPersonnel?: boolean;
   /** Seuil propre aux résidents (structures d'accueil). */
   residents?: number;
   /** Pas de 5e catégorie pour ce type (établissements flottants). */
@@ -53,7 +58,7 @@ const unite = (id: string, label: string, unit: string, n: number): LigneErp => 
 const SPECTATEURS: LigneErp[] = [
   unite('sp_sieges', 'Spectateurs : sièges', 'sièges', 1),
   unite('sp_bancs', 'Spectateurs : bancs ou gradins', 'm linéaires', 2),
-  unite('sp_promenoirs', 'Spectateurs : promenoirs', 'm linéaires', 1 / 5),
+  unite('sp_promenoirs', 'Spectateurs : promenoirs (5 pers./m)', 'm linéaires', 5),
   unite('sp_debout_m2', 'Spectateurs debout', 'm²', 3),
   unite('sp_debout_ml', 'Spectateurs debout', 'm linéaires', 5),
 ];
@@ -71,7 +76,7 @@ const SEUILS_SANS: SeuilsErp = { sousSol: null, etages: null, total: null };
 export const ERP_NATURES: ReadonlyArray<NatureErp> = [
   {
     id: 'J-ages', code: 'J', short: 'personnes âgées', label: 'Structure d\'accueil pour personnes âgées',
-    seuils: { sousSol: null, etages: null, total: 100, residents: 25 },
+    seuils: { sousSol: null, etages: null, total: 100, avecPersonnel: true, residents: 25 },
     note: 'Résidents + personnel + 1 visiteur pour 3 résidents. 5e catégorie sous 25 résidents et 100 personnes au total.',
     residentsLigne: 'residents',
     lignes: [
@@ -82,7 +87,7 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
   },
   {
     id: 'J-handi', code: 'J', short: 'personnes handicapées', label: 'Structure d\'accueil pour personnes handicapées',
-    seuils: { sousSol: null, etages: null, total: 100, residents: 20 },
+    seuils: { sousSol: null, etages: null, total: 100, avecPersonnel: true, residents: 20 },
     note: 'Résidents + personnel + 1 visiteur pour 3 résidents. 5e catégorie sous 20 résidents et 100 personnes au total.',
     residentsLigne: 'residents',
     lignes: [
@@ -143,14 +148,13 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
   {
     id: 'M-magasin', code: 'M', short: 'magasin de vente', label: 'Magasin de vente',
     seuils: SEUILS_M,
-    note: 'Surface accessible au public évaluée forfaitairement au 1/3 de celle des locaux où il a accès, sauf justification de la surface réelle mise à disposition.',
+    note: 'Surface de vente accessible au public. Magasin réservé aux professionnels : déclaration du chef d\'établissement.',
     lignes: [
-      unite('rdc', 'Rez-de-chaussée : surface accessible au public (2 pers./m²)', 'm²', 2),
-      unite('ssol_1er', 'Sous-sol et 1er étage : surface accessible au public (1 pers./m²)', 'm²', 1),
-      unite('e2', '2e étage : surface accessible au public (1 pers./2 m²)', 'm²', 1 / 2),
-      unite('esup', 'Étages supérieurs : surface accessible au public (1 pers./5 m²)', 'm²', 1 / 5),
+      unite('bas', 'Sous-sol, rez-de-chaussée et 1er étage : surface de vente (1 pers./3 m²)', 'm²', 1 / 3),
+      unite('e2', '2e étage : surface de vente (1 pers./6 m²)', 'm²', 1 / 6),
+      unite('esup', 'Étages supérieurs : surface de vente (1 pers./15 m²)', 'm²', 1 / 15),
     ],
-    formules: [{ lignes: ['rdc', 'ssol_1er', 'e2', 'esup'].map(ligne => ({ ligne })) }],
+    formules: [{ lignes: ['bas', 'e2', 'esup'].map(ligne => ({ ligne })) }],
   },
   {
     id: 'M-mail', code: 'M', short: 'mail de centre commercial', label: 'Centre commercial : mails',
@@ -162,20 +166,13 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
     id: 'M-local-petit', code: 'M', short: 'locaux de vente < 300 m²', label: 'Centre commercial : locaux de vente de moins de 300 m²',
     seuils: SEUILS_M,
     note: 'Locaux de vente de 300 m² et plus : calcul des magasins de vente.',
-    lignes: [unite('surface', 'Surface totale (1 pers./2 m² sur le tiers de la surface)', 'm²', 1 / 6)],
+    lignes: [unite('surface', 'Surface accessible au public (1 pers./6 m²)', 'm²', 1 / 6)],
     formules: [{ lignes: [{ ligne: 'surface' }] }],
   },
   {
     id: 'M-meubles', code: 'M', short: 'meubles, jardinage, gros matériel', label: 'Magasin de meubles, d\'articles de jardinage, de matériaux de construction ou de gros matériel',
     seuils: SEUILS_M,
-    lignes: [unite('surface', 'Surface des locaux accessibles au public (1 pers./3 m² sur le tiers)', 'm²', 1 / 9)],
-    formules: [{ lignes: [{ ligne: 'surface' }] }],
-  },
-  {
-    id: 'M-boutique', code: 'M', short: 'boutique < 500 m²', label: 'Boutique de moins de 500 m² en rez-de-chaussée',
-    seuils: SEUILS_M,
-    note: 'Valable si la largeur des circulations principales est d\'au moins 1,80 m : 1 pers./m² sur le tiers de la surface accessible au public.',
-    lignes: [unite('surface', 'Surface accessible au public', 'm²', 1 / 3)],
+    lignes: [unite('surface', 'Surface de vente (1 pers./9 m²)', 'm²', 1 / 9)],
     formules: [{ lignes: [{ ligne: 'surface' }] }],
   },
   {
@@ -212,15 +209,15 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
     ],
   },
   {
-    id: 'R-enseignement', code: 'R', short: 'enseignement, formation', label: 'Établissement d\'enseignement et de formation, internat primaire et secondaire, colonie de vacances, centre de loisirs sans hébergement',
+    id: 'R-enseignement', code: 'R', short: 'enseignement, formation', label: 'Établissement d\'enseignement et de formation, centre de loisirs, sans locaux à sommeil',
     seuils: { sousSol: 100, etages: 100, total: 200 },
     note: 'Effectif fixé par déclaration du chef d\'établissement ou du maître d\'ouvrage.',
     lignes: [], formules: [],
   },
   {
     id: 'R-creche', code: 'R', short: 'crèche, école maternelle', label: 'Crèche, école maternelle, halte-garderie, jardin d\'enfants',
-    seuils: { sousSol: 'interdit', etages: 20, total: 100 },
-    note: 'Effectif fixé par déclaration du chef d\'établissement ou du maître d\'ouvrage. Accueil de jeunes enfants interdit en sous-sol en 5e catégorie.',
+    seuils: { sousSol: 'interdit', etages: 1, etageSeul: 20, total: 100 },
+    note: 'Effectif fixé par déclaration du chef d\'établissement ou du maître d\'ouvrage. Accueil de jeunes enfants interdit en sous-sol en 5e catégorie, et en étage sauf si l\'établissement tient sur ce seul niveau (moins de 20 personnes).',
     lignes: [], formules: [],
   },
   {
@@ -228,6 +225,13 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
     seuils: { sousSol: null, etages: null, total: 16 },
     note: 'Effectif fixé par déclaration du chef d\'établissement ou du maître d\'ouvrage.',
     lignes: [], formules: [],
+  },
+  {
+    id: 'R-sommeil', code: 'R', short: 'avec locaux à sommeil', label: 'Enseignement, internat ou colonie de vacances avec locaux réservés au sommeil',
+    seuils: { sousSol: 100, etages: 100, total: 200, residents: 30 },
+    residentsLigne: 'lits',
+    note: 'Effectif fixé par déclaration du chef d\'établissement ou du maître d\'ouvrage. 5e catégorie sous 30 personnes hébergées.',
+    lignes: [{ id: 'lits', label: 'Personnes hébergées (comprises dans l\'effectif déclaré)', unit: 'lits', facteur: {} }], formules: [],
   },
   {
     id: 'S', code: 'S', short: 'bibliothèque', label: 'Bibliothèque, centre de documentation',
@@ -256,8 +260,9 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
   },
   {
     id: 'U-avec', code: 'U', short: 'soins avec hébergement', label: 'Établissement de soins avec hébergement',
-    seuils: { sousSol: null, etages: null, total: 20 },
-    note: 'Forfait : 1 pers. par lit, 1 pers. pour 3 lits pour le personnel, 1 pers. par lit pour les visiteurs, 8 pers. par poste de consultation. Pouponnières, psychiatrie, longue durée, personnes sans autonomie de vie : visiteurs sur la base de 1 pers. pour 2 lits.',
+    seuils: { sousSol: null, etages: null, total: 100, residents: 20 },
+    residentsLigne: 'lits',
+    note: '5e catégorie sous 20 lits d\'hospitalisation. Forfait : 1 pers. par lit, 1 pers. pour 3 lits pour le personnel, 1 pers. par lit pour les visiteurs, 8 pers. par poste de consultation. Pouponnières, psychiatrie, longue durée, personnes sans autonomie de vie : visiteurs sur la base de 1 pers. pour 2 lits.',
     lignes: [
       { id: 'lits', label: 'Lits (patient et visiteur : 1 pers. chacun ; personnel : 1 pers. pour 3 lits)', unit: 'lits', facteur: { public: 2, personnel: 1 / 3 } },
       unite('consult', 'Postes de consultation (8 pers. chacun)', 'postes', 8),
@@ -276,7 +281,7 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
   },
   {
     id: 'W', code: 'W', short: 'administration, banque, bureau', label: 'Administration, banque, bureau',
-    seuils: { sousSol: 100, etages: 200, total: 200 },
+    seuils: { sousSol: 100, etages: 100, total: 200 },
     note: 'Déclaration du maître d\'ouvrage ou de l\'exploitant, à défaut le calcul ci-dessous. Un bureau dont le professionnel ne reçoit pas de clientèle n\'est pas un ERP.',
     lignes: [
       unite('amenages', 'Locaux aménagés accessibles au public (1 pers./10 m²)', 'm²', 1 / 10),
@@ -383,7 +388,7 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
   },
   { id: 'SG', code: 'SG', short: 'structure gonflable', label: 'Structure gonflable', seuils: SEUILS_SANS, note: 'Pas de seuil.', lignes: [], formules: [] },
   { id: 'PS', code: 'PS', short: 'parc de stationnement', label: 'Parc de stationnement couvert', seuils: SEUILS_SANS, note: 'Pas de seuil.', lignes: [], formules: [] },
-  { id: 'GA', code: 'GA', short: 'gare', label: 'Gare', seuils: SEUILS_SANS, note: 'Pas de seuil.', lignes: [], formules: [] },
+  { id: 'GA', code: 'GA', short: 'gare', label: 'Gare aérienne', seuils: { sousSol: null, etages: null, total: 200 }, note: 'Gares souterraines et mixtes : jamais en 5e catégorie.', lignes: [], formules: [] },
   { id: 'OA', code: 'OA', short: 'hôtel-restaurant d\'altitude', label: 'Hôtel-restaurant d\'altitude', seuils: { sousSol: null, etages: null, total: 20 }, lignes: [], formules: [] },
   { id: 'REF', code: 'REF', short: 'refuge de montagne', label: 'Refuge de montagne', seuils: SEUILS_SANS, note: 'Pas de seuil.', lignes: [], formules: [] },
   {
@@ -438,24 +443,25 @@ export function calculerEffectif(nature: NatureErp, quantites: Record<string, nu
 export interface NiveauxErp { sousSol?: number; etages?: number; residents?: number }
 
 /**
- * Catégorie d'après l'effectif total : 1re à 3e au-dessus de 300 personnes ; en dessous,
- * 5e catégorie si aucun seuil du type n'est atteint, sinon 4e. `motifs` dit ce qui fait la 4e.
+ * Catégorie de l'établissement. La 5e se juge sur le public seul (sauf type J, personnel compris) :
+ * elle s'applique si aucun seuil du type n'est atteint. Au-delà, l'effectif total, personnel compris,
+ * donne la 1re à la 4e. `motifs` dit quel seuil fait quitter la 5e. Sans nature ou sans seuil, seul un
+ * public de plus de 300 personnes permet de conclure.
  */
-export function categorieErp(nature: NatureErp | undefined, effectifTotal: number, niveaux: NiveauxErp = {}): { categorie: number | null; motifs: string[] } {
-  if (!Number.isFinite(effectifTotal) || effectifTotal <= 0) return { categorie: null, motifs: [] };
-  if (effectifTotal > 1500) return { categorie: 1, motifs: [] };
-  if (effectifTotal > 700) return { categorie: 2, motifs: [] };
-  if (effectifTotal > 300) return { categorie: 3, motifs: [] };
-  if (!nature) return { categorie: null, motifs: [] };
-  const s = nature.seuils;
-  const motifs: string[] = [];
+export function categorieErp(nature: NatureErp | undefined, effectif: { public: number; personnel: number }, niveaux: NiveauxErp = {}): { categorie: number | null; motifs: string[] } {
+  const total = effectif.public + effectif.personnel, s = nature?.seuils, motifs: string[] = [];
+  if (!Number.isFinite(total) || total <= 0) return { categorie: null, motifs };
+  const premierGroupe = total > 1500 ? 1 : total > 700 ? 2 : total > 300 ? 3 : 4;
+  if (!s || (s.total == null && !s.sansCinquieme)) return { categorie: effectif.public > 300 ? premierGroupe : null, motifs };
+  const compte = s.avecPersonnel ? total : effectif.public, haut = niveaux.etages ?? 0;
+  const seuilEtages = s.etageSeul != null && haut > 0 && haut >= effectif.public ? s.etageSeul : s.etages;
   if (s.sansCinquieme) motifs.push('pas de 5e catégorie pour ce type');
-  if (s.total != null && effectifTotal >= s.total) motifs.push(`effectif total de ${s.total} personnes atteint`);
-  if (s.residents != null && (niveaux.residents ?? 0) >= s.residents) motifs.push(`${s.residents} résidents atteints`);
+  if (s.total != null && compte >= s.total) motifs.push(`${s.avecPersonnel ? 'effectif total' : 'public'} de ${s.total} personnes atteint`);
+  if (s.residents != null && (niveaux.residents ?? 0) >= s.residents) motifs.push(`${s.residents} ${nature!.code === 'U' ? 'lits' : 'personnes hébergées'} atteints`);
   if (s.sousSol === 'interdit') { if ((niveaux.sousSol ?? 0) > 0) motifs.push('accueil interdit en sous-sol'); }
-  else if (s.sousSol != null && (niveaux.sousSol ?? 0) >= s.sousSol) motifs.push(`${s.sousSol} personnes atteintes en sous-sol`);
-  if (s.etages != null && (niveaux.etages ?? 0) >= s.etages) motifs.push(`${s.etages} personnes atteintes aux étages`);
-  return { categorie: motifs.length ? 4 : 5, motifs };
+  else if (s.sousSol != null && (niveaux.sousSol ?? 0) >= s.sousSol) motifs.push(`${s.sousSol} personnes du public atteintes en sous-sol`);
+  if (seuilEtages != null && haut >= seuilEtages) motifs.push(seuilEtages === 1 ? 'accueil en étage en plus d\'un autre niveau' : `${seuilEtages} personnes du public atteintes aux étages`);
+  return { categorie: motifs.length ? premierGroupe : 5, motifs };
 }
 
 export function descriptionSeuils(s: SeuilsErp): string[] {
@@ -463,8 +469,8 @@ export function descriptionSeuils(s: SeuilsErp): string[] {
   const out: string[] = [];
   if (s.sousSol === 'interdit') out.push('Sous-sol : interdit');
   else out.push(`Sous-sol : ${s.sousSol == null ? 'pas de seuil' : s.sousSol}`);
-  out.push(`Étages : ${s.etages == null ? 'pas de seuil' : s.etages}`);
-  out.push(`Total des niveaux : ${s.total == null ? 'pas de seuil' : s.total}`);
-  if (s.residents != null) out.push(`Résidents : ${s.residents}`);
+  out.push(`Étages : ${s.etages == null ? 'pas de seuil' : s.etages}${s.etageSeul ? ` (${s.etageSeul} si un seul niveau, en étage)` : ''}`);
+  out.push(`Total des niveaux : ${s.total == null ? 'pas de seuil' : s.total}${s.avecPersonnel ? ' (personnel compris)' : ''}`);
+  if (s.residents != null) out.push(`Personnes hébergées : ${s.residents}`);
   return out;
 }
