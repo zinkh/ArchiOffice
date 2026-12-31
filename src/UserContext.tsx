@@ -164,6 +164,7 @@ async function loadFullProfile(session: MinimalSession): Promise<UserProfile> {
       // offline builds have no /api/me tenantId field, so this stays undefined there.
       tenantId: profile.tenantId ?? null,
       isSuperAdmin: profile.isSuperAdmin ?? false,
+      experimentalFeatures: Array.isArray(profile.experimentalFeatures) ? profile.experimentalFeatures : [],
       mfaEnrollmentRequired: profile.mfaEnrollmentRequired === true,
       tenants: Array.isArray(profile.tenants) ? profile.tenants : [],
     };

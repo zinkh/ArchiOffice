@@ -127,6 +127,9 @@ describe('routes plan et generate-lot', () => {
   it('joint les données confirmées de la revue, sauf si l’architecte les décoche', async () => {
     const { token, projectId, docId } = seed();
     brief.mockResolvedValue({ text: 'REVUE : bardage double peau', items: ['1 pièce confirmée'] });
+    // Fonction expérimentale coupée : rien n'est transmis.
+    expect((await request(app).get(`/api/projects/${projectId}/cctp/review-brief`).set(authHeader(token))).body).toEqual({ items: [] }); expect(brief).not.toHaveBeenCalled();
+    const { tenant_id } = fakeSupabaseAdmin.getTable('projects').find(p => p.id === projectId)!; fakeSupabaseAdmin.getTable('tenants').find(t => t.id === tenant_id)!.experimental_features = ['project_review'];
     const plan = (body: object) => { chat.mockResolvedValueOnce(reply('{"lots":[{"titre":"Façades"}]}')); return request(app).post(`/api/projects/${projectId}/cctp/plan`).set(authHeader(token)).send({ document_ids: [docId], ...body }); };
     expect((await request(app).get(`/api/projects/${projectId}/cctp/review-brief`).set(authHeader(token))).body).toEqual({ items: ['1 pièce confirmée'] });
     await plan({}).expect(200); await plan({ use_review: false }).expect(200);

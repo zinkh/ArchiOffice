@@ -960,6 +960,8 @@ export default function ProjectDetail() {
   // Revue de projet (module d'agents facultatif) : phase examinée, ou null si la fenêtre est fermée.
   // Elle s'ouvre seulement depuis la fenêtre de passage de phase, et y revient en se fermant.
   const [reviewPhase, setReviewPhase] = useState<string | null>(null);
+  // Revue de projet : module installé et fonction expérimentale activée pour ce cabinet.
+  const canReview = agentsAvailable && !!currentUser?.experimentalFeatures?.includes('project_review');
   const handleSetPhase = async (phase: DocumentPhase) => { setPhaseToCheck(phase); };
 
   const applyFullProjectData = (data: any) => {
@@ -1986,8 +1988,8 @@ export default function ProjectDetail() {
         members={team.map(m => ({ id: m.id, name: m.name }))}
         canConfigure={['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}
         onClose={() => setPhaseToCheck(null)}
-        onReview={agentsAvailable ? () => setReviewPhase(actualCurrentPhase ?? phaseToCheck) : undefined}
-        onComplete={forced => { if (forced && agentsAvailable) setReviewPhase(phaseToCheck); setPhaseToCheck(null); void fetchPhaseHistory(); void fetchProjectActivity(); setViewedPhase(null); }} />}
+        onReview={canReview ? () => setReviewPhase(actualCurrentPhase ?? phaseToCheck) : undefined}
+        onComplete={forced => { if (forced && canReview) setReviewPhase(phaseToCheck); setPhaseToCheck(null); void fetchPhaseHistory(); void fetchProjectActivity(); setViewedPhase(null); }} />}
       {reviewPhase && id && <ProjectReviewDialog projectId={id} phase={reviewPhase}
         members={team.map(m => ({ id: m.id, name: m.name }))}
         canEdit={['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}

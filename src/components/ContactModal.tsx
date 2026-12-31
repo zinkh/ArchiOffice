@@ -27,6 +27,7 @@ export function ContactModal({ isOpen, onClose, onSuccess, initialCategory, init
   const { t } = useTranslation();
   const [newContact, setNewContact] = useState<Partial<Contact>>({ category: initialCategory || '', ...initialData });
   const [categories, setCategories] = useState<ContactCategory[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
@@ -56,6 +57,10 @@ export function ContactModal({ isOpen, onClose, onSuccess, initialCategory, init
         ));
       })
       .catch(err => console.error('Failed to fetch contact categories:', err));
+    // Organismes déjà connus, proposés à la saisie ; sans eux le serveur rattache quand même un nom identique.
+    fetchJson<Contact[]>('/api/contacts')
+      .then(data => { if (!cancelled) setContacts(Array.isArray(data) ? data : []); })
+      .catch(err => console.error('Failed to fetch contacts:', err));
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialCategory]);
@@ -194,6 +199,7 @@ export function ContactModal({ isOpen, onClose, onSuccess, initialCategory, init
             <ContactFormFields
               contact={newContact}
               categories={categories}
+              contacts={contacts}
               onChange={patch => { setTouched(true); setNewContact(prev => ({ ...prev, ...patch })); }}
             />
           </form>

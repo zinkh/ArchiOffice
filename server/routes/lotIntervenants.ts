@@ -3,6 +3,7 @@
 // sélectionnée ou créée sur place (comme les intervenants d'une réunion) : nom, téléphone et
 // e-mail se lisent sur la fiche (server/lotIntervenantsRead.ts). Une instance sans la table lit
 // une liste vide et refuse l'écriture en 503.
+import { alignerOrganismes } from '../organismes';
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
@@ -82,6 +83,7 @@ export function registerLotIntervenantsRoutes(app: Express, { supabaseAdmin, get
           created_at: new Date().toISOString(), created_by: req.user.id,
         });
         if (ce) return res.status(500).json({ error: 'Création du contact impossible.' });
+        await alignerOrganismes(supabaseAdmin, tenantId);
         contactId = createdContactId;
       }
 

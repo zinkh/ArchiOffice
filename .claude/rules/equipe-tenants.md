@@ -2,6 +2,7 @@
 paths:
   - "server/routes/team.ts"
   - "server/tenant*.ts"
+  - "server/experimentalFeatures.ts"
   - "server/assertTenantEntity.ts"
   - "server/routes/contact*.ts"
   - "server/contact*.ts"
@@ -649,7 +650,13 @@ journalise dans `contact_merge_log`. Réservée au rôle serveur (`REVOKE` pour 
   Cases à cocher dans le tableau, bouton « Fusionner (N) » et bandeau des doublons possibles (`findDuplicateGroups` : même SIRET, même e-mail, même nom).
 - **Vue détaillée** (`ContactsDetailView.tsx`) : liste compacte et fiche à onglets (vue d'ensemble, affaires, facturation, échanges). **Le tableau reste la vue
   par défaut** ; le choix est mémorisé (`localStorage` `contacts:view`) et `?vue=detail|table` l'emporte.
-- **Société et interlocuteurs, suivi de relation** (`supabase/migrate_contact_relations.sql`) : `contacts.company_contact_id` (société de rattachement, `ON DELETE SET NULL`,
+- **Organisme d'un contact : un seul champ** (`src/lib/organismes.ts`, `server/organismes.ts`, `supabase/migrate_contacts_organisme_unique.sql`). Le libellé reste
+  « Organisme » (société, association, collectivité), mais c'est la fiche liée (`contacts.company_contact_id`) qui fait foi : `company_name` d'une personne en est
+  la copie, lue par les exports, factures et filtres. `alignerOrganismes` la tient à jour après toute écriture (fiche, fusion, Google, CardDAV, Odoo, Ragic,
+  intervenants) et rattache un nom identique à la SEULE fiche existante (sans accents, casse ni ponctuation ; la forme juridique compte ; jamais une fiche
+  personnelle ni un homonyme). **Une nouvelle écriture de `company_name` appelle `alignerOrganismes`.** Détacher vide le champ ; un nom sans fiche reste un texte,
+  affiché « (sans fiche) » avec « Créer la fiche et rattacher ». Une fiche d'organisme se reconnaît par `estFicheOrganisme`. Tests : `tests/contactOrganisme.test.ts`.
+- **Société et interlocuteurs, suivi de relation** (`supabase/migrate_contact_relations.sql`) : `contacts.company_contact_id` (organisme de rattachement, `ON DELETE SET NULL`,
   une seule profondeur : la société choisie ne doit pas être elle-même rattachée), `relation_status` (prospect, en_discussion, client, partenaire, inactif),
   `relation_reminder_on` / `relation_reminder_note`. Validés par `normalizeRelation` (`server/routes/contacts.ts`, `tests/contactRelations.test.ts`) ; une instance non migrée
   retombe sur l'enregistrement sans ces colonnes. Se modifient dans l'onglet « Vue d'ensemble » de la vue détaillée. `merge_contacts` rattache `contacts.company_contact_id`.
@@ -986,3 +993,5 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
 création du compte. `supabase/migrate_fix_handle_new_user_search_path.sql` qualifie `public.profiles`, fixe
 `SET search_path = public, pg_temp` et ne laisse plus une anomalie de profil bloquer la création (la route fait de toute
 façon un upsert du profil). **Toute fonction de trigger sur `auth.users` doit qualifier ses tables.**
+
+- **Fonctions expérimentales** (`server/experimentalFeatures.ts`, `tests/experimentalFeatures.test.ts`) : liste par cabinet dans `tenants.experimental_features` (`supabase/migrate_experimental_features.sql`), vide par défaut, modifiée par le seul superadmin (`PUT /api/admin/tenants/:id/features/:feature`, fiche du cabinet dans `/admin`). Aujourd'hui `project_review` (revue de projet du module d'agents). Toute nouvelle route d'une fonction expérimentale passe par `requireFeature`, l'écran lit `currentUser.experimentalFeatures` (servi par `/api/me`). Sans la colonne, tout est coupé : appliquer la migration avant le déploiement.

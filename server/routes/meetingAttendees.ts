@@ -1,6 +1,7 @@
 // Phase 7 extraction — moved out of server.ts's "── Meeting Attendees ──"
 // section. Self-contained CRUD on meeting_attendees (+ contacts lookups),
 // no dependency on any other route module beyond the usual pair.
+import { alignerOrganismes } from '../organismes';
 import type { Express } from 'express';
 import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertTenantEntity } from '../assertTenantEntity';
@@ -119,6 +120,7 @@ export function registerMeetingAttendeeRoutes(app: Express, { supabaseAdmin, get
         created_at, created_by: req.user.id
       });
       if (ce) throw ce;
+      if (company_name) await alignerOrganismes(supabaseAdmin, tenantId);
       const { error: ae } = await tenantScopedFrom(supabaseAdmin, tenantId, 'meeting_attendees')
         .insert({ id: attendeeId, meeting_id: id, contact_id: contactId, role: role || null });
       if (ae) throw ae;

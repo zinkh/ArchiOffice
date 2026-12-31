@@ -137,6 +137,7 @@ import { registerStagiairesRoutes } from "./server/routes/stagiaires";
 import { registerTenantMembershipRoutes } from "./server/routes/tenantMemberships";
 import { runWithTenantContext, activeTenantFor, TENANT_HEADER } from "./server/tenantContext";
 import { suspensionFor, TENANT_SUSPENDED_CODE, TENANT_SUSPENDED_MESSAGE } from "./server/tenantSuspension";
+import { hasFeature, requireFeature } from './server/experimentalFeatures';
 import { checkSessionAal, MFA_REQUIRED_CODE } from "./server/aalGuard";
 import { isMfaRecoveryPath, registerMfaEmailRecoveryRoutes } from "./server/mfaEmailRecovery";
 import { sanitizeRichHtml } from "./server/richHtml";
@@ -1324,7 +1325,8 @@ export async function createApp() {
     readProjectDocuments: (tenantId: string, projectId: string) => extractProjectDocuments(supabaseAdmin, tenantId, projectId),
   };
   registerProjectPhaseHistoryRoutes(app, { supabaseAdmin, getTenantId, getUserName, logActivity,
-    onPhaseChanged: async event => (await import('@zinkh/archioffice-agents/server')).onProjectPhaseChanged(supabaseAdmin, event, projectReviewDeps) });
+    // Revue de projet : fonction expérimentale, activée cabinet par cabinet (server/experimentalFeatures.ts).
+    onPhaseChanged: async event => { if (await hasFeature(supabaseAdmin, event.tenantId, 'project_review')) await (await import('@zinkh/archioffice-agents/server')).onProjectPhaseChanged(supabaseAdmin, event, projectReviewDeps); } });
   registerProjectPhaseNotesRoutes(app, { supabaseAdmin, getTenantId, getUserName });
   registerProjectArchiveRoutes(app, { supabaseAdmin, getTenantId, getUserName, requireRole, storeBusinessFile, checkQuota });
   registerChantierDecoupageRoutes(app, { supabaseAdmin, getTenantId });
@@ -1378,7 +1380,7 @@ export async function createApp() {
   registerProposalFeasibilityAiRoutes(app, { supabaseAdmin, getTenantId, getTenantPlan, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents, loadSiteData: loadFeasibilitySiteData });
   registerProposalRevisionRoutes(app, { supabaseAdmin, getTenantId });
   registerCctpGenerationRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents,
-    projectBrief: async (tenantId, projectId) => (await import('@zinkh/archioffice-agents/server')).projectReviewBrief(supabaseAdmin, tenantId, projectId) });
+    projectBrief: async (tenantId, projectId) => !(await hasFeature(supabaseAdmin, tenantId, 'project_review')) ? null : (await import('@zinkh/archioffice-agents/server')).projectReviewBrief(supabaseAdmin, tenantId, projectId) });
   registerPlanningChantierRoutes(app, { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents });
   registerTenderPartnerSolicitationRoutes(app, { supabaseAdmin, getTenantId });
   registerMilestoneRoutes(app, { supabaseAdmin, getTenantId });
@@ -1534,6 +1536,7 @@ export async function createApp() {
     deductAiCredit,
     notifyTenantAdmins,
   });
+  app.use('/api/projects/:id/review', requireFeature(supabaseAdmin, getTenantId, 'project_review'));
   registerProjectReviewRoutes(app, { supabaseAdmin, getTenantId, requireRole, getUserName, drafts: projectReviewDeps });
   registerAgentAlertRoutes(app, { supabaseAdmin, getTenantId });
   registerAgentMissionRoutes(app, { supabaseAdmin, getTenantId, requireRole, baseUrl: `http://127.0.0.1:${PORT}` });

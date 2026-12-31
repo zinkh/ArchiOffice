@@ -12,7 +12,7 @@ export function PhaseControlDialog({ projectId, phase, members, canConfigure, on
   canConfigure: boolean; onClose: () => void;
   /** `forced` : des contrôles ont été levés pour passer. */
   onComplete: (forced: boolean) => void;
-  /** Absent quand la revue de projet n'est pas installée. */
+  /** Absent quand la revue de projet n'est pas installée ou pas activée pour le cabinet. */
   onReview?: () => void;
 }) {
   const { t } = useTranslation();
@@ -71,7 +71,7 @@ export function PhaseControlDialog({ projectId, phase, members, canConfigure, on
   const memberOptions = <><option value="">{t('pc_unassigned')}</option>{members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</>;
   return <DialogShell open wide title={t('pc_title')} subtitle={`${preview?.from ?? '…'} → ${phase}`} onClose={onClose} busy={busy} footer={<>
     <button className={boutonSecondaire} disabled={busy} onClick={onClose}>{t('pc_cancel')}</button>
-    {onReview && <button className={boutonSecondaire} disabled={busy} onClick={onReview}>{t('project_review_open')}</button>}
+    {onReview && <button className={boutonSecondaire} disabled={busy} onClick={onReview}>{t('project_review_open')} <span className="tblr-badge ml-1" style={{ background: 'var(--tblr-warning-bg)', color: 'var(--tblr-warning-ink)' }}>{t('experimental_badge')}</span></button>}
     <button className={boutonSecondaire} disabled={busy} onClick={() => { setBusy(true); setError(''); load().catch(e => setError(e.message)).finally(() => setBusy(false)); }}>{t('pc_reload')}</button>
     <button className={boutonPrincipal} disabled={busy || !preview || dirty || (!forcing && (blocking || missingDate)) || missingReason || forceReasonMissing} onClick={submit}>{t(forcing ? 'pc_force_continue' : needsTasks ? 'pc_tasks_continue' : 'pc_continue')}</button>
   </>}>
