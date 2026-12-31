@@ -83,7 +83,7 @@ export const metresApi = {
     apiFetch(`${racine(p)}/formes/${id}`, envoi('PUT', { points, base_updated_at: base })),
   supprimerForme: (p: string, id: string) => apiFetch(`${racine(p)}/formes/${id}`, envoi('DELETE')),
   creerAnnotation: (p: string, corps: EntreeAnnotation) => apiFetch<Annotation>(`${racine(p)}/annotations`, envoi('POST', corps)),
-  majAnnotation: (p: string, id: string, corps: { points?: Point[]; texte?: string | null }, base: string) =>
+  majAnnotation: (p: string, id: string, corps: { points?: Point[]; texte?: string | null; couleur?: string }, base: string) =>
     apiFetch(`${racine(p)}/annotations/${id}`, envoi('PUT', { ...corps, base_updated_at: base })),
   supprimerAnnotation: (p: string, id: string) => apiFetch(`${racine(p)}/annotations/${id}`, envoi('DELETE')),
   /** Les PDF de l'affaire : plans puis documents. Une lecture en échec remonte, jamais une liste vide. */

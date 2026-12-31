@@ -43,6 +43,7 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
   const [ouverture, setOuverture] = useState<Point[] | null>(null);
   /** Texte en cours de saisie : annotation à créer (points) ou à modifier (id). */
   const [saisie, setSaisie] = useState<{ type: TypeAnnotation; points: Point[] } | { id: string; type: TypeAnnotation } | null>(null);
+  const [couleur, setCouleur] = useState(COULEUR_ANNOTATION);
   const [busy, setBusy] = useState(false);
   const occupe = useRef(false);
 
@@ -102,7 +103,7 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
 
   const creerAnnotation = async (type: TypeAnnotation, points: Point[], texte: string | null) => {
     if (!page) return;
-    const ok = await executer(() => metresApi.creerAnnotation(projectId, { page_id: page.id, type, points, texte, couleur: COULEUR_ANNOTATION }));
+    const ok = await executer(() => metresApi.creerAnnotation(projectId, { page_id: page.id, type, points, texte, couleur }));
     if (ok) { abandonner(); setSaisie(null); }
   };
 
@@ -115,6 +116,13 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
   };
 
   const fermerSaisie = () => { setSaisie(null); abandonner(); };
+
+  /** La couleur choisie sert aux prochaines annotations et repeint celle qui est sélectionnée. */
+  const choisirCouleur = async (valeur: string) => {
+    setCouleur(valeur);
+    const a = annotationsPage.find(x => x.id === selection);
+    if (a && a.couleur !== valeur) await executer(() => metresApi.majAnnotation(projectId, a.id, { couleur: valeur }, a.updated_at));
+  };
 
   const terminer = () => {
     if (!poste || (outil !== 'ajout' && outil !== 'deduction')) return;
@@ -174,7 +182,7 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
 
   const apercu = estAnnotation(outil) && brouillon.length
     ? traceAnnotation({
-      id: 'brouillon', type: outil, couleur: COULEUR_ANNOTATION, texte: null,
+      id: 'brouillon', type: outil, couleur, texte: null,
       points: brouillon.length < pointsAnnotation(outil) && curseur ? [...brouillon, curseur] : brouillon,
     }, echelle, i18n.language)
     : null;
@@ -207,7 +215,8 @@ export function useAtelierMetre(projectId: string, notify: ProNotify) {
 
   return {
     lecture, donnees, pages, postes, page, poste, traces, formesPage, annotationsPage, mesurable,
-    saisie, setSaisie, validerSaisie, fermerSaisie,
+    saisie, setSaisie, validerSaisie, fermerSaisie, choisirCouleur,
+    couleurAnnotation: annotationsPage.find(x => x.id === selection)?.couleur ?? couleur,
     outil, choisirOutil, ortho, setOrtho, accroche, setAccroche, zoom, setZoom,
     brouillon, trace, cotes, etiquette, selection, setSelection, cote, setCote, ouverture, setOuverture,
     busy, executer, choisirPage, choisirPoste,

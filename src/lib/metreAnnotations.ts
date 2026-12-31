@@ -17,6 +17,11 @@ export interface Annotation {
 export const TYPES_ANNOTATION: readonly TypeAnnotation[] = ['texte', 'fleche', 'cote', 'cadre'];
 export const TEXTE_MAX = 300;
 export const COULEUR_ANNOTATION = '#111827';
+/** Choix proposés à l'écran ; `nom` sert de clé de libellé (`metres_annot_couleur_*`). */
+export const COULEURS_ANNOTATION = [
+  { nom: 'noir', valeur: COULEUR_ANNOTATION }, { nom: 'rouge', valeur: '#dc2626' }, { nom: 'bleu', valeur: '#2563eb' },
+  { nom: 'vert', valeur: '#16a34a' }, { nom: 'orange', valeur: '#ea580c' }, { nom: 'violet', valeur: '#9333ea' },
+] as const;
 
 export const pointsAnnotation = (type: TypeAnnotation): number => (type === 'texte' ? 1 : 2);
 

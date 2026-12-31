@@ -201,6 +201,8 @@ describe('métrés : annotations', () => {
     expect(cree.body).toMatchObject({ texte: 'Seuil à reprendre', couleur: '#111827' });
     const modifiee = await appeler(c, 'put', `/annotations/${cree.body.id}`, { texte: 'Seuil' });
     expect(modifiee.body).toMatchObject({ texte: 'Seuil', points: cree.body.points });
+    const repeinte = await appeler(c, 'put', `/annotations/${cree.body.id}`, { couleur: '#dc2626' });
+    expect(repeinte.body).toMatchObject({ couleur: '#dc2626', texte: 'Seuil', points: cree.body.points });
     const lu = await appeler(c, 'get', '');
     expect(lu.body.annotations).toHaveLength(1);
     expect(lu.body.postes[0].total).toBe(25);

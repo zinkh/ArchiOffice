@@ -605,7 +605,7 @@ nul sur un titre resté sans sous-article le convertit en article (écran : `qua
   flèche avec légende, cote libre (longueur recalculée d'après le calage), cadre. Hors de toute quantité, sans poste. Routes
   `.../metres/annotations` ; retirer une page annotée demande confirmation. Table absente : les métrés restent lisibles.
   Repérages PDF : dessinées par-dessus les tracés (noires en noir et blanc), case « Inclure les annotations ».
-  Couleur unique à la saisie (`COULEUR_ANNOTATION`), pas encore de choix à l'écran.
+  Couleur choisie dans la barre d'outils (`COULEURS_ANNOTATION`, noir par défaut) : elle sert aux prochaines annotations et repeint celle qui est sélectionnée.
 - Pas de pincement à deux doigts (zoom par boutons).
 - Tests : `tests/metres.test.ts`, `tests/metresWorkspace.test.ts`, `src/lib/__tests__/metreGeometrie.test.ts`,
   `src/lib/__tests__/atelierMetre.test.ts`, `src/lib/__tests__/metreLiaison.test.ts`, `tests/metresLiaisonUi.test.ts`, `src/lib/__tests__/metreReperage.test.ts`.

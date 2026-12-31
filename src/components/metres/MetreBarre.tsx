@@ -6,6 +6,7 @@ import {
   IconTrash, IconZoomIn, IconZoomOut,
 } from '@tabler/icons-react';
 import type { TypePoste } from '../../lib/metreGeometrie';
+import { COULEURS_ANNOTATION } from '../../lib/metreAnnotations';
 import type { Outil } from './useAtelierMetre';
 
 function Bouton({ cle, icone, actif, onClick, disabled }: { cle: string; icone: React.ReactNode; actif?: boolean; onClick: () => void; disabled?: boolean }) {
@@ -20,6 +21,22 @@ function Bouton({ cle, icone, actif, onClick, disabled }: { cle: string; icone: 
 }
 
 const Separateur = () => <span aria-hidden className="mx-1 h-5 w-px" style={{ background: 'var(--tblr-border)' }} />;
+
+/** Couleur des annotations, sur la ligne d'aide : la barre d'outils ne change pas de hauteur. */
+export function PastillesCouleur({ couleur, onCouleur }: { couleur: string; onCouleur: (c: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <span role="group" aria-label={t('metres_couleur')} className="inline-flex items-center">
+      {COULEURS_ANNOTATION.map(c => (
+        <button key={c.valeur} type="button" aria-label={t(`metres_annot_couleur_${c.nom}`)} title={t(`metres_annot_couleur_${c.nom}`)}
+          aria-pressed={couleur === c.valeur} onClick={() => onCouleur(c.valeur)}
+          className="inline-flex h-6 w-6 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]">
+          <span aria-hidden className="h-4 w-4 rounded" style={{ background: c.valeur, border: '1px solid var(--tblr-border)', outline: couleur === c.valeur ? '2px solid var(--tblr-text)' : undefined, outlineOffset: 1 }} />
+        </button>
+      ))}
+    </span>
+  );
+}
 
 export function MetreBarre(props: {
   outil: Outil; onOutil: (o: Outil) => void; type: TypePoste | null; mesurable: boolean; page: boolean; calee: boolean;

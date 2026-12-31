@@ -8,7 +8,7 @@ import { metresApi, type LotAffaire, type PageMetre, type PosteMesure } from '..
 import type { ProNotify } from '../pro/DPGFWorkspace';
 import { useAtelierMetre } from './useAtelierMetre';
 import { MetrePlan } from './MetrePlan';
-import { MetreBarre } from './MetreBarre';
+import { MetreBarre, PastillesCouleur } from './MetreBarre';
 import { PagesPanneau, PostesPanneau } from './MetrePanneaux';
 import { NombreDialogue, PageDialogue, PosteDialogue, ReperageDialogue, TexteDialogue, type ChoixReperage } from './MetreDialogues';
 import { imagePage } from './pdfMetre';
@@ -168,7 +168,7 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
   const aide = a.outil === 'texte' ? t('metres_annot_aide_point')
     : a.outil === 'fleche' || a.outil === 'cote' || a.outil === 'cadre' ? t('metres_annot_aide_deux')
     : a.outil === 'calage' || a.outil === 'controle' ? t('metres_aide_cote')
-    : a.outil === 'selection' ? (a.selection ? t('metres_aide_selection') : null)
+    : a.outil === 'selection' ? (a.selection ? t(annotationChoisie ? 'metres_annot_aide_selection' : 'metres_aide_selection') : null)
       : a.poste?.type === 'comptage' ? t('metres_aide_comptage') : t('metres_aide_trace');
 
   return (
@@ -188,6 +188,9 @@ export function MetresWorkspace({ projectId, projectName, notify, usages }: {
           zoom={a.zoom} onZoom={a.setZoom}
         />
         <div className="flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1 text-xs" style={{ color: 'var(--tblr-muted)' }} aria-live="polite">
+          {(annotationChoisie || ['texte', 'fleche', 'cote', 'cadre'].includes(a.outil)) && (
+            <PastillesCouleur couleur={a.couleurAnnotation} onCouleur={c => { void a.choisirCouleur(c); }} />
+          )}
           {a.page && !a.page.metres_par_unite && <span style={{ color: 'var(--tblr-warning)' }}>{t('metres_a_caler')}</span>}
           {a.page && !a.poste && a.outil === 'selection' && !a.selection && <span>{t('metres_choisir_poste')}</span>}
           {aide && <span>{aide}</span>}

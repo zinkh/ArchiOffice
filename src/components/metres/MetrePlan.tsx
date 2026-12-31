@@ -52,7 +52,7 @@ function Annotation({ trace, choisie, u }: { trace: TracePlan; choisie: boolean;
         <polyline key={i} points={liste(ligne)} fill="none" stroke={trace.couleur} strokeWidth={choisie ? 3.5 : 2} vectorEffect="non-scaling-stroke" />
       ))}
       {texte && (
-        <text x={ancre.x} y={ancre.y + decalageTexte(type, trace.points) * 9 * u} fontSize={13 * u} fontWeight={600} textAnchor="middle" dominantBaseline="middle"
+        <text x={ancre.x} y={ancre.y + (choisie && type === 'texte' ? -12 : decalageTexte(type, trace.points) * 9) * u} fontSize={13 * u} fontWeight={600} textAnchor="middle" dominantBaseline="middle"
           fill={trace.couleur} stroke="#ffffff" strokeWidth={4 * u} strokeLinejoin="round" paintOrder="stroke">{texte}</text>
       )}
     </g>
