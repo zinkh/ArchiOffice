@@ -8,7 +8,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 
 | Méthode | Chemin déclaré | Source |
 | --- | --- | --- |
-| GET | `*` | [server.ts:1657](../server.ts#L1657) |
+| GET | `*` | [server.ts:1659](../server.ts#L1659) |
 | POST | `/admin/users` | [server/offlineGateway.ts:113](../server/offlineGateway.ts#L113) |
 | DELETE | `/admin/users/:id` | [server/offlineGateway.ts:136](../server/offlineGateway.ts#L136) |
 | GET | `/admin/users/:id` | [server/offlineGateway.ts:126](../server/offlineGateway.ts#L126) |
@@ -276,7 +276,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/api/gpa-reserves` | [server/routes/gpaReserves.ts:36](../server/routes/gpaReserves.ts#L36) |
 | DELETE | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:71](../server/routes/gpaReserves.ts#L71) |
 | PUT | `/api/gpa-reserves/:id` | [server/routes/gpaReserves.ts:84](../server/routes/gpaReserves.ts#L84) |
-| GET | `/api/health` | [server.ts:1176](../server.ts#L1176) |
+| GET | `/api/health` | [server.ts:1177](../server.ts#L1177) |
 | GET | `/api/historical-monuments` | [server/routes/geoProxy.ts:739](../server/routes/geoProxy.ts#L739) |
 | GET | `/api/honoraires-previsionnel` | [server/routes/honorairesPrevisionnel.ts:37](../server/routes/honorairesPrevisionnel.ts#L37) |
 | GET | `/api/hourly-costs` | [server/routes/timeTracking.ts:191](../server/routes/timeTracking.ts#L191) |
@@ -1021,7 +1021,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | POST | `/local-login` | [server/localAuthRoutes.ts:58](../server/localAuthRoutes.ts#L58) |
 | POST | `/local-setup` | [server/localAuthRoutes.ts:24](../server/localAuthRoutes.ts#L24) |
 | GET | `/local-status` | [server/localAuthRoutes.ts:20](../server/localAuthRoutes.ts#L20) |
-| GET | `/manifest.webmanifest` | [server.ts:1634](../server.ts#L1634) |
+| GET | `/manifest.webmanifest` | [server.ts:1636](../server.ts#L1636) |
 | PUT | `/mcp-upload/:ticket` | [server/routes/mcpUpload.ts:22](../server/routes/mcpUpload.ts#L22) |
 | POST | `/now` | [server/cloudSyncRoutes.ts:11](../server/cloudSyncRoutes.ts#L11) |
 | DELETE | `/object/:bucket` | [server/offlineGateway.ts:281](../server/offlineGateway.ts#L281) |
@@ -1078,6 +1078,16 @@ Ces expressions ne sont pas transformées en endpoints supposés.
 | DELETE | \`${base}/:id\` | [server/routes/honorairesEcheances.ts:125](../server/routes/honorairesEcheances.ts#L125) |
 | POST | \`${base}/import/preview\` | [server/routes/honorairesEcheances.ts:156](../server/routes/honorairesEcheances.ts#L156) |
 | POST | \`${base}/import/commit\` | [server/routes/honorairesEcheances.ts:178](../server/routes/honorairesEcheances.ts#L178) |
+| GET | base | [server/routes/metres.ts:171](../server/routes/metres.ts#L171) |
+| POST | \`${base}/pages\` | [server/routes/metres.ts:213](../server/routes/metres.ts#L213) |
+| PUT | \`${base}/pages/:pageId\` | [server/routes/metres.ts:233](../server/routes/metres.ts#L233) |
+| DELETE | \`${base}/pages/:pageId\` | [server/routes/metres.ts:252](../server/routes/metres.ts#L252) |
+| POST | \`${base}/postes\` | [server/routes/metres.ts:259](../server/routes/metres.ts#L259) |
+| PUT | \`${base}/postes/:posteId\` | [server/routes/metres.ts:277](../server/routes/metres.ts#L277) |
+| DELETE | \`${base}/postes/:posteId\` | [server/routes/metres.ts:286](../server/routes/metres.ts#L286) |
+| POST | \`${base}/formes\` | [server/routes/metres.ts:307](../server/routes/metres.ts#L307) |
+| PUT | \`${base}/formes/:formeId\` | [server/routes/metres.ts:318](../server/routes/metres.ts#L318) |
+| DELETE | \`${base}/formes/:formeId\` | [server/routes/metres.ts:326](../server/routes/metres.ts#L326) |
 | GET | \`/api/shared/projects/:id/${set.path}\` | [server/routes/projectShareChantier.ts:388](../server/routes/projectShareChantier.ts#L388) |
 | GET | \`/api/shared/projects/:id/${set.path}/:reserveId/photos/:photoId\` | [server/routes/projectShareChantier.ts:420](../server/routes/projectShareChantier.ts#L420) |
 | POST | \`/api/shared/projects/:id/${set.path}\` | [server/routes/projectShareChantier.ts:443](../server/routes/projectShareChantier.ts#L443) |

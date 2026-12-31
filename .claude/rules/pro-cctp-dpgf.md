@@ -574,3 +574,17 @@ commentaire, ni un sous-total (`estArticleChiffrable`). Totaux du DPGF (`sumLign
 (copie `estTypeChiffrable` dans le paquet des agents) appliquent la même règle. Saisir une quantité ou un prix non
 nul sur un titre resté sans sous-article le convertit en article (écran : `quantitePatch`/`prixPatch` ; agent :
 `manage_dpgf update_ligne`). Incident d'origine : SELIA lot 03, déc. 2026 (`tests/agentConsultationPostes.test.ts`).
+
+## Métrés sur plans PDF (`supabase/migrate_metres.sql`)
+
+- Tables `metre_pages` (page de plan calée), `metre_postes` (ce qu'on mesure), `metre_formes` (géométrie), à part du
+  document DPGF pour que son autosave ne les écrase pas. Hors `SYNC_TABLES` (pas de synchronisation desktop).
+- Quantités jamais stockées : recalculées par `src/lib/metreGeometrie.ts` (coordonnées en unités de page PDF à
+  l'échelle 1). Sans calage, pas de valeur (jamais 0). Poste linéaire avec hauteur = surface de mur, les ouvertures
+  sont des formes `deduction` avec leur propre hauteur. Total d'un poste = somme des pages arrondies.
+- Routes `server/routes/metres.ts` sous `/api/projects/:projectId/metres` : PDF seulement, suppression emportant des
+  formes en 409 `CONFIRM_REQUIRED` (`?confirm=1`), `base_updated_at` en 409 `DOC_STALE`, instance non migrée
+  `disponible: false` en lecture et 503 en écriture.
+- Reste à faire : atelier de métré, liaison DPGF/CCTP (`serialiserMetre` devra garder le lien avec la mesure),
+  repérages PDF avec légendes.
+- Tests : `tests/metres.test.ts`, `src/lib/__tests__/metreGeometrie.test.ts`.
