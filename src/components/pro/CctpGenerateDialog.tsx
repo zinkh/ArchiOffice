@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { IconX, IconAlertTriangle, IconLoader2, IconSparkles } from '@tabler/icons-react';
 import { apiFetch } from '../../lib/api';
-import type { CctpGenerationEngine, GeneratedLot } from '../../lib/cctpGeneration';
+import type { CctpGenerationEngine, GeneratedLot, LotExistant } from '../../lib/cctpGeneration';
 
 // « Générer le CCTP » : l'architecte choisit les pièces de l'affaire (plans
 // du DCE, notice, programme) et le moteur, puis reçoit une proposition de
@@ -18,6 +18,8 @@ interface EnginesState {
 
 interface Props {
   projectId: string;
+  /** Lots déjà dans le document : leurs intitulés sont repris, leurs articles sans texte sont décrits. */
+  existants?: LotExistant[];
   onClose: () => void;
   onGenerated: (lots: GeneratedLot[], engine: CctpGenerationEngine) => void;
 }
@@ -30,12 +32,15 @@ const LOT_CONCURRENCY = 3;
 
 const LISIBLES = /\.(pdf|docx|pptx|xlsx|png|jpe?g|tiff?|webp|txt|csv)$/i;
 
-export const CctpGenerateDialog: React.FC<Props> = ({ projectId, onClose, onGenerated }) => {
+export const CctpGenerateDialog: React.FC<Props> = ({ projectId, existants = [], onClose, onGenerated }) => {
   const [documents, setDocuments] = useState<ProjectDocument[] | null>(null);
   const [engines, setEngines] = useState<EnginesState | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [engine, setEngine] = useState<CctpGenerationEngine>('llm');
   const [instructions, setInstructions] = useState('');
+  // Ce que la revue de projet a de confirmé (vide sans le module d'agents ou sans donnée confirmée).
+  const [revue, setRevue] = useState<string[]>([]);
+  const [avecRevue, setAvecRevue] = useState(true);
   const [running, setRunning] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number; current: string[] } | null>(null);
@@ -55,6 +60,9 @@ export const CctpGenerateDialog: React.FC<Props> = ({ projectId, onClose, onGene
         setEngines(eng);
       })
       .catch((e: any) => setErreur(e.message ?? 'Chargement impossible'));
+    apiFetch<{ items: string[] }>(`/api/projects/${encodeURIComponent(projectId)}/cctp/review-brief`)
+      .then(r => setRevue(r?.items ?? []))
+      .catch((e: any) => setErreur(e.message ?? 'Lecture de la revue de projet impossible.'));
   }, [projectId]);
 
   const nomicDisponible = !!engines?.engines.find(e => e.engine === 'nomic')?.available;
@@ -63,7 +71,7 @@ export const CctpGenerateDialog: React.FC<Props> = ({ projectId, onClose, onGene
     const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s;
   });
 
-  const body = () => ({ document_ids: [...selected], instructions });
+  const body = () => ({ document_ids: [...selected], instructions, use_review: avecRevue, existing_lots: existants });
   const base = `/api/projects/${encodeURIComponent(projectId)}/cctp`;
 
   // Rédige les lots d'`indexes`, LOT_CONCURRENCY à la fois, en gardant leur place.
@@ -293,6 +301,16 @@ export const CctpGenerateDialog: React.FC<Props> = ({ projectId, onClose, onGene
             )}
           </div>
 
+          {revue.length > 0 && (
+            <label className="flex items-start gap-2 text-xs cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={avecRevue} onChange={e => setAvecRevue(e.target.checked)} />
+              <span>
+                <span className="font-semibold">Utiliser les données de la revue de projet</span>
+                <span className="block text-zinc-500">{revue.join(', ')}. Aucun prix n'est transmis.</span>
+              </span>
+            </label>
+          )}
+
           <div>
             <span className={label}>Moteur</span>
             <div className="space-y-1.5">
@@ -349,8 +367,8 @@ export const CctpGenerateDialog: React.FC<Props> = ({ projectId, onClose, onGene
           )}
 
           <p className="text-[0.6875rem] text-zinc-500">
-            Les lots proposés s'ajoutent à la suite du CCTP existant, marqués « IA ». Relisez-les avant d'enregistrer :
-            quantités et prix restent à renseigner.
+            Un lot déjà présent est complété : ses articles sans texte sont décrits, les textes, quantités et prix existants restent.
+            Les autres lots s'ajoutent à la suite. Tout est marqué « IA », à relire avant d'enregistrer.
           </p>
         </div>
 

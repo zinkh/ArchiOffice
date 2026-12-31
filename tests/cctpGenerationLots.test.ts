@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 
-const { chat, anthropicCreate } = vi.hoisted(() => ({ chat: vi.fn(), anthropicCreate: vi.fn() }));
+const { chat, anthropicCreate, brief } = vi.hoisted(() => ({ chat: vi.fn(), anthropicCreate: vi.fn(), brief: vi.fn(async (): Promise<any> => null) }));
 
 vi.mock('@zinkh/archioffice-ai/llm', async (orig) => ({
   ...(await orig<any>()),
@@ -16,6 +16,8 @@ vi.mock('@zinkh/archioffice-ai', async (orig) => ({
   ...(await orig<any>()),
   extractKnowledgeDocText: vi.fn(async () => 'PLAN RDC : salle polyvalente de 120 m2, ossature bois.'),
 }));
+
+vi.mock('@zinkh/archioffice-agents/server', async (orig) => ({ ...(await orig<any>()), projectReviewBrief: brief }));
 
 import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from './testServer';
 import { createAnthropicProvider } from '../packages/archioffice-ai/src/llm/anthropic';
@@ -120,6 +122,30 @@ describe('routes plan et generate-lot', () => {
     expect(chat.mock.calls[1][0].cachePrefix).toBe(chat.mock.calls[0][0].cachePrefix);
     expect(chat.mock.calls[1][0].messages[0].content).toContain('« Gros œuvre »');
     expect(chat.mock.calls[1][0].messages[0].content).toContain('Charpente');
+  });
+
+  it('joint les données confirmées de la revue, sauf si l’architecte les décoche', async () => {
+    const { token, projectId, docId } = seed();
+    brief.mockResolvedValue({ text: 'REVUE : bardage double peau', items: ['1 pièce confirmée'] });
+    const plan = (body: object) => { chat.mockResolvedValueOnce(reply('{"lots":[{"titre":"Façades"}]}')); return request(app).post(`/api/projects/${projectId}/cctp/plan`).set(authHeader(token)).send({ document_ids: [docId], ...body }); };
+    expect((await request(app).get(`/api/projects/${projectId}/cctp/review-brief`).set(authHeader(token))).body).toEqual({ items: ['1 pièce confirmée'] });
+    await plan({}).expect(200); await plan({ use_review: false }).expect(200);
+    expect(chat.mock.calls[0][0].cachePrefix).toContain('bardage double peau'); expect(chat.mock.calls[1][0].cachePrefix).not.toContain('bardage double peau');
+    expect((await request(app).get(`/api/projects/${crypto.randomUUID()}/cctp/review-brief`).set(authHeader(token))).status).toBe(404);
+    brief.mockRejectedValueOnce(new Error('illisible'));
+    await request(app).post(`/api/projects/${projectId}/cctp/plan`).set(authHeader(token)).send({ document_ids: [docId] }).expect(500);
+    expect(chat).toHaveBeenCalledTimes(2);
+    brief.mockResolvedValue(null);
+  });
+
+  it('annonce les lots et ouvrages déjà présents, pour qu’ils ne soient pas créés deux fois', async () => {
+    const { token, projectId, docId } = seed();
+    const existing_lots = [{ titre: 'Façades', articles: ['Bardage double peau'] }];
+    chat.mockResolvedValueOnce(reply('{"lots":[{"titre":"Façades"}]}'));
+    await request(app).post(`/api/projects/${projectId}/cctp/plan`).set(authHeader(token)).send({ document_ids: [docId], existing_lots }).expect(200);
+    chat.mockResolvedValueOnce(reply('{"lots":[{"titre":"Façades","chapitres":[]}]}'));
+    await request(app).post(`/api/projects/${projectId}/cctp/generate-lot`).set(authHeader(token)).send({ document_ids: [docId], existing_lots, lot: { titre: 'Façades' } }).expect(200);
+    expect(chat.mock.calls[0][0].messages[0].content).toContain('EXACTEMENT son intitulé'); expect(chat.mock.calls[1][0].messages[0].content).toContain('« Bardage double peau »');
   });
 
   it('refuse un lot sans titre et une réponse illisible', async () => {

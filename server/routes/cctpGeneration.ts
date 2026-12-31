@@ -36,6 +36,8 @@ export interface RouteDeps {
   }) => Promise<{ newBalance: number; costCents: number }>;
   refundAiCredit: (tenantId: string, cents: number) => Promise<void>;
   estimateReserveCents: (provider: string, model: string, inputTokens: number) => Promise<number>;
+  /** Données confirmées de la revue de projet (module d'agents facultatif), ou null s'il n'y a rien à transmettre. */
+  projectBrief?: (tenantId: string, projectId: string) => Promise<{ text: string; items: string[] } | null>;
 }
 
 export type CctpGenerationEngine = 'llm' | 'nomic';
@@ -182,6 +184,18 @@ export function normalizePlannedLots(raw: unknown): PlannedLot[] {
   });
 }
 
+/** Lots déjà dans le document de l'architecte, bornés. */
+function lotsConnus(body: any): { titre: string; articles: string[] }[] {
+  return (Array.isArray(body?.existing_lots) ? body.existing_lots : []).slice(0, MAX_LOTS).flatMap((l: any) => {
+    const titre = str(l?.titre, 200);
+    return titre ? [{ titre, articles: (Array.isArray(l?.articles) ? l.articles : []).map((a: unknown) => str(a, 300)).filter(Boolean).slice(0, MAX_ARTICLES) }] : [];
+  });
+}
+const consigneLotsConnus = (lots: { titre: string }[]) => lots.length
+  ? `\n\nLots déjà créés dans le document : ${lots.map(l => `« ${l.titre} »`).join(', ')}. Quand un ouvrage relève de l'un d'eux, reprends EXACTEMENT son intitulé, sans créer un lot voisin.` : '';
+const consigneArticlesConnus = (articles: string[]) => articles.length
+  ? `\nOuvrages déjà inscrits dans ce lot, sans texte : ${articles.map(a => `« ${a} »`).join(', ')}. Décris chacun dans un article dont la désignation reprend EXACTEMENT celle-ci.` : '';
+
 function parseJsonObject(text: string): unknown {
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) return null;
@@ -276,6 +290,27 @@ export function construireTachePoste(p: TachePoste): string {
 export function registerCctpGenerationRoutes(app: Express, deps: RouteDeps) {
   const { supabaseAdmin, getTenantId, reserveAiCredit, settleAiCredit, refundAiCredit, estimateReserveCents } = deps;
 
+  /** Texte de la revue à joindre au contexte, vide si l'architecte l'a décoché. Une revue illisible arrête la
+   *  génération : le CCTP serait sinon rédigé sans des données que l'écran annonce. */
+  async function reviewContext(tenantId: string, projectId: string, body: any): Promise<string> {
+    if (body?.use_review === false) return '';
+    const brief = await deps.projectBrief?.(tenantId, projectId);
+    return brief ? `\n\n${brief.text}` : '';
+  }
+
+  // Résumé de ce que la revue de projet transmettrait au modèle, montré avant l'envoi.
+  app.get('/api/projects/:projectId/cctp/review-brief', async (req: any, res: any) => {
+    try {
+      const tenantId = await getTenantId(req.user.id);
+      const { data: project } = await tenantScopedFrom(supabaseAdmin, tenantId, 'projects').select('id').eq('id', req.params.projectId).maybeSingle();
+      if (!project) return res.status(404).json({ error: 'Affaire introuvable.' });
+      res.json({ items: (await deps.projectBrief?.(tenantId, req.params.projectId))?.items ?? [] });
+    } catch (e: any) {
+      console.error('[GET /api/projects/:projectId/cctp/review-brief]', e?.message);
+      res.status(500).json({ error: 'Lecture de la revue de projet impossible.' });
+    }
+  });
+
   // Ce que l'éditeur peut proposer : Nomic n'apparaît utilisable que si
   // l'instance porte sa clé. Le moteur de lecture actif est rendu à titre
   // d'information (« lu par Nomic Parse, rédigé par Gemini »).
@@ -316,7 +351,7 @@ export function registerCctpGenerationRoutes(app: Express, deps: RouteDeps) {
       if (!docs.length) return res.status(400).json({ error: 'Aucune des pièces sélectionnées n\'appartient à cette affaire.' });
 
       const agents = await import('@zinkh/archioffice-ai');
-      const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}`;
+      const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}${await reviewContext(tenantId, projectId, req.body)}`;
       const ignored: string[] = [];
 
       if (engine === 'nomic') {
@@ -349,7 +384,7 @@ export function registerCctpGenerationRoutes(app: Express, deps: RouteDeps) {
       const prompt = `${context}
 
 Contenu des pièces :
-${combined}
+${combined}${consigneLotsConnus(lotsConnus(req.body))}
 
 Réponds UNIQUEMENT avec un JSON valide (sans markdown) conforme à ce schéma :
 ${JSON.stringify(CCTP_SCHEMA)}`;
@@ -430,7 +465,7 @@ ${JSON.stringify(CCTP_SCHEMA)}`;
     const docs = ((docRows as any[]) || []).filter(d => d.project_id === projectId).sort((a, b) => String(a.id).localeCompare(String(b.id)));
     if (!docs.length) return { status: 400, error: 'Aucune des pièces sélectionnées n\'appartient à cette affaire.' };
 
-    const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}`;
+    const context = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${instructions ? `\nConsignes de l'architecte : ${instructions}` : ''}${await reviewContext(tenantId, projectId, body)}`;
     const key = `${tenantId}|${projectId}|${docs.map(d => d.id).join(',')}`;
     const ignored: string[] = [];
     let combined = '';
@@ -514,7 +549,7 @@ ${JSON.stringify(CCTP_SCHEMA)}`;
       const tenantId = await getTenantId(req.user.id);
       const sources = await loadSources(tenantId, req.params.projectId, req.body);
       if ('error' in sources) return res.status(sources.status).json({ error: sources.error, ignored: (sources as any).ignored });
-      const task = `Liste UNIQUEMENT les lots (corps d'état) du CCTP à rédiger pour cette opération, dans l'ordre usuel d'un marché de travaux, sans chapitres ni articles. Ne retiens que les lots que les pièces justifient.
+      const task = `Liste UNIQUEMENT les lots (corps d'état) du CCTP à rédiger pour cette opération, dans l'ordre usuel d'un marché de travaux, sans chapitres ni articles. Ne retiens que les lots que les pièces justifient.${consigneLotsConnus(lotsConnus(req.body))}
 
 Réponds UNIQUEMENT avec un JSON valide (sans markdown) conforme à ce schéma :
 ${JSON.stringify(PLAN_SCHEMA)}`;
@@ -538,7 +573,7 @@ ${JSON.stringify(PLAN_SCHEMA)}`;
         .map((t: unknown) => str(t, 200)).filter((t: string) => t && t.toLowerCase() !== titre.toLowerCase()).slice(0, MAX_LOTS);
       const sources = await loadSources(tenantId, req.params.projectId, req.body);
       if ('error' in sources) return res.status(sources.status).json({ error: sources.error, ignored: (sources as any).ignored });
-      const task = `Rédige UNIQUEMENT le lot « ${titre} »${perimetre ? ` (${perimetre})` : ''} : généralités du lot, chapitres, puis articles.${others.length ? `\nLes autres lots, traités à part et à ne pas rédiger ici : ${others.join(' ; ')}.` : ''}
+      const task = `Rédige UNIQUEMENT le lot « ${titre} »${perimetre ? ` (${perimetre})` : ''} : généralités du lot, chapitres, puis articles.${others.length ? `\nLes autres lots, traités à part et à ne pas rédiger ici : ${others.join(' ; ')}.` : ''}${consigneArticlesConnus(lotsConnus(req.body).find(l => l.titre.toLowerCase() === titre.toLowerCase())?.articles ?? [])}
 
 Réponds UNIQUEMENT avec un JSON valide (sans markdown) conforme à ce schéma, avec ce seul lot dans « lots » :
 ${JSON.stringify(CCTP_SCHEMA)}`;
@@ -604,7 +639,7 @@ ${JSON.stringify(CCTP_SCHEMA)}`;
         existant: req.body?.ameliorer ? str(req.body?.texte_existant, MAX_POSTE_TEXT_CHARS) : '',
         instructions: str(req.body?.instructions, MAX_INSTRUCTIONS_CHARS), voisins,
       });
-      const contexte = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.`;
+      const contexte = `Affaire : ${(project as any).name}${(project as any).address ? ` (${(project as any).address})` : ''}.${await reviewContext(tenantId, req.params.projectId, req.body)}`;
       const out = await callModel(tenantId, req.user.id, '', '', `${contexte}\n\n${tache}`, POSTE_SYSTEM_PROMPT, photosLues.map(({ data, mimeType }) => ({ data, mimeType })), POSTE_TIMEOUT_MS);
       if ('error' in out) return res.status(out.status).json({ error: out.error, code: out.code });
       const texte = nettoyerTextePoste(out.text);
