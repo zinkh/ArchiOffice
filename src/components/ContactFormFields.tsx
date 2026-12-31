@@ -4,6 +4,7 @@ import { IconMail, IconPhone, IconBrandLinkedin, IconUser, IconX } from '@tabler
 import type { Contact, ContactCategory } from '../types';
 import { AddressAutocomplete } from './AddressAutocomplete';
 import { CompanyAutocomplete } from './CompanyAutocomplete';
+import { estFicheOrganisme, organismesRattachables } from '../lib/organismes';
 import { TagChipInput } from './TagChipInput';
 import { ContactQualifications } from './ContactQualifications';
 import { ContactLogoField } from './ContactLogoField';
@@ -26,6 +27,8 @@ interface ContactFormFieldsProps {
   /** Valeurs déjà utilisées par d'autres contacts, proposées en complétion des puces Corps d'état / Spécialité. */
   corpsEtatSuggestions?: string[];
   specialiteSuggestions?: string[];
+  /** Contacts du cabinet : leurs organismes sont proposés avant la base SIRENE. */
+  contacts?: Contact[];
 }
 
 const NEW_CATEGORY = '__new__';
@@ -57,7 +60,7 @@ function workToHome(c: Partial<Contact>): Partial<Contact> {
   };
 }
 
-export function ContactFormFields({ contact, onChange, categories, corpsEtatSuggestions = [], specialiteSuggestions = [] }: ContactFormFieldsProps) {
+export function ContactFormFields({ contact, onChange, categories, corpsEtatSuggestions = [], specialiteSuggestions = [], contacts = [] }: ContactFormFieldsProps) {
   const { t } = useTranslation();
   const fieldPrefix = React.useId();
   const fieldId = (name: string) => `${fieldPrefix}-${name}`;
@@ -76,6 +79,29 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
     setDirectors([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contact.id]);
+
+  const organismes = React.useMemo(() => organismesRattachables(contacts, contact.id), [contacts, contact.id]);
+  const fiches = React.useMemo(
+    () => organismes.map(o => ({ id: o.id, name: o.company_name || '', detail: [o.category, o.address_work_city || o.city].filter(Boolean).join(' · ') })),
+    [organismes],
+  );
+  const organisme = contact.company_contact_id ? contacts.find(c => c.id === contact.company_contact_id) : undefined;
+
+  /** Rattache à une fiche existante ; elle complète les champs vides, sans rien écraser. */
+  const choisirOrganisme = (id: string) => {
+    const fiche = organismes.find(o => o.id === id);
+    if (!fiche) return;
+    setDirectors([]);
+    const patch: Partial<Contact> = { company_contact_id: id, company_name: fiche.company_name };
+    if (fiche.siret && !contact.siret?.trim()) patch.siret = fiche.siret;
+    if (fiche.vat_number && !contact.vat_number?.trim()) patch.vat_number = fiche.vat_number;
+    if (!WORK_ADDRESS_KEYS.some(k => (contact[k] || '').trim())) {
+      patch.address_work_street = fiche.address_work_street || fiche.address || '';
+      patch.address_work_zip = fiche.address_work_zip || fiche.zip || '';
+      patch.address_work_city = fiche.address_work_city || fiche.city || '';
+    }
+    setWorkAddress(patch);
+  };
 
   /** Écrit dans l'adresse professionnelle, en recopiant sur le domicile si la case est cochée. */
   const setWorkAddress = (patch: Partial<Contact>) => {
@@ -192,11 +218,13 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
               value={contact.company_name || ''}
               placeholder={t('contacts_company_search_placeholder')}
               inputStyle={inputStyle}
+              fiches={fiches}
+              onSelectFiche={choisirOrganisme}
               onChange={(value, details) => {
                 if (!details) {
                   // Saisie libre : la liste de dirigeants ne correspond plus.
                   setDirectors([]);
-                  onChange({ company_name: value });
+                  onChange({ company_name: value, company_contact_id: '' });
                   return;
                 }
                 setDirectors(parseDirectors(details.dirigeants));
@@ -204,7 +232,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 // fiche SIRENE : elle complète, elle ne corrige pas.
                 const zip = details.zipcode || '';
                 const city = details.city || '';
-                const patch: Partial<Contact> = { company_name: value };
+                const patch: Partial<Contact> = { company_name: value, company_contact_id: '' };
                 if (details.siret && !contact.siret?.trim()) patch.siret = details.siret;
                 const vat = frenchVatNumber(details.siren);
                 if (vat && !contact.vat_number?.trim()) patch.vat_number = vat;
@@ -214,7 +242,7 @@ export function ContactFormFields({ contact, onChange, categories, corpsEtatSugg
                 setWorkAddress(patch);
               }}
             />
-            <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{t('contacts_company_search_hint')}</p>
+            <p className="text-[0.6875rem]" style={{ color: 'var(--tblr-muted)' }}>{organisme && !estFicheOrganisme(contact) ? t('contacts_company_linked_hint') : t('contacts_company_search_hint')}</p>
           </div>
           {directors.length > 0 && (
             <div className="md:col-span-3 rounded-lg p-3 space-y-2" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>

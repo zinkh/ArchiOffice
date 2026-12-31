@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { IconSearch, IconBuilding } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
+import { normaliserOrganisme } from '../lib/organismes';
+
+/** Fiche déjà présente dans les contacts du cabinet, proposée avant la base SIRENE. */
+export interface FicheProposee { id: string; name: string; detail?: string }
 
 interface CompanyAutocompleteProps {
   label?: string;
@@ -10,9 +15,14 @@ interface CompanyAutocompleteProps {
   required?: boolean;
   /** Style du champ, pour s'aligner sur le formulaire hôte (variables Tabler). */
   inputStyle?: React.CSSProperties;
+  fiches?: FicheProposee[];
+  onSelectFiche?: (id: string) => void;
 }
 
-export function CompanyAutocomplete({ label, id, value, onChange, placeholder, required, inputStyle }: CompanyAutocompleteProps) {
+const MAX_FICHES = 6;
+
+export function CompanyAutocomplete({ label, id, value, onChange, placeholder, required, inputStyle, fiches = [], onSelectFiche }: CompanyAutocompleteProps) {
+  const { t } = useTranslation();
   const generatedId = React.useId();
   const inputId = id ?? generatedId;
   const [query, setQuery] = useState(value || '');
@@ -105,6 +115,16 @@ export function CompanyAutocomplete({ label, id, value, onChange, placeholder, r
     });
   };
 
+  const recherche = normaliserOrganisme(query);
+  const fichesTrouvees = recherche ? fiches.filter(f => normaliserOrganisme(f.name).includes(recherche)).slice(0, MAX_FICHES) : [];
+  const choisirFiche = (fiche: FicheProposee) => {
+    setQuery(fiche.name);
+    setSuggestions([]);
+    setShowSuggestions(false);
+    onSelectFiche?.(fiche.id);
+  };
+  const titreGroupe = 'px-4 pt-2 pb-1 text-[0.6875rem] font-semibold';
+
   return (
     <div className="relative" ref={wrapperRef}>
       {label && (
@@ -133,8 +153,20 @@ export function CompanyAutocomplete({ label, id, value, onChange, placeholder, r
         )}
       </div>
 
-      {showSuggestions && suggestions.length > 0 && (
+      {showSuggestions && (suggestions.length > 0 || fichesTrouvees.length > 0) && (
         <div className="absolute z-50 w-full mt-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+          {fichesTrouvees.length > 0 && <p className={titreGroupe} style={{ color: 'var(--tblr-muted)' }}>{t('contacts_company_group_contacts')}</p>}
+          {fichesTrouvees.map(f => (
+            <button key={f.id} type="button" onClick={() => choisirFiche(f)}
+              className="w-full text-left px-4 py-2 text-sm hover:bg-[var(--tblr-primary-lt)] flex items-start gap-2 pointer-coarse:min-h-11">
+              <IconBuilding className="shrink-0 mt-0.5" size={16} style={{ color: 'var(--tblr-primary)' }} />
+              <span className="min-w-0">
+                <span className="block font-medium" style={{ color: 'var(--tblr-text)' }}>{f.name}</span>
+                {f.detail && <span className="block text-xs" style={{ color: 'var(--tblr-muted)' }}>{f.detail}</span>}
+              </span>
+            </button>
+          ))}
+          {fichesTrouvees.length > 0 && suggestions.length > 0 && <p className={titreGroupe} style={{ color: 'var(--tblr-muted)' }}>{t('contacts_company_group_sirene')}</p>}
           {suggestions.map((company) => (
             <button
               key={company.siren}

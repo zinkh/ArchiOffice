@@ -13,6 +13,7 @@
 // not via our session auth. It was missing from AUTH_EXEMPT, so the global
 // auth middleware 401'd it before the handler's own secret check ever ran
 // — the webhook has likely never received a single real notification.
+import { alignerOrganismes } from '../organismes';
 import { totalHonoraires } from '../../src/lib/totalHonoraires';
 import type { Express } from 'express';
 import { selectAllPages } from '../selectAllPages';
@@ -407,6 +408,7 @@ export function registerRagicRoutes(app: Express, { supabaseAdmin, getTenantId, 
         }
       }
 
+      if (entity === 'contacts') await alignerOrganismes(supabaseAdmin, tenantId);
       res.json({ upserted });
     } catch (error: any) {
       console.error('[Ragic webhook error]', error.message);

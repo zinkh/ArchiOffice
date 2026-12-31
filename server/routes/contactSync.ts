@@ -6,6 +6,7 @@ import { tenantScopedFrom } from '../tenantScopedFrom';
 import { assertPublicHttpUrl } from '../ssrfGuard';
 import { selectAllPages } from '../selectAllPages';
 import { PHONE_SLOTS, phonesForGoogle, phonesFromGoogle } from '../../src/lib/contactPhones';
+import { alignerOrganismes } from '../organismes';
 import { CardDavError, runCardDavSync } from '../carddavSyncRun';
 import { addToSyncIndex, allGoogleEmails, buildSyncIndex, emailsForGoogle, emailsFromGoogle, findExistingContact, nonEmptyFields, type SyncContactRow } from '../contactSyncMatch';
 
@@ -167,6 +168,9 @@ export function registerContactSyncRoutes(app: Express, { supabaseAdmin, getTena
         }
       }
 
+      // Une valeur importée ne remplace pas le nom de l'organisme rattaché.
+      await alignerOrganismes(supabaseAdmin, tenantId);
+
       // ── Push direction: ArchiOffice → Google Contacts ──────────────────
       // Only for categories the cabinet opted into from Réglages; nothing
       // is pushed at all if the setting is empty (default, pull-only, same
@@ -302,7 +306,9 @@ export function registerContactSyncRoutes(app: Express, { supabaseAdmin, getTena
       }
 
       // Import puis envoi : toute la logique est dans server/carddavSyncRun.ts.
-      res.json(await runCardDavSync(supabaseAdmin, tenantId, { url, username, password: password ?? '' }));
+      const resultat = await runCardDavSync(supabaseAdmin, tenantId, { url, username, password: password ?? '' });
+      await alignerOrganismes(supabaseAdmin, tenantId);
+      res.json(resultat);
     } catch (error: any) {
       if (error instanceof CardDavError) return res.status(error.status).json({ error: error.message });
       console.error('CardDAV sync error:', error);

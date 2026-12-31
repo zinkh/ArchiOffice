@@ -5,6 +5,7 @@
 // Proposals CRUD route handlers themselves. Explicit
 // `.eq('tenant_id', tenantId)` chains kept as-is rather than
 // tenantScopedFrom, matching zohoInvoice.ts/zohoBooks.ts/ragic.ts.
+import { alignerOrganismes } from '../organismes';
 import { lignesOdoo } from '../connectorTotals';
 import type { Express } from 'express';
 import { selectAllPages } from '../selectAllPages';
@@ -603,6 +604,7 @@ export function registerOdooRoutes(app: Express, { supabaseAdmin, getTenantId, g
       const totalPulled = Object.values(results).reduce((sum, r) => sum + (r?.pulled || 0), 0);
       const userName = await getUserName(tenantId, req.user.id, req.user.email);
       logActivity(tenantId, req.user.id, userName, `Synchronisation Odoo (${totalPushed} envoyée(s), ${totalPulled} reçue(s))`, '', tenantId, 'integration', 'Intégrations');
+      await alignerOrganismes(supabaseAdmin, tenantId);
       res.json({ results });
     } catch (error: any) {
       console.error('[Odoo sync error]', error.message);

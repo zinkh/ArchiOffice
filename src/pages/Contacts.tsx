@@ -15,6 +15,7 @@ import { Pagination } from '../components/ui/Pagination';
 import { ModalShell } from '../components/ui/ModalShell';
 import { usePagination } from '../hooks/usePagination';
 import { useUser } from '../UserContext';
+import { estFicheOrganisme, normaliserOrganisme } from '../lib/organismes';
 import { ContactsDetailView } from '../components/contacts/ContactsDetailView';
 import { ContactMergeDialog } from '../components/ContactMergeDialog';
 import { SafeMergeDialog } from '../components/contacts/SafeMergeDialog';
@@ -421,7 +422,7 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
       subtitle: `${contacts.length} contact${contacts.length > 1 ? 's' : ''}`,
       settings: agence,
       colonnes: [
-        { cle: 'societe', header: 'Société', width: 28 },
+        { cle: 'societe', header: 'Organisme', width: 28 },
         { cle: 'prenom', header: 'Prénom', width: 16 },
         { cle: 'nom', header: 'Nom', width: 18 },
         { cle: 'fonction', header: 'Fonction', width: 20 },
@@ -603,7 +604,7 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
 
     // Filter by organisation
     if (filterCompany) {
-      result = result.filter(c => (c.company_name || '') === filterCompany);
+      result = result.filter(c => normaliserOrganisme(c.company_name) === normaliserOrganisme(filterCompany));
     }
 
     // Filter by building trade / specialty (Corps d'état, Spécialité)
@@ -639,15 +640,17 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
     return result;
   }, [contacts, searchQuery, filterCategory, filterCompany, filterCorpsEtat, filterSpecialite, filterRelation, sortConfig]);
 
-  // Les organismes ne sont pas une table : ils sont saisis librement sur chaque
-  // contact, la liste déroulante se déduit donc des contacts eux-mêmes.
+  // Un organisme est une fiche contact à laquelle des personnes sont rattachées, ou un simple nom
+  // quand sa fiche n'existe pas : la liste vient des contacts, un nom écrit de deux façons (casse,
+  // accents, ponctuation) n'y figure qu'une fois, sous l'écriture de la fiche si elle existe.
   const companyOptions = useMemo(() => {
-    const names = new Set<string>();
-    for (const c of contacts) {
+    const names = new Map<string, string>();
+    for (const c of [...contacts.filter(estFicheOrganisme), ...contacts]) {
       const name = (c.company_name || '').trim();
-      if (name) names.add(name);
+      const key = normaliserOrganisme(name);
+      if (key && !names.has(key)) names.set(key, name);
     }
-    return Array.from(names).sort((a, b) => a.localeCompare(b, 'fr'));
+    return Array.from(names.values()).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [contacts]);
 
   // Corps d'état / Spécialité ne sont pas non plus des tables : mêmes
@@ -1052,7 +1055,7 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
                     {contact.company_name ? (
                       <button
                         type="button"
-                        onClick={() => setFilterCompany(contact.company_name || '')}
+                        onClick={() => setFilterCompany(companyOptions.find(n => normaliserOrganisme(n) === normaliserOrganisme(contact.company_name)) || '')}
                         className="inline-flex items-center gap-1.5 text-left hover:underline rounded focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
                         style={{ color: 'var(--tblr-text)' }}
                         title={t('contacts_filter_by_company')}
@@ -1169,6 +1172,7 @@ export function ContactsView({ canMerge }: { canMerge: boolean }) {
                 <ContactFormFields
                   contact={newContact}
                   categories={categories}
+                  contacts={contacts}
                   onChange={patch => setNewContact(prev => ({ ...prev, ...patch }))}
                   corpsEtatSuggestions={corpsEtatOptions}
                   specialiteSuggestions={specialiteOptions}
