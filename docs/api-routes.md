@@ -447,6 +447,7 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | GET | `/api/odoo/status` | [server/routes/odoo.ts:241](../server/routes/odoo.ts#L241) |
 | POST | `/api/odoo/sync` | [server/routes/odoo.ts:270](../server/routes/odoo.ts#L270) |
 | POST | `/api/odoo/test` | [server/routes/odoo.ts:614](../server/routes/odoo.ts#L614) |
+| GET | `/api/open-items` | [server/routes/projectOpenItems.ts:52](../server/routes/projectOpenItems.ts#L52) |
 | GET | `/api/ordres_de_service` | [server/routes/ordresDeService.ts:142](../server/routes/ordresDeService.ts#L142) |
 | POST | `/api/ordres_de_service` | [server/routes/ordresDeService.ts:157](../server/routes/ordresDeService.ts#L157) |
 | DELETE | `/api/ordres_de_service/:id` | [server/routes/ordresDeService.ts:212](../server/routes/ordresDeService.ts#L212) |
@@ -550,7 +551,6 @@ Cet index analyse l’AST TypeScript de server.ts et server/. Les routes du modu
 | GET | `/api/projects/:id/notices` | [server/routes/projectNotices.ts:138](../server/routes/projectNotices.ts#L138) |
 | PUT | `/api/projects/:id/notices/:kind/:phase` | [server/routes/projectNotices.ts:154](../server/routes/projectNotices.ts#L154) |
 | POST | `/api/projects/:id/notices/:kind/:phase/generate-ai` | [server/routes/projectNotices.ts:175](../server/routes/projectNotices.ts#L175) |
-| GET | `/api/projects/:id/open-items` | [server/routes/projectOpenItems.ts:43](../server/routes/projectOpenItems.ts#L43) |
 | POST | `/api/projects/:id/phase` | [server/routes/projectPhaseHistory.ts:70](../server/routes/projectPhaseHistory.ts#L70) |
 | GET | `/api/projects/:id/phase-controls` | [server/routes/projectPhaseHistory.ts:43](../server/routes/projectPhaseHistory.ts#L43) |
 | PUT | `/api/projects/:id/phase-controls/config` | [server/routes/projectPhaseHistory.ts:52](../server/routes/projectPhaseHistory.ts#L52) |

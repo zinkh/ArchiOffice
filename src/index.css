@@ -684,35 +684,35 @@ button, [role="button"], [role="tab"], .btn {
   mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
 }
 
-/* Onglets de classeur (FolderTabs) : la bande et son trait du bas ; l'onglet actif recouvre ce trait et s'évase
-   de part et d'autre pour se raccorder au contenu. */
-.folder-tabs {
-  --folder-strip: color-mix(in srgb, var(--tblr-border) 45%, var(--tblr-bg));
-  padding-top: 6px;
-  background: var(--folder-strip);
-  box-shadow: inset 0 -1px 0 var(--tblr-border);
+/* Affaires ouvertes en onglets de classeur (ProjectTabsBar) : à partir de 768 px l'en-tête devient la bande grise. Son
+   trait du bas est une ombre intérieure, que l'onglet actif recouvre pour se raccorder à la fiche de l'affaire. */
+@media (min-width: 768px) {
+  .header-classeur {
+    --header-bg: color-mix(in srgb, var(--tblr-border) 45%, var(--tblr-bg));
+    --header-shadow: inset 0 -1px 0 var(--tblr-border);
+    border-bottom-width: 0;
+  }
+  .dark .header-classeur { --header-bg: var(--tblr-bg); }
 }
-.dark .folder-tabs { --folder-strip: var(--tblr-bg); }
 .folder-tab {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
-  padding: 9px 16px;
+  max-width: 16rem;
+  padding: 0 6px 0 14px;
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
   white-space: nowrap;
   font-size: 0.875rem;
   color: var(--tblr-muted);
-  outline: none;
   transition: color 150ms;
 }
 @media (hover: hover) { .folder-tab:hover { color: var(--tblr-text); } }
-.folder-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--tblr-primary); }
 /* Filet vertical entre deux onglets inactifs ; l'onglet actif porte ses propres bords. */
-.folder-tab[aria-selected="false"]:not(:last-child)::after {
+.folder-tab:not([data-active])::after {
   content: '';
   position: absolute;
   right: -1px;
@@ -721,15 +721,15 @@ button, [role="button"], [role="tab"], .btn {
   width: 1px;
   background: color-mix(in srgb, var(--tblr-muted) 35%, transparent);
 }
-.folder-tab[aria-selected="false"]:has(+ [aria-selected="true"])::after { content: none; }
-.folder-tab[aria-selected="true"] {
+.folder-tab:not([data-active]):has(+ [data-active])::after { content: none; }
+.folder-tab[data-active] {
   z-index: 1;
   background: var(--tblr-surface);
   border-color: var(--tblr-border);
   color: var(--tblr-text);
 }
-.folder-tab[aria-selected="true"]::before,
-.folder-tab[aria-selected="true"]::after {
+.folder-tab[data-active]::before,
+.folder-tab[data-active]::after {
   content: '';
   position: absolute;
   bottom: 0;
@@ -737,11 +737,11 @@ button, [role="button"], [role="tab"], .btn {
   height: 8px;
   pointer-events: none;
 }
-.folder-tab[aria-selected="true"]::before {
+.folder-tab[data-active]::before {
   left: -8px;
   background: radial-gradient(circle at 0 0, transparent 7px, var(--tblr-border) 7px 8px, var(--tblr-surface) 8px);
 }
-.folder-tab[aria-selected="true"]::after {
+.folder-tab[data-active]::after {
   right: -8px;
   background: radial-gradient(circle at 100% 0, transparent 7px, var(--tblr-border) 7px 8px, var(--tblr-surface) 8px);
 }

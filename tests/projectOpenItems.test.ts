@@ -1,4 +1,4 @@
-// Pastille des onglets d'une affaire (server/routes/projectOpenItems.ts).
+// Pastilles des affaires ouvertes (server/routes/projectOpenItems.ts).
 import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
@@ -7,37 +7,41 @@ import { getTestApp, fakeSupabaseAdmin, makeTenant, makeUser, authHeader } from 
 let app: Express;
 beforeAll(async () => { app = await getTestApp(); });
 
-const get = (projectId: string, type: string, token: string) =>
-  request(app).get(`/api/projects/${projectId}/open-items?type=${type}`).set(authHeader(token));
+const get = (ids: string[], token: string) =>
+  request(app).get(`/api/open-items?project_ids=${ids.join(',')}`).set(authHeader(token));
 
 function seed() {
   const tenantId = makeTenant();
   const { token } = makeUser(tenantId);
-  const projectId = `p-${tenantId}`;
-  const row = (id: string, extra: object) => ({ id: `${id}-${tenantId}`, tenant_id: tenantId, project_id: projectId, dismissed_at: null, ...extra });
-  fakeSupabaseAdmin.seed('projects', [{ id: projectId, tenant_id: tenantId, name: 'Affaire A' }]);
+  const [etudes, det, aor] = ['etudes', 'det', 'aor'].map(p => `${p}-${tenantId}`);
+  let n = 0;
+  const row = (project_id: string, extra: object) => ({ id: `${tenantId}-${++n}`, tenant_id: tenantId, project_id, ...extra });
+  fakeSupabaseAdmin.seed('project_phase_history', [
+    row(det, { phase: 'ACT', exited_at: '2026-10-01' }), row(det, { phase: 'DET', exited_at: null }), row(aor, { phase: 'AOR', exited_at: null }),
+  ]);
   fakeSupabaseAdmin.seed('tasks', [
-    row('t1', { status: 'todo' }), row('t2', { status: null }), row('t3', { status: 'done' }),
-    row('t4', { status: 'todo', dismissed_at: '2026-12-01T00:00:00Z' }), row('t5', { status: 'todo', project_id: 'autre' }),
+    row(etudes, { status: 'todo', dismissed_at: null }), row(etudes, { status: null, dismissed_at: null }), row(etudes, { status: 'done', dismissed_at: null }),
+    row(etudes, { status: 'todo', dismissed_at: '2026-12-01T00:00:00Z' }), row(det, { status: 'todo', dismissed_at: null }),
   ]);
-  fakeSupabaseAdmin.seed('observations', [row('o1', { statut: 'À faire' }), row('o2', { statut: 'Urgent' }), row('o3', { statut: 'Levée' })]);
+  fakeSupabaseAdmin.seed('observations', [row(det, { statut: 'À faire' }), row(det, { statut: 'Urgent' }), row(det, { statut: 'En cours' }), row(det, { statut: 'Levée' })]);
   fakeSupabaseAdmin.seed('reserves', [
-    row('r1', { status: 'A faire' }), row('r2', { status: 'Levée' }), row('r3', { status: 'Quitus Transmis' }), row('r4', { status: 'Pour mémoire' }),
+    row(aor, { status: 'A faire' }), row(aor, { status: 'Levée' }), row(aor, { status: 'Quitus Transmis' }), row(aor, { status: 'Pour mémoire' }),
   ]);
-  return { token, projectId };
+  return { token, etudes, det, aor };
 }
 
-describe('GET /api/projects/:id/open-items', () => {
-  it('compte ce qui reste à résoudre, par type', async () => {
-    const { token, projectId } = seed();
-    expect((await get(projectId, 'taches', token)).body).toEqual({ type: 'taches', count: 2 });
-    expect((await get(projectId, 'remarques', token)).body).toEqual({ type: 'remarques', count: 2 });
-    expect((await get(projectId, 'reserves', token)).body).toEqual({ type: 'reserves', count: 1 });
+describe('GET /api/open-items', () => {
+  it('compte, pour chaque affaire, ce que demande sa phase en cours', async () => {
+    const { token, etudes, det, aor } = seed();
+    expect((await get([etudes, det, aor], token)).body).toEqual({
+      [etudes]: { type: 'taches', count: 2 }, [det]: { type: 'remarques', count: 3 }, [aor]: { type: 'reserves', count: 1 },
+    });
   });
-  it('ne compte rien d’un autre cabinet et refuse un type inconnu', async () => {
-    const { projectId } = seed();
+  it('ne révèle rien d’un autre cabinet et borne la demande', async () => {
+    const { det } = seed();
     const other = makeUser(makeTenant());
-    expect((await get(projectId, 'reserves', other.token)).body.count).toBe(0);
-    expect((await get(projectId, 'factures', other.token)).status).toBe(400);
+    expect((await get([det], other.token)).body).toEqual({ [det]: { type: 'taches', count: 0 } });
+    expect((await get([], other.token)).status).toBe(400);
+    expect((await get(Array.from({ length: 11 }, (_, i) => `p${i}`), other.token)).status).toBe(400);
   });
 });
