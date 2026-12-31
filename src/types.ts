@@ -781,6 +781,8 @@ export interface TeamMember {
   // server/superAdminAuth.ts). Only ever set on the current user's own
   // profile via GET /api/me, never on other TeamMember rows.
   isSuperAdmin?: boolean;
+  /** Fonctions expérimentales activées par le superadmin pour le cabinet ACTIF (server/experimentalFeatures.ts). */
+  experimentalFeatures?: string[];
   /**
    * Administrateur sans second facteur : le serveur refuse tout /api sauf /api/me
    * (server/adminMfaPolicy.ts) et l'interface n'affiche que l'inscription TOTP.

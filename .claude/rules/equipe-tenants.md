@@ -2,6 +2,7 @@
 paths:
   - "server/routes/team.ts"
   - "server/tenant*.ts"
+  - "server/experimentalFeatures.ts"
   - "server/assertTenantEntity.ts"
   - "server/routes/contact*.ts"
   - "server/contact*.ts"
@@ -992,3 +993,5 @@ transmis, et le lien n'est **jamais renvoyé** à l'administrateur (`emailSent` 
 création du compte. `supabase/migrate_fix_handle_new_user_search_path.sql` qualifie `public.profiles`, fixe
 `SET search_path = public, pg_temp` et ne laisse plus une anomalie de profil bloquer la création (la route fait de toute
 façon un upsert du profil). **Toute fonction de trigger sur `auth.users` doit qualifier ses tables.**
+
+- **Fonctions expérimentales** (`server/experimentalFeatures.ts`, `tests/experimentalFeatures.test.ts`) : liste par cabinet dans `tenants.experimental_features` (`supabase/migrate_experimental_features.sql`), vide par défaut, modifiée par le seul superadmin (`PUT /api/admin/tenants/:id/features/:feature`, fiche du cabinet dans `/admin`). Aujourd'hui `project_review` (revue de projet du module d'agents). Toute nouvelle route d'une fonction expérimentale passe par `requireFeature`, l'écran lit `currentUser.experimentalFeatures` (servi par `/api/me`). Sans la colonne, tout est coupé : appliquer la migration avant le déploiement.

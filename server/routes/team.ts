@@ -5,6 +5,7 @@
 // timeTracking.ts and leave.ts already depend on them being injected the
 // same way (same dependency-injection approach established at lot 8) —
 // moving the routes doesn't require moving those helpers.
+import { enabledFeatures } from '../experimentalFeatures';
 import type { Express } from 'express';
 import nodemailer from 'nodemailer';
 import { validateBody } from '../../src/lib/validateRequest';
@@ -178,6 +179,7 @@ export function registerTeamRoutes(app: Express, { supabaseAdmin, getTenantId, r
           isDefault: m.isDefault,
           isActive: m.tenantId === activeTenantId,
         })),
+        experimentalFeatures: await enabledFeatures(supabaseAdmin, activeTenantId ?? data.tenant_id),
         senderOption: data.sender_option,
         defaultEmailTemplate: data.default_email_template,
         jobTitle: data.job_title,
