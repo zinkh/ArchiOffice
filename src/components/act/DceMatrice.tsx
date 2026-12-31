@@ -96,11 +96,12 @@ export default function DceMatrice<T extends LigneDce>({ pieces, lots, documents
         </label>
       </div>
 
-      <div className="overflow-auto rounded-lg border border-[var(--tblr-border)] max-h-[70vh]">
+      <p className="sm:hidden text-xs text-[var(--tblr-muted)]">Faites défiler la matrice pour voir les lots.</p>
+      <div role="region" aria-label="Matrice des pièces du DCE" tabIndex={0} className="relative min-w-0 overflow-auto rounded-lg border border-[var(--tblr-border)] max-h-[70vh] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-500">
         <table className="border-separate border-spacing-0 w-full text-sm" style={{ minWidth: 520 + lotsVisibles.length * 44 }} aria-label="Pièces du DCE par lot">
           <thead>
             <tr>
-              <th className={cn(TH, 'sticky top-0 left-0 z-30 bg-[var(--tblr-surface-2)] text-left align-bottom px-3 py-2.5 border-b border-r border-[var(--tblr-border)] w-[300px] min-w-[300px]')}>
+              <th className={cn(TH, 'sticky top-0 sm:left-0 z-30 bg-[var(--tblr-surface-2)] text-left align-bottom px-3 py-2.5 border-b border-r border-[var(--tblr-border)] w-[300px] min-w-[300px]')}>
                 Pièce du DCE
               </th>
               {lotsVisibles.map(lot => (
@@ -123,7 +124,7 @@ export default function DceMatrice<T extends LigneDce>({ pieces, lots, documents
               const nbFichiers = p.document_ids?.length ?? 0;
               return (
                 <tr key={p.id}>
-                  <th scope="row" className="sticky left-0 z-10 bg-[var(--tblr-surface)] text-left align-top px-3 py-2.5 border-b border-r border-[var(--tblr-border)] font-normal">
+                  <th scope="row" className="sm:sticky sm:left-0 z-10 bg-[var(--tblr-surface)] text-left align-top px-3 py-2.5 border-b border-r border-[var(--tblr-border)] font-normal">
                     <div className="flex items-start gap-2">
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <select aria-label="Type de pièce" value={p.type_doc}
@@ -178,7 +179,7 @@ export default function DceMatrice<T extends LigneDce>({ pieces, lots, documents
           </tbody>
           <tfoot>
             <tr>
-              <td className={cn(TH, 'sticky left-0 z-10 bg-[var(--tblr-surface-2)] px-3 h-10 border-r border-[var(--tblr-border)]')}>Pièces reçues par lot</td>
+              <td className={cn(TH, 'sm:sticky sm:left-0 z-10 bg-[var(--tblr-surface-2)] px-3 h-10 border-r border-[var(--tblr-border)]')}>Pièces reçues par lot</td>
               {lotsVisibles.map(lot => {
                 const c = piecesDuLot(pieces, lot.id);
                 return (

@@ -29,6 +29,21 @@ const report = {id:'cr-fictif',project_id:id,report_number:8,date:'2026-12-17',n
 const dpgf = {id:'dpgf-fictif',projectId:id,titre:'DPGF fictif',version:'1.0',dateCreation:'2026-08-01',statut:'draft',TVA:20,totalHT:960,totalTTC:1152,
   multiBatiments:false,lots:lots.map(l=>({id:'doc-'+l.id,projectLotId:l.id,numero:l.lot_number,titre:l.lot_title,sousTotal:480,chapitres:[{
     id:'chap-'+l.id,numero:l.lot_number+'.1',titre:'Travaux',lignes:Array.from({length:4},(_,i)=>({id:l.id+'-'+i,numero:l.lot_number+'.1.'+(i+1),designation:'Ouvrage fictif '+(i+1),type:'ouvrage',unite:'m²',quantite:2,prixUnitaire:60,prixTotal:120}))}]}))};
+const actRecette = {
+  act_phase:'preparation',updated_at:'2026-12-01T10:00:00Z',
+  consultation:{
+    dce_documents:[
+      {id:'piece-rc',nom:'RC fictif',type_doc:'RC',tous_lots:true,lots_ids:[]},
+      {id:'piece-cctp',nom:'CCTP fictif lot 01',type_doc:'CCTP',tous_lots:false,lots_ids:['lot-go']},
+    ],
+    entreprises:[
+      {id:'entreprise-audit-a',nom:'Bâtiment fictif A',email:'batiment-a@example.invalid',lots_ids:['lot-go'],envoyer_dce:true,dce_transmis_le:'2026-12-18',visite_creneau_id:'visite-1',visite_presence:'presente',observation:'Accès par la cour'},
+      {id:'entreprise-audit-b',nom:'Électricité fictive B',email:'electricite-b@example.invalid',lots_ids:['lot-elec'],envoyer_dce:false,visite_creneau_id:'visite-1',visite_presence:'confirmee',observation:'Prévoir un plan des réseaux'},
+    ],
+    creneaux_visite:[{id:'visite-1',date_heure:'2026-12-29T09:00'}],
+    visite_site:{lieu:'Entrée fictive du groupe scolaire',consignes:'Casque et chaussures de sécurité'},
+  },
+};
 const tvaView = {annee:2026,reglages:{regime:'encaissements',mois_debut:'2026-01',credit_initial:0},alertes:[],zoho:{connecte:false,org_id:null,synced_at:null},
   mois:Array.from({length:12},(_,i)=>{const mois='2026-'+String(i+1).padStart(2,'0'); const selected=i===10;
     return {mois,collectee:selected?[{invoice_id:'facture-fictive',encaissement_id:'enc-fictif',date:'2026-11-18',numero:'FA-2026-001',affaire:name,ttc:32400,tva_saisie:null,tranches:[{taux:20,base:27000,tva:5400}]}]:[],
@@ -47,6 +62,10 @@ const known: Record<string, unknown> = {
   ['/api/projects/'+id+'/time-by-phase']:{by_phase:{PRO:{hours:140,billableHours:128,costCents:840000},ACT:{hours:42,billableHours:36,costCents:252000},DET:{hours:105,billableHours:90,costCents:630000}},unrated_user_ids:[],costs_available:true},
   '/api/team':teams, '/api/contrats_moe':[contract], '/api/invoices':invoices, '/api/milestones':milestones,
   '/api/referentiels':{corpsEtat:[]},'/api/tva':tvaView,
+  '/api/accord-cadre-listings':[], '/api/qualifications':[],
+  ['/api/projects/'+id+'/depot/eligibility']:{eligible:false,message:'Dépôt désactivé pour la recette'},
+  ['/api/projects/'+id+'/depots']:{scelle:false,deadline_at:null,depots:[]},
+  ['/api/projects/'+id+'/dpgf/offres']:[],
 };
 const listPaths = [
   '/api/contacts','/api/project_categories','/api/tenders','/api/notes_honoraires','/api/ordres_de_service','/api/avenants_moe',
@@ -111,7 +130,7 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
     for (const [size,viewport] of Object.entries({desktop:{width:1440,height:900},tablet:{width:768,height:1024},mobile:{width:360,height:800}})){
       const context=await browser.newContext({viewport,locale:'fr-FR',timezoneId:'Europe/Paris',colorScheme:theme,serviceWorkers:'block',reducedMotion:'reduce'});
       const unknown=new Set<string>(),writes=new Set<string>(),errors:string[]=[],consoleErrors:string[]=[],external=new Set<string>();
-      let withNote=false;
+      let withNote=false, withActData=false;
       try {
         await context.routeWebSocket('**/*',ws=>ws.close());
         await context.route('**/*',route=>{
@@ -119,6 +138,7 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           if(url.origin!==origin){external.add(url.origin);return route.abort();}
           if(!['GET','HEAD'].includes(req.method())){writes.add(req.method()+' '+url.pathname);return route.fulfill({status:403,json:{error:'Lecture seule - fixture'}});}
           if(url.pathname==='/api/notes_honoraires' && withNote)return route.fulfill({json:[auditNote]});
+          if(url.pathname==='/api/projects/'+id+'/act' && withActData)return route.fulfill({json:actRecette});
           if(url.pathname in known)return route.fulfill({json:known[url.pathname]});
           if(url.pathname==='/api/projects/'+id+'/bpu')return route.fulfill({status:404,json:{error:'Document absent'}});
           if(url.pathname.startsWith('/api/')){unknown.add(url.pathname);return route.fulfill({status:501,json:{error:'Route non simulée - fixture'}});}
@@ -219,6 +239,76 @@ for (const [section,panelTitle,marker] of scenes) for (const theme of ['light','
           }
           expect.soft(writes.size,capture+' : aucune écriture').toBe(0);
           expect.soft(errors,capture+' : erreurs après navigation CCTP').toEqual([]);
+          await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+        }
+        if(ready&&section==='ACT'){
+          const panel=page.getByRole('tabpanel',{name:panelTitle,exact:true});
+          const compact=size!=='desktop';
+          const selector=panel.getByRole('combobox',{name:'Étape de consultation'});
+          const navigation=panel.getByRole('navigation',{name:'Étapes ACT'});
+          if(compact){
+            await expect(selector).toBeVisible();
+            await expect(selector).toHaveValue('preparation');
+            await expect(selector.locator('option')).toHaveCount(7);
+            await expect(selector.locator('option').last()).toHaveText('7/7 — Marchés de travaux');
+            await expect(navigation).toBeHidden();
+            expect.soft((await selector.boundingBox())?.height??0,capture+' : choix de phase tactile').toBeGreaterThanOrEqual(44);
+          }else{
+            await expect(navigation).toBeVisible();
+            await expect(navigation.getByRole('button')).toHaveCount(7);
+            await expect(navigation.getByRole('button',{name:'Préparation',exact:true})).toHaveAttribute('aria-current','step');
+          }
+          const save=panel.getByRole('button',{name:'Sauvegarder',exact:true});
+          await expect(save).toBeVisible();
+          const companies=panel.getByRole('region',{name:'Suivi des entreprises consultées'});
+          const actions=companies.getByRole('group',{name:'Commandes des entreprises consultées'});
+          for(const label of ['Excel','PDF','Rechercher','Ajouter']){
+            const action=actions.getByRole('button',{name:label,exact:true});
+            await expect(action).toBeVisible();
+            const bounds=await action.boundingBox();
+            const group=await actions.boundingBox();
+            expect.soft((bounds?.x??0)+(bounds?.width??0),capture+' : '+label+' dans le cadre').toBeLessThanOrEqual((group?.x??0)+(group?.width??0)+1);
+            if(compact) expect.soft(bounds?.height??0,capture+' : cible tactile '+label).toBeGreaterThanOrEqual(44);
+          }
+          await assertLocalTable(panel.getByRole('region',{name:'Tableau des lots de travaux'}),capture+' / lots');
+          await expect(companies.getByText('Aucune entreprise consultée.',{exact:true})).toBeVisible();
+          const add=actions.getByRole('button',{name:'Ajouter',exact:true});
+          await add.click();
+          const form=companies.getByRole('form',{name:'Ajouter une entreprise à la consultation'});
+          await expect(form).toBeVisible();
+          await captureLayoutState(page,info,capture+'-ajout-entreprise');
+          await form.getByRole('button',{name:'Annuler',exact:true}).click();
+          await expect(form).toBeHidden();
+
+          // Consultation remplie uniquement dans le navigateur de recette. Aucun
+          // formulaire métier ni changement d'étape (qui enregistre) soumis.
+          withActData=true;
+          await page.goto(origin+'/e2e/fixtures/project-detail-audit.html?section=ACT');
+          await expect(companies.locator('[data-entreprise-id="entreprise-audit-a"]')).toBeVisible({timeout:30000});
+          const matrix=panel.getByRole('region',{name:'Matrice des pièces du DCE'});
+          await assertLocalTable(matrix,capture+' / matrice DCE');
+          await expect(matrix.getByRole('checkbox',{name:'RC fictif, lot 01'})).toHaveAttribute('aria-checked','true');
+          if(compact){
+            await expect(companies.getByRole('region',{name:'Fiches des entreprises consultées'})).toBeVisible();
+            await expect(companies.getByRole('region',{name:'Tableau des entreprises consultées'})).toHaveCount(0);
+          }else{
+            await assertLocalTable(companies.getByRole('region',{name:'Tableau des entreprises consultées'}),capture+' / entreprises');
+          }
+          const row=companies.locator('[data-entreprise-id="entreprise-audit-a"]');
+          await expect(row.getByRole('textbox',{name:'Observation pour Bâtiment fictif A'})).toHaveValue('Accès par la cour');
+          await expect(companies.getByRole('region',{name:'Créneaux de visites'}).getByText('2 entreprises inscrites · 1 présente',{exact:true})).toBeVisible();
+          await captureLayoutState(page,info,capture+'-consultation-remplie');
+          const visit=row.getByRole('button',{name:/Gérer la visite de Bâtiment fictif A/});
+          await visit.click();
+          const dialog=page.getByRole('dialog',{name:'Rendez-vous de visite — Bâtiment fictif A'});
+          await expect(dialog).toBeVisible();
+          await expect(dialog.getByRole('combobox',{name:'Présence à la visite de Bâtiment fictif A'})).toHaveValue('presente');
+          await captureLayoutState(page,info,capture+'-visite');
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+          await expect(visit).toBeFocused();
+          expect.soft(writes.size,capture+' : aucune écriture').toBe(0);
+          expect.soft(errors,capture+' : erreurs après navigation ACT').toEqual([]);
           await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
         }
         if(ready&&section==='HONOS'){
