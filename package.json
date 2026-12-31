@@ -47,7 +47,7 @@
     "@supabase/supabase-js": "^2.120.1",
     "@table-library/react-table-library": "^4.1.15",
     "@tabler/icons-react": "^3.60.0",
-    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-table": "^9.3.8",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-collaboration": "^3.35.3",
     "@tiptap/extension-details": "^3.35.3",
