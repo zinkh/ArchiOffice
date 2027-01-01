@@ -389,7 +389,8 @@ function AdminDashboardView() {
           />
           {/* Reste à encaisser, carte large avec courbe du facturé */}
           <div
-            className="col-span-2 rounded-xl p-4 flex items-center gap-4 cursor-pointer relative overflow-hidden"
+            role="link" tabIndex={0} onKeyDown={e => { if (e.key === "Enter") navigate("/invoices"); }}
+            className="col-span-2 min-w-0 rounded-lg p-4 flex flex-wrap sm:flex-nowrap items-center gap-4 cursor-pointer relative overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
             style={{ background: '#fff9db', border: '1px solid #f59f0033', boxShadow: ELEVATED_SHADOW }}
             onClick={() => navigate('/invoices')}
           >
@@ -398,7 +399,7 @@ function AdminDashboardView() {
               <span className="inline-block mt-1 text-[0.6875rem] font-semibold px-1.5 py-0.5 rounded" style={{ background: '#ffec99', color: '#e67700' }}>
                 {t('dashboard_unpaid_count', { count: finance.unpaidCount })}
               </span>
-              <p className="text-2xl font-bold mt-2 leading-none tabular-nums" style={{ color: '#e67700' }}>{formatEur(finance.receivable)}</p>
+              <p className="text-xl sm:text-2xl font-bold mt-2 leading-none tabular-nums break-words" style={{ color: '#e67700' }}>{formatEur(finance.receivable)}</p>
             </div>
             <div className="flex-1 min-w-0">
               <Sparkline data={revenueSeries.slice(-8).map(m => m.invoiced)} color="#f59f00" height={60} />
@@ -471,7 +472,7 @@ function AdminDashboardView() {
                 {feesRows.map((r, i) => {
                   const color = CATEGORY_COLORS[i % CATEGORY_COLORS.length];
                   return (
-                    <li key={r.id} className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/projects/${r.id}`)}>
+                    <li key={r.id} className="flex items-center gap-3 cursor-pointer min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]" role="link" tabIndex={0} onKeyDown={e => { if (e.key === "Enter") navigate(`/projects/${r.id}`); }} onClick={() => navigate(`/projects/${r.id}`)}>
                       <span className="w-9 h-9 rounded-lg flex items-center justify-center text-sm font-bold shrink-0" style={{ background: color + '1f', color }}>
                         {r.name.charAt(0).toUpperCase()}
                       </span>
@@ -585,7 +586,8 @@ function AdminDashboardView() {
             {projects.slice(0, 6).map(project => (
               <div
                 key={project.id}
-                className="flex items-center gap-3 py-3 cursor-pointer transition-colors"
+                role="link" tabIndex={0} onKeyDown={e => { if (e.key === "Enter") navigate(`/projects/${project.id}`); }}
+                className="flex items-center gap-3 py-3 min-h-11 cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]"
                 style={{ borderColor: 'var(--tblr-border)' }}
                 onClick={() => navigate(`/projects/${project.id}`)}
                 onMouseOver={e => (e.currentTarget.style.background = 'var(--tblr-surface-2)')}

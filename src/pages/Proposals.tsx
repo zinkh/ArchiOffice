@@ -813,6 +813,7 @@ export default function Proposals() {
           <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={18} style={{ color: 'var(--tblr-muted)' }} />
           <input
             type="text"
+            aria-label={t('proposals_search_placeholder')}
             placeholder={t('proposals_search_placeholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -827,6 +828,7 @@ export default function Proposals() {
         <div className="md:hidden">
           <MobileAccordionTable
             data={proposalsPagination.pageItems}
+            actionsWhenCollapsed={false}
             keyField="id"
             emptyText={t('proposals_no_proposals')}
             columns={[
@@ -834,17 +836,18 @@ export default function Proposals() {
                 <div>
                   <p className="font-semibold text-sm" style={{ color: 'var(--tblr-text)' }}>{p.title}</p>
                   <p className="text-[0.6875rem] uppercase tracking-wider" style={{ color: 'var(--tblr-muted)' }}>{p.reference}</p>
-                </div>
-              )},
-              { label: t('proposals_col_client'), render: p => p.client_name || 'Unknown' },
-              { label: t('proposals_col_amount'), render: p => <span className="font-mono font-bold">{formatCurrency(totalHonoraires(p).netHT)}</span> },
-              { label: t('proposals_col_status'), render: p => (
-                <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-bold uppercase" style={{
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2">
+                    <span className="font-mono font-bold text-sm" style={{ color: 'var(--tblr-text)' }}>{formatCurrency(totalHonoraires(p).netHT)} HT</span>
+                    <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-bold uppercase" style={{
                   background: p.status === 'Accepted' ? 'rgba(47,179,135,0.1)' : p.status === 'Rejected' ? 'rgba(214,57,57,0.1)' : p.status === 'Sent' ? 'var(--tblr-primary-lt)' : 'var(--tblr-surface-2)',
                   color: p.status === 'Accepted' ? 'var(--tblr-success)' : p.status === 'Rejected' ? 'var(--tblr-danger)' : p.status === 'Sent' ? 'var(--tblr-primary)' : 'var(--tblr-muted)',
                   border: '1px solid currentColor',
                 }}>{statusLabel(p.status)}</span>
+                  </div>
+                </div>
               )},
+              { label: t('proposals_col_client'), render: p => p.client_name || 'Unknown' },
+
             ]}
             actions={p => (
               <ProposalRowActions compact proposal={p} archiving={archivingId === p.id}
@@ -856,7 +859,7 @@ export default function Proposals() {
         </div>
 
         {/* Desktop table */}
-        <div className="hidden md:block overflow-x-auto">
+        <div role="region" aria-label={t('proposals')} tabIndex={0} className="hidden md:block relative min-w-0 max-w-full overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]">
           <table className="min-w-full text-left border-collapse">
             <thead>
               <tr style={{ background: 'var(--tblr-surface-2)', borderBottom: '1px solid var(--tblr-border)' }}>

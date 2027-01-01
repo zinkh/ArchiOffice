@@ -4,6 +4,10 @@ description: L'outil de gestion d'un cabinet d'architecture, sobre et précis co
 colors:
   primary: "#206bc4"
   primary-tint: "#e8f0fb"
+  on-primary: "#ffffff"
+  dark-on-primary: "#1d273b"
+  danger-action: "#b91c1c"
+  on-danger: "#ffffff"
   canvas: "#f4f6fb"
   surface: "#ffffff"
   surface-sunken: "#f8fafc"
@@ -69,7 +73,7 @@ spacing:
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
-    textColor: "{colors.surface}"
+    textColor: "{colors.on-primary}"
     typography: "{typography.body}"
     rounded: "{rounded.control}"
     padding: "6px 12px"
@@ -89,8 +93,8 @@ components:
     backgroundColor: "{colors.surface-sunken}"
     textColor: "{colors.ink}"
   button-danger:
-    backgroundColor: "{colors.danger}"
-    textColor: "{colors.surface}"
+    backgroundColor: "{colors.danger-action}"
+    textColor: "{colors.on-danger}"
     rounded: "{rounded.control}"
     padding: "6px 12px"
   input:
@@ -386,3 +390,8 @@ Exception assumée à « Cards / Containers », « Inputs / Fields » et « Tabl
 - **Do** distinguer un résultat dans l'hôte `IShellBrowser` d'une recette dans `explorer.exe` et d'une validation manuelle Narrateur.
 - **Don't** étendre l'exception Segoe UI/Win32 aux surfaces React, PWA ou Electron.
 - **Don't** présenter la maquette conceptuelle, l'aperçu PDF ou les fonctions de recherche, d'édition, de classement et de conflits comme livrés à cette étape.
+
+
+### Consolidation responsive — phase 2
+
+Les boutons principaux utilisent `--tblr-on-primary` (adapté au thème), les boutons destructifs `--tblr-danger-action` et `--tblr-on-danger`. Ne pas déduire la couleur du texte de la surface. Les commandes principales en mode compact visent 44 × 44 px ; les tableaux métier conservent leurs colonnes dans une région de défilement locale nommée. Les listes de propositions présentent montant HT et statut avant dépliage, les actions après dépliage. Les exceptions KB, Inspiration et Windows restent applicables. Les tests synthétiques ne constituent pas une certification WCAG.
