@@ -29,6 +29,10 @@ function fileName(project: Partial<Project>, report: Pick<DiagReport, 'title'>, 
 const location = (project: Partial<Project>): string =>
   [(project as any).adresse_terrain || project.address, (project as any).site_city].filter(Boolean).join(' · ');
 
+/** Dessin joint en annexe : une page par dessin, image à sa taille exacte en millimètres. */
+export interface DrawingAnnex { title: string; image: string; width: number; height: number; lines: string[] }
+const REDUCED = 'Image réduite pour tenir dans la page : l’échelle écrite n’est plus exacte.';
+
 // ─── PDF ────────────────────────────────────────────────────────────────────
 interface Word { text: string; bold: boolean; italic: boolean }
 type Token = Word | 'BR';
@@ -56,6 +60,7 @@ export async function exportDiagReportPdf(
   settings: AgencySettings,
   /** Nature du document, écrite dans l'en-tête. */
   documentTitle: string = DOC_TITLE,
+  annexes: DrawingAnnex[] = [],
 ): Promise<void> {
   const { default: jsPDF } = await import('jspdf');
   const pdf = new jsPDF('p', 'mm', 'a4');
@@ -175,6 +180,17 @@ export async function exportDiagReportPdf(
     }
   }
 
+  for (const annex of annexes) {
+    pdf.addPage();
+    y = drawAgencyHeader(pdf, settings, letterhead) + 8;
+    font('bold', 13);
+    for (const line of pdf.splitTextToSize(`Annexe : ${annex.title}`, contentW) as string[]) { pdf.text(line, margin, y); y += 6; }
+    const fit = Math.min(1, contentW / annex.width, (bottom - y) / annex.height);
+    pdf.addImage(annex.image, 'PNG', margin, y, annex.width * fit, annex.height * fit);
+    y += annex.height * fit + 7;
+    for (const text of [...annex.lines, ...(fit < 1 ? [REDUCED] : [])]) { drawLines(layout([{ text }], 9, 'normal', contentW), 9, 'normal', margin, 4.4); y += 0.8; }
+  }
+
   drawAgencyFooters(pdf, settings, letterhead);
   pdf.save(fileName(project, report, 'pdf'));
 }
@@ -186,9 +202,10 @@ export async function exportDiagReportDocx(
   settings: AgencySettings,
   /** Nature du document, écrite dans l'en-tête. */
   documentTitle: string = DOC_TITLE,
+  annexes: DrawingAnnex[] = [],
 ): Promise<void> {
   const {
-    Document, Packer, Paragraph, TextRun, PageNumber, AlignmentType, HeadingLevel, BorderStyle,
+    Document, Packer, Paragraph, TextRun, PageNumber, AlignmentType, HeadingLevel, BorderStyle, ImageRun,
   } = await import('docx');
 
   const runsOf = (runs: Run[], size: number, color = '111827', extra: { bold?: boolean; italics?: boolean } = {}) =>
@@ -263,6 +280,16 @@ export async function exportDiagReportDocx(
     } else {
       body.push(new Paragraph({ spacing: { after: 100 }, children: runsOf(block.runs, 20) }));
     }
+  }
+
+  for (const annex of annexes) {
+    // Taille réelle en points d'écran Word (96 par pouce), réduite à la largeur de texte d'une page A4.
+    const fit = Math.min(1, 158 / annex.width, 190 / annex.height), px = (mm: number) => Math.round(mm * fit * 96 / 25.4);
+    body.push(
+      new Paragraph({ heading: HeadingLevel.HEADING_2, pageBreakBefore: true, spacing: { after: 160 }, children: [new TextRun({ text: `Annexe : ${annex.title}`, bold: true, size: 26, color: '111827' })] }),
+      new Paragraph({ spacing: { after: 160 }, children: [new ImageRun({ type: 'png', data: Uint8Array.from(atob(annex.image.split(',')[1]), c => c.charCodeAt(0)), transformation: { width: px(annex.width), height: px(annex.height) } })] }),
+      ...[...annex.lines, ...(fit < 1 ? [REDUCED] : [])].map(text => new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text, size: 18, color: '111827' })] })),
+    );
   }
 
   const doc = new Document({
