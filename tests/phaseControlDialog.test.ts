@@ -27,7 +27,7 @@ async function render(blocking = false, props: Record<string, unknown> = {}) {
   await act(async () => root!.render(React.createElement(PhaseControlDialog, { projectId: 'p', phase: 'APS', members: [], canConfigure: true, onClose: vi.fn(), onComplete, ...props })));
   return { fetchMock, onComplete };
 }
-const button = (key: string) => [...container.querySelectorAll('button')].find(b => b.textContent === key)!;
+const button = (key: string) => [...document.body.querySelectorAll('button')].find(b => b.textContent === key)!;
 describe('phase checklist dialog', () => {
   it('opens the project review, and shows no button when it is not installed', async () => {
     const onReview = vi.fn();
@@ -35,13 +35,14 @@ describe('phase checklist dialog', () => {
     await act(async () => button('project_review_open experimental_badge').click());
     expect(onReview).toHaveBeenCalledOnce();
     await act(async () => root!.unmount()); container.remove();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     await render();
     expect(button('project_review_open experimental_badge')).toBeUndefined();
   });
   it('suggests evidence without selecting Done, and sends the explicit task creation action', async () => {
     const { fetchMock, onComplete } = await render();
-    expect(container.querySelector('select')?.value).toBe('unchecked');
-    expect(container.textContent).toContain('Étude de sol');
+    expect(document.body.querySelector('select')?.value).toBe('unchecked');
+    expect(document.body.textContent).toContain('Étude de sol');
     await act(async () => button('pc_tasks_continue').click());
     const body = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(body.createTasks).toBe(true);
@@ -51,7 +52,7 @@ describe('phase checklist dialog', () => {
   it('blocks continuation until a blocking check is done or justified', async () => {
     await render(true);
     expect(button('pc_tasks_continue').disabled).toBe(true);
-    const status = container.querySelector('select')!;
+    const status = document.body.querySelector('select')!;
     await act(async () => { status.value = 'not_required'; status.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(button('pc_tasks_continue').disabled).toBe(true);
     await act(async () => { status.value = 'done'; status.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -60,10 +61,10 @@ describe('phase checklist dialog', () => {
   it('forces the change only with a written reason, then sends it and no task creation', async () => {
     const { fetchMock, onComplete } = await render(true);
     expect(button('pc_tasks_continue').disabled).toBe(true);
-    const toggle = container.querySelector('input[type=checkbox]') as HTMLInputElement;
+    const toggle = document.body.querySelector('input[type=checkbox]') as HTMLInputElement;
     await act(async () => toggle.click());
     expect(button('pc_force_continue').disabled).toBe(true);
-    const reason = [...container.querySelectorAll('label')].find(l => l.textContent?.includes('pc_force_reason'))!.querySelector('textarea')!;
+    const reason = [...document.body.querySelectorAll('label')].find(l => l.textContent?.includes('pc_force_reason'))!.querySelector('textarea')!;
     const type = async (value: string) => act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason, value);
       reason.dispatchEvent(new Event('input', { bubbles: true }));
@@ -83,6 +84,6 @@ describe('phase checklist dialog', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ config, context: {}, from: 'ESQ', to: 'APS', revision: 'a'.repeat(64), expectedCurrentId: 'esq', documents: [] }) }));
     container = document.createElement('div'); document.body.append(container); root = createRoot(container);
     await act(async () => root!.render(React.createElement(PhaseControlDialog, { projectId: 'p', phase: 'APS', members: [], canConfigure: false, onClose: vi.fn(), onComplete: vi.fn() })));
-    expect(container.textContent).not.toContain('pc_force_toggle');
+    expect(document.body.textContent).not.toContain('pc_force_toggle');
   });
 });
