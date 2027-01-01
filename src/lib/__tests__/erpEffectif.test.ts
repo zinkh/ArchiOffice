@@ -74,8 +74,8 @@ describe('categorieErp', () => {
   test('floating establishments never reach the 5th', () => { expect(cat('EF', 10).categorie).toBe(4); });
   test('seuils identiques au tableau officiel', () => {
     const t = (id: string) => { const s = nature(id).seuils; return [s.sousSol, s.etages, s.total]; };
-    expect(Object.fromEntries(['L-reunion', 'L-spectacle', 'M-magasin', 'N', 'O', 'P', 'R-enseignement', 'S', 'T', 'U-sans', 'V', 'W', 'X-omnisports', 'Y'].map(id => [id, t(id)]))).toEqual({
-      'L-reunion': [100, null, 200], 'L-spectacle': [20, null, 50], 'M-magasin': [100, 100, 200], N: [100, 200, 200], O: [null, null, 100], P: [20, 100, 120], 'R-enseignement': [100, 100, 200],
+    expect(Object.fromEntries(['L-reunion', 'L-polyvalente', 'L-multimedia', 'L-spectacle', 'L-cabaret', 'M-magasin', 'N', 'O', 'P', 'R-enseignement', 'S', 'T', 'U-sans', 'V', 'W', 'X-omnisports', 'Y'].map(id => [id, t(id)]))).toEqual({
+      'L-reunion': [100, null, 200], 'L-polyvalente': [100, null, 200], 'L-multimedia': [100, null, 200], 'L-cabaret': [20, null, 50], 'L-spectacle': [20, null, 50], 'M-magasin': [100, 100, 200], N: [100, 200, 200], O: [null, null, 100], P: [20, 100, 120], 'R-enseignement': [100, 100, 200],
       S: [100, 100, 200], T: [100, 100, 200], 'U-sans': [null, null, 100], V: [100, 200, 300], W: [100, 100, 200], 'X-omnisports': [100, 100, 200], Y: [100, 100, 200],
     });
   });

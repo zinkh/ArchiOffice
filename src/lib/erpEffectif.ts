@@ -1,7 +1,8 @@
 /**
  * Calcul de l'effectif des ERP par type d'établissement et seuils de la 5e catégorie
- * Contrôlé le 31/12/2026 : règlement de sécurité du 25 juin 1980 (GN 1), seuils de Service-public.fr (F32351),
- * mémento 5e catégorie du SDIS 86 (janvier 2024), article M 2 modifié par les arrêtés des 13 juin et 15 novembre 2017.
+ * Contrôlé le 01/01/2027 sur le règlement de sécurité consolidé (arrêté du 25 juin 1980, Légifrance) : seuils (PE 2),
+ * classement (GN 1), calcul de l'effectif (articles 2 des types J, M, N, O, P, R, S, T, U, V, W, X et Y, L 3).
+ * PA, CTS et SG : contrôlés sur d'autres sources seulement.
  */
 
 /** Personnes comptées par unité saisie : public (dont visiteurs) et personnel. */
@@ -134,13 +135,13 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
   {
     id: 'L-polyvalente', code: 'L', short: 'salle polyvalente', label: 'Salle polyvalente',
     seuils: SEUILS_L_REUNION,
-    note: 'Salle polyvalente à dominante sportive de plus de 1 200 m² ou de moins de 6,50 m de hauteur : seuils du spectacle (sous-sol 20, total 50).',
+    note: 'Comprend les salles polyvalentes à dominante sportive de 1 200 m² et plus ou de moins de 6,50 m de hauteur.',
     lignes: [unite('surface', 'Surface totale de la salle', 'm²', 1)],
     formules: [{ lignes: [{ ligne: 'surface' }] }],
   },
   {
     id: 'L-multimedia', code: 'L', short: 'multimédia', label: 'Salle multimédia',
-    seuils: SEUILS_L_SPECTACLE,
+    seuils: SEUILS_L_REUNION,
     note: 'Déclaration du maître d\'ouvrage, avec au minimum 1 pers. pour 2 m² de la surface totale.',
     lignes: [unite('surface', 'Surface totale de la salle (minimum 1 pers./2 m²)', 'm²', 1 / 2)],
     formules: [{ lignes: [{ ligne: 'surface' }] }],
@@ -316,7 +317,7 @@ export const ERP_NATURES: ReadonlyArray<NatureErp> = [
   {
     id: 'X-polyvalente', code: 'X', short: 'polyvalente sportive', label: 'Salle polyvalente à dominante sportive',
     seuils: SEUILS_X,
-    note: 'Salle de moins de 1 200 m² ou de plus de 6,50 m de hauteur sous plafond (au-delà : seuils du spectacle).',
+    note: 'Salle de moins de 1 200 m² et d\'au moins 6,50 m de hauteur sous plafond. Sinon : salle polyvalente du type L.',
     lignes: [unite('aire', 'Aire de sport (1 pers./m²)', 'm²', 1), ...pick('sp_sieges', 'sp_bancs', 'sp_promenoirs')],
     formules: [{ lignes: [{ ligne: 'aire' }, ...SP_ASSIS] }],
   },
