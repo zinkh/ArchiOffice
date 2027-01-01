@@ -45,14 +45,16 @@ describe('SituationDialog : sélection d\'une situation', () => {
     const erreurs = vi.spyOn(console, 'error').mockImplementation(() => {});
     await monter();
     expect(container.innerHTML).toBe('');
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 
     await ouvrir(brouillon);
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(container.textContent).toContain('situations_travaux_issue_certificate');
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.body.textContent).toContain('situations_travaux_issue_certificate');
 
     await ouvrir(null);
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     await ouvrir(payee);
-    expect(container.textContent).toContain('Payée le 30/11/2026');
+    expect(document.body.textContent).toContain('Payée le 30/11/2026');
 
     expect(erreurs).not.toHaveBeenCalled();
     erreurs.mockRestore();
@@ -62,7 +64,7 @@ describe('SituationDialog : sélection d\'une situation', () => {
     await monter();
     const valide: SituationTravaux = { ...payee, id: 's3', etat: 'Validée', date_paiement: '2026-10-15' };
     await ouvrir(valide);
-    const champ = container.querySelector<HTMLInputElement>('input[aria-label="Date de paiement"]');
+    const champ = document.body.querySelector<HTMLInputElement>('input[aria-label="Date de paiement"]');
     expect(champ?.value).toBe('2026-10-15');
   });
 });
