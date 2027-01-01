@@ -245,7 +245,7 @@ export function ProjectTabBar({ activeTab, onChange, isChantier, chantierTabStat
                 onClick={() => onChange(tab)}
                 title={t(`project_tab_title_${tab.toLowerCase()}`)}
                 className={cn(
-                  '-mb-px flex items-baseline gap-1.5 px-3 py-2 border-b-2 whitespace-nowrap shrink-0 transition-colors text-[0.8125rem]',
+                  '-mb-px flex min-h-11 items-center gap-1.5 px-3 py-2 border-b-2 whitespace-nowrap shrink-0 transition-colors text-[0.8125rem] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]',
                   isActive ? 'font-semibold' : 'font-medium hover:text-[var(--tblr-text)]',
                 )}
                 style={{
