@@ -102,3 +102,25 @@ test('marché public : importe les pièces signées, sans contrat automatique', 
   expect(documents).toHaveLength(2);
   expect(documents[0]).toContain('a1');
 });
+
+for (const theme of ['light','dark']) {
+  test('résumé compact des propositions — '+theme, async ({page,isMobile}, info) => {
+    test.skip(isMobile, 'Matrice unique');
+    await page.route('**/*', route => new URL(route.request().url()).origin === new URL(info.project.use.baseURL!).origin ? route.fallback() : route.abort());
+    await page.setViewportSize({width:360,height:800});
+    await open(page,theme==='dark'?'?dark':'');
+    const title=page.getByText("Extension d'une maison",{exact:true}).filter({visible:true});
+    await expect(title).toBeVisible();
+    await expect(page.getByText(/4[\\s\\u00a0\\u202f]*800.*HT/).filter({visible:true})).toBeVisible();
+    await expect(page.getByText('Brouillon',{exact:true}).filter({visible:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'Archiver la proposition'})).toHaveCount(0);
+    await info.attach('propositions-'+theme+'-360-replie',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
+    await title.click();
+    const archive=page.getByRole('button',{name:'Archiver la proposition'}).first();
+    await expect(archive).toBeVisible();
+    const rect=await archive.boundingBox();
+    expect(rect!.width).toBeGreaterThanOrEqual(44);expect(rect!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+    await info.attach('propositions-'+theme+'-360-ouvert',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
+  });
+}
