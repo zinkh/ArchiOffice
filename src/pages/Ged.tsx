@@ -210,6 +210,8 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   const [nav, setNav] = useState<GedNav>(projectId ? { kind: 'project', project: projectId } : GED_ALL);
   const [filters, setFilters] = useState<GedFilters>(NO_FILTERS);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [compactNav, setCompactNav] = useState(false);
+  const [compactFilters, setCompactFilters] = useState(false);
   const [view, setView] = useState<View>('list');
   const [sort, setSort] = useState<GedSort>({ key: 'date', dir: 'desc' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -616,7 +618,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   })();
 
   const surface = { background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' } as const;
-  const control = 'rounded-lg px-2.5 py-2 text-sm min-h-9';
+  const control = 'rounded-lg px-2.5 py-2 text-sm min-h-11 lg:min-h-9';
   const controlStyle = { background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' } as const;
   const toggleExt = (ext: string) => setFilters(f => {
     const next = new Set(f.extensions);
@@ -632,10 +634,10 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
       <div role="toolbar" aria-label="Commandes des documents" className="flex flex-wrap items-center gap-2 rounded-xl p-2" style={surface}>
         <input ref={fileInput} type="file" multiple className="hidden" aria-label="Choisir des fichiers à importer" onChange={e => void importFiles(e.target.files)} />
         <button type="button" disabled={uploading} onClick={() => fileInput.current?.click()}
-          className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold min-h-9 disabled:opacity-50" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
+          className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold min-h-11 lg:min-h-9 disabled:opacity-50" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
           <IconUpload size={16} aria-hidden="true" />{uploading ? 'Import en cours…' : 'Importer'}
         </button>
-        <label className="flex items-center gap-2 flex-1 min-w-[14rem] rounded-lg px-3 min-h-9" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
+        <label className="flex items-center gap-2 flex-1 basis-full sm:basis-auto min-w-0 rounded-lg px-3 min-h-11 lg:min-h-9" style={{ background: 'var(--tblr-surface-2)', border: '1px solid var(--tblr-border)' }}>
           <IconSearch size={16} aria-hidden="true" style={muted} />
           <input type="search" value={filters.search} onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
             placeholder="Rechercher un document, un projet, un type…" aria-label="Recherche dans les documents"
@@ -688,7 +690,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
               onChange={e => setFolderForm({ ...folderForm, name: e.target.value })} placeholder="Plans, Pièces écrites…" />
           </label>
           <button type="submit" disabled={folderBusy || !folderForm.project || !folderForm.name.trim()}
-            className="rounded-lg px-3 py-2 text-sm font-semibold min-h-9 disabled:opacity-50" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
+            className="rounded-lg px-3 py-2 text-sm font-semibold min-h-11 lg:min-h-9 disabled:opacity-50" style={{ background: 'var(--tblr-primary)', color: '#fff' }}>
             {folderBusy ? 'Création…' : 'Créer le dossier'}
           </button>
           <button type="button" className="text-sm underline min-h-9" style={muted} onClick={() => setFolderForm(null)}>Annuler</button>
@@ -697,7 +699,9 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
 
       <div className="grid gap-3 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_24rem] 2xl:grid-cols-[17rem_minmax(0,1fr)_28rem] items-start">
         {/* Navigation */}
-        <nav ref={navRef} aria-label="Navigation des documents" className="rounded-xl p-2 lg:sticky lg:top-2 lg:max-h-[calc(100dvh-8rem)] overflow-y-auto" style={surface}>
+        <div className="min-w-0 lg:sticky lg:top-2">
+        <button type="button" aria-expanded={compactNav} className="btn btn-secondary w-full min-h-11 lg:hidden" onClick={() => setCompactNav(v => !v)}>Navigation des documents</button>
+        <nav ref={navRef} aria-label="Navigation des documents" className={`${compactNav || dragging || filesDragging ? "block" : "hidden"} lg:block rounded-xl p-2 max-h-[60dvh] lg:max-h-[calc(100dvh-8rem)] overflow-y-auto`} style={surface}>
           <NavButton active={isNav('all')} onClick={() => go(GED_ALL)} icon={<IconFolderOpen size={16} aria-hidden="true" />} count={docs.length}>Tous les documents</NavButton>
           <NavButton active={isNav('recent')} onClick={() => go({ kind: 'recent' })} icon={<IconClock size={16} aria-hidden="true" />}>Récents</NavButton>
           <NavButton active={isNav('fav')} onClick={() => go({ kind: 'fav' })} icon={<IconStar size={16} aria-hidden="true" />} count={favs.size}>Favoris</NavButton>
@@ -764,6 +768,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
               icon={<span className="w-2 h-2 rounded-full ml-1" style={{ background: s.color }} aria-hidden="true" />}>{s.label}</NavButton>
           ))}
         </nav>
+        </div>
 
         {/* Liste */}
         <section aria-label="Liste des documents" className="rounded-xl min-w-0 relative" style={{ ...surface, ...(fileOver === 'list' ? { outline: '2px dashed var(--tblr-primary)', outlineOffset: -2 } : {}) }} {...fileDrop('list')}>
@@ -805,6 +810,8 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2">
+            <button type="button" aria-expanded={compactFilters} className="btn btn-secondary min-h-11 lg:hidden" onClick={() => setCompactFilters(v => !v)}>Filtres{filters.phase || filters.type || filters.statut || filters.extensions.size ? " (actifs)" : ""}</button>
+            <div className={`${compactFilters ? "flex" : "hidden"} lg:flex flex-wrap items-center gap-2 min-w-0`}>
             <select aria-label="Phase" className={control} style={controlStyle} value={filters.phase} onChange={e => setFilters(f => ({ ...f, phase: e.target.value }))}>
               <option value="">Phase : toutes</option>{PHASES.map(p => <option key={p}>{p}</option>)}
             </select>
@@ -815,6 +822,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
               <option value="">Statut : tous</option>{Object.entries(STATUTS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
             </select>
             <button type="button" aria-expanded={showAdvanced} onClick={() => setShowAdvanced(v => !v)} className={control} style={controlStyle}>Filtres avancés</button>
+            </div>
             <div role="group" aria-label="Affichage" className="ml-auto inline-flex rounded-lg overflow-hidden" style={{ border: '1px solid var(--tblr-border)' }}>
               {([['list', 'Liste', IconLayoutList], ['details', 'Détails', IconTable], ['grid', 'Vignettes', IconLayoutGrid]] as const).map(([v, label, Icon]) => (
                 <button key={v} type="button" aria-label={label} aria-pressed={view === v} title={label} onClick={() => setView(v)}
@@ -825,7 +833,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
             </div>
           </div>
           {showAdvanced && (
-            <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+            <div className={`${compactFilters ? "flex" : "hidden"} lg:flex flex-wrap items-center gap-2 px-4 pb-3`}>
               <span className="text-xs" style={muted}>Extension :</span>
               {EXT_CHIPS.map(([ext, label]) => {
                 const on = filters.extensions.has(ext);
@@ -855,7 +863,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
           )}
 
           {visible.length > 0 && view !== 'grid' && (
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Tableau des documents" tabIndex={0} className="relative min-w-0 max-w-full overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--tblr-primary)]">
               <table className="w-full min-w-[40rem] text-sm">
                 <thead><tr>
                   <th scope="col" className="pl-3 py-2 w-8" style={headStyle}>
