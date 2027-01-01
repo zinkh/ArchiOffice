@@ -270,7 +270,7 @@ export default function ACTEntreprisesTable({
   creneauxVisite = [], settings, onChangeCreneaux, visiteSite, onChangeVisiteSite,
   contactsTelephone = entrepriseContacts,
 }: Props) {
-  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const today = todayIso();
 
   const [filtres, setFiltres] = useState<FiltresEntreprises>(FILTRES_VIDES);
@@ -473,7 +473,7 @@ export default function ACTEntreprisesTable({
       <label className="flex items-center gap-1.5">
         <span className="w-14 shrink-0 text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)]">{label}</span>
         <input type="date" aria-label={`${label} : ${e.nom || "l'entreprise"}`}
-          className={cn(FIELD, 'py-1 flex-1 min-w-0 md:w-[8.5rem] md:flex-none')}
+          className={cn(FIELD, 'py-1 flex-1 min-w-0 lg:w-[8.5rem] lg:flex-none')}
           value={e[cle] || ''} onChange={ev => patch(e.id, { [cle]: ev.target.value || undefined })} />
       </label>
     );
@@ -510,8 +510,9 @@ export default function ACTEntreprisesTable({
     const description = creneau ? libelleVisite(creneau.date_heure) : e.visite_creneau_id ? 'Créneau indisponible' : 'Aucun rendez-vous';
     const statut = ({ prevue: 'Prévue', confirmee: 'Confirmée', presente: 'Présente', absente: 'Absente' } as const)[e.visite_presence || 'prevue'];
     return <button type="button" onClick={event => { boutonVisiteActif.current = event.currentTarget; setVisitePour(e.id); }} aria-label={`Gérer la visite de ${e.nom || "l'entreprise"} : ${description}${e.visite_creneau_id ? `, ${statut}` : ''}`}
-      title={`${description}${e.visite_creneau_id ? ` · ${statut}` : ''}`} className={cn('inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-[var(--tblr-border)] hover:bg-blue-50 dark:hover:bg-blue-900/20', e.visite_creneau_id ? 'text-blue-700 bg-blue-50 dark:bg-blue-900/20' : 'text-[var(--tblr-muted)]')}>
-      <IconCalendarEvent size={17} aria-hidden="true" /><span className="sr-only">{description}</span>
+      title={`${description}${e.visite_creneau_id ? ` · ${statut}` : ''}`} className={cn('inline-flex max-w-full min-h-11 min-w-11 lg:min-h-10 lg:min-w-10 items-center justify-center rounded-lg border border-[var(--tblr-border)] hover:bg-blue-50 dark:hover:bg-blue-900/20', e.visite_creneau_id ? 'text-blue-700 bg-blue-50 dark:bg-blue-900/20' : 'text-[var(--tblr-muted)]')}>
+      <IconCalendarEvent size={17} aria-hidden="true" className="shrink-0" />
+      {isDesktop ? <span className="sr-only">{description}</span> : <span aria-hidden="true" className="px-2 text-left text-xs">{description}{e.visite_creneau_id ? ` · ${statut}` : ''}</span>}
     </button>;
   };
   const champObservation = (e: EntrepriseRow) => <textarea aria-label={`Observation pour ${e.nom || "l'entreprise"}`} rows={2}
@@ -529,7 +530,7 @@ export default function ACTEntreprisesTable({
         placeholder="" menuMinWidth={240}
         ariaLabel={`Statut de ${e.nom || "l'entreprise"} : ${STATUT_LABELS[statut]}`}
         triggerContent={
-          <span className={cn('inline-flex items-center px-2.5 py-1 rounded-full text-[0.6875rem] font-bold whitespace-nowrap', PILL[statut])}>
+          <span className={cn('inline-flex items-center px-2.5 py-1 rounded-full text-[0.6875rem] font-bold whitespace-normal lg:whitespace-nowrap', PILL[statut])}>
             {STATUT_LABELS[statut]}
           </span>
         }
@@ -544,19 +545,19 @@ export default function ACTEntreprisesTable({
           type="button" onClick={() => onInviterDepot(e)} disabled={!depot.actif}
           title={depot.actif ? 'Lien de dépôt de l’offre' : depot.indisponible || 'Dépôt en ligne indisponible'}
           aria-label={`Lien de dépôt de l’offre de ${e.nom || "l'entreprise"}`}
-          className="p-1.5 rounded-md text-zinc-400 hover:text-blue-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:hover:text-zinc-400 disabled:hover:bg-transparent"
+          className="inline-flex min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 items-center justify-center p-1.5 rounded-md text-zinc-400 hover:text-blue-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:hover:text-zinc-400 disabled:hover:bg-transparent"
         ><IconLink size={14} /></button>
       )}
       <button
         type="button" onClick={() => setMailPour(e.id)} disabled={destinatairesEntreprise(e).length === 0}
         title={destinatairesEntreprise(e).length > 0 ? 'Envoyer le DCE par mail' : "Renseignez l'email pour envoyer le DCE"}
         aria-label={`Envoyer le DCE à ${e.nom || "l'entreprise"}`}
-        className="p-1.5 rounded-md text-zinc-400 hover:text-blue-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:hover:text-zinc-400 disabled:hover:bg-transparent"
+        className="inline-flex min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 items-center justify-center p-1.5 rounded-md text-zinc-400 hover:text-blue-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:hover:text-zinc-400 disabled:hover:bg-transparent"
       ><IconSend size={14} /></button>
       <button
         type="button" onClick={() => supprimer(new Set([e.id]))}
         aria-label={`Retirer ${e.nom || "l'entreprise"}`}
-        className="p-1.5 rounded-md text-zinc-300 hover:text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        className="inline-flex min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 items-center justify-center p-1.5 rounded-md text-zinc-300 hover:text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
       ><IconTrash size={14} /></button>
     </div>
   );
@@ -797,12 +798,12 @@ export default function ACTEntreprisesTable({
               className={cn(FIELD, 'w-full pl-7')}
             />
           </div>
-          <select aria-label="Filtrer par lot" value={filtres.lot} onChange={ev => setFiltres(f => ({ ...f, lot: ev.target.value }))} className={FIELD}>
+          <select aria-label="Filtrer par lot" value={filtres.lot} onChange={ev => setFiltres(f => ({ ...f, lot: ev.target.value }))} className={cn(FIELD, 'max-w-full')}>
             <option value="">Tous les lots</option>
             {lots.map(l => <option key={l.id} value={l.id}>Lot {l.lot_number} — {l.lot_title}</option>)}
             <option value={SANS_LOT}>Sans lot</option>
           </select>
-          <select aria-label="Filtrer par statut" value={filtres.statut} onChange={ev => setFiltres(f => ({ ...f, statut: ev.target.value as StatutEntreprise | '' }))} className={FIELD}>
+          <select aria-label="Filtrer par statut" value={filtres.statut} onChange={ev => setFiltres(f => ({ ...f, statut: ev.target.value as StatutEntreprise | '' }))} className={cn(FIELD, 'max-w-full')}>
             <option value="">Tous les statuts</option>
             {STATUT_ORDER.map(s => <option key={s} value={s}>{STATUT_LABELS[s]}</option>)}
           </select>
@@ -868,8 +869,12 @@ export default function ACTEntreprisesTable({
       )}
 
       {/* Liste */}
-      {isDesktop ? (
-        <div className="overflow-x-auto">
+      {groupes.length === 0 ? (
+        <p className="px-4 py-8 text-center text-[var(--tblr-muted)] italic text-sm">
+          {aucuneEntreprise ? 'Aucune entreprise consultée.' : 'Aucune entreprise ne correspond aux filtres.'}
+        </p>
+      ) : isDesktop ? (
+        <div role="region" aria-label="Tableau des entreprises consultées" tabIndex={0} className="relative min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-500">
           <table className="w-full text-sm min-w-[1200px]">
             <thead className="bg-[var(--tblr-surface-2)]">
               <tr>
@@ -920,16 +925,11 @@ export default function ACTEntreprisesTable({
                   ))}
                 </React.Fragment>
               ))}
-              {groupes.length === 0 && (
-                <tr><td colSpan={nbCols} className="px-4 py-8 text-center text-[var(--tblr-muted)] italic text-sm">
-                  {aucuneEntreprise ? 'Aucune entreprise consultée.' : 'Aucune entreprise ne correspond aux filtres.'}
-                </td></tr>
-              )}
             </tbody>
           </table>
         </div>
       ) : (
-        <div className="p-3 space-y-4">
+        <div role="region" aria-label="Fiches des entreprises consultées" className="p-3 space-y-4 min-w-0">
           {groupes.map(groupe => (
             <section key={groupe.key} aria-label={plat ? 'Entreprises consultées' : groupe.libelle}>
               {!plat && (
@@ -944,26 +944,23 @@ export default function ACTEntreprisesTable({
                     <div className="flex items-start gap-2">
                       <div className="pt-2">{caseSelection(e)}</div>
                       <div className="flex-1 min-w-0">{champNom(e)}</div>
-                      {boutonsLigne(e)}
                     </div>
-                    <div className="flex items-center justify-between gap-2">{champStatut(e)}{champQualification(e)}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                      <div className="min-w-0">{champStatut(e)}</div>{champQualification(e)}
+                    </div>
+                    <div className="flex justify-end">{boutonsLigne(e)}</div>
                     <div className="grid grid-cols-1 gap-2">
                       {champCorps(e)}
                       {champLots(e)}
                     </div>
                     {champDates(e)}
-                    <div className="flex items-center gap-2"><span className="text-xs font-semibold">Rendez-vous de visite</span>{boutonVisite(e)}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold">Rendez-vous de visite</span>{boutonVisite(e)}</div>
                     <label className="block text-xs font-semibold">Observation{champObservation(e)}</label>
                   </li>
                 ))}
               </ul>
             </section>
           ))}
-          {groupes.length === 0 && (
-            <p className="px-4 py-8 text-center text-[var(--tblr-muted)] italic text-sm">
-              {aucuneEntreprise ? 'Aucune entreprise consultée.' : 'Aucune entreprise ne correspond aux filtres.'}
-            </p>
-          )}
         </div>
       )}
 

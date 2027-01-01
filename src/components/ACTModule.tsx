@@ -1341,7 +1341,15 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
 
       {/* Stepper */}
       <div className="rounded-lg p-4" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
-        <div className="flex items-center gap-0 overflow-x-auto">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+          <label className="xl:hidden flex min-w-0 flex-col gap-1 text-xs font-semibold text-[var(--tblr-text)]">
+            Étape de consultation
+            <select aria-label="Étape de consultation" value={phase} onChange={event => goPhase(event.target.value as Phase)}
+              className="w-full min-w-0 min-h-11 rounded-lg border border-[var(--tblr-border)] bg-[var(--tblr-surface)] px-3 text-sm text-[var(--tblr-text)] focus-visible:ring-2 focus-visible:ring-blue-500">
+              {PHASES.map((p, i) => <option key={p.id} value={p.id}>{i + 1}/{PHASES.length} — {p.label}</option>)}
+            </select>
+          </label>
+          <nav aria-label="Étapes ACT" className="hidden xl:flex flex-1 min-w-0 flex-wrap items-center gap-y-1">
           {PHASES.map((p, i) => {
             const Icon = p.icon;
             const active = p.id === phase;
@@ -1349,7 +1357,9 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
             return (
               <React.Fragment key={p.id}>
                 <button
-                  onClick={() => goPhase(p.id)}
+                  type="button" onClick={() => goPhase(p.id)}
+                  aria-current={active ? 'step' : undefined}
+                  title={p.label}
                   className={cn(
                     'flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold transition flex-shrink-0',
                     active ? 'bg-blue-600 text-white shadow-sm' :
@@ -1358,8 +1368,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                   )}
                 >
                   {done && !active ? <IconCircleCheck size={14} /> : <Icon size={14} />}
-                  <span className="hidden sm:inline">{p.short}</span>
-                  <span className="sm:hidden">{i + 1}</span>
+                  <span>{p.short}</span>
                 </button>
                 {i < PHASES.length - 1 && (
                   <IconChevronRight size={14} className="flex-shrink-0 mx-1 text-zinc-300 dark:text-zinc-600" />
@@ -1367,10 +1376,11 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
               </React.Fragment>
             );
           })}
-          <div className="ml-auto flex items-center gap-2 flex-shrink-0">
+          </nav>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 xl:justify-end">
             <span
               role="status" aria-live="polite"
-              className={cn('hidden sm:inline text-[0.6875rem] font-bold', saveError ? 'text-red-600' : 'text-[var(--tblr-muted)]')}
+              className={cn('min-w-0 text-[0.6875rem] font-bold', saveError ? 'text-red-600' : 'text-[var(--tblr-muted)]')}
             >
               {saveError
                 ? "Échec de l'enregistrement, nouvel essai…"
@@ -1379,9 +1389,9 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                 : 'Enregistré'}
             </span>
             <button
-              onClick={() => save(consultation, phase)}
+              type="button" onClick={() => save(consultation, phase)}
               disabled={saving || !!blocage}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 transition"
+              className="flex min-h-11 xl:min-h-0 items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 transition"
             >
               <IconCheck size={12} />
               {saving ? 'Enregistrement…' : 'Sauvegarder'}
@@ -1426,7 +1436,8 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                 </button>
               </div>
             </div>
-            <table className="w-full text-sm">
+            <div role="region" aria-label="Tableau des lots de travaux" tabIndex={0} className="relative min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-500">
+            <table className="w-full min-w-[32rem] text-sm">
               <thead className="bg-[var(--tblr-surface-2)]">
                 <tr>
                   <th className="px-4 py-2.5 text-left text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)] w-16">N°</th>
@@ -1455,18 +1466,19 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                 )}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* DCE Documents */}
-          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
-            <div className="p-5 border-b border-[var(--tblr-border)] flex items-center justify-between">
-              <div>
+          <div className="rounded-lg overflow-hidden min-w-0" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
+            <div className="p-4 sm:p-5 border-b border-[var(--tblr-border)] flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1 basis-full sm:basis-auto">
                 <h3 className="text-sm font-bold text-[var(--tblr-text)] uppercase tracking-wider flex items-center gap-2">
                   <IconFileText size={15} /> Dossier de Consultation des Entreprises (DCE)
                 </h3>
                 <p className="text-[0.6875rem] text-[var(--tblr-muted)] mt-0.5">Listez les pièces du DCE, joignez-y les documents de l'affaire et précisez leur disponibilité par lot. Les fichiers et le tableau d'indices partent avec le mail d'invitation.</p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
               {consultation.dce_documents.length > 0 && (
                 <button onClick={telechargerTableauIndices}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition">
@@ -1529,32 +1541,32 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
           </div>
 
           {/* Entreprises consultées */}
-          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
-            <div className="p-5 border-b border-[var(--tblr-border)] flex items-center justify-between flex-wrap gap-3">
-              <div>
+          <section aria-label="Suivi des entreprises consultées" className="rounded-lg overflow-hidden min-w-0" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
+            <div className="p-4 sm:p-5 border-b border-[var(--tblr-border)] flex items-center justify-between flex-wrap gap-3">
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[var(--tblr-text)] uppercase tracking-wider flex items-center gap-2">
                   <IconBuilding size={15} /> Entreprises consultées
                 </h3>
                 <p className="text-[0.6875rem] text-[var(--tblr-muted)] mt-0.5">Sélectionnez les entreprises, affectez-leur les lots et leur corps d'état (nomenclature FFB)</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div role="group" aria-label="Commandes des entreprises consultées" className="flex w-full sm:w-auto min-w-0 flex-wrap items-center gap-2">
                 <button
                   onClick={() => settings && exportEntreprisesConsulteesToExcel(consultation.entreprises, lots, settings, projectName, consultation.creneaux_visite, allContacts)}
                   disabled={!settings}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 transition"
+                  className="flex min-h-11 lg:min-h-0 items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 transition"
                 >
                   <IconDownload size={13} /> Excel
                 </button>
                 <button
                   onClick={() => settings && exportEntreprisesConsulteesToPDF(consultation.entreprises, lots, settings, projectName, consultation.creneaux_visite, allContacts)}
                   disabled={!settings}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-700 text-white hover:bg-zinc-800 disabled:opacity-50 transition"
+                  className="flex min-h-11 lg:min-h-0 items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-700 text-white hover:bg-zinc-800 disabled:opacity-50 transition"
                 >
                   <IconDownload size={13} /> PDF
                 </button>
                 <button
                   onClick={() => setRechercheOuverte(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition"
+                  className="flex min-h-11 lg:min-h-0 items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition"
                 >
                   <IconSearch size={13} /> Rechercher
                 </button>
@@ -1562,7 +1574,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
                   onClick={() => setAjoutOuvert(o => !o)}
                   aria-expanded={ajoutOuvert}
                   className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition',
+                    'flex min-h-11 lg:min-h-0 items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition',
                     ajoutOuvert
                       ? 'bg-blue-600 text-white hover:bg-blue-700'
                       : 'bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700',
@@ -1626,7 +1638,7 @@ export default function ACTModule({ projectId, projectName, projectImageUrl, lot
               onSyncEmails={(e, avant) => void syncEmailsToContact(e as EntrepriseConsultee, avant)}
               onSyncTelephone={(e, numero) => void syncTelephoneToContact(e as EntrepriseConsultee, numero)}
             />
-          </div>
+          </section>
         </div>
       )}
 

@@ -554,6 +554,8 @@ export default {
   "pro_expand_all": "Expand all",
   "pro_hide_structure": "Hide structure",
   "pro_structure": "Structure",
+  "pro_cctp_workspace": "CCTP workspace",
+  "pro_cctp_editor_pane": "Editor",
   "pro_copied_one": "{{count}} article copied",
   "pro_copied_other": "{{count}} articles copied",
   "pro_copy": "Copy",

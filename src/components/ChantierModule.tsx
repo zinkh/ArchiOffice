@@ -687,7 +687,11 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
     if (idx < 0) ensureAttendanceRow(lot, status);
     else setAttendanceStatus(idx, status);
   };
-  const isDesktop = useMediaQuery('(min-width: 768px)');
+  // Historique complet et sous-onglets sur ordinateur ; fiches dès que
+  // l'espace restant à côté de la liste des CR est trop étroit pour le tableau.
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const wideTracking = useMediaQuery('(min-width: 1280px)');
+  const canEditLotConvocation = useMediaQuery('(min-width: 768px)');
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   // Téléphone : seul le compte-rendu ouvert est affiché, les autres s'atteignent par cette feuille.
   const [crSheetOpen, setCrSheetOpen] = useState(false);
@@ -1095,7 +1099,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
     { id: 'photos', label: 'Photos', icon: IconPhoto },
   ];
 
-  // Sous 768 px, cinq onglets dépassaient la largeur : les deux sections du
+  // Sous 1024 px, les onglets dépassent la largeur : les deux sections du
   // quotidien restent en barre, les autres passent sous « Plus » (feuille en liste).
   const MOBILE_TAB_COUNT = 2;
   const MORE_TAB_ID = '__more';
@@ -1173,7 +1177,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
       ) : (
         <>
           <PillTabs
-            className="w-full"
+            className="w-full [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:justify-center [&>button]:gap-1 [&>button]:whitespace-normal [&>button]:px-2 [&>button]:text-xs"
             ariaLabel="Sections du chantier"
             tabs={mobileTabs}
             activeId={activeOverflowTab ? MORE_TAB_ID : activeTab}
@@ -1206,7 +1210,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
       <div>
         <div className="min-w-0">
           {activeTab === 'comptes-rendus' && (
-            <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-4 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4 items-start">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(true)}
@@ -1214,12 +1218,13 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
               >
                 <IconPlus size={16} /> Nouveau compte-rendu
               </button>
-              {/* Téléphone : seul le compte-rendu ouvert est affiché ; les autres s'ouvrent depuis une feuille. */}
+              {/* Téléphone et tablette compacte : l'historique s'ouvre depuis une feuille. */}
               {!isDesktop && (
                 <>
                   <button
                     type="button"
                     onClick={() => setCrSheetOpen(true)}
+                    aria-haspopup="dialog" aria-expanded={crSheetOpen}
                     className="min-h-11 flex items-center justify-between gap-2 rounded-lg border border-[var(--tblr-border)] px-4 py-2 text-sm font-semibold text-[var(--tblr-text)]"
                     style={{ background: 'var(--tblr-surface)' }}
                   >
@@ -1263,7 +1268,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                 </>
               )}
               {/* CR list */}
-              <div className={cn('rounded-xl overflow-hidden', !isDesktop && 'hidden')} style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
+              <div role="region" aria-label="Historique des comptes-rendus" className={cn('rounded-xl overflow-hidden', !isDesktop && 'hidden')} style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
                 <div className="px-3 py-2 text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--tblr-muted)] border-b border-[var(--tblr-border)]">
                   Comptes-rendus · {visibleReports.length}{visibleReports.length !== reports.length ? ` / ${reports.length}` : ''}
                 </div>
@@ -1310,16 +1315,17 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                 <div className="space-y-4 min-w-0">
                   <div className="rounded-xl p-4 sm:p-5" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)' }}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
+                      <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:gap-3">
                         <button
-                          onClick={() => {
+                          type="button" onClick={() => {
                             const idx = reports.findIndex(r => r.id === selectedReportId);
                             if (idx < reports.length - 1) setSelectedReportId(reports[idx + 1].id);
                           }}
+                          disabled={reports.findIndex(r => r.id === selectedReportId) >= reports.length - 1}
                           aria-label="Compte-rendu plus ancien"
-                          className="inline-flex h-11 w-11 items-center justify-center text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]"
+                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--tblr-muted)] hover:text-[var(--tblr-text)] disabled:opacity-40"
                         ><IconChevronLeft size={18} /></button>
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <h3 className="text-lg font-bold text-[var(--tblr-text)]">
                             Compte-rendu de visite n°{' '}
                             <input
@@ -1338,12 +1344,13 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                           </span>
                         </div>
                         <button
-                          onClick={() => {
+                          type="button" onClick={() => {
                             const idx = reports.findIndex(r => r.id === selectedReportId);
                             if (idx > 0) setSelectedReportId(reports[idx - 1].id);
                           }}
+                          disabled={reports.findIndex(r => r.id === selectedReportId) <= 0}
                           aria-label="Compte-rendu plus récent"
-                          className="inline-flex h-11 w-11 items-center justify-center text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]"
+                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--tblr-muted)] hover:text-[var(--tblr-text)] disabled:opacity-40"
                         ><IconChevronRight size={18} /></button>
                       </div>
                       <DecoupageSelects
@@ -1352,17 +1359,17 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                         phaseId={selectedReport.phase_id}
                         onChange={patch => persistReport({ ...selectedReport, ...patch }).catch(err => { console.error(err); setSaveError(true); })}
                       />
-                      <div className="flex items-center gap-2">
+                      <div role="group" aria-label="Actions du compte-rendu" className="flex min-w-0 flex-wrap items-center gap-2">
                         <button type="button" onClick={generatePdf} disabled={isGeneratingPdf}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg text-xs font-bold transition">
+                          className="flex min-h-11 lg:min-h-0 items-center gap-1.5 px-3 py-1.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg text-xs font-bold transition">
                           <IconFileDownload size={14} /> PDF
                         </button>
                         <button type="button" onClick={() => handleCreateReport(selectedReport)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg text-xs font-bold transition">
+                          className="flex min-h-11 lg:min-h-0 items-center gap-1.5 px-3 py-1.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg text-xs font-bold transition">
                           <IconCopy size={14} /> Dupliquer
                         </button>
                         <button type="button" onClick={openDiffusion}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--tblr-primary)] hover:brightness-90 text-white rounded-lg text-xs font-bold transition">
+                          className="flex min-h-11 lg:min-h-0 items-center gap-1.5 px-3 py-1.5 bg-[var(--tblr-primary)] hover:brightness-90 text-white rounded-lg text-xs font-bold transition">
                           <IconSend size={14} /> {selectedReport.statut === 'diffuse' ? 'Rediffuser' : 'Diffuser'}
                         </button>
                       </div>
@@ -1549,13 +1556,13 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                             type="time"
                             aria-label="Heure de convocation par défaut, tous les lots"
                             title="Heure de convocation de tous les lots, modifiable pour chacun"
-                            className="w-28 min-h-11 md:min-h-0 rounded-md border border-[var(--tblr-border)] bg-[var(--tblr-surface)] px-2.5 py-1.5 text-sm text-[var(--tblr-text)] focus:border-[var(--tblr-primary)] outline-none"
+                            className="w-36 max-w-full min-h-11 lg:min-h-0 rounded-md border border-[var(--tblr-border)] bg-[var(--tblr-surface)] px-2.5 py-1.5 text-sm text-[var(--tblr-text)] focus:border-[var(--tblr-primary)] outline-none"
                             value={heureDefaut}
                             onCommit={v => updateReportField('heure_convocation', v && HEURE_VALIDE.test(v) ? v : null)}
                           />
                         </label>
                         <button type="button" onClick={() => setIntemperiesOpen(true)}
-                          className="inline-flex shrink-0 min-h-11 md:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--tblr-border)] px-3 py-1.5 text-xs font-bold text-[var(--tblr-text)] hover:bg-[var(--tblr-surface-2)]">
+                          className="inline-flex shrink-0 min-h-11 lg:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--tblr-border)] px-3 py-1.5 text-xs font-bold text-[var(--tblr-text)] hover:bg-[var(--tblr-surface-2)]">
                           <IconPlus size={14} /> Intempérie
                         </button>
                       </div>
@@ -1564,7 +1571,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                     {lots_list.length === 0 && (
                       <p className="text-sm text-[var(--tblr-muted)] italic py-2 text-center">Aucun lot renseigné pour ce projet.</p>
                     )}
-                    {!isDesktop ? (
+                    {!wideTracking ? (
                       <LotTrackingCards
                         lots={lots_list}
                         statusLabels={PRESENCE_LABELS}
@@ -1575,9 +1582,11 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                         batiments={batimentsChantier}
                         retardCumule={retardCumuleDuLot}
                         onOpenPenalites={setPenaliteLotId}
+                        allowLotConvocation={canEditLotConvocation}
+                        heureDefaut={heureDefaut}
                       />
                     ) : (
-                    <div className="overflow-x-auto">
+                    <div role="region" aria-label="Tableau du suivi des lots" tabIndex={0} className="relative min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--tblr-primary)]">
                       <table className="min-w-full text-sm">
                         <thead className="text-[var(--tblr-muted)] text-[0.6875rem] font-bold uppercase tracking-wider">
                           <tr>
@@ -1611,6 +1620,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                                 <td className="py-2 pr-2 whitespace-nowrap">
                                   <select
                                     className="p-1.5 rounded-lg border border-[var(--tblr-border)] bg-transparent text-xs"
+                                    aria-label={`Statut de présence, ${lot.lot_title}`}
                                     value={status}
                                     onChange={e => changeLotStatus(lot, e.target.value as PresenceStatus)}
                                   >
@@ -1649,7 +1659,7 @@ export default function ChantierModule({ project, lots_list: lotsBruts, ordresDe
                                   {resumePenalites(t) && <div className="mt-1 text-xs text-[var(--tblr-muted)] whitespace-nowrap">{resumePenalites(t)}</div>}
                                 </td>
                                 <td className="py-2 pr-2 text-center">
-                                  <input type="checkbox" checked={!!t?.convoque_reunion_suivante} onChange={e => setLotTracking(lot.id, { convoque_reunion_suivante: e.target.checked })} />
+                                  <input type="checkbox" aria-label={`Convoqué à la prochaine réunion, ${lot.lot_title}`} checked={!!t?.convoque_reunion_suivante} onChange={e => setLotTracking(lot.id, { convoque_reunion_suivante: e.target.checked })} />
                                 </td>
                                 <td className="py-2 pr-2">
                                   <DraftInput aria-label={`Lieu de la réunion, ${lot.lot_title}`}

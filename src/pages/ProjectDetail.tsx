@@ -2153,7 +2153,7 @@ export default function ProjectDetail() {
           />
         ) : (
           <div className={`lg:h-full overflow-visible ${activeTab === 'PRO' ? 'lg:overflow-hidden' : 'lg:overflow-y-auto'} ${(activeTab === 'PRO' || activeTab === 'INSPIRATION') ? 'p-0' : 'p-4 sm:p-6'}`}>
-            <div className={activeTab === 'PRO' ? 'w-full lg:h-full' : activeTab === 'INSPIRATION' || activeTab === 'TABLEAU' || activeTab === 'DOCS' || activeTab === 'DET' || activeTab === 'AOR' || activeTab === 'GPA' || activeTab === 'ACT' ? 'w-full space-y-8 pb-20' : 'max-w-6xl mx-auto space-y-8 pb-20'}>
+            <div className={activeTab === 'PRO' ? 'w-full lg:h-full' : activeTab === 'INSPIRATION' || activeTab === 'TABLEAU' || activeTab === 'DOCS' || activeTab === 'DET' || activeTab === 'AOR' || activeTab === 'GPA' || activeTab === 'ACT' || activeTab === 'RDT' ? 'w-full space-y-8 pb-20' : 'max-w-6xl mx-auto space-y-8 pb-20'}>
             {activeTab === 'INFOS' && showFullEditor && (
               <div className="flex items-center justify-between -mt-2 mb-2">
                 <button
@@ -2180,7 +2180,7 @@ export default function ProjectDetail() {
               </div>
             )}
             {activeTab === 'HONOS' && (
-              <div className="space-y-8">
+              <div className="min-w-0 w-full space-y-8">
 
                 {/* ── Contrat MOE lié ────────────────────────────────────── */}
                 <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
@@ -2246,7 +2246,7 @@ export default function ProjectDetail() {
                 {/* ── Honoraires MOE ─────────────────────────────────────── */}
                 <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
                   <CardHeader icon={IconCurrencyEuro} title={t('projectdetail_fees_title')} />
-                  <div className="p-6 space-y-6">
+                  <div className="p-4 sm:p-6 space-y-6">
                     {/* KPIs */}
                     {(() => {
                       const honInit = Number(project.remuneration) || 0;
@@ -2257,7 +2257,7 @@ export default function ProjectDetail() {
                       const partAgence = honRevises * (partInteretContrat ?? 100) / 100;
                       const restant = partAgence - encaisses;
                       return (
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                           {[
                             { label: t('projectdetail_fees_initial'), value: honInit, color: 'blue', sub: contratHonoraires ? t('projectdetail_fees_initial_sub_contract') : t('projectdetail_fees_initial_sub_manual') },
                             { label: t('projectdetail_fees_amendments'), value: cumul, color: cumul >= 0 ? 'green' : 'red', sub: t('projectdetail_fees_amendments_sub', { count: moeAvenantsApprouves.length }) },
@@ -2389,7 +2389,7 @@ export default function ProjectDetail() {
                     )}
                   />
                   {isAddingOsMoe && (
-                    <div className="p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
+                    <div className="p-4 sm:p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div className="space-y-1">
                           <label htmlFor="avenant-numero" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_amendment_number')} <span aria-hidden className="text-red-500">*</span></label>
@@ -2475,7 +2475,7 @@ export default function ProjectDetail() {
                             placeholder={t('projectdetail_amendment_delay_reason_placeholder')} />
                         </div>
                       )}
-                      <div className="flex justify-end gap-3">
+                      <div className="flex flex-wrap justify-end gap-3">
                         <button type="button" onClick={() => setIsAddingOsMoe(false)} className="px-4 py-2 text-sm font-bold text-[var(--tblr-muted)] hover:text-zinc-900 dark:hover:text-white transition-colors">{t('projectdetail_dialog_cancel')}</button>
                         <button type="button" onClick={handleCreateOsMoe} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition">{t('projectdetail_amendment_create')}</button>
                       </div>
@@ -2498,7 +2498,10 @@ export default function ProjectDetail() {
                       </div>
                     );
                   })()}
-                  <div className="overflow-x-auto">
+                  {/* Le libellé sr-only de la dernière colonne est en position absolue :
+                      le cadre défilant doit être son bloc contenant, pas la page. */}
+                  <div role="region" aria-label={t('projectdetail_amendments_title')} tabIndex={0}
+                    className="relative min-w-0 max-w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]">
                     <table className="min-w-full text-sm">
                       <thead className="bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] font-bold uppercase text-[0.6875rem] tracking-wider">
                         <tr>
@@ -2511,7 +2514,7 @@ export default function ProjectDetail() {
                           <th className="px-4 py-3 text-center">{t('projectdetail_col_delays')}</th>
                           <th className="px-4 py-3 text-center">{t('projectdetail_col_status')}</th>
                           <th className="px-4 py-3 text-center">{t('projectdetail_col_next_step')}</th>
-                          <th className="px-4 py-3 w-16"><span className="sr-only">{t('projectdetail_col_actions')}</span></th>
+                          <th className="relative px-4 py-3 w-16"><span className="sr-only">{t('projectdetail_col_actions')}</span></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--tblr-border)]">
@@ -3123,7 +3126,7 @@ export default function ProjectDetail() {
 
                       {/* KPIs notes */}
                       {notesHonoraires.length > 0 && (
-                        <div className="px-6 pt-4 pb-2 grid grid-cols-3 gap-3">
+                        <div className="px-4 sm:px-6 pt-4 pb-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
                           {[
                             { label: t('projectdetail_notes_kpi_ht'), value: totalNotesHT, color: 'blue' },
                             { label: t('projectdetail_notes_kpi_ttc'), value: totalNotesTTC, color: 'indigo' },
@@ -3147,7 +3150,7 @@ export default function ProjectDetail() {
 
                       {/* Formulaire nouvelle note */}
                       {isAddingNote && noteForm && (
-                        <div className="p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
+                        <div className="p-4 sm:p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
                           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div className="space-y-1">
                               <label htmlFor="note-numero" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_note_number')}</label>
@@ -3188,7 +3191,8 @@ export default function ProjectDetail() {
                                 sa largeur naturelle sans jamais la plafonner à celle du
                                 conteneur, pour que le débordement se traduise par le défilement
                                 horizontal de ce conteneur plutôt que par des colonnes tassées. */}
-                            <div className="overflow-x-auto rounded-lg border border-[var(--tblr-border)]">
+                            <div role="region" aria-label={t('projectdetail_note_breakdown')} tabIndex={0}
+                              className="relative min-w-0 max-w-full overflow-x-auto rounded-lg border border-[var(--tblr-border)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]">
                               <table className="min-w-full text-xs border-collapse">
                                 <thead>
                                   <tr className="bg-[var(--tblr-surface-2)]">
@@ -3271,9 +3275,9 @@ export default function ProjectDetail() {
                                             largeur qui reste fixe pendant le défilement horizontal
                                             des colonnes financières — la garder compacte laisse plus
                                             de place à ces dernières sur un écran étroit. */}
-                                        <td className="p-2 font-semibold text-zinc-600 dark:text-zinc-300 whitespace-nowrap sticky left-0 bg-white dark:bg-zinc-900">
-                                          <span className="inline-flex items-center gap-1.5">
-                                            {basePhase?.name || phase.phase_name}
+                                        <td className="p-2 font-semibold text-zinc-600 dark:text-zinc-300 whitespace-normal sm:whitespace-nowrap sticky left-0 bg-white dark:bg-zinc-900">
+                                          <span className="inline-flex max-w-[8rem] sm:max-w-none items-center gap-1.5">
+                                            <span className="min-w-0 break-words">{basePhase?.name || phase.phase_name}</span>
                                             {(noteForm.cotraitants_facturation || []).length > 0 && (
                                               <button type="button" title={t('projectdetail_note_reset_split')} aria-label={t('projectdetail_note_reset_split_aria', { mission: basePhase?.name || phase.phase_name })}
                                                 className="p-0.5 rounded text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 flex-shrink-0"
@@ -3480,7 +3484,7 @@ export default function ProjectDetail() {
                             );
                           })()}
 
-                          <div className="flex gap-2 justify-end pt-2 border-t border-[var(--tblr-border)]">
+                          <div className="flex flex-wrap gap-2 justify-end pt-2 border-t border-[var(--tblr-border)]">
                             <button type="button" onClick={() => { setIsAddingNote(false); setNoteForm(null); setEditingNote(null); }} className="px-4 py-2 text-sm font-bold text-[var(--tblr-muted)] hover:text-zinc-900 dark:hover:text-white transition-colors">{t('projectdetail_dialog_cancel')}</button>
                             <button type="button" onClick={saveNote} disabled={isSavingNote || invalidProgress || overLimit || notesLoadedFor !== id} aria-busy={isSavingNote} className="px-4 py-2 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition disabled:opacity-60 disabled:cursor-wait">
                               {isSavingNote && <span aria-hidden className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
@@ -3503,7 +3507,7 @@ export default function ProjectDetail() {
                             const pctCumule = pctCumulGroupement([...previousNotesFor(note.contrat_id ?? null, note.date, note.id), note], honRevises);
                             return (
                               <div key={note.id} className="p-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
-                                <div className="flex items-start justify-between gap-4">
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap mb-1">
                                       {note.numero && <span className="text-[0.6875rem] font-mono px-2 py-0.5 rounded bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)]">{note.numero}</span>}
@@ -3520,7 +3524,7 @@ export default function ProjectDetail() {
                                         ))}
                                       </div>
                                     )}
-                                    <div className="flex gap-4 mt-1 text-xs text-[var(--tblr-muted)]">
+                                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs text-[var(--tblr-muted)]">
                                       <span className="font-bold text-blue-600">{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(note.montant_ht)} {t('projectdetail_ht')}</span>
                                       <span>{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(note.montant_ttc)} {t('projectdetail_ttc')}</span>
                                       {honRevises > 0 && (
@@ -3558,7 +3562,7 @@ export default function ProjectDetail() {
                                       );
                                     })()}
                                   </div>
-                                  <div className="flex items-center gap-1 flex-shrink-0">
+                                  <div className="flex flex-wrap items-center gap-1 shrink-0 self-end sm:self-auto">
                                     {canWriteInvoices(currentUser?.system_role) && !note.invoice_id && (
                                       <button
                                         type="button"
@@ -3566,7 +3570,7 @@ export default function ProjectDetail() {
                                         onClick={() => createFactureFromNote(note)}
                                         disabled={generatingInvoiceNoteId === note.id}
                                         aria-busy={generatingInvoiceNoteId === note.id}
-                                        className="mr-1 h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border text-[0.8125rem] font-semibold transition-colors hover:bg-[var(--tblr-primary-lt)] disabled:opacity-60 disabled:cursor-wait"
+                                        className="mr-1 h-11 sm:h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border text-[0.8125rem] font-semibold transition-colors hover:bg-[var(--tblr-primary-lt)] disabled:opacity-60 disabled:cursor-wait"
                                         style={{ borderColor: 'var(--tblr-primary)', color: 'var(--tblr-primary)' }}
                                       >
                                         {generatingInvoiceNoteId === note.id
@@ -3576,14 +3580,14 @@ export default function ProjectDetail() {
                                         <span className="sm:hidden">{t('projectdetail_generate_invoice_short')}</span>
                                       </button>
                                     )}
-                                    <button type="button" title={t('projectdetail_note_export_pdf')} aria-label={t('projectdetail_note_export_pdf')} onClick={() => exportNotePdf(note)} className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconFileDownload size={16} /></button>
+                                    <button type="button" title={t('projectdetail_note_export_pdf')} aria-label={t('projectdetail_note_export_pdf')} onClick={() => exportNotePdf(note)} className="w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconFileDownload size={16} /></button>
                                     <button type="button" title={t('projectdetail_edit_note')} aria-label={t('projectdetail_edit_note')} onClick={() => {
                                       setNoteProgressDraft({});
                                       setEditingNote(note);
                                       setNoteForm(noteFormFromSaved(note));
                                       setIsAddingNote(true);
-                                    }} className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconEdit size={16} /></button>
-                                    <button type="button" title={t('projectdetail_delete_note')} aria-label={t('projectdetail_delete_note')} onClick={() => deleteNote(note.id)} className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-danger)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconTrash size={16} /></button>
+                                    }} className="w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-primary)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconEdit size={16} /></button>
+                                    <button type="button" title={t('projectdetail_delete_note')} aria-label={t('projectdetail_delete_note')} onClick={() => deleteNote(note.id)} className="w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg text-[var(--tblr-muted)] hover:text-[var(--tblr-danger)] hover:bg-[var(--tblr-surface-2)] transition-colors"><IconTrash size={16} /></button>
                                   </div>
                                 </div>
                               </div>
@@ -5401,7 +5405,7 @@ export default function ProjectDetail() {
 
                   {/* Formulaire PV */}
                   {showPvForm && (
-                    <div className="p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
+                    <div className="p-3 sm:p-6 bg-[var(--tblr-surface-2)] border-b border-[var(--tblr-border)] space-y-5">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="space-y-1">
                           <label htmlFor="pv-reference" className="text-[0.6875rem] font-bold text-[var(--tblr-muted)] uppercase">{t('projectdetail_pv_reference')}</label>
@@ -5464,7 +5468,7 @@ export default function ProjectDetail() {
                                 type="text"
                                 aria-label={t('projectdetail_pv_reserve_title_named', { n: idx + 1 })}
                                 placeholder={t('projectdetail_pv_reserve_title')}
-                                className="flex-1 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-amber-400"
+                                className="min-w-0 flex-1 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-amber-400"
                                 value={r.title}
                                 onChange={e => setPvForm(prev => ({ ...prev, reserves_list: prev.reserves_list.map((x, i) => i === idx ? { ...x, title: e.target.value } : x) }))}
                               />
@@ -5475,12 +5479,12 @@ export default function ProjectDetail() {
                                   reserves_list: prev.reserves_list.filter((_, i) => i !== idx),
                                   has_reserves: prev.reserves_list.length > 1,
                                 }))}
-                                className="p-1.5 text-red-400 hover:text-red-600 transition-colors shrink-0"
+                                className="min-h-11 min-w-11 p-1.5 text-red-400 hover:text-red-600 transition-colors shrink-0"
                               >
                                 <IconX size={14} />
                               </button>
                             </div>
-                            <div className="grid grid-cols-2 gap-2 pl-7">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:pl-7 [&>input]:min-w-0">
                               <input type="text" aria-label={t('projectdetail_pv_building')} placeholder={t('projectdetail_pv_building')} className="bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-500" value={r.batiment} onChange={e => setPvForm(prev => ({ ...prev, reserves_list: prev.reserves_list.map((x, i) => i === idx ? { ...x, batiment: e.target.value } : x) }))} />
                               <input type="text" aria-label={t('projectdetail_pv_room')} placeholder={t('projectdetail_pv_room')} className="bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-500" value={r.local} onChange={e => setPvForm(prev => ({ ...prev, reserves_list: prev.reserves_list.map((x, i) => i === idx ? { ...x, local: e.target.value } : x) }))} />
                               <input type="text" aria-label={t('projectdetail_pv_lots')} placeholder={t('projectdetail_pv_lots')} className="bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-500" value={r.lots} onChange={e => setPvForm(prev => ({ ...prev, reserves_list: prev.reserves_list.map((x, i) => i === idx ? { ...x, lots: e.target.value } : x) }))} />
@@ -5509,10 +5513,10 @@ export default function ProjectDetail() {
                           </button>
                         </div>
                         {pvForm.signataires.map((sig, idx) => (
-                          <div key={idx} className="flex gap-2 items-center">
+                          <div key={idx} className="flex flex-wrap sm:flex-nowrap gap-2 items-center [&>input]:basis-full sm:[&>input]:basis-0">
                             <input type="text" aria-label={t('projectdetail_pv_signatory_name')} placeholder={t('projectdetail_pv_signatory_name')} className="flex-1 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500" value={sig.nom} onChange={e => setPvForm(prev => ({ ...prev, signataires: prev.signataires.map((s, i) => i === idx ? { ...s, nom: e.target.value } : s) }))} />
                             <input type="text" aria-label={t('projectdetail_pv_signatory_role')} placeholder={t('projectdetail_pv_signatory_role_placeholder')} className="flex-1 bg-white dark:bg-zinc-900 border border-[var(--tblr-border)] rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500" value={sig.role} onChange={e => setPvForm(prev => ({ ...prev, signataires: prev.signataires.map((s, i) => i === idx ? { ...s, role: e.target.value } : s) }))} />
-                            <button title={t('projectdetail_pv_signatory_remove')} aria-label={t('projectdetail_pv_signatory_remove')} type="button" onClick={() => setPvForm(prev => ({ ...prev, signataires: prev.signataires.filter((_, i) => i !== idx) }))} className="p-2 text-red-400 hover:text-red-600 transition-colors"><IconX size={14} /></button>
+                            <button title={t('projectdetail_pv_signatory_remove')} aria-label={t('projectdetail_pv_signatory_remove')} type="button" onClick={() => setPvForm(prev => ({ ...prev, signataires: prev.signataires.filter((_, i) => i !== idx) }))} className="min-h-11 min-w-11 p-2 text-red-400 hover:text-red-600 transition-colors"><IconX size={14} /></button>
                           </div>
                         ))}
                       </div>
@@ -5641,7 +5645,7 @@ export default function ProjectDetail() {
                     )}
                   </div>
 
-                  <div className="hidden md:block overflow-x-auto">
+                  <div role="region" aria-label={t('projectdetail_pv_title')} tabIndex={0} className="hidden md:block relative min-w-0 max-w-full overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--tblr-primary)]">
                     <table className="min-w-full text-sm">
                       <thead className="bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] font-bold uppercase text-[0.6875rem] tracking-wider">
                         <tr>

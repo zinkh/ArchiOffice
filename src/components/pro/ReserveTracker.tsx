@@ -600,14 +600,15 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
 
         {/* Filtres et recherche */}
         <div className="px-3 sm:px-4 py-3 border-b border-[var(--tblr-border)] flex items-center gap-2 flex-wrap">
-          {/* Une seule ligne, même sur téléphone : boutons bas (32 px au doigt) et défilement si l'écran est trop étroit. */}
-          <div className="flex items-center gap-1 flex-nowrap w-full sm:w-auto overflow-x-auto">
+          {/* Les quatre filtres restent visibles, même sur téléphone. */}
+          <div role="group" aria-label="Filtrer les réserves" className="flex flex-wrap items-center gap-1 w-full sm:w-auto">
             {FILTERS.map(f => (
               <button
                 key={f.id}
                 onClick={() => setFilter(f.id)}
+                aria-pressed={filter === f.id}
                 className={cn(
-                  'shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[0.8125rem] font-bold transition-colors pointer-coarse:min-h-8',
+                  'shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[0.8125rem] font-bold transition-colors min-h-11 lg:min-h-8',
                   filter === f.id ? 'bg-blue-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-[var(--tblr-muted)] hover:text-[var(--tblr-text)]',
                 )}
               >
@@ -655,6 +656,7 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Rechercher…"
+              aria-label="Rechercher une réserve"
               className="w-full pl-8 pr-3 py-1.5 pointer-coarse:min-h-11 rounded-lg text-sm bg-zinc-100 dark:bg-zinc-800 border-none outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -747,6 +749,7 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
               <button
                 type="button"
                 onClick={() => setOpenReserveId(res.id)}
+                aria-label={`Ouvrir la réserve n° ${res.number ?? "—"} : ${res.title}`}
                 className="w-full text-left flex gap-3 active:bg-[var(--tblr-surface-2)]"
               >
                 {renderThumb(res, 'w-16 h-16 shrink-0')}
@@ -779,7 +782,7 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
               {/* Aligné sur la colonne de texte : vignette de 4 rem + espacement de 0,75 rem. */}
               <div className="mt-2 flex items-center gap-2">
                 <label className="flex h-11 w-11 shrink-0 items-center justify-center">{selectCell(res)}</label>
-                <StatusSelect value={res.status} onChange={s => changeStatus(res, s)} className="max-w-full min-h-9 pointer-coarse:min-h-11 px-3 text-xs" />
+                <StatusSelect value={res.status} onChange={s => changeStatus(res, s)} label={`Statut de la réserve n° ${res.number ?? "—"}`} className="max-w-full min-h-11 px-3 text-xs" />
               </div>
               </div>
             );
@@ -792,7 +795,7 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
 
         {/* Bureau : tableau groupé par lot / entreprise */}
         {isDesktop && (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label={`Tableau : ${title}`} tabIndex={0} className="relative min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--tblr-primary)]">
           <table className="min-w-full text-sm">
             <thead className="bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] font-bold uppercase text-[0.6875rem] tracking-wider">
               <tr>
@@ -826,14 +829,14 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
                       onClick={() => setExpandedGroups(prev => ({ ...prev, [groupKey]: !expanded }))}
                     >
                       <td colSpan={10} className="px-4 py-3">
-                        <div className="flex items-center gap-2">
+                        <button type="button" aria-expanded={expanded} onClick={e => { e.stopPropagation(); setExpandedGroups(prev => ({ ...prev, [groupKey]: !expanded })); }} className="flex min-h-8 pointer-coarse:min-h-11 items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] rounded-md">
                           {expanded ? <IconChevronDown size={14} className="text-[var(--tblr-muted)]" /> : <IconChevronRight size={14} className="text-[var(--tblr-muted)]" />}
                           {groupInfo.get(groupKey)?.first && (
                             <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: couleurDe(groupInfo.get(groupKey)!.first, couleurs) }} />
                           )}
                           <span className="font-bold text-[var(--tblr-text)] uppercase tracking-wider text-[0.6875rem]">{groupInfo.get(groupKey)?.label ?? groupKey}</span>
                           <span className="text-[0.6875rem] text-[var(--tblr-muted)] font-normal">({groupTotal} réserve{groupTotal > 1 ? 's' : ''})</span>
-                        </div>
+                        </button>
                       </td>
                     </tr>
                     {expanded && groupRows.map(res => {
@@ -852,12 +855,12 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
                           <td className="px-4 py-3 font-mono text-[0.6875rem] text-[var(--tblr-muted)]">#{res.number || '-'}</td>
                           <td className="px-4 py-2">{renderThumb(res, 'w-12 h-12')}</td>
                           <td className="px-4 py-3 min-w-[12rem]">
-                            <div className="font-medium text-[var(--tblr-text)] flex items-center gap-1.5">
+                            <button type="button" onClick={e => { e.stopPropagation(); setOpenReserveId(res.id); }} aria-label={`Ouvrir la réserve n° ${res.number ?? "—"} : ${res.title}`} className="font-medium text-[var(--tblr-text)] flex items-center gap-1.5 text-left hover:underline focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] rounded-md pointer-coarse:min-h-11">
                               {res.title}
                               {res.pendingSync && (
                                 <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-bold flex-shrink-0 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">en attente</span>
                               )}
-                            </div>
+                            </button>
                             {/* La colonne Bâtiment / Local est masquée sous 1280 px : elle passe sous le titre. */}
                             {(res.batiment || res.local) && (
                               <div className="xl:hidden text-[0.6875rem] text-[var(--tblr-muted)] truncate">{[res.batiment, res.local].filter(Boolean).join(' / ')}</div>
@@ -885,7 +888,7 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
                             )}
                           </td>
                           {/* Statut plafonné sous 1280 px : la pastille est large comme la plus longue option et écrasait le titre. */}
-                          <td className="px-2 xl:px-4 py-3"><StatusSelect value={res.status} onChange={s => changeStatus(res, s)} className="max-w-[7.5rem] xl:max-w-none" /></td>
+                          <td className="px-2 xl:px-4 py-3"><StatusSelect value={res.status} onChange={s => changeStatus(res, s)} label={`Statut de la réserve n° ${res.number ?? "—"}`} className="max-w-[7.5rem] xl:max-w-none pointer-coarse:min-h-11" /></td>
                           <td className="px-4 py-3 text-[0.6875rem] text-[var(--tblr-muted)] hidden lg:table-cell">{res.created_at ? new Date(res.created_at).toLocaleDateString('fr-FR') : ''}</td>
                           <td className="px-4 py-3">
                             <div className="space-y-0.5">
@@ -900,8 +903,8 @@ export function ReserveTracker({ projectId, apiBase, title, shortTitle, reserves
                           <td className="px-4 py-3 text-right">
                             <button
                               onClick={e => { e.stopPropagation(); deleteReserve(res); }}
-                              className="p-1.5 text-[var(--tblr-muted)] hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded opacity-0 group-hover:opacity-100 transition-opacity"
-                              title="Supprimer"
+                              className="p-1.5 text-[var(--tblr-muted)] hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-opacity"
+                              title="Supprimer" aria-label={`Supprimer la réserve n° ${res.number ?? "—"}`}
                             >
                               <IconTrash size={14} />
                             </button>

@@ -111,6 +111,8 @@ entreprises et les certificats de paiement établis à partir d'elles
   disparaissent ; « Nouveau compte-rendu » est repris en tête de la liste des
   comptes-rendus (`lg:hidden`). Les sous-onglets (Comptes-rendus, Observations,
   Entreprises, OS & situations, Photos) passent par `PillTabs` (rôles ARIA, flèches).
+  Sous 1024 px, les deux sections principales et « Plus » restent dans la barre ;
+  l'historique des comptes-rendus s'ouvre dans une feuille au lieu d'occuper une colonne.
 - **« Diffuser » envoie un e-mail à chaque entreprise et chaque intervenant** : le PDF du
   compte-rendu en pièce jointe, et dans le corps de CHAQUE message les seules observations
   qui concernent le destinataire. Voir « Diffusion d'un compte-rendu par e-mail » plus bas.
@@ -190,13 +192,13 @@ pièces vivent dans `src/components/chantier/`. Règles à garder :
   deux DOM : `RubriqueRow`, `DecisionRow`, `ObservationRow` (`ReportRows.tsx`). L'ordre
   du DOM reste celui de la rangée de bureau, donc celui du clavier. Champs encadrés et
   cibles de 44 px au doigt (`ROW_FIELD`, `TOUCH_TARGET`, `fields.tsx`).
-- **« Présence & suivi des lots »** : tableau à partir de 768 px, une carte par lot
+- **« Présence & suivi des lots »** : tableau à partir de 1280 px, une carte par lot
   (`LotTrackingCards.tsx`, `useMediaQuery`, un seul rendu monté) en dessous. Même
   `lot_tracking`, mêmes champs ; le premier choix de statut crée la ligne de présence
   AVEC ce statut (il était ignoré, la ligne naissant « Présent »). Chaque carte est
   repliée par défaut sur le lot et son statut (pastille de couleur), avec un résumé de ce
   qui est saisi ; dépliée, effectif, retards, bâtiments, convocation et pénalité. Lieu et
-  heure par lot ne se saisissent qu'au bureau : au téléphone, l'heure « Convocation » de
+  heure par lot se saisissent dès 768 px, y compris dans les fiches : au téléphone, l'heure « Convocation » de
   la section vaut pour tous les lots.
 - **Aucune saisie ne part à chaque frappe** : `DraftInput` et `CommitTextarea`
   n'enregistrent qu'à la sortie du champ. Chaque frappe renvoyait le compte-rendu entier

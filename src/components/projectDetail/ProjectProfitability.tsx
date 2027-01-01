@@ -62,7 +62,8 @@ export default function ProjectProfitability({ projectId, honoraires, contrat }:
       {result.rows.length === 0 ? (
         <p className="text-sm italic text-[var(--tblr-muted)]">{t('profitability_empty')}</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-[var(--tblr-border)]">
+        <div role="region" aria-label={t('profitability_title')} tabIndex={0}
+          className="relative min-w-0 max-w-full overflow-x-auto rounded-lg border border-[var(--tblr-border)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]">
           <table className="min-w-full text-sm">
             <thead>
               <tr>

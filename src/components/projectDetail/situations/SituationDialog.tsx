@@ -221,9 +221,9 @@ export function SituationDialog({
   );
 
   const ligne = (label: string, valeur: number, opts: { fort?: boolean; moins?: boolean } = {}) => (
-    <div className={`flex items-baseline justify-between gap-4 py-1 ${opts.fort ? 'font-bold text-[var(--tblr-text)]' : 'text-[var(--tblr-muted)]'}`}>
+    <div className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-1 ${opts.fort ? 'font-bold text-[var(--tblr-text)]' : 'text-[var(--tblr-muted)]'}`}>
       <dt>{label}</dt>
-      <dd className="tabular-nums whitespace-nowrap text-[var(--tblr-text)]">
+      <dd className="tabular-nums break-words text-[var(--tblr-text)]">
         {opts.moins && valeur !== 0 ? `− ${formatEuros(valeur)}` : formatEuros(valeur)}
       </dd>
     </div>
@@ -283,14 +283,14 @@ export function SituationDialog({
         </>
       )}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_22rem] gap-6">
-        <div className="space-y-5">
+      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-6">
+        <div className="min-w-0 space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <EtatSituationBadge etat={situation.etat} />
             {verrouillee && <p className="text-xs text-[var(--tblr-muted)]">{t('situations_travaux_locked_hint')}</p>}
           </div>
 
-          <fieldset className="space-y-3">
+          <fieldset className="min-w-0 space-y-3">
             <legend className="text-sm font-bold text-[var(--tblr-text)] mb-2">{t('situations_travaux_section_received')}</legend>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Champ label={t('situations_travaux_company_ref')} htmlFor={id('ref')}>
@@ -352,7 +352,7 @@ export function SituationDialog({
             </div>
           </fieldset>
 
-          <fieldset className="space-y-3">
+          <fieldset className="min-w-0 space-y-3">
             <legend className="text-sm font-bold text-[var(--tblr-text)] mb-2">{t('situations_travaux_section_adjustments')}</legend>
             {/* Champs alignés sur leur bas : un libellé sur deux lignes ne décale
                 plus son champ par rapport aux voisins. */}
@@ -398,7 +398,7 @@ export function SituationDialog({
           {erreur && <p role="alert" className="text-sm text-[var(--tblr-danger)]">{erreur}</p>}
         </div>
 
-        <aside aria-label={t('situations_travaux_certificate_preview')} className="rounded-lg bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] p-4 text-sm self-start lg:sticky lg:top-0">
+        <aside aria-label={t('situations_travaux_certificate_preview')} className="min-w-0 rounded-lg bg-[var(--tblr-surface-2)] border border-[var(--tblr-border)] p-3 sm:p-4 text-sm self-start lg:sticky lg:top-0">
           <h3 className="text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)] mb-2">{t('situations_travaux_certificate_preview')}</h3>
           {alertes.length > 0 && (
             <ul className="mb-3 space-y-1">
@@ -427,7 +427,7 @@ export function SituationDialog({
               {certificat.penalites !== 0 && ligne(t('situations_travaux_penalties'), certificat.penalites, { moins: true })}
             </div>
             <div className="pt-2">
-              <div className="flex items-baseline justify-between gap-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <dt className="font-bold text-[var(--tblr-text)]">{t('situations_travaux_net_to_pay')}</dt>
                 <dd className="text-lg font-bold tabular-nums text-[var(--tblr-text)]">{formatEuros(certificat.netAPayer)}</dd>
               </div>

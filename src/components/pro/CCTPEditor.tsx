@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { canDemote, demoteHierarchy, duplicateHierarchy, canMove, moveHierarchy, promoteHierarchy, ligneAtPath, noeudSelectionne, type HierarchySelection } from './hierarchyOps';
 import { LotTitleInput } from './LotTitleInput';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   IconPlus, IconTrash, IconChevronRight, IconChevronDown, IconTag, IconBuildingStore,
   IconBuildingCommunity, IconSparkles, IconCopy, IconStackPush, IconRowInsertBottom,
@@ -95,6 +95,16 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
   // Coller et dupliquer des articles dont la quantité en suit une autre : que deviennent ces liens ?
   const { choisirLiens, dialog: liensDialog } = useChoisirLiensCopie();
   const isMobile = useMediaQuery('(max-width: 767px)');
+  // Sur téléphone et tablette, chaque volet dispose de toute la largeur de l'atelier.
+  const compactWorkspace = useMediaQuery('(max-width: 1023px)');
+  const [compactPane, setCompactPane] = useState<'tree' | 'editor'>('tree');
+  const treeId = useId();
+  const editorId = useId();
+  const editorButtonRef = useRef<HTMLButtonElement>(null);
+  const ouvrirEdition = () => {
+    setCompactPane('editor');
+    if (compactWorkspace) editorButtonRef.current?.focus({ preventScroll: true });
+  };
   const [localShowTree, setLocalShowTree] = useState(true);
   const showTree = showTreeProp ?? localShowTree;
   const toggleTree = onToggleTree ?? (() => setLocalShowTree(v => !v));
@@ -135,6 +145,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
     setSelection(c.kind === 'lot' ? { kind: 'lot', lotIdx: c.lotIdx }
       : c.kind === 'chapitre' ? { kind: 'chapitre', lotIdx: c.lotIdx, chapIdx: c.chapIdx! }
         : { kind: 'ligne', lotIdx: c.lotIdx, chapIdx: c.chapIdx!, lignePath: c.lignePath! });
+    setCompactPane('editor');
   });
   const [showLibrary, setShowLibrary] = useState(false);
   const [showDecoupage, setShowDecoupage] = useState(false);
@@ -201,6 +212,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
     mutateDPGF(d => d.lots[lotIdx].chapitres.push(newChap));
     setExpandedLots(prev => new Set([...prev, lot.id]));
     setSelection({ kind: 'chapitre', lotIdx, chapIdx: lot.chapitres.length });
+    setCompactPane('editor');
   };
 
   const addCCTPLigne = (lotIdx: number, chapIdx: number) => {
@@ -221,6 +233,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
     mutateDPGF(d => d.lots[lotIdx].chapitres[chapIdx].lignes.push(newLigne));
     setExpandedChaps(prev => new Set([...prev, chap.id]));
     setSelection({ kind: 'ligne', lotIdx, chapIdx, lignePath: [chap.lignes.length] });
+    setCompactPane('editor');
   };
 
   // ── Bibliothèque d'ouvrages ───────────────────────────────────────────────
@@ -274,6 +287,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
     setExpandedChaps(prev => new Set([...prev, chap.id]));
     const premier = apres ? [...apres.slice(0, -1), apres[apres.length - 1] + 1] : [chap.lignes.length];
     setSelection({ kind: 'ligne', lotIdx, chapIdx, lignePath: premier });
+    setCompactPane('editor');
   };
 
   // ── Génération par IA ─────────────────────────────────────────────────────
@@ -286,6 +300,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
     setExpandedLots(prev => new Set([...prev, ...nouveaux.map(l => l.id)]));
     setExpandedChaps(prev => new Set([...prev, ...nouveaux.flatMap(l => l.chapitres.map(c => c.id))]));
     setSelection({ kind: 'lot', lotIdx: Math.max(0, lots.findIndex(l => l.id === touches[0])) });
+    setCompactPane('editor');
     setShowGenerate(false);
   };
 
@@ -552,6 +567,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
     const child: Ligne = { id: uid(), numero: childNumber(parent.numero, index, 2 + selection.lignePath.length), designation: t('pro_new_article'), unite: '', quantite: 0, prixUnitaire: 0, prixTotal: 0, type: 'ouvrage', cctpOnly: parent.cctpOnly };
     mutateDPGF(d => { const target = d.lots[selection.lotIdx].chapitres[selection.chapIdx]; target.lignes = addChildToLigneAtPath(target.lignes, selection.lignePath, child); });
     setSelection({ ...selection, lignePath: [...selection.lignePath, index] });
+    setCompactPane('editor');
   };
   const promoteSelected = () => {
     if (selection) applyHierarchy(promoteHierarchy(dpgf.lots, selection, uid));
@@ -611,6 +627,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
     setMultiKeys(new Set([cle]));
     setAncre(cle);
     setSelection(sel);
+    ouvrirEdition();
   };
 
   const noeudDe = (s: Selection): any => {
@@ -787,21 +804,21 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
     { kind: 'button', id: 'cctp-decoupage', label: t('pro_buildings_phases'), icon: <IconBuildingCommunity size={16} />, pressed: showDecoupage, badge: !!(dpgf.multiBatiments || dpgf.multiPhases), onClick: () => setShowDecoupage(v => !v) },
   ]);
   const selectionActions: SelectionAction[] = [
-    { id: 'up', label: t('pro_move_up'), icon: <IconArrowUp size={16} />, mobile: true, onClick: () => moveSelected(-1), disabled: multi || !canMove(dpgf.lots, selection, -1) },
-    { id: 'down', label: t('pro_move_down'), icon: <IconArrowDown size={16} />, mobile: true, onClick: () => moveSelected(1), disabled: multi || !canMove(dpgf.lots, selection, 1) },
+    { id: 'up', label: t('pro_move_up'), icon: <IconArrowUp size={16} />, mobile: !multi, onClick: () => moveSelected(-1), disabled: multi || !canMove(dpgf.lots, selection, -1) },
+    { id: 'down', label: t('pro_move_down'), icon: <IconArrowDown size={16} />, mobile: !multi, onClick: () => moveSelected(1), disabled: multi || !canMove(dpgf.lots, selection, 1) },
     { id: 'promote', label: t('pro_promote'), icon: <IconArrowBarToLeft size={16} />, iconOnly: true, onClick: promoteSelected, disabled: multi || selection?.kind !== 'ligne' },
     { id: 'demote', label: t('pro_demote'), icon: <IconArrowBarToRight size={16} />, iconOnly: true, onClick: () => selection && applyHierarchy(demoteHierarchy(dpgf.lots, selection, uid)), disabled: multi || !canDemote(dpgf.lots, selection) },
-    { id: 'bulk', label: t('pro_cctp_bulk_title'), icon: <IconAdjustmentsHorizontal size={16} />, mobile: true, groupStart: true, onClick: () => setShowBulk(true), disabled: !multi, hint: multi ? undefined : t('pro_cctp_bulk_hint_select') },
+    { id: 'bulk', label: t('pro_cctp_bulk_title'), icon: <IconAdjustmentsHorizontal size={16} />, mobile: multi, groupStart: true, onClick: () => setShowBulk(true), disabled: !multi, hint: multi ? undefined : t('pro_cctp_bulk_hint_select') },
     { id: 'copy', label: t('pro_copy'), icon: <IconCopy size={16} />, shortcut: 'Ctrl+C', onClick: copier, disabled: !selection, hint: t('pro_copy_articles_only') },
     { id: 'paste', label: t('pro_paste'), icon: <IconClipboard size={16} />, iconOnly: true, shortcut: 'Ctrl+V', onClick: coller, disabled: !peutColler },
     { id: 'export-library', label: t('pro_cctp_export_library'), icon: <IconDatabaseExport size={16} />, onClick: () => setShowExportLibrary(true), disabled: !selection },
-    { id: 'duplicate', label: t('pro_duplicate'), icon: <IconCopyPlus size={16} />, shortcut: 'Ctrl+D', mobile: true, onClick: dupliquer, disabled: !selection },
+    { id: 'duplicate', label: t('pro_duplicate'), icon: <IconCopyPlus size={16} />, shortcut: 'Ctrl+D', mobile: !multi, onClick: dupliquer, disabled: !selection },
     { id: 'delete', label: t('pro_delete'), icon: <IconTrash size={16} />, danger: true, mobile: true, groupStart: true, onClick: deleteSelected, disabled: !canDeleteSelection, hint: canDeleteSelection ? undefined : t('pro_cctp_delete_hint') },
   ];
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-white dark:bg-zinc-900">
+    <div className="flex flex-col h-full min-w-0 overflow-hidden bg-white dark:bg-zinc-900">
       {confirmDialog}
       {liensDialog}
 
@@ -857,25 +874,43 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
         />
       )}
 
-      <div className="flex flex-1 overflow-hidden">
+      {compactWorkspace && (
+        <div role="group" aria-label={t('pro_cctp_workspace')} className="grid grid-cols-2 gap-1 shrink-0 border-b p-2" style={{ borderColor: 'var(--tblr-border)', background: 'var(--tblr-surface-2)' }}>
+          <button type="button" aria-controls={treeId} aria-pressed={compactPane === 'tree'}
+            onClick={() => setCompactPane('tree')}
+            className={`min-h-11 rounded-md border px-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] ${compactPane === 'tree' ? 'btn-primary border-transparent text-white' : 'bg-[var(--tblr-surface)] border-[var(--tblr-border)] text-[var(--tblr-text)]'}`}
+            style={compactPane === 'tree' ? { background: 'var(--tblr-primary)' } : undefined}>
+            {t('pro_structure')}
+          </button>
+          <button ref={editorButtonRef} type="button" aria-controls={editorId} aria-pressed={compactPane === 'editor'}
+            onClick={() => setCompactPane('editor')}
+            className={`min-h-11 rounded-md border px-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] ${compactPane === 'editor' ? 'btn-primary border-transparent text-white' : 'bg-[var(--tblr-surface)] border-[var(--tblr-border)] text-[var(--tblr-text)]'}`}
+            style={compactPane === 'editor' ? { background: 'var(--tblr-primary)' } : undefined}>
+            {t('pro_cctp_editor_pane')}
+          </button>
+        </div>
+      )}
+      <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
 
         {/* ── Left tree panel ────────────────────────────────────────────── */}
-        {showTree && (
+        {(showTree || compactWorkspace) && (
           <div
             ref={arbreRef}
+            id={treeId}
+            role="region"
             tabIndex={0}
             onKeyDown={surClavierArbre}
             aria-label={t('pro_structure')}
-            className="w-72 shrink-0 border-r border-zinc-200 dark:border-zinc-700 overflow-y-auto bg-[#f5f7fa] dark:bg-zinc-800/50 text-sm select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]">
+            className={`${compactWorkspace ? (compactPane === 'editor' ? 'hidden' : 'w-full min-w-0') : 'w-72 shrink-0 border-r'} border-zinc-200 dark:border-zinc-700 overflow-y-auto bg-[#f5f7fa] dark:bg-zinc-800/50 text-sm select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tblr-primary)]`}>
             <div className="flex items-center gap-0.5 pl-3 pr-1 py-1.5 border-b" style={{ borderColor: 'var(--tblr-border)' }}>
               <span className="flex-1 text-xs font-semibold" style={{ color: 'var(--tblr-muted)' }}>{t('pro_structure')}</span>
               {[
                 { label: t('pro_expand_all'), icon: <IconArrowsMaximize size={14} />, onClick: () => { setExpandedLots(new Set(dpgf.lots.map(l => l.id))); setExpandedChaps(new Set(dpgf.lots.flatMap(l => l.chapitres.map(c => c.id)))); } },
                 { label: t('pro_collapse_all'), icon: <IconArrowsMinimize size={14} />, onClick: () => { setExpandedLots(new Set()); setExpandedChaps(new Set()); } },
-                { label: t('pro_hide_structure'), icon: <IconLayoutSidebarLeftCollapse size={14} />, onClick: toggleTree },
+                ...(!compactWorkspace ? [{ label: t('pro_hide_structure'), icon: <IconLayoutSidebarLeftCollapse size={14} />, onClick: toggleTree }] : []),
               ].map(b => (
                 <button key={b.label} type="button" onClick={b.onClick} aria-label={b.label} title={b.label}
-                  className="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-[var(--tblr-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"
+                  className="w-11 h-11 lg:w-7 lg:h-7 inline-flex items-center justify-center rounded hover:bg-[var(--tblr-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]"
                   style={{ color: 'var(--tblr-muted)' }}>
                   {b.icon}
                 </button>
@@ -888,7 +923,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
                 <div
                   data-search-id={lot.id}
                   onClick={e => cliquer({ kind: 'lot', lotIdx: li }, e)}
-                  className={`group flex items-center gap-1 px-2 py-1.5 cursor-pointer hover:bg-blue-50 dark:hover:bg-zinc-700 transition-colors ${
+                  className={`group flex min-h-11 lg:min-h-0 items-center gap-1 px-2 py-1.5 cursor-pointer hover:bg-blue-50 dark:hover:bg-zinc-700 transition-colors ${
                     estSel(`lot-${li}`)
                       ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300'
                       : 'text-zinc-700 dark:text-zinc-200'
@@ -900,16 +935,17 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
                     checked={estSel(`lot-${li}`)}
                     onClick={e => e.stopPropagation()}
                     onChange={() => basculer({ kind: 'lot', lotIdx: li })}
-                    className={`shrink-0 w-3.5 h-3.5 accent-blue-600 cursor-pointer ${multi || estSel(`lot-${li}`) ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'}`}
+                    className={`shrink-0 w-6 h-6 lg:w-3.5 lg:h-3.5 accent-blue-600 cursor-pointer ${multi || estSel(`lot-${li}`) ? '' : 'opacity-100 lg:opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'}`}
                   />
                   <button
-                    className="shrink-0 text-zinc-500"
+                    type="button" aria-expanded={expandedLots.has(lot.id)} aria-label={lot.titre}
+                    className="shrink-0 inline-flex justify-center items-center w-11 h-11 lg:w-auto lg:h-auto text-zinc-500"
                     onClick={e => { e.stopPropagation(); toggleLot(lot.id); }}
                   >
                     {expandedLots.has(lot.id) ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
                   </button>
                   <span className="font-bold text-zinc-500 text-xs mr-1">{lot.numero}</span>
-                  <span className="truncate text-xs font-semibold flex-1">{lot.titre || 'Lot sans titre'}</span>
+                  <span className="min-w-0 break-words text-sm lg:truncate lg:text-xs font-semibold flex-1">{lot.titre || 'Lot sans titre'}</span>
                   <PastilleMarqueur marqueur={lot.marqueur} />
                 </div>
 
@@ -923,7 +959,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
                           onClick={e => cliquer({ kind: 'chapitre', lotIdx: li, chapIdx: ci }, e)}
                           onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
                           onDrop={e => { e.preventDefault(); if (!dragSource) { const raw = e.dataTransfer.getData('application/json'); if (raw && onDropExternal) { try { onDropExternal(JSON.parse(raw) as Ligne); } catch {} } return; } const next = JSON.parse(JSON.stringify(dpgf)) as DPGF; const source = next.lots[dragSource.lotIdx].chapitres[dragSource.chapIdx]; const dest = next.lots[li].chapitres[ci]; const taken = takeLigneAtPath(source.lignes, dragSource.path); if (taken.ligne) { source.lignes = taken.lignes; dest.lignes = renumeroterLignes([...dest.lignes, taken.ligne], String(dest.numero || ci + 1)); source.lignes = renumeroterLignes(source.lignes, String(source.numero || dragSource.chapIdx + 1)); onChange(next); } setDragSource(null); }}
-                          className={`group flex items-center gap-1 pl-6 pr-2 py-1 cursor-pointer hover:bg-blue-50 dark:hover:bg-zinc-700 transition-colors ${
+                          className={`group flex min-h-11 lg:min-h-0 items-center gap-1 pl-6 pr-2 py-1 cursor-pointer hover:bg-blue-50 dark:hover:bg-zinc-700 transition-colors ${
                             estSel(`chap-${li}-${ci}`)
                               ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
                               : 'text-zinc-600 dark:text-zinc-300'
@@ -935,16 +971,17 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
                     checked={estSel(`chap-${li}-${ci}`)}
                     onClick={e => e.stopPropagation()}
                     onChange={() => basculer({ kind: 'chapitre', lotIdx: li, chapIdx: ci })}
-                    className={`shrink-0 w-3.5 h-3.5 accent-blue-600 cursor-pointer ${multi || estSel(`chap-${li}-${ci}`) ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'}`}
+                    className={`shrink-0 w-6 h-6 lg:w-3.5 lg:h-3.5 accent-blue-600 cursor-pointer ${multi || estSel(`chap-${li}-${ci}`) ? '' : 'opacity-100 lg:opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'}`}
                   />
                   <button
-                            className="shrink-0 text-zinc-400"
+                            type="button" aria-expanded={expandedChaps.has(chap.id)} aria-label={chap.titre}
+                            className="shrink-0 inline-flex justify-center items-center w-11 h-11 lg:w-auto lg:h-auto text-zinc-400"
                             onClick={e => { e.stopPropagation(); toggleChap(chap.id); }}
                           >
                             {expandedChaps.has(chap.id) ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
                           </button>
                           <span className="font-medium text-zinc-400 text-xs mr-1">{chap.numero}</span>
-                          <span className="truncate text-xs flex-1">{chap.titre || 'Sans titre'}</span>
+                          <span className="min-w-0 break-words text-sm lg:truncate lg:text-xs flex-1">{chap.titre || 'Sans titre'}</span>
                           <IndicateurModification noeud={chap} compact />
                           <PastilleMarqueur marqueur={chap.marqueur} />
                           {chap.cctpOnly && (
@@ -974,8 +1011,8 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
                                 onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
                                 onDrop={e => { e.preventDefault(); if (!dragSource) { const raw = e.dataTransfer.getData('application/json'); if (raw && onDropExternal) { try { onDropExternal(JSON.parse(raw) as Ligne); } catch {} } return; } const next = JSON.parse(JSON.stringify(dpgf)) as DPGF; const source = next.lots[dragSource.lotIdx].chapitres[dragSource.chapIdx]; const dest = next.lots[li].chapitres[ci]; const taken = takeLigneAtPath(source.lignes, dragSource.path); if (taken.ligne) { source.lignes = taken.lignes; dest.lignes = insertLigneAtPath(dest.lignes, path.slice(0, -1), path[path.length - 1], taken.ligne); source.lignes = renumeroterLignes(source.lignes, String(source.numero || dragSource.chapIdx + 1)); if (source !== dest) dest.lignes = renumeroterLignes(dest.lignes, String(dest.numero || ci + 1)); onChange(next); } setDragSource(null); }}
                                 onClick={e => cliquer({ kind: 'ligne', lotIdx: li, chapIdx: ci, lignePath: path }, e)}
-                                style={{ paddingLeft: `${3 + depth * 1.1}rem` }}
-                                className={`group flex items-center gap-1 pr-2 py-0.5 cursor-pointer hover:bg-blue-50 dark:hover:bg-zinc-700 transition-colors ${
+                                style={{ paddingLeft: `${compactWorkspace ? 2 + depth * 0.75 : 3 + depth * 1.1}rem` }}
+                                className={`group flex min-h-11 lg:min-h-0 items-center gap-1 pr-2 py-0.5 cursor-pointer hover:bg-blue-50 dark:hover:bg-zinc-700 transition-colors ${
                                   estSel(`ligne-${li}-${ci}-${path.join('-')}`)
                                     ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
                                     : 'text-zinc-500 dark:text-zinc-400'
@@ -987,10 +1024,10 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
                     checked={estSel(`ligne-${li}-${ci}-${path.join('-')}`)}
                     onClick={e => e.stopPropagation()}
                     onChange={() => basculer({ kind: 'ligne', lotIdx: li, chapIdx: ci, lignePath: path })}
-                    className={`shrink-0 w-3.5 h-3.5 accent-blue-600 cursor-pointer ${multi || estSel(`ligne-${li}-${ci}-${path.join('-')}`) ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'}`}
+                    className={`shrink-0 w-6 h-6 lg:w-3.5 lg:h-3.5 accent-blue-600 cursor-pointer ${multi || estSel(`ligne-${li}-${ci}-${path.join('-')}`) ? '' : 'opacity-100 lg:opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'}`}
                   />
                   <span className="font-medium text-zinc-400 text-[0.6875rem] mr-1 shrink-0">{ligne.numero}</span>
-                                <span className="truncate text-[0.6875rem] flex-1">{ligne.designation}</span>
+                                <span className="min-w-0 break-words text-sm lg:truncate lg:text-[0.6875rem] flex-1">{ligne.designation}</span>
                                 <IndicateurModification noeud={ligne} compact />
                                 <PastilleMarqueur marqueur={ligne.marqueur} />
                                 {/* Repère de provenance : article issu de la
@@ -1033,7 +1070,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
                             {/* Add a new article under this chapter (visible in DPGF by default) */}
                             <button
                               onClick={() => addCCTPLigne(li, ci)}
-                              className="w-full flex items-center gap-1 pl-12 pr-2 py-0.5 text-[0.6875rem] text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors"
+                              className="w-full flex min-h-11 lg:min-h-0 items-center gap-1 pl-12 pr-2 py-0.5 text-xs lg:text-[0.6875rem] text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors"
                             >
                               <IconPlus size={10} />
                               <span>Nouvel article</span>
@@ -1046,7 +1083,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
                     {/* Add a new chapter under this lot (visible in DPGF by default) */}
                     <button
                       onClick={() => addCCTPChapitre(li)}
-                      className="w-full flex items-center gap-1 pl-6 pr-2 py-1 text-[0.6875rem] text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors"
+                      className="w-full flex min-h-11 lg:min-h-0 items-center gap-1 pl-6 pr-2 py-1 text-xs lg:text-[0.6875rem] text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors"
                     >
                       <IconPlus size={10} />
                       <span>Nouveau chapitre</span>
@@ -1059,8 +1096,9 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
         )}
 
         {/* ── Right content panel ─────────────────────────────────────────── */}
-        <div className="relative flex-1 min-w-0 flex flex-col">
-        {selection && selData && (
+        <div id={editorId} role="region" aria-label={t('pro_cctp_editor_pane')}
+          className={`relative flex-1 min-w-0 min-h-0 flex-col ${compactWorkspace && compactPane === 'tree' ? 'hidden' : 'flex'}`}>
+        {selection && selData && (!compactWorkspace || compactPane === 'editor') && (
           <SelectionBar
             label={multi ? t('pro_cctp_n_selected', { count: clesActives.length }) : `${selData.label} ${selData.name.split(' — ')[0]}`}
             actions={selectionActions}
@@ -1068,7 +1106,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
             isMobile={isMobile}
           />
         )}
-        <div className={`flex-1 overflow-y-auto ${selection ? 'pb-20' : ''}`}>
+        <div className={`flex-1 min-h-0 overflow-y-auto ${selection ? 'pb-36 sm:pb-20' : ''}`}>
           {!selection || !selData ? (
             <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-400 dark:text-zinc-500">
               <span className="text-5xl">📋</span>
@@ -1076,7 +1114,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
               <p className="text-xs">Lot, chapitre ou article pour saisir sa description CCTP</p>
             </div>
           ) : multi ? (
-            <div className="max-w-3xl mx-auto p-6 space-y-5">
+            <div className="max-w-3xl mx-auto p-4 lg:p-6 space-y-5">
               <div>
                 <h3 className="text-lg font-semibold" style={{ color: 'var(--tblr-text)' }}>{t('pro_cctp_n_selected', { count: clesActives.length })}</h3>
                 <p className="text-sm" style={{ color: 'var(--tblr-muted)' }}>{t('pro_cctp_multi_composition', resume)}</p>
@@ -1099,11 +1137,11 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
               </ul>
             </div>
           ) : (
-            <div className="max-w-3xl mx-auto p-6 space-y-6">
+            <div className="max-w-3xl mx-auto p-4 lg:p-6 space-y-6">
 
               {/* Item header */}
               <div className="border-b border-zinc-200 dark:border-zinc-700 pb-5">
-                <div className="flex items-center gap-2 mb-2">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
                   <span className="text-[0.6875rem] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">
                     {selData.label}
                   </span>
@@ -1116,7 +1154,7 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
 
                   {/* DPGF visibility toggle — not applicable to lots */}
                   {selection && selection.kind !== 'lot' && (
-                    <label className="ml-auto flex items-center gap-2 cursor-pointer select-none">
+                    <label className="sm:ml-auto flex items-center gap-2 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={!isSelCctpOnly}
@@ -1258,11 +1296,11 @@ export const CCTPEditor: React.FC<CCTPEditorProps> = ({ dpgf, onChange, showTree
 
               {/* Description CCTP */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <label htmlFor="cctp-description" className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest">
                     Description technique
                   </label>
-                  <div className="flex items-center gap-2 flex-wrap justify-end">
+                  <div className="flex min-w-0 items-center gap-2 flex-wrap sm:justify-end">
                     <button
                       type="button" onClick={() => setShowDraft(true)}
                       className="inline-flex items-center gap-1 h-7 px-2 rounded border text-xs outline-none hover:bg-[var(--tblr-surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)] pointer-coarse:h-11"

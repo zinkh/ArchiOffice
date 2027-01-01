@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 import {
   IconPlus, IconEdit, IconTrash, IconFileInvoice, IconListCheck, IconChevronRight, IconLoader2,
 } from '@tabler/icons-react';
@@ -380,7 +381,7 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
   const situationOuverte = situations.find((s) => s.id === ouverte) ?? null;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="rounded-lg overflow-hidden" style={{ background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', boxShadow: 'var(--tblr-shadow)' }}>
         <CardHeader
           icon={IconFileInvoice}
@@ -491,7 +492,7 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
                 )}
                 <button
                   type="button"
-                  className={boutonSecondaire + ' px-2'}
+                  className={boutonSecondaire + ' px-2 min-w-11 min-h-11 lg:min-w-0 lg:min-h-0'}
                   onClick={() => (estSub && parentAC ? setSubEdition({ ac: parentAC, sub: m }) : setMarcheEdite(m))}
                   disabled={estSub && (!parentAC || m.statut_signature === 'signe')}
                   aria-label={estSub ? t('accord_cadre_sub_edit_named', { n: m.numero_subsequent }) : t('situations_travaux_marche_edit_named', { company: m.entreprise_nom })}
@@ -500,7 +501,7 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
                 </button>
                 <button
                   type="button"
-                  className={boutonSecondaire + ' px-2'}
+                  className={boutonSecondaire + ' px-2 min-w-11 min-h-11 lg:min-w-0 lg:min-h-0'}
                   onClick={() => (estSub ? supprimerSubsequent(m) : supprimerMarche(m))}
                   disabled={liste.length > 0 || (estSub && m.statut_signature === 'signe')}
                   title={liste.length > 0 ? t('situations_travaux_marche_delete_blocked') : undefined}
@@ -566,15 +567,15 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
                         className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-[var(--tblr-surface-2)] focus-visible:outline-2 focus-visible:outline-blue-500"
                       >
                         <span className="flex-1 min-w-0">
-                          <span className="flex items-center gap-2">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="text-sm font-bold text-[var(--tblr-text)]">{t('situations_travaux_number', { n: s.numero_situation })}</span>
                             <EtatSituationBadge etat={s.etat} />
                           </span>
-                          <span className="block text-xs text-[var(--tblr-muted)] mt-0.5 truncate">
+                          <span className="block text-xs text-[var(--tblr-muted)] mt-0.5 break-words">
                             {[s.reference_entreprise, date ? new Date(`${String(date).slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR') : ''].filter(Boolean).join(' · ')}
                           </span>
                         </span>
-                        <span className="text-right shrink-0">
+                        <span className="text-right shrink-0 max-w-[50%] break-words">
                           <span className={'block text-sm tabular-nums ' + (estCertifiee(s) ? 'font-bold text-[var(--tblr-text)]' : 'text-[var(--tblr-muted)]')}>{formatEuros(c.netAPayer)}</span>
                           <span className="block text-[0.6875rem] text-[var(--tblr-muted)] tabular-nums">{t('situations_travaux_period_short', { amount: formatEuros(c.periodeHt) })}</span>
                         </span>
@@ -584,7 +585,7 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
                   );
                 })}
               </ul>
-              <div className="hidden md:block overflow-x-auto border-t border-[var(--tblr-border)]">
+              <div role="region" aria-label={`${t("situations_travaux_title")} : ${titre}`} tabIndex={0} className="relative hidden md:block min-w-0 overflow-x-auto border-t border-[var(--tblr-border)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500">
                 <table className="min-w-full text-sm">
                   <thead className="bg-[var(--tblr-surface-2)] text-[var(--tblr-muted)] text-[0.6875rem] font-bold uppercase">
                     <tr>
@@ -696,16 +697,16 @@ export function SituationsTravaux({ projectId, lots, operation, clientSiret, isP
         onDelete={supprimerSituation}
         onLinked={(s) => setSituations((prev) => prev.map((x) => (x.id === s.id ? { ...x, ...s } : x)))}
       />
-      {dialog}
+      {createPortal(dialog, document.body)}
     </div>
   );
 }
 
 function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub?: string }) {
   return (
-    <div className="bg-[var(--tblr-surface)] px-5 py-4">
+    <div className="min-w-0 bg-[var(--tblr-surface)] px-3 sm:px-5 py-4">
       <p className="text-[0.6875rem] font-bold uppercase text-[var(--tblr-muted)]">{label}</p>
-      <p className="text-lg font-bold tabular-nums text-[var(--tblr-text)] mt-0.5">{value}</p>
+      <p className="text-base sm:text-lg font-bold tabular-nums break-words text-[var(--tblr-text)] mt-0.5">{value}</p>
       {sub && <p className="text-xs text-[var(--tblr-muted)]">{sub}</p>}
     </div>
   );

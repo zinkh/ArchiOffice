@@ -109,12 +109,12 @@ export function AorLayout({ sections }: { sections: AorSectionDef[] }) {
     <div className="space-y-4 lg:space-y-8">
       <nav id="aor-barre" aria-label={t('aor_nav_label')}
         className="sticky top-0 z-20 scroll-mt-2 rounded-lg border border-[var(--tblr-border)] bg-[var(--tblr-surface)] shadow-sm">
-        <div ref={barre} className="scroll-fade-x flex gap-1 overflow-x-auto p-1.5">
+        <div ref={barre} className="grid grid-cols-2 sm:grid-cols-4 lg:flex gap-1 lg:overflow-x-auto p-1.5">
           {sections.map(s => (
             <button key={s.id} type="button" onClick={() => aller(s.id)} aria-current={actif === s.id ? 'true' : undefined}
               aria-controls={`aor-${s.id}`}
               className={cn(
-                'flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors min-h-9',
+                'flex min-w-0 lg:shrink-0 items-center justify-between lg:justify-start gap-1.5 rounded-md px-2 sm:px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors min-h-11 lg:min-h-9',
                 TOUCH_TARGET,
                 actif === s.id
                   ? 'bg-[var(--tblr-primary-lt)] text-[var(--tblr-primary)]'

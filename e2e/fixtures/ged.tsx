@@ -5,6 +5,7 @@ import { UserProvider } from '../../src/UserContext';
 import { i18nReady } from '../../src/i18n';
 import '../../src/index.css';
 
+document.documentElement.classList.toggle('dark', new URLSearchParams(location.search).has('dark'));
 await i18nReady;
 createRoot(document.getElementById('root')!).render(
   <MemoryRouter initialEntries={['/documents']}>
