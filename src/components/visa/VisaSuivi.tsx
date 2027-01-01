@@ -28,13 +28,15 @@ interface Props {
   contacts: Contact[];
   settings: AgencySettings | null;
   notifier: (message: string, type?: 'success' | 'error') => void;
+  /** Propose l'aide au visa sur chaque document de la fiche. */
+  aideVisa?: boolean;
   /** Identifiants des fiches gérées ici, pour que l'écran historique ne les répète pas. */
   onFichesChargees?: (ids: string[]) => void;
 }
 
 type Onglet = 'fiches' | 'recap' | 'afournir';
 
-export function VisaSuivi({ projectId, projectName, lots, contacts, settings, notifier, onFichesChargees }: Props) {
+export function VisaSuivi({ projectId, projectName, lots, contacts, settings, notifier, aideVisa, onFichesChargees }: Props) {
   const { t } = useTranslation();
   const [onglet, setOnglet] = useState<Onglet>('fiches');
   const [fiches, setFiches] = useState<FicheVisa[]>([]);
@@ -187,7 +189,7 @@ export function VisaSuivi({ projectId, projectName, lots, contacts, settings, no
       {ficheOuverte && (
         <VisaFicheEditor
           projectId={projectId} projectName={projectName} fiche={ficheOuverte} lot={ficheOuverte.lot_id ? parLot.get(ficheOuverte.lot_id) : undefined}
-          settings={settings} onClose={() => setOuverte(null)} onChanged={charger} notifier={notifier}
+          settings={settings} aideVisa={aideVisa} onClose={() => setOuverte(null)} onChanged={charger} notifier={notifier}
         />
       )}
 

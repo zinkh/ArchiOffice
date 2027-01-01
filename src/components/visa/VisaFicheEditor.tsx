@@ -5,13 +5,14 @@
 // déjà enregistrée (nouvel indice, suppression).
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconFileTypePdf, IconFileSpreadsheet, IconPaperclip, IconPlus, IconTrash, IconCopyPlus } from '@tabler/icons-react';
+import { IconFileTypePdf, IconFileSpreadsheet, IconPaperclip, IconPlus, IconTrash, IconCopyPlus, IconListCheck } from '@tabler/icons-react';
 import { ResourceAttachments } from '../ResourceAttachments';
 import { CircuitSuivi } from '../validation/CircuitSuivi';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
 import { EtatSelect, Fenetre, libelleLot } from './visaUi';
 import { visaSuiviApi, type FicheVisa, type LigneVisa } from '../../lib/visaSuiviApi';
 import { TYPE_LIBELLES, VISA_TYPES, indiceSuivantVisa, normaliserIndice, type VisaDocType, type VisaEtat } from '../../lib/visaSuivi';
+import { VisaCheckDialog } from '@zinkh/archioffice-agents/client';
 import { exportFicheVisaToExcel, exportFicheVisaToPDF } from '../../lib/visaExport';
 import type { AgencySettings } from '../../lib/proposalExport';
 
@@ -55,13 +56,15 @@ interface Props {
   fiche: FicheVisa;
   lot?: { id: string; lot_number: string; lot_title: string };
   settings: AgencySettings | null;
+  /** Aide au visa : module d'agents installé et fonction ouverte à ce cabinet. */
+  aideVisa?: boolean;
   onClose: () => void;
   /** Recharge les fiches de l'affaire ; l'éditeur reçoit ensuite la fiche à jour. */
   onChanged: () => Promise<void>;
   notifier: (message: string, type?: 'success' | 'error') => void;
 }
 
-export function VisaFicheEditor({ projectId, projectName, fiche, lot, settings, onClose, onChanged, notifier }: Props) {
+export function VisaFicheEditor({ projectId, projectName, fiche, lot, settings, aideVisa = false, onClose, onChanged, notifier }: Props) {
   const { t } = useTranslation();
   const [lignes, setLignes] = useState<Ligne[]>(() => fiche.lignes.map(depuisLigne));
   const [entete, setEntete] = useState({ date_reception: fiche.date_reception ?? '', date_visa: fiche.date_visa ?? '', comments: fiche.comments ?? '' });
@@ -69,6 +72,7 @@ export function VisaFicheEditor({ projectId, projectName, fiche, lot, settings, 
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [etatLot, setEtatLot] = useState<VisaEtat | ''>('');
   const [pjOuverte, setPjOuverte] = useState<string | null>(null);
+  const [aide, setAide] = useState<string | null>(null);
   const [collage, setCollage] = useState('');
   const [occupe, setOccupe] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
@@ -143,6 +147,7 @@ export function VisaFicheEditor({ projectId, projectName, fiche, lot, settings, 
     });
   };
 
+  const ligneAidee = lignes.find(l => l.cle === aide);
   const titre = `${t('visasuivi_fiche')}${fiche.numero_envoi ? ` n° ${fiche.numero_envoi}` : ''} · ${lotTxt} · ${fiche.entreprise_nom || t('visasuivi_entreprise_inconnue')}`;
   const champ = 'tblr-input text-xs w-full';
 
@@ -169,13 +174,13 @@ export function VisaFicheEditor({ projectId, projectName, fiche, lot, settings, 
       </div>
 
       <div className="overflow-x-auto" style={{ border: '1px solid var(--tblr-border)', borderRadius: 8 }}>
-        <table className="tblr-table min-w-[64rem] w-full text-xs">
+        <table className="tblr-table min-w-[84rem] w-full text-xs">
           <thead>
             <tr>
               <th className="w-8"><span className="sr-only">{t('visasuivi_selection')}</span></th>
-              <th>{t('visasuivi_col_type')}</th><th>{t('visasuivi_col_designation')}</th><th>{t('visasuivi_col_emetteur')}</th>
-              <th className="w-16">{t('visasuivi_col_indice')}</th><th>{t('visasuivi_col_date_doc')}</th><th>{t('visasuivi_col_date_recep')}</th>
-              <th className="w-14">{t('visasuivi_col_ex')}</th><th>{t('visasuivi_col_etat')}</th><th>{t('visasuivi_col_obs')}</th><th><span className="sr-only">{t('visasuivi_actions')}</span></th>
+              <th className="min-w-32">{t('visasuivi_col_type')}</th><th className="min-w-48">{t('visasuivi_col_designation')}</th><th>{t('visasuivi_col_emetteur')}</th>
+              <th className="min-w-16">{t('visasuivi_col_indice')}</th><th>{t('visasuivi_col_date_doc')}</th><th>{t('visasuivi_col_date_recep')}</th>
+              <th className="w-14">{t('visasuivi_col_ex')}</th><th className="min-w-32">{t('visasuivi_col_etat')}</th><th className="min-w-64">{t('visasuivi_col_obs')}</th><th><span className="sr-only">{t('visasuivi_actions')}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -192,9 +197,10 @@ export function VisaFicheEditor({ projectId, projectName, fiche, lot, settings, 
                   <td><input type="date" aria-label={t('visasuivi_col_date_recep')} className={champ} value={l.date_reception} onChange={e => maj(l.cle, { date_reception: e.target.value })} /></td>
                   <td><input type="number" min={0} aria-label={t('visasuivi_col_ex')} className={champ} value={l.nb_exemplaires} onChange={e => maj(l.cle, { nb_exemplaires: e.target.value })} /></td>
                   <td><EtatSelect value={l.etat} onChange={v => v && maj(l.cle, { etat: v })} label={t('visasuivi_col_etat')} /></td>
-                  <td><input aria-label={t('visasuivi_col_obs')} className={champ} value={l.observations} onChange={e => maj(l.cle, { observations: e.target.value })} /></td>
+                  <td><textarea aria-label={t('visasuivi_col_obs')} className={champ} rows={Math.min(6, Math.max(1, l.observations.split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.length / 38)), 0)))} value={l.observations} onChange={e => maj(l.cle, { observations: e.target.value })} /></td>
                   <td className="whitespace-nowrap">
                     {l.id && <button type="button" className="btn btn-ghost" title={t('visasuivi_pj')} aria-label={t('visasuivi_pj')} onClick={() => setPjOuverte(pjOuverte === l.id ? null : l.id!)}><IconPaperclip size={14} /></button>}
+                    {l.id && aideVisa && <button type="button" className="btn btn-ghost" title={t('visasuivi_aide')} aria-label={t('visasuivi_aide')} onClick={() => setAide(l.cle)}><IconListCheck size={14} /></button>}
                     {l.id && <button type="button" className="btn btn-ghost" title={t('visasuivi_nouvel_indice')} aria-label={t('visasuivi_nouvel_indice')} disabled={occupe || l.modifiee} onClick={() => nouvelIndice(l)}><IconCopyPlus size={14} /></button>}
                     <button type="button" className="btn btn-ghost" title={t('visasuivi_supprimer')} aria-label={t('visasuivi_supprimer')} onClick={() => supprimer(l)}><IconTrash size={14} /></button>
                   </td>
@@ -223,6 +229,8 @@ export function VisaFicheEditor({ projectId, projectName, fiche, lot, settings, 
         </div>
       </div>
       <CircuitSuivi projectId={projectId} domaine="visa" objetId={fiche.id} notifier={notifier} onChange={() => { void onChanged(); }} />
+      {ligneAidee?.id && <VisaCheckDialog projectId={projectId} lineId={ligneAidee.id} canEdit observations={ligneAidee.observations} etat={ligneAidee.etat}
+        onUse={v => { maj(ligneAidee.cle, v); setAide(null); }} onClose={() => setAide(null)} />}
       {confirmDialog}
     </Fenetre>
   );

@@ -8106,6 +8106,7 @@ export default {
   "visasuivi_pdf": "PDF",
   "visasuivi_periode": "Période de réception",
   "visasuivi_pj": "Fichier joint",
+  "visasuivi_aide": "Aide au visa : comparer au CCTP",
   "visasuivi_pol_fiche": "Une fiche « sans date »",
   "visasuivi_pol_ignorer": "Ignorer ces lignes",
   "visasuivi_pol_precedente": "Reprendre la date de la ligne précédente",
