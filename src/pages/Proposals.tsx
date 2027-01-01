@@ -828,6 +828,7 @@ export default function Proposals() {
         <div className="md:hidden">
           <MobileAccordionTable
             data={proposalsPagination.pageItems}
+            actionsWhenCollapsed={false}
             keyField="id"
             emptyText={t('proposals_no_proposals')}
             columns={[
