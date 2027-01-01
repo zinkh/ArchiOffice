@@ -237,7 +237,7 @@ function CommentBox({ teamMembers, onSubmit }: { teamMembers: TeamMemberLite[]; 
             onClick={submit}
             aria-label="Envoyer la réponse"
             disabled={!composer.value.trim() && !attachment}
-            className="text-blue-500 disabled:opacity-30 hover:text-blue-600 transition-colors shrink-0"
+            className="min-w-11 min-h-11 inline-flex items-center justify-center text-blue-500 disabled:opacity-30 hover:text-blue-600 transition-colors shrink-0"
           >
             <IconSend size={13} />
           </button>
@@ -460,7 +460,7 @@ export default function Notifications() {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setViewArchived(v => { const next = !v; if (next && filter === 'unread') setFilter('all'); return next; })}
             className={cn(
@@ -476,7 +476,7 @@ export default function Notifications() {
           <button
             aria-label="Rafraîchir"
             onClick={() => fetchItems(viewArchived)}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
+            className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
             title="Rafraîchir"
           >
             <IconRefresh size={18} />
@@ -516,26 +516,26 @@ export default function Notifications() {
                 <AttachmentChip file={attachment} onRemove={() => setAttachment(null)} />
               </div>
             )}
-            <div className="flex items-center justify-between mt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
               <div className="flex gap-1">
                 <input type="file" ref={fileInputRef} className="hidden" onChange={e => setAttachment(e.target.files?.[0] || null)} />
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
+                  className="min-w-11 min-h-11 inline-flex items-center justify-center p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
                   aria-label="Joindre un fichier" title="Joindre un fichier"
                 >
                   <IconPaperclip size={15} />
                 </button>
                 <button
                   onClick={() => insertLinkInto(composer)}
-                  className="p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
+                  className="min-w-11 min-h-11 inline-flex items-center justify-center p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
                   aria-label="Insérer un lien" title="Insérer un lien"
                 >
                   <IconLink size={15} />
                 </button>
                 <button
                   onClick={() => insertQuoteInto(composer)}
-                  className="p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
+                  className="min-w-11 min-h-11 inline-flex items-center justify-center p-1.5 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-lg transition-colors"
                   aria-label="Citation" title="Citation"
                 >
                   <IconQuote size={15} />
@@ -544,7 +544,7 @@ export default function Notifications() {
               <button
                 onClick={handlePost}
                 disabled={(!composer.value.trim() && !attachment) || isPosting}
-                className="flex items-center gap-1.5 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-40 shadow-sm"
+                className="min-h-11 flex items-center gap-1.5 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-40 shadow-sm"
               >
                 <IconSend size={14} />
                 {isPosting ? '...' : 'Publier'}
@@ -565,7 +565,7 @@ export default function Notifications() {
 
       {/* Filter tabs */}
       <div className="bg-white dark:bg-zinc-800 rounded-2xl border border-zinc-200 dark:border-zinc-700 shadow-sm overflow-hidden">
-        <div role="group" aria-label="Filtrer les notifications" className="flex overflow-x-auto border-b border-zinc-100 dark:border-zinc-700/50 scrollbar-none">
+        <div role="group" aria-label="Filtrer les notifications" className="flex overflow-x-auto [&>button]:min-h-11 border-b border-zinc-100 dark:border-zinc-700/50 scrollbar-none">
           {FILTERS.filter(f => !viewArchived || f.key !== 'unread').map(f => {
             const count = f.key === 'unread' ? unreadCount : f.key === 'all' ? items.length : categoryCount(f.category);
             const isActive = filter === f.key;
@@ -646,7 +646,7 @@ export default function Notifications() {
                             {isGroup ? <ActivityGroupTitle line={line} /> : renderActionWithLink(item)}
                           </p>
                         ) : (
-                          <div className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed">
+                          <div className="text-sm break-words text-zinc-800 dark:text-zinc-200 leading-relaxed">
                             {renderTextWithMentions(item.content || '', teamMembers)}
                             <AttachmentView item={item} />
                           </div>
@@ -689,7 +689,7 @@ export default function Notifications() {
                         </div>
 
                         {/* Action bar */}
-                        <div className="flex items-center gap-5 mt-2.5">
+                        <div className="flex flex-wrap items-center gap-3 mt-2.5 [&>button]:min-h-11 [&>button]:min-w-11">
                           <button
                             onClick={() => toggleComments(item.id)}
                             className={cn(
@@ -730,7 +730,7 @@ export default function Notifications() {
                               {item.comments.map(c => (
                                 <div key={c.id} className="flex gap-2">
                                   <Avatar name={c.user_name || 'U'} size={26} />
-                                  <div className="flex-1 bg-zinc-100 dark:bg-zinc-700/50 rounded-xl px-3 py-2">
+                                  <div className="flex-1 min-w-0 break-words bg-zinc-100 dark:bg-zinc-700/50 rounded-xl px-3 py-2">
                                     <div className="flex items-center gap-1.5 flex-wrap">
                                       <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">{c.user_name}</span>
                                       {c.mentions_me && <MentionBadge />}

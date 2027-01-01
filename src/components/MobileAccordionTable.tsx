@@ -13,9 +13,10 @@ interface Props {
   keyField: string;
   emptyText?: string;
   actions?: (row: any) => React.ReactNode;
+  actionsWhenCollapsed?: boolean;
 }
 
-export function MobileAccordionTable({ columns, data, keyField, emptyText = 'Aucune donnée', actions }: Props) {
+export function MobileAccordionTable({ columns, data, keyField, emptyText = 'Aucune donnée', actions, actionsWhenCollapsed = true }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const primaryCol = columns.find(c => c.primary) ?? columns[0];
@@ -61,7 +62,7 @@ export function MobileAccordionTable({ columns, data, keyField, emptyText = 'Auc
                   {primaryCol.render(row)}
                 </span>
               </button>
-              {actions && !isOpen && (
+              {actions && actionsWhenCollapsed && !isOpen && (
                 <div className="shrink-0 pr-4">
                   {actions(row)}
                 </div>

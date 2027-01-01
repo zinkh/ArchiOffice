@@ -39,7 +39,7 @@ export function ProposalRowActions({ proposal, compact = false, archiving = fals
   const archived = !!proposal.archived_at;
   const open = !archived && proposal.status !== 'Accepted';
   return (
-    <div className={compact ? 'flex justify-end' : 'flex items-center justify-end gap-2'}>
+    <div className={compact ? 'flex flex-wrap justify-end gap-2 [&>button]:!min-w-11 [&>button]:!min-h-11' : 'flex items-center justify-end gap-2'}>
       <ActionIcon tone="relancer" label={t('proposal_fu_title')} onClick={on.onFollowUp}><IconPhoneCall size={size} /></ActionIcon>
       <ActionIcon tone="modifier" label={t('prop_a_edit')} disabled={archived} onClick={on.onEdit}><IconEdit size={size} /></ActionIcon>
       {!compact && <ActionIcon tone="exporter" label={t('prop_a_export_xml')} onClick={on.onExport}><IconFileText size={size} /></ActionIcon>}
