@@ -109,10 +109,10 @@ for (const theme of ['light','dark']) {
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(info.project.use.baseURL!).origin ? route.fallback() : route.abort());
     await page.setViewportSize({width:360,height:800});
     await open(page,theme==='dark'?'?dark':'');
-    const title=page.getByText("Extension d'une maison",{exact:true}).filter({visible:true});
+    const title=page.getByRole("button",{name:/Extension d\x27une maison/});
     await expect(title).toBeVisible();
     await expect(page.getByText(/4[\\s\\u00a0\\u202f]*800.*HT/).filter({visible:true})).toBeVisible();
-    await expect(page.getByText('Brouillon',{exact:true}).filter({visible:true})).toBeVisible();
+    await expect(title).toContainText(/Brouillon/i);
     await expect(page.getByRole('button',{name:'Archiver la proposition'})).toHaveCount(0);
     await info.attach('propositions-'+theme+'-360-replie',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
     await title.click();
