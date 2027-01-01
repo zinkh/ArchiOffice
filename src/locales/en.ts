@@ -634,6 +634,7 @@ export default {
   "pro_move_down": "Move down",
   "pro_dossier_menu": "More PRO file actions",
   "pro_dossier_check": "Check consistency",
+  "pro_article_absent": "This item is no longer in the specification.",
   "pro_dossier_freeze": "Freeze a version",
   "pro_dossier_history": "Version history",
   "pro_dossier_compare": "Compare with another project",

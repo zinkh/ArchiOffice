@@ -70,6 +70,10 @@ interface ProTabProps {
   projectImageUrl?: string;
   /** Rappelé après création/suppression d'un lot, pour que la fiche projet (qui en garde une copie dans `lots_list`) se resynchronise. */
   onLotsChanged?: () => void;
+  /** Article à ouvrir dans le CCTP, demandé depuis un autre écran. */
+  articleAOuvrir?: string | null;
+  /** Rappelé une fois l'article traité, pour ne pas le rouvrir au prochain affichage. */
+  onArticleOuvert?: () => void;
 }
 
 const EMPTY_DPGF = (projectId: string): DPGF => ({
@@ -127,7 +131,7 @@ const bpuBackupRemote = (projectId: string) =>
 
 // ── component ─────────────────────────────────────────────────────────────────
 
-export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectImageUrl, contexte, onLotsChanged }) => {
+export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectImageUrl, contexte, onLotsChanged, articleAOuvrir, onArticleOuvert }) => {
   const { t } = useTranslation();
   const { currentUser } = useUser();
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('CCTP');
@@ -725,6 +729,14 @@ export const ProTab: React.FC<ProTabProps> = ({ projectId, projectName, projectI
     setCibleRecherche({ ...t, nonce: ++nonceRecherche.current });
     if (!atelierDocument) setActiveSubTab('CCTP');
   };
+  useEffect(() => {
+    if (!articleAOuvrir || dpgfLoading || !dpgf) return;
+    if (trouvaillePourId(dpgf, articleAOuvrir)) allerALAnomalie(articleAOuvrir);
+    else showToast(t('pro_article_absent'), 'error');
+    onArticleOuvert?.();
+  // Une seule ouverture par demande : les fonctions changent d'identité à chaque rendu.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [articleAOuvrir, dpgfLoading, !dpgf]);
   const docRecherche = sansDocument(activeSubTab) ? null : isBpuTab ? bpu : dpgf;
   const cibleImportFichier: 'dpgf' | 'bpu' | null = isBpuTab ? 'bpu' : (activeSubTab === 'CCTP' || activeSubTab === 'DPGF') ? 'dpgf' : null;
   const dossierEntries: ToolbarMenuEntry[] = [

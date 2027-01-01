@@ -633,6 +633,7 @@ export default {
   "pro_move_down": "Descendre",
   "pro_dossier_menu": "Autres actions du dossier PRO",
   "pro_dossier_check": "Contrôler la cohérence",
+  "pro_article_absent": "Cet article n’existe plus dans le CCTP.",
   "pro_dossier_freeze": "Figer une version",
   "pro_dossier_history": "Historique des versions",
   "pro_dossier_compare": "Comparer avec une autre affaire",

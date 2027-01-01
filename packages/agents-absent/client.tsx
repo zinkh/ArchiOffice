@@ -26,7 +26,7 @@ export function discussionPath(_agentId: string, _conversationId: string): strin
 /** Fenêtre de revue de projet : sans le module, l'application n'affiche pas le bouton qui l'ouvre. */
 export function ProjectReviewDialog(_props: {
   projectId: string; phase: string; canEdit: boolean; isAdmin?: boolean; project?: Partial<Project>; members?: { id: string; name: string }[]; onClose: () => void;
-  onOpenTab?: (tab: 'DIAG' | 'CT' | 'CSPS') => void;
+  onOpenTab?: (tab: 'DIAG' | 'CT' | 'CSPS' | 'PRO', articleId?: string) => void;
 }) { return null; }
 
 function AgentsAbsent() {

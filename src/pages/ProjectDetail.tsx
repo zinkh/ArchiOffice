@@ -960,6 +960,7 @@ export default function ProjectDetail() {
   // Revue de projet (module d'agents facultatif) : phase examinée, ou null si la fenêtre est fermée.
   // Elle s'ouvre seulement depuis la fenêtre de passage de phase, et y revient en se fermant.
   const [reviewPhase, setReviewPhase] = useState<string | null>(null);
+  const [articleAOuvrir, setArticleAOuvrir] = useState<string | null>(null);
   // Revue de projet : module installé et fonction expérimentale activée pour ce cabinet.
   const canReview = agentsAvailable && !!currentUser?.experimentalFeatures?.includes('project_review');
   const handleSetPhase = async (phase: DocumentPhase) => { setPhaseToCheck(phase); };
@@ -1995,7 +1996,7 @@ export default function ProjectDetail() {
         canEdit={['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}
         isAdmin={currentUser?.system_role === 'admin'} project={project}
         onClose={() => setReviewPhase(null)}
-        onOpenTab={tab => { setReviewPhase(null); setPhaseToCheck(null); setShowFullEditor(false); setActiveTab(tab); }} />}
+        onOpenTab={(tab, articleId) => { setArticleAOuvrir(articleId ?? null); setReviewPhase(null); setPhaseToCheck(null); setShowFullEditor(false); setActiveTab(tab); }} />}
       {/* Compact topbar : réservée au bureau. Sur téléphone, l'affaire est déjà
           nommée par le fil d'Ariane, et suppression comme changement de phase se
           font au bureau ; l'état d'enregistrement passe dans le fil d'Ariane. */}
@@ -3618,7 +3619,7 @@ export default function ProjectDetail() {
               parcelle: project.ref_cadastrale,
               zonePlu: project.zone_plu,
               surface: project.surface ? `${project.surface} m²` : undefined,
-            } : undefined} onLotsChanged={fetchProject} /></div>}
+            } : undefined} onLotsChanged={fetchProject} articleAOuvrir={articleAOuvrir} onArticleOuvert={() => setArticleAOuvrir(null)} /></div>}
             {activeTab === 'NOTICES' && project && (
               <ProjectNoticesTab project={project} phases={missionPhases} currentPhase={actualCurrentPhase} />
             )}
