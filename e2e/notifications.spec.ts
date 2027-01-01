@@ -54,3 +54,23 @@ test('le nombre de non lus reste celui des activités, et suit le filtre', async
   await page.getByRole('button', { name: /^Non lus/ }).click();
   await expect(page.getByText('Alice Martin a ajouté 4 documents au projet Groupe scolaire')).toBeVisible();
 });
+
+for (const theme of ['light','dark']) {
+  test('notifications compactes — '+theme, async ({page,isMobile}, info) => {
+    test.skip(isMobile, 'Matrice unique');
+    await page.setViewportSize({width:360,height:800});
+    await open(page);
+    await page.evaluate(dark=>document.documentElement.classList.toggle('dark',dark),theme==='dark');
+    await expect(page.getByText('Alice Martin a ajouté 5 documents au projet Groupe scolaire')).toBeVisible();
+    for (const name of ['Joindre un fichier','Insérer un lien','Citation','Rafraîchir']) {
+      const button=page.getByRole('button',{name,exact:true}).first();
+      await expect(button).toBeVisible();
+      const rect=await button.boundingBox();
+      expect(rect!.width).toBeGreaterThanOrEqual(44);expect(rect!.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByRole('button',{name:/^Non lus/}).click();
+    await expect(page.getByText('Alice Martin a ajouté 4 documents au projet Groupe scolaire')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+    await info.attach('notifications-'+theme+'-360',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
+  });
+}
