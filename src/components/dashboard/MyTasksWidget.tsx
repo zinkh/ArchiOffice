@@ -43,7 +43,7 @@ export default function MyTasksWidget() {
       <SectionCard
         title={t('dashboard_my_tasks')}
         action={
-          <Link to="/kanban" className="flex items-center gap-1 text-[0.75rem] font-medium" style={{ color: 'var(--tblr-primary)' }}>
+          <Link to="/kanban" className="flex min-h-11 items-center gap-1 text-[0.75rem] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style={{ color: 'var(--tblr-primary)' }}>
             {t('view_all')} <IconChevronRight size={14} />
           </Link>
         }
@@ -58,17 +58,16 @@ export default function MyTasksWidget() {
               const deadline = taskDeadline(task);
               const overdue = !!deadline && isPast(parseISO(deadline));
               return (
-                <div
+                <button
+                  type="button"
                   key={task.id}
-                  className="flex items-center gap-3 py-3 cursor-pointer transition-colors"
+                  className="flex w-full min-h-11 items-center gap-3 py-3 text-left cursor-pointer transition-colors hover:bg-[var(--tblr-surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
                   style={{ borderColor: 'var(--tblr-border)' }}
                   onClick={() => setModal({ ...task })}
-                  onMouseOver={e => (e.currentTarget.style.background = 'var(--tblr-surface-2)')}
-                  onMouseOut={e => (e.currentTarget.style.background = '')}
                 >
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ background: PRIORITY_COLORS[task.priority || 'normal'] }} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-[0.8125rem] font-semibold truncate" style={{ color: 'var(--tblr-text)' }}>{task.title}</p>
+                    <p className="text-[0.8125rem] font-semibold break-words" style={{ color: 'var(--tblr-text)' }}>{task.title}</p>
                     <p className="text-[0.6875rem] truncate" style={{ color: 'var(--tblr-muted)' }}>
                       {task.project_id ? (projectNameById.get(task.project_id) || '—') : t('task_no_project')}
                     </p>
@@ -80,7 +79,7 @@ export default function MyTasksWidget() {
                     </span>
                   )}
                   <IconChevronRight size={14} style={{ color: 'var(--tblr-muted)' }} className="shrink-0" />
-                </div>
+                </button>
               );
             })}
           </div>
