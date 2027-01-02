@@ -56,7 +56,7 @@ export async function exportTemplatePdf(
   settings: AgencySettings,
 ): Promise<Blob> {
   const { default: jsPDF } = await import('jspdf');
-  const pdf = new jsPDF('p', 'mm', 'a4');
+  const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
   const pageW = 210;
   const pageH = 297;
   const margin = 18;
@@ -65,6 +65,14 @@ export async function exportTemplatePdf(
 
   const newPage = () => { pdf.addPage(); y = margin; };
   const ensureSpace = (h: number) => { if (y + h > pageH - margin - 10) newPage(); };
+
+  const writeWrapped = (lines: string[], x: number, step: number) => {
+    for (const line of lines) {
+      ensureSpace(step);
+      pdf.text(line, x, y);
+      y += step;
+    }
+  };
 
   const applyFont = (style: 'normal' | 'bold' | 'italic', size: number, hex = '#111827') => {
     pdf.setFont('helvetica', style);
@@ -96,36 +104,34 @@ export async function exportTemplatePdf(
 
   applyFont('bold', 15);
   const titleLines = pdf.splitTextToSize(title, contentW) as string[];
-  pdf.text(titleLines, margin, y);
-  y += titleLines.length * 7 + 4;
+  writeWrapped(titleLines, margin, 7);
+  y += 4;
 
   for (const line of parseLines(filledContent)) {
     if (line.kind === 'h1') {
       ensureSpace(10);
       applyFont('bold', 13);
       const wrapped = pdf.splitTextToSize(line.text, contentW) as string[];
-      pdf.text(wrapped, margin, y);
-      y += wrapped.length * 6.5 + 2;
+      writeWrapped(wrapped, margin, 6.5);
+      y += 2;
     } else if (line.kind === 'h2') {
       ensureSpace(9);
       applyFont('bold', 11, '#111827');
       const wrapped = pdf.splitTextToSize(line.text, contentW) as string[];
-      pdf.text(wrapped, margin, y);
-      y += wrapped.length * 5.5 + 2;
+      writeWrapped(wrapped, margin, 5.5);
+      y += 2;
     } else if (line.kind === 'bullet') {
       ensureSpace(6);
       applyFont('normal', 9.5);
       const wrapped = pdf.splitTextToSize(`•  ${line.text}`, contentW - 4) as string[];
-      pdf.text(wrapped, margin + 2, y);
-      y += wrapped.length * 5;
+      writeWrapped(wrapped, margin + 2, 5);
     } else if (line.text.trim() === '') {
       y += 3;
     } else {
       ensureSpace(6);
       applyFont('normal', 9.5);
       const wrapped = pdf.splitTextToSize(line.text, contentW) as string[];
-      pdf.text(wrapped, margin, y);
-      y += wrapped.length * 5;
+      writeWrapped(wrapped, margin, 5);
     }
   }
 
