@@ -101,7 +101,12 @@ export function ProSearch({ doc, cctp = false, onPick }: ProSearchProps) {
       if (panneau.current?.contains(cible) || declencheur.current?.contains(cible)) return;
       setOpen(false);
     };
-    const redim = () => setOpen(false);
+    const redim = () => {
+      const r = declencheur.current?.getBoundingClientRect();
+      if (!r) return;
+      const width = Math.min(LARGEUR, window.innerWidth - 2 * MARGE);
+      setPos({ top: r.bottom + 4, left: Math.max(MARGE, Math.min(r.right - width, window.innerWidth - width - MARGE)), width });
+    };
     document.addEventListener('pointerdown', dehors, true);
     window.addEventListener('resize', redim);
     return () => {
@@ -205,15 +210,16 @@ export function ProSearch({ doc, cctp = false, onPick }: ProSearchProps) {
                   data-index={i}
                   aria-selected={i === actif}
                   // mousedown : le champ garde le focus, la liste ne se referme pas avant le choix.
-                  onMouseDown={e => { e.preventDefault(); choisir(r); }}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => choisir(r)}
                   onMouseMove={() => setActif(i)}
-                  className={cn('mx-1 px-2.5 py-1.5 rounded-md cursor-pointer', i === actif && 'bg-[var(--tblr-primary-lt)]')}
+                  className={cn('mx-1 min-h-11 px-2.5 py-1.5 rounded-md cursor-pointer', i === actif && 'bg-[var(--tblr-primary-lt)]')}
                 >
                   <div className="flex items-baseline gap-2 min-w-0">
                     <span className="shrink-0 font-mono text-xs" style={{ color: 'var(--tblr-muted)' }}>
                       <Surligne texte={r.numero} termes={termes} />
                     </span>
-                    <span className={cn('min-w-0 truncate text-sm', r.kind !== 'ligne' && 'font-semibold')}>
+                    <span className={cn('min-w-0 break-words text-sm', r.kind !== 'ligne' && 'font-semibold')}>
                       <Surligne texte={r.libelle} termes={termes} />
                     </span>
                     {r.kind !== 'ligne' && (
