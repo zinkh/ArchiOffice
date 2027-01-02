@@ -65,7 +65,7 @@ export async function exportObservationsToPDF(
   progress('Préparation…');
 
   // Paysage : la liste porte jusqu'à huit colonnes.
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
   const logo = await loadLogoDataUrl(settings.logoUrl);
   const letterhead = { title: opts.title, subtitle: project.name, reference: project.project_code, margin: MARGIN, logo };
 
@@ -83,8 +83,9 @@ export async function exportObservationsToPDF(
     `${total} ligne${total > 1 ? 's' : ''}, ${ouvertes} non levée${ouvertes > 1 ? 's' : ''}${retard ? `, ${retard} en retard` : ''}`,
     `Édité le ${new Date().toLocaleDateString('fr-FR')}`,
   ].filter(Boolean).join('   ·   ');
-  doc.text(resume, MARGIN, y);
-  y += 4.5;
+  const resumeLines = doc.splitTextToSize(resume, doc.internal.pageSize.getWidth() - MARGIN * 2) as string[];
+  doc.text(resumeLines, MARGIN, y);
+  y += 4.5 * resumeLines.length;
   if (opts.filtres?.length) {
     const lignes = doc.splitTextToSize(`Filtres : ${opts.filtres.join(' ; ')}`, doc.internal.pageSize.getWidth() - MARGIN * 2) as string[];
     doc.text(lignes, MARGIN, y);
@@ -162,7 +163,7 @@ export async function exportObservationsRecapitulatif(
   const progress = opts.onProgress || (() => {});
   progress('Préparation…');
   const title = 'Récapitulatif des observations de chantier';
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   const logo = await loadLogoDataUrl(settings.logoUrl);
   const letterhead = { title, subtitle: project.name, reference: project.project_code, margin: MARGIN, logo };
 
@@ -175,11 +176,12 @@ export async function exportObservationsRecapitulatif(
   const refusees = items.filter(o => o.statut === 'Refusée').length;
   const ouvertes = items.length - levees - refusees;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(75, 85, 99);
-  doc.text([
+  const recapLines = [
     [project.project_code, project.name].filter(Boolean).join(' - '),
     `${items.length} observation${items.length > 1 ? 's' : ''} : ${levees} levée${levees > 1 ? 's' : ''}, ${ouvertes} non levée${ouvertes > 1 ? 's' : ''}${refusees ? `, ${refusees} refusée${refusees > 1 ? 's' : ''}` : ''}   ·   Édité le ${new Date().toLocaleDateString('fr-FR')}`,
-  ].filter(Boolean), MARGIN, y);
-  y += 9;
+  ].filter(Boolean).flatMap(line => doc.splitTextToSize(line, doc.internal.pageSize.getWidth() - MARGIN * 2) as string[]);
+  doc.text(recapLines, MARGIN, y);
+  y += 4.5 * recapLines.length;
 
   // Photos : chargées à l'avance (réduites), une par une pour ne pas saturer le navigateur.
   const vignettes = new Map<string, Array<{ dataUrl: string; width: number; height: number }>>();

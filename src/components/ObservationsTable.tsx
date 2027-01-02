@@ -781,14 +781,16 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
         <input
           type="text"
           placeholder="Rechercher..."
+          aria-label="Rechercher dans les observations"
           value={globalFilter}
           onChange={e => setGlobalFilter(e.target.value)}
-          className="px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)] w-40"
+          className="min-h-11 max-w-full px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)] w-full sm:w-40"
         />
         <select
+          aria-label="Lot des observations"
           value={lotFilter}
           onChange={e => setLotFilter(e.target.value)}
-          className="px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
+          className="min-h-11 max-w-full px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
         >
           <option value="">Tous les lots</option>
           {lots.map(l => <option key={l.id} value={l.id}>{l.lot_number} · {l.lot_title}</option>)}
@@ -798,15 +800,16 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
           value={typeSelect}
           onChange={e => setTypeSelect(e.target.value)}
           aria-label="Nature"
-          className="px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
+          className="min-h-11 max-w-full px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
         >
           <option value="">Toutes les natures</option>
           {(Object.keys(TYPE_LABELS) as NonNullable<Observation['type']>[]).map(k => <option key={k} value={k}>{TYPE_LABELS[k]}</option>)}
         </select>
         <select
+          aria-label="Statut des observations"
           value={statusFilter}
           onChange={e => setStatusFilter(e.target.value)}
-          className="px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
+          className="min-h-11 max-w-full px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
         >
           <option value="">Tous les statuts</option>
           {STATUTS.map(s => <option key={s} value={s}>{s}</option>)}
@@ -815,43 +818,43 @@ export default function ObservationsTable({ projectId, lots, decoupage = DECOUPA
           value={ordre}
           onChange={e => setOrdre(e.target.value === 'recentes' ? 'recentes' : 'anciennes')}
           aria-label="Ordre des observations"
-          className="px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
+          className="min-h-11 max-w-full px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--tblr-primary)]"
         >
           <option value="anciennes">Plus anciennes d'abord</option>
           <option value="recentes">Plus récentes d'abord</option>
         </select>
-        <label className="flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
+        <label className="flex min-h-11 items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
           <input type="checkbox" checked={openOnly} onChange={e => setOpenOnly(e.target.checked)} className="rounded" />
           Ouverts seulement
         </label>
-        <label className="flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400 cursor-pointer select-none" title="Affiche le lot en titre de groupe plutôt qu'en colonne">
+        <label className="flex min-h-11 items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400 cursor-pointer select-none" title="Affiche le lot en titre de groupe plutôt qu'en colonne">
           <input type="checkbox" checked={groupByLot} onChange={e => setGroupByLot(e.target.checked)} className="rounded" />
           <IconLayoutRows size={15} /> Lot en en-tête
         </label>
         {Object.keys(columnSizing).length > 0 && (
           <button type="button" onClick={() => setColumnSizing({})} className="text-xs text-zinc-500 hover:underline">Réinitialiser les largeurs</button>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-w-full">
         <button type="button" onClick={() => void lancerExport('pdf')} disabled={exporting !== null}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
+          className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
           <IconFileTypePdf size={15} /> {exporting === 'pdf' ? 'Génération…' : 'Exporter PDF'}
         </button>
         <button type="button" onClick={() => void lancerRecapitulatif()} disabled={exporting !== null}
           title="Toutes les observations de l'opération, tous comptes-rendus confondus, en version compacte pour la remise du DOE"
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
+          className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
           <IconFileTypePdf size={15} /> {exporting === 'recap' ? 'Génération…' : 'Récapitulatif de fin de chantier'}
         </button>
         <label className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 cursor-pointer select-none" title="Ajoute les photos sous chaque observation du récapitulatif">
           <input type="checkbox" checked={recapPhotos} onChange={e => setRecapPhotos(e.target.checked)} className="rounded" /> avec photos
         </label>
         <button type="button" onClick={() => void lancerExport('print')} disabled={exporting !== null}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
+          className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50">
           <IconPrinter size={15} /> {exporting === 'print' ? 'Préparation…' : 'Imprimer'}
         </button>
         <div className="relative" ref={columnMenuRef}>
           <button
             onClick={() => setShowColumnMenu(v => !v)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
+            className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
           >
             <IconColumns size={15} />
             Colonnes

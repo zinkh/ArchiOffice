@@ -324,7 +324,7 @@ export async function exportDPGFtoPDF(
     import('jspdf-autotable'),
     loadLogoDataUrl(settings.logoUrl),
   ]);
-  const doc = new jsPDF({ orientation: orientationPdf(orientation), unit: 'mm', format: 'a4' });
+  const doc = new jsPDF({ orientation: orientationPdf(orientation), unit: 'mm', format: 'a4', compress: true });
   // Liberation Sans (≤, ≥, ≈, ≠, →...) ; à défaut Helvetica, et textePdf remplace alors ces symboles.
   const liberation = await installerLiberationSans(doc);
   const police = { famille: liberation ? POLICE_LIBERATION : 'helvetica', liberation };

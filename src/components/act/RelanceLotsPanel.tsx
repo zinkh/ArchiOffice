@@ -53,13 +53,13 @@ export default function RelanceLotsPanel({ projectName, donnees, listing, secteu
           )}
           <ul className="space-y-1">
             {l.destinataires.map(d => (
-              <li key={d.siret || d.nom} className="flex items-center justify-between gap-3 text-xs">
-                <span style={{ color: 'var(--tblr-text)' }}>
+              <li key={d.siret || d.nom} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 break-words" style={{ color: 'var(--tblr-text)' }}>
                   {d.nom}
                   {d.aRepondu && <span style={{ color: 'var(--tblr-muted)' }}> · a déjà remis une offre</span>}
                   {!d.emails.length && <span style={{ color: 'var(--tblr-muted)' }}> · adresse à choisir dans les contacts</span>}
                 </span>
-                <button type="button" className="btn btn-sm" disabled={loading} onClick={() => setBrouillon({ lot: l, dest: d })}>
+                <button type="button" className="btn btn-sm min-h-11 shrink-0" disabled={loading} onClick={() => setBrouillon({ lot: l, dest: d })}>
                   <IconMail size={14} /> Préparer la relance
                 </button>
               </li>
