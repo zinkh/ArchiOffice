@@ -37,6 +37,20 @@ for (const theme of ['light','dark'] as const) {
           await filters.click(); await expect(phase).toHaveValue('PRO');
           await filters.click();
         }else{await expect(nav).toBeVisible();await expect(phase).toBeVisible();}
+        const search=page.getByRole('searchbox',{name:'Recherche dans les documents'});
+        await search.fill('plan');
+        if(width<1024) await page.getByRole('button',{name:/^Filtres(?: \\(actifs\\))?$/}).click();
+        await phase.selectOption('PRO');
+        await info.attach('ged-filtres-actifs-'+theme+'-'+width,{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
+        await page.getByRole('button',{name:'Effacer les filtres',exact:true}).click();
+        await expect(search).toHaveValue('plan');
+        await expect(phase).toHaveValue('');
+        await phase.selectOption('PRO');
+        await page.getByRole('button',{name:'Effacer la recherche',exact:true}).click();
+        await expect(search).toHaveValue('');
+        await expect(phase).toHaveValue('PRO');
+        await page.getByRole('button',{name:'Effacer les filtres',exact:true}).click();
+        if(width<1024) await page.getByRole('button',{name:'Filtres',exact:true}).click();
         await expect(page.getByRole('region',{name:'Tableau des documents'})).toBeVisible();
         expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
         expect(writes).toEqual([]);
