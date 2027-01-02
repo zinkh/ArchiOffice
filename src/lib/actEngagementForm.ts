@@ -62,7 +62,7 @@ export async function genererActeFormulaire(
   valeurs: Record<string, string | boolean> = {},
 ): Promise<ArrayBuffer> {
   const [{ jsPDF, AcroFormTextField, AcroFormCheckBox }, logo] = await Promise.all([import('jspdf'), loadLogoDataUrl(settings.logoUrl)]);
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
   const p = ctx.params;
   const W = pdf.internal.pageSize.getWidth() - M * 2;
   const entete = { title: 'Acte d\'engagement', subtitle: ctx.operation.nom, reference: ctx.operation.code, logo, margin: M };
