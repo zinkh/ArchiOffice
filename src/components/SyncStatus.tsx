@@ -17,6 +17,7 @@ export function SyncStatus() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [cloudStatus, setCloudStatus] = useState<SyncStatusResponse | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState(false);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -45,9 +46,12 @@ export function SyncStatus() {
   if (isOfflineBuild() && cloudStatus?.linked) {
     const handleSyncNow = async () => {
       setSyncing(true);
+      setSyncError(false);
       try {
         await triggerSyncNow();
         setCloudStatus(await getSyncStatus());
+      } catch {
+        setSyncError(true);
       } finally {
         setSyncing(false);
       }
@@ -60,7 +64,8 @@ export function SyncStatus() {
     return (
       <div className="flex items-center gap-2">
         <div
-          className={BADGE}
+          role="status"
+        className={BADGE}
           style={cloudStatus.isOnline
             ? { background: 'var(--tblr-success-bg)', color: 'var(--tblr-success-ink)', border: '1px solid var(--tblr-success-border)' }
             : { background: 'var(--tblr-warning-bg)', color: 'var(--tblr-warning-ink)', border: '1px solid var(--tblr-warning-border)' }}
@@ -73,10 +78,13 @@ export function SyncStatus() {
           onClick={handleSyncNow}
           disabled={syncing}
           title={t('sync_status_now_btn')}
-          className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+          aria-label={t('sync_status_now_btn')}
+          aria-busy={syncing}
+          className="min-h-11 min-w-11 inline-flex items-center justify-center rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2"
         >
           <IconCloudUpload size={16} />
         </button>
+        {syncError && <span role="alert" className="text-xs" style={{ color: 'var(--tblr-danger)' }}>Échec de synchronisation</span>}
       </div>
     );
   }
