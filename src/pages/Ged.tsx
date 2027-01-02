@@ -123,7 +123,6 @@ function EmetteurEditor({ doc, contacts, onSave }: {
   const [meta, setMeta] = useState<{ state: 'idle' | 'loading' | 'none' | 'ready'; data: DocumentMetadata | null }>({ state: 'idle', data: null });
   const listId = `ged-contacts-${doc.id}`;
   const dirty = value.trim() !== (doc.emetteur || '').trim();
-  const hasFilters = !!(filters.phase || filters.type || filters.statut || filters.extensions.size);
   const muted = { color: 'var(--tblr-muted)' } as const;
   const field = { background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' } as const;
   const canRead = canReadMetadata(doc.name) && !!doc.file_url;
@@ -210,6 +209,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
   const [error, setError] = useState('');
   const [nav, setNav] = useState<GedNav>(projectId ? { kind: 'project', project: projectId } : GED_ALL);
   const [filters, setFilters] = useState<GedFilters>(NO_FILTERS);
+  const hasFilters = !!(filters.phase || filters.type || filters.statut || filters.extensions.size);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [compactNav, setCompactNav] = useState(false);
   const [compactFilters, setCompactFilters] = useState(false);
