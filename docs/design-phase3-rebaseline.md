@@ -13,3 +13,7 @@ Référence : `ddbacaf7a14d1c126f66363c32af0a1db41f6eac`. Depuis la clôture pha
 ## Recette
 
 Données synthétiques uniquement, aucune écriture réelle. Captures avant/après sur mêmes données, thèmes et dimensions 360/768/1440. Mesurer clics, focus, débordements, erreurs et requêtes. Les captures phase 2 ne sont pas une référence exacte pour les fichiers modifiés depuis. PR unique en brouillon, pas de fusion avant validation. Aucun changement de calcul, permission, API ou schéma.
+
+## Lot 3.3 — 2 janvier 2027
+
+Main actualisé à 281910dceed67e20f7352fd3715a40dc84a4e051, changements VISA préservés. PRO : recherche existante, sélection click tactile, redimensionnement sans fermeture, résultats lisibles. ACT : panneau de relance des lots non attribués déjà présent, adaptation compacte sans changement des destinataires ou envoi. DET : filtres des observations nommés, cibles 44 px et commandes export repliables sur plusieurs lignes. Le filtre ouverts seulement existe déjà. Aucun changement de calcul ni de statut. Tests dédiés et comparatifs exacts avant/après encore à réaliser.
