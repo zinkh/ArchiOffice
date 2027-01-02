@@ -56,7 +56,7 @@ async function nouveauPdf(orientation: 'portrait' | 'landscape', settings: Agenc
   const [{ default: jsPDF }, { default: autoTable }, logo] = await Promise.all([
     import('jspdf'), import('jspdf-autotable'), loadLogoDataUrl(settings.logoUrl),
   ]);
-  return { doc: new jsPDF({ orientation, unit: 'mm', format: 'a4' }), autoTable, logo };
+  return { doc: new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true }), autoTable, logo };
 }
 
 // ── Procès-verbal d'ouverture des offres ─────────────────────────────────────
