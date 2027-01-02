@@ -62,6 +62,9 @@ export async function readStorageObject(supabaseAdmin: any, tenantId: string, fi
   }
 }
 
+/** Blanc entre deux morceaux d'une même ligne, ou retour en arrière franc. Un simple crénage n'en est pas un. */
+const apart = (gap: number, size: number) => gap > 0.2 * size || gap < -2 * size;
+
 // Extraction texte-seul (pas de vision) pour un document de la bibliothèque
 // de connaissances d'un agent : une réglementation ou un DTU est un texte,
 // jamais une photo à lire pixel par pixel comme une pièce jointe de message
@@ -99,12 +102,16 @@ export async function extractKnowledgeDocText(
       pagerender: async (page: any) => {
         const { items } = await page.getTextContent();
         let line: number | undefined;
+        let end = 0;
         let content = '';
         for (const item of items) {
           const y = item.transform[5];
           if (line !== undefined && y !== line) content += '\n';
+          // Les colonnes d'un tableau sont des morceaux séparés par un blanc, sans caractère espace.
+          else if (line !== undefined && apart(item.transform[4] - end, Math.abs(item.transform[3]) || 10) && !/\s$/.test(content) && !/^\s/.test(item.str)) content += ' ';
           content += item.str;
           line = y;
+          end = item.transform[4] + (item.width || 0);
         }
         if (Number.isInteger(page.pageNumber) && page.pageNumber > 0) pdfPages.set(page.pageNumber, content);
         return content;
