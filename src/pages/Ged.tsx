@@ -123,6 +123,7 @@ function EmetteurEditor({ doc, contacts, onSave }: {
   const [meta, setMeta] = useState<{ state: 'idle' | 'loading' | 'none' | 'ready'; data: DocumentMetadata | null }>({ state: 'idle', data: null });
   const listId = `ged-contacts-${doc.id}`;
   const dirty = value.trim() !== (doc.emetteur || '').trim();
+  const hasFilters = !!(filters.phase || filters.type || filters.statut || filters.extensions.size);
   const muted = { color: 'var(--tblr-muted)' } as const;
   const field = { background: 'var(--tblr-surface)', border: '1px solid var(--tblr-border)', color: 'var(--tblr-text)' } as const;
   const canRead = canReadMetadata(doc.name) && !!doc.file_url;
@@ -642,6 +643,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
           <input type="search" value={filters.search} onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
             placeholder="Rechercher un document, un projet, un type…" aria-label="Recherche dans les documents"
             className="flex-1 min-w-0 bg-transparent outline-none text-sm py-2" style={{ color: 'var(--tblr-text)' }} />
+          {filters.search && <button type="button" aria-label="Effacer la recherche" className="min-h-11 min-w-11 inline-flex items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-[var(--tblr-primary)]" onClick={() => setFilters(f => ({ ...f, search: '' }))}><IconX size={16} aria-hidden="true" /></button>}
         </label>
         <button type="button" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm min-h-9" style={controlStyle}
           onClick={() => setFolderForm({
@@ -810,7 +812,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2">
-            <button type="button" aria-expanded={compactFilters} className="btn btn-secondary min-h-11 lg:hidden" onClick={() => setCompactFilters(v => !v)}>Filtres{filters.phase || filters.type || filters.statut || filters.extensions.size ? " (actifs)" : ""}</button>
+            <button type="button" aria-expanded={compactFilters} className="btn btn-secondary min-h-11 lg:hidden" onClick={() => setCompactFilters(v => !v)}>Filtres{hasFilters ? " (actifs)" : ""}</button>
             <div className={`${compactFilters ? "flex" : "hidden"} lg:flex flex-wrap items-center gap-2 min-w-0`}>
             <select aria-label="Phase" className={control} style={controlStyle} value={filters.phase} onChange={e => setFilters(f => ({ ...f, phase: e.target.value }))}>
               <option value="">Phase : toutes</option>{PHASES.map(p => <option key={p}>{p}</option>)}
@@ -823,6 +825,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
             </select>
             <button type="button" aria-expanded={showAdvanced} onClick={() => setShowAdvanced(v => !v)} className={control} style={controlStyle}>Filtres avancés</button>
             </div>
+            {hasFilters && <button type="button" className="min-h-11 text-xs underline" style={muted} onClick={() => setFilters(f => ({ ...NO_FILTERS, search: f.search }))}>Effacer les filtres</button>}
             <div role="group" aria-label="Affichage" className="ml-auto inline-flex rounded-lg overflow-hidden" style={{ border: '1px solid var(--tblr-border)' }}>
               {([['list', 'Liste', IconLayoutList], ['details', 'Détails', IconTable], ['grid', 'Vignettes', IconLayoutGrid]] as const).map(([v, label, Icon]) => (
                 <button key={v} type="button" aria-label={label} aria-pressed={view === v} title={label} onClick={() => setView(v)}
@@ -840,7 +843,7 @@ export default function Ged({ projectId }: { projectId?: string } = {}) {
                 return <button key={ext} type="button" aria-pressed={on} onClick={() => toggleExt(ext)} className="rounded-full px-3 py-1 text-xs"
                   style={on ? { background: 'var(--tblr-primary-lt)', color: 'var(--tblr-primary)', border: '1px solid var(--tblr-primary)' } : { background: 'var(--tblr-surface-2)', color: 'var(--tblr-text)', border: '1px solid var(--tblr-border)' }}>{label}</button>;
               })}
-              <button type="button" className="text-xs underline" style={muted} onClick={() => setFilters(NO_FILTERS)}>Réinitialiser</button>
+              <button type="button" className="text-xs underline" style={muted} onClick={() => setFilters(f => ({ ...NO_FILTERS, search: f.search }))}>Réinitialiser les filtres</button>
             </div>
           )}
           {checkedDocs.length > 0 && (
