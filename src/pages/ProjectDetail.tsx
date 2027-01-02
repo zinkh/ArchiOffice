@@ -5024,6 +5024,7 @@ export default function ProjectDetail() {
                     contacts={contacts}
                     settings={settings}
                     notifier={(message, type) => showToast(message, type)}
+                    aideVisa={canReview && ['admin', 'manager', 'pm'].includes(currentUser?.system_role ?? '')}
                     onFichesChargees={ids => setVisaSuiviIds(new Set(ids))}
                   />
                 )}

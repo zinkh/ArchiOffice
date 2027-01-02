@@ -8105,6 +8105,7 @@ export default {
   "visasuivi_pdf": "PDF",
   "visasuivi_periode": "Received period",
   "visasuivi_pj": "Attached file",
+  "visasuivi_aide": "Approval assistance: compare with the specification",
   "visasuivi_pol_fiche": "A \"no date\" sheet",
   "visasuivi_pol_ignorer": "Skip these lines",
   "visasuivi_pol_precedente": "Reuse the previous line's date",
