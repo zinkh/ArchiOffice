@@ -17,3 +17,7 @@ Données synthétiques uniquement, aucune écriture réelle. Captures avant/apr�
 ## Lot 3.3 — 2 janvier 2027
 
 Main actualisé à 281910dceed67e20f7352fd3715a40dc84a4e051, changements VISA préservés. PRO : recherche existante, sélection click tactile, redimensionnement sans fermeture, résultats lisibles. ACT : panneau de relance des lots non attribués déjà présent, adaptation compacte sans changement des destinataires ou envoi. DET : filtres des observations nommés, cibles 44 px et commandes export repliables sur plusieurs lignes. Le filtre ouverts seulement existe déjà. Aucun changement de calcul ni de statut. Tests dédiés et comparatifs exacts avant/après encore à réaliser.
+
+## Lots 3.4–3.5
+
+GED : séparation effacement recherche/filtres, tests six configurations. Première CI en échec (hasFilters hors portée), corrigé dans 7b4aeb6 ; nouvelle validation nécessaire. Main 1220c0b préservé. Exports observations et récapitulatif DOE : charte mutualisée déjà présente, compression des flux PDF et retour à la ligne des résumés longs. Aucun changement de données, de calcul ou de qualité des photos. Mesures de poids, pagination réelle et autres familles PDF restent à vérifier.
